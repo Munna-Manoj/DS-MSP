@@ -417,7 +417,13 @@ def _merge_and_relink(objects, object_obs, cameras, cam_ids, he_approach, verbos
         groups, extr = init_camera_groups(object_obs, cam_ids)
         if len(groups) > 1:
             extr = link_groups(groups, extr, object_obs, he_approach=he_approach, report=links, bridge_graph=bridge_graph)
-        merged, remap = merge_objects(objects, object_obs, extr)
+        if bridge_graph == "strict":
+            from .bridge_graph import strict_target_transforms
+            target_edges = strict_target_transforms(extr, object_obs, report=links)
+            merged, remap = merge_objects(objects, object_obs, extr,
+                                          validated_transforms=target_edges)
+        else:
+            merged, remap = merge_objects(objects, object_obs, extr)
         if len(merged) == len(objects):
             break                                    # nothing fused this round -> stable
         mbid = {o.object_id: o for o in merged}
@@ -428,6 +434,10 @@ def _merge_and_relink(objects, object_obs, cameras, cam_ids, he_approach, verbos
             T = _gated_pnp(cameras[o.cam_id], mbid[new_oid].pts_3d[o.point_rows], o.pts_2d)
             if T is not None or bridge_graph == 'strict':
                 o.T_c_o = T
+        if bridge_graph == "strict" and links is not None:
+            links.append({"stage": "strict_target_remap_v1",
+                          "old_to_new_object_and_point_offset": dict(sorted(remap.items())),
+                          "merged_board_ids": {m.object_id: list(m.board_ids) for m in merged}})
         objects = merged
         if verbose:
             print(f"[merge] fused to {len(objects)} object(s): "
@@ -496,8 +506,10 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
 
     The strict bridge_graph requires synchronized frames, validates all
     inter-group edges, uses informative transitive bridges, and refuses
-    disconnected/unobservable groups. Different targets must pass independent
+    disconnected/unobservable groups during initialization. Different targets must pass independent
     within-capture consistency checks, which do not prove physical rigidity.
+    This is a seed-only guard, not a final rank or export certificate. After BA
+    robustness weights/pruning, strict support has not been certified again.
     The legacy default preserves historical hand-eye and placeholders.
 
     Returns a :class:`RigState` with per-camera intrinsics, ``T_c_g`` extrinsics

@@ -93,3 +93,45 @@ def test_shared_target_can_bridge_without_rotation_excitation():
                      for i,p in enumerate(ps)],bridge_graph="strict",report=report)
     np.testing.assert_allclose(got[1],X,atol=1e-12)
     assert report[0]["pairs"][0]["method"]=="same_target"
+
+
+def test_strict_bridge_preserves_independently_moving_board_end_to_end():
+    from ds_msp.data.observations import ObjectObs
+    from ._synth import make_object
+
+    def build():
+        objects, obs, img, ext, cams=make_non_overlapping_rig(n_frame=40,seed=3)
+        extra=make_object({2:np.eye(4)})
+        extra.object_id=2
+        # Independent board motion while it remains visible to camera 0.
+        # Place its rows first so legacy pose overwrite uses the true bridge,
+        # then diagnose the separate downstream merge failure.
+        extra_rows=[]
+        for i in range(40):
+            P=T([.29*np.sin(i*.91),.22*np.cos(i*.65),.15*np.sin(i*.8)],
+                [.21+.13*np.sin(i*.53),-.21+.16*np.cos(i*.66),2.2+.14*np.sin(i*.5)])
+            uv,valid=cams[0].project((P[:3,:3]@extra.pts_3d.T).T+P[:3,3])
+            ii=np.flatnonzero(valid & (uv[:,0]>=0) & (uv[:,0]<img[0][0]) &
+                              (uv[:,1]>=0) & (uv[:,1]<img[0][1]))
+            assert len(ii)>=8
+            extra_rows.append(ObjectObs(cam_id=0,frame_id=i,object_id=2,
+                                        point_rows=ii,pts_2d=uv[ii],T_c_o=P))
+        objects.append(extra)
+        return objects,extra_rows+obs,img,ext,cams
+
+    objects,obs,img,X,cams=build()
+    prefix=obs[:40]
+    rig=calibrate_rig(objects[0],obs,img,fix_intrinsics=True,
+        front_end=make_fixed_intrinsic_front_end(cams),objects=objects,bridge_graph="strict")
+    assert sorted(tuple(o.board_ids) for o in rig.objects.values())==[(0,1),(2,)]
+    assert all(rig.objects[o.object_id].board_ids==[2] for o in prefix)
+    np.testing.assert_allclose(rig.T_c_g[1],X[1],atol=.02)
+    records=rig.solver_report["links"]
+    assert any(q.get("stage")=="strict_target_remap_v1" for q in records)
+    assert any(q.get("target_pair")==[1,2] and
+               q["reason"]=="independently_moving_or_inconsistent_target" for q in records)
+
+    objects,obs,img,X,cams=build()
+    legacy=calibrate_rig(objects[0],obs,img,fix_intrinsics=True,
+        front_end=make_fixed_intrinsic_front_end(cams),objects=objects)
+    assert [o.board_ids for o in legacy.objects.values()]==[[0,1,2]]

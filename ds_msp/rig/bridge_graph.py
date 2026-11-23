@@ -151,3 +151,59 @@ def strict_link_groups(groups, extr, rows, report=None):
             if i < j and not _compatible(X @ states[i], states[j], scale):
                 raise ValueError(f"strict camera-group bridge cycle disagrees: {groups[i]}, {groups[j]}")
     return {c: extr[c] @ states[i] for i, cs in enumerate(groups) for c in cs}
+
+
+def strict_target_transforms(extr, rows, report=None):
+    """Only allow fixed target transforms supported after camera graph rebasing."""
+    traj, = _trajectories([sorted(extr)], extr, rows)
+    approved = {}
+    scales = {}
+    adjacency = defaultdict(list)
+    for a, b in combinations(sorted(traj), 2):
+        A, B = traj[a], traj[b]
+        fs = sorted(A.keys() & B.keys())
+        rec = {"stage": "strict_target_merge_v1", "target_pair": [int(a), int(b)],
+               "common_frames": len(fs), "linked": False,
+               "reason": "insufficient_shared_frames"}
+        if report is not None:
+            report.append(rec)
+        if len(fs) < 6:
+            continue
+        hold = fs[2::3]
+        hold_set = set(hold)
+        fit = [f for f in fs if f not in hold_set]
+        scale = float(np.median([np.linalg.norm(x[f][:3, 3]) for x in (A, B) for f in fit]))
+        if not np.isfinite(scale) or scale <= 0:
+            rec["reason"] = "invalid_range"
+            continue
+        # merge_objects expects T_b_a (A expressed in B).
+        T = robust_average_transform([np.linalg.inv(B[f]) @ A[f] for f in fit])
+        fit_e = np.max([_errors(B[f] @ T, A[f]) for f in fit], axis=0)
+        hold_e = np.max([_errors(B[f] @ T, A[f]) for f in hold], axis=0)
+        rec.update(fit_frames=fit, validation_frames=hold,
+                   fit_max_error=fit_e.tolist(), validation_max_error=hold_e.tolist(),
+                   rotation_limit_rad=_limits(scale)[0], translation_limit=_limits(scale)[1])
+        if any(e > t for e, t in zip(np.maximum(fit_e, hold_e), _limits(scale))):
+            rec["reason"] = "independently_moving_or_inconsistent_target"
+            continue
+        approved[a,b] = T
+        approved[b,a] = np.linalg.inv(T)
+        scales[a,b] = scale
+        adjacency[a].append(b)
+        adjacency[b].append(a)
+        rec.update(linked=True, reason="validated_fixed_target_pair")
+    state = {}
+    for i in sorted(traj):
+        if i in state:
+            continue
+        state[i] = np.eye(4)
+        queue = [i]
+        for a in queue:
+            for b in adjacency[a]:
+                H = approved[a,b] @ state[a]
+                if b not in state:
+                    state[b] = H
+                    queue.append(b)
+                elif not _compatible(H, state[b], scales[min(a,b),max(a,b)]):
+                    raise ValueError(f"strict target merge cycle disagrees: {a}, {b}")
+    return approved
