@@ -157,7 +157,7 @@ def _single_handeye(poses_a, poses_b) -> Optional[np.ndarray]:
 
 def link_groups(groups: List[List[int]], extr: Dict[int, np.ndarray],
                 object_obs, *, he_approach: int = 0,
-                report: Optional[List[Dict]] = None) -> Dict[int, np.ndarray]:
+                report: Optional[List[Dict]] = None, bridge_graph: str = 'legacy') -> Dict[int, np.ndarray]:
     """Merge non-overlapping camera groups into one frame.
 
     Each group's cameras keep their intra-group ``T_c_g`` (relative to the group's own
@@ -175,6 +175,11 @@ def link_groups(groups: List[List[int]], extr: Dict[int, np.ndarray],
     so it raises a ``RuntimeWarning``. ``report``, when given, gets one entry per linked group:
     ``{"group", "common_frames", "method", "linked"}``.
     """
+    if bridge_graph == "strict":
+        from .bridge_graph import strict_link_groups
+        return strict_link_groups(groups, extr, object_obs, report)
+    if bridge_graph != "legacy":
+        raise ValueError("bridge_graph must be 'legacy' or 'strict'")
     solve = (handeye_bootstrap if int(he_approach) == 0 else
              (lambda pa, pb: _single_handeye(pa, pb)))
     base = groups[0]

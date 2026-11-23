@@ -1,0 +1,95 @@
+import numpy as np
+import pytest
+
+from ds_msp.rig.handeye import link_groups
+from ds_msp.rig.calibrate import calibrate_rig
+from ds_msp.rig.pipeline import make_fixed_intrinsic_front_end, solver_acceptance
+
+from .test_bridge_graph_audit import T, poses, row
+from ._synth import make_non_overlapping_rig
+
+
+def test_recovers_transitive_bridge_through_nonreference_camera():
+    P=poses();X1=T([.17,-.22,.11],[.22,.13,.31]);X2=T([-.21,.18,.34],[-.27,.19,.41])
+    N=T([.02,-.13,.032],[.22,-.24,.029])
+    es={0:np.eye(4),1:np.eye(4),3:N,2:np.eye(4)}
+    rows=([row(0,i,0,P[i]) for i in range(10)] +
+          [row(1,i,1,X1@P[i]) for i in range(10)] +
+          [row(3,i,1,N@X1@P[i]) for i in range(10,20)] +
+          [row(2,i,2,X2@P[i]) for i in range(10,20)])
+    report=[]
+    got=link_groups([[0],[1,3],[2]],es,rows,bridge_graph="strict",report=report)
+    np.testing.assert_allclose(got[1],X1,atol=1e-12)
+    np.testing.assert_allclose(got[2],X2,atol=1e-12)
+    np.testing.assert_allclose(got[3],N@X1,atol=1e-12)
+    accepted=[a for a in report if a["linked"]]
+    assert len(accepted)==2 and any(not q["linked"] for q in report)
+    assert all(set(p["fit_frames"]).isdisjoint(p["validation_frames"])
+               for a in accepted for p in a["pairs"])
+
+
+def test_single_axis_rotation_rejected_with_specific_information_reason():
+    P=[T([0,0,a],[0,0,1.9]) for a in np.linspace(-.8,.8,18)]
+    X=T([.1,-.2,.32],[.24,.15,.32]);report=[]
+    with pytest.raises(ValueError,match="insufficient_excitation"):
+        link_groups([[0],[1]],{0:np.eye(4),1:np.eye(4)},
+                    [row(c,i,c,x) for c,v in enumerate((P,[X@p for p in P]))
+                     for i,x in enumerate(v)],bridge_graph="strict",report=report)
+    assert report[0]["pairs"][0]["translation_min_singular_per_motion"] < 1e-12
+
+
+def test_concurrent_target_rows_are_order_independent():
+    P=poses();X=T([.12,-.15,.23],[.24,.15,.32]);D=T([.15,.18,-.22],[.12,.34,.17])
+    rows=([row(0,i,0,p) for i,p in enumerate(P)] +
+          [row(0,i,1,P[i]@D) for i in range(0,len(P),2)] +
+          [row(1,i,2,X@p) for i,p in enumerate(P)])
+    results=[]
+    for obs in (rows,rows[::-1]):
+        ledger=[]
+        v=link_groups([[0],[1]],{0:np.eye(4),1:np.eye(4)},obs,bridge_graph="strict",report=ledger)
+        np.testing.assert_allclose(v[1],X,atol=1e-12)
+        results.append(ledger)
+    assert results[0]==results[1]
+
+
+def test_distinct_target_holdout_with_motion_discontinuity_rejected():
+    P=poses();X=T([.14,-.13,.22],[.37,.25,.42])
+    Q=[X@p for p in P];Q[2]=Q[2]@T([.11,.24,.1],[.31,.21,.05])
+    with pytest.raises(ValueError,match="inconsistent_target_motion"):
+        link_groups([[0],[1]],{0:np.eye(4),1:np.eye(4)},
+                    [row(c,i,c,x) for c,v in enumerate((P,Q)) for i,x in enumerate(v)],
+                    bridge_graph="strict")
+
+
+def test_existing_healthy_nonoverlap_topology_remains_calibratable():
+    objects, obs, img, ext, cams=make_non_overlapping_rig(n_frame=40,seed=3)
+    rig=calibrate_rig(objects[0],obs,img,fix_intrinsics=True,
+                      front_end=make_fixed_intrinsic_front_end(cams),objects=objects,
+                      refine_structure=True,bridge_graph="strict")
+    assert rig.solver_report["bridge_graph"]=="strict" and not solver_acceptance(rig)["unlinked_groups"]
+    assert len(rig.objects)==1
+    np.testing.assert_allclose(rig.T_c_g[1],ext[1],atol=.025)
+
+
+def test_no_overlap_is_distinguished_from_ambiguous_target_pair():
+    P=poses();X=T([.13,-.15,.34],[.34,.15,.45])
+    a=[row(0,i,0,p) for i,p in enumerate(P[:10])]
+    b=[row(1,i,1,X@P[i]) for i in range(10,20)]
+    groups=[[0],[1]]; ids={0:np.eye(4),1:np.eye(4)}
+    with pytest.raises(ValueError,match="no_shared_frames"):
+        link_groups(groups,ids,a+b,bridge_graph="strict")
+    q=T([-.12,.34,.28],[-.31,.18,.29])
+    b1=[row(1,i,1,X@p) for i,p in enumerate(P[:10])]
+    b2=[row(1,i,2,q@p) for i,p in enumerate(P[:10])]
+    with pytest.raises(ValueError,match="ambiguous_target_pair_transforms"):
+        link_groups(groups,ids,a+b1+b2,bridge_graph="strict")
+
+
+def test_shared_target_can_bridge_without_rotation_excitation():
+    P=[T([0,0,0],[.03*i,0,1.9]) for i in range(12)]
+    X=T([.1,-.2,.32],[.24,.15,.32]);report=[]
+    got=link_groups([[0],[1]],{0:np.eye(4),1:np.eye(4)},
+                    [row(c,i,0,p) for c,ps in enumerate((P,[X@p for p in P]))
+                     for i,p in enumerate(ps)],bridge_graph="strict",report=report)
+    np.testing.assert_allclose(got[1],X,atol=1e-12)
+    assert report[0]["pairs"][0]["method"]=="same_target"

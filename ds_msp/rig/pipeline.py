@@ -123,6 +123,7 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
                        verbose: bool = False, on_iter=None,
                        objects: Optional[list] = None,
                        reproj_gate_px: Optional[float] = None,
+                       bridge_graph: str = "legacy",
                        report_covariance: bool = False,
                        audit_gate: str = "warn", accuracy_gate: str = "off",
                        certify: bool = False,
@@ -207,6 +208,8 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     Returns ``{rig, models, paths, metrics}`` (``+ "covariance"``/``"audit"``/
     ``"certificate"``/``"uncertainty"``/``"lens"``/``"crossval"`` when enabled).
     """
+    if bridge_graph not in ("legacy", "strict"):
+        raise ValueError("bridge_graph must be legacy or strict")
     for name, gate in (("lens_gate", lens_gate), ("crossval_gate", crossval_gate)):
         if gate not in ("off", "warn", "refuse"):
             raise ValueError(f"{name} must be 'off', 'warn' or 'refuse', got {gate!r}")
@@ -252,7 +255,7 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
                         he_approach=he_approach, structure_mode=structure_mode,
                         structure_prior_sigma=structure_prior_sigma,
                         noise_bound=noise_bound, verbose=verbose, on_iter=on_iter,
-                        objects=objects, reproj_gate_px=reproj_gate_px)
+                        objects=objects, reproj_gate_px=reproj_gate_px, bridge_graph=bridge_graph)
     # keep the (possibly structure-refined) object the rig actually solved with
     refined_object = rig.objects.get(scn.object.object_id, scn.object)
     solver = solver_acceptance(rig)
@@ -430,12 +433,13 @@ def solver_acceptance(rig: RigState) -> Dict:
     final = stages[-1] if stages else None
     front = rep.get("front_end")
     return {
+        "bridge_graph": rep.get("bridge_graph", "legacy"),
         "final_stage": final.get("stage") if final else None,
         "final_status": final["status"] if final else None,
         "numerical_failures": [s.get("stage") for s in stages if s["status"] == NUMERICAL_FAILURE],
         "front_end_fallbacks": {c: f["fallback"] for c, f in (front or {}).items()
                                 if f.get("fallback")},
-        "unlinked_groups": [ln["group"] for ln in rep.get("links", []) if not ln["linked"]],
+        "unlinked_groups": [ln["group"] for ln in rep.get("links", []) if "group" in ln and not ln["linked"]],
         "stages": stages, "front_end": front, "links": list(rep.get("links", [])),
         "pose_recovery": list(rep.get("pose_recovery", [])),
         "frame_support": list(rep.get("frame_support", [])),

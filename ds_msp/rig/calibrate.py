@@ -399,7 +399,7 @@ def _pnp_poses_pooled(cam_id, model, obs_light):
 
 
 def _merge_and_relink(objects, object_obs, cameras, cam_ids, he_approach, verbose,
-                      links=None):
+                      links=None, bridge_graph='legacy'):
     """MC-Calib ``merge3DObjects`` + re-group loop — link rigidly-connected objects that are
     never co-observed at the board level.
 
@@ -416,7 +416,7 @@ def _merge_and_relink(objects, object_obs, cameras, cam_ids, he_approach, verbos
     for _ in range(max(1, len(objects))):
         groups, extr = init_camera_groups(object_obs, cam_ids)
         if len(groups) > 1:
-            extr = link_groups(groups, extr, object_obs, he_approach=he_approach, report=links)
+            extr = link_groups(groups, extr, object_obs, he_approach=he_approach, report=links, bridge_graph=bridge_graph)
         merged, remap = merge_objects(objects, object_obs, extr)
         if len(merged) == len(objects):
             break                                    # nothing fused this round -> stable
@@ -426,7 +426,7 @@ def _merge_and_relink(objects, object_obs, cameras, cam_ids, he_approach, verbos
             o.object_id = new_oid
             o.point_rows = np.asarray(o.point_rows, int) + offset
             T = _gated_pnp(cameras[o.cam_id], mbid[new_oid].pts_3d[o.point_rows], o.pts_2d)
-            if T is not None:
+            if T is not None or bridge_graph == 'strict':
                 o.T_c_o = T
         objects = merged
         if verbose:
@@ -434,7 +434,7 @@ def _merge_and_relink(objects, object_obs, cameras, cam_ids, he_approach, verbos
                   f"{[o.board_ids for o in objects]}")
     groups, extr = init_camera_groups(object_obs, cam_ids)
     if len(groups) > 1:                              # any groups still disjoint -> hand-eye rebase
-        extr = link_groups(groups, extr, object_obs, he_approach=he_approach, report=links)
+        extr = link_groups(groups, extr, object_obs, he_approach=he_approach, report=links, bridge_graph=bridge_graph)
     return objects, {o.object_id: o for o in objects}, groups, extr
 
 
@@ -490,8 +490,15 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
                   gnc_iters: int = 5, gnc_start: float = 4.0,
                   noise_bound: Optional[float] = None, on_iter=None,
                   objects: Optional[List[Object3D]] = None,
-                  reproj_gate_px: Optional[float] = None) -> RigState:
+                  reproj_gate_px: Optional[float] = None,
+                  bridge_graph: str = 'legacy') -> RigState:
     """Calibrate a multi-camera rig from fused-object observations.
+
+    The strict bridge_graph requires synchronized frames, validates all
+    inter-group edges, uses informative transitive bridges, and refuses
+    disconnected/unobservable groups. Different targets must pass independent
+    within-capture consistency checks, which do not prove physical rigidity.
+    The legacy default preserves historical hand-eye and placeholders.
 
     Returns a :class:`RigState` with per-camera intrinsics, ``T_c_g`` extrinsics
     (reference camera = identity), and per-frame object poses.
@@ -563,12 +570,14 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
         print(f"[front-end] calibrated {len(cameras)} cameras")
 
     # 2. camera-group covisibility -> extrinsics init (T_c_g; ref cam = identity)
+    if bridge_graph not in ("legacy", "strict"):
+        raise ValueError("bridge_graph must be legacy or strict")
     groups, extr = init_camera_groups(object_obs, cam_ids)
     if len(groups) > 1:
         # Non-overlapping groups: link with hand-eye, then re-base every camera to the
         # global reference (group 0's reference camera).
         from .handeye import link_groups
-        extr = link_groups(groups, extr, object_obs, he_approach=he_approach, report=links)
+        extr = link_groups(groups, extr, object_obs, he_approach=he_approach, report=links, bridge_graph=bridge_graph)
 
     # 2b. Multi-object merge (MC-Calib merge3DObjects): fuse rigidly-linked objects that are
     #     never co-observed at the board level (each camera sees a different board) into ONE
@@ -578,7 +587,8 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
     #     docs/RIG_MULTIOBJECT_IMPLEMENTATION_PLAN.md.
     if len(objects) > 1:
         objects, objects_by_id, groups, extr = _merge_and_relink(
-            objects, object_obs, cameras, cam_ids, he_approach, verbose, links=links)
+            objects, object_obs, cameras, cam_ids, he_approach, verbose,
+            links=links, bridge_graph=bridge_graph)
         # The live-view animator (if any) cached the PRE-merge object's pts_3d/point_rows via
         # bind_scene() before this stage ran (calib_param.py/cli.py bind it right after
         # detection); a merge changes both, so every on_iter callback from here on would index
@@ -744,7 +754,7 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
                             on_iter=on_iter, log=stages)
         _label("e_after_pose_recovery", n0)
     fe_report = getattr(fe, "report", None)
-    rig.solver_report = {"stages": stages, "links": links,
+    rig.solver_report = {"stages": stages, "links": links, "bridge_graph": bridge_graph,
                          "pose_recovery": recovery,
                          "frame_support": frame_support(rig, object_obs, threshold_px=band_px),
                          "front_end": ({str(c): v for c, v in fe_report.items()}
