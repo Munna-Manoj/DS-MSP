@@ -9,6 +9,7 @@ import numpy as np
 
 from ..core.lie import so3_log
 from .averaging import robust_average_transform
+from .bridge_refusal import refusal
 
 
 def _limits(scale):
@@ -73,7 +74,9 @@ def _edge(a, b, same):
         # not a calibrated confidence interval. Reject exact and practically weak axes.
         rec.update(rotation_secondary_per_motion=[float(x) for x in rn],
                    translation_min_singular_per_motion=float(tn))
-        if min(rn) < .035 or tn < .035:
+        excitation_threshold = .035
+        rec['excitation_threshold'] = excitation_threshold
+        if min(rn) < excitation_threshold or tn < excitation_threshold:
             return None, rec | {"reason": "insufficient_excitation"}
         X = _tsai_solve(A, B)
         if X is None:
@@ -81,7 +84,11 @@ def _edge(a, b, same):
         D = robust_average_transform([np.linalg.inv(X @ a[f]) @ b[f] for f in fit])
     fit_e = [_errors(X @ a[f] @ D, b[f]) for f in fit]
     hold_e = [_errors(X @ a[f] @ D, b[f]) for f in hold]
-    rec.update(fit_max_error=np.max(fit_e, axis=0).tolist(),
+    if not np.isfinite(fit_e + hold_e).all():
+        return None, rec | {"reason": "nonfinite_motion_error"}
+    rec.update(fit_worst_frames=[int(fit[i]) for i in np.argmax(fit_e, axis=0)],
+               validation_worst_frames=[int(hold[i]) for i in np.argmax(hold_e, axis=0)],
+               fit_max_error=np.max(fit_e, axis=0).tolist(),
                validation_max_error=np.max(hold_e, axis=0).tolist(),
                rotation_limit_rad=_limits(scale)[0], translation_limit=_limits(scale)[1])
     if any(p > l for p, l in zip(np.max(fit_e + hold_e, axis=0), _limits(scale))):
@@ -145,11 +152,16 @@ def strict_link_groups(groups, extr, rows, report=None):
     if missing:
         rs = sorted({q["reason"] for r in records if not r["linked"] for q in r["pairs"] if not q["accepted"]}
                     | {r["reason"] for r in records if not r["linked"]})
-        raise ValueError(f"strict camera-group bridge disconnected or unobservable: {missing}; {rs}")
+        reachable = {c for i in states for c in groups[i]}
+        crossing = [r for r in records if (r["groups"][0][0] in reachable) !=
+                    (r["groups"][1][0] in reachable)]
+        raise refusal(f"strict camera-group bridge disconnected or unobservable: {missing}; {rs}",
+                      missing, crossing)
     for i, edges in adjacency.items():
         for j, X, scale, _ in edges:
             if i < j and not _compatible(X @ states[i], states[j], scale):
-                raise ValueError(f"strict camera-group bridge cycle disagrees: {groups[i]}, {groups[j]}")
+                raise refusal(f"strict camera-group bridge cycle disagrees: {groups[i]}, {groups[j]}",
+                              [groups[i], groups[j]], [], cycle=True)
     return {c: extr[c] @ states[i] for i, cs in enumerate(groups) for c in cs}
 
 

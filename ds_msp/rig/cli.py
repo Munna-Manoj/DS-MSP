@@ -199,6 +199,16 @@ def _resolve_spec(args, cam_ids):
 
 
 def main():
+    """CLI boundary: a calibration refusal is a normal nonzero outcome."""
+    from .bridge_refusal import StrictBridgeRefusal
+    try:
+        return _main()
+    except StrictBridgeRefusal as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+def _main():
     """Entry point for the ``ds-msp-calibrate-rig`` console command.
 
     Parses CLI arguments (see the module docstring for usage examples). With
