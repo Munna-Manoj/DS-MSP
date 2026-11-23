@@ -898,7 +898,8 @@ def _resolve_init_intrinsics(cfg: RigConfig, cam_ids: List[int], spec: Dict[int,
 
 
 def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
-                          progress_path: Optional[str] = None) -> Dict:
+                          progress_path: Optional[str] = None,
+                          bridge_graph: str = "legacy") -> Dict:
     """Run the full rig calibration from one MC-Calib ``calib_param.yml``.
 
     Detects ChArUco corners from ``root_path`` (or loads ``keypoints_path``), builds the
@@ -907,8 +908,19 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
     :func:`~ds_msp.rig.pipeline.calibrate_scenario` result dict plus the parsed ``config``.
     ``progress_path`` also appends progress as JSON lines to that file
     (:class:`ds_msp.rig.progress.ProgressLog`); it only listens and does not affect the result.
+    ``bridge_graph="strict"`` refuses a camera group whose cameras are not joined to the
+    reference by validated rigid bridges (:mod:`ds_msp.rig.bridge_graph`); it needs a new
+    ``save_path`` so a refusal never overwrites earlier results.
     """
     cfg = load_config(config_path, overrides)
+    if bridge_graph not in ("legacy", "strict"):
+        raise ValueError("bridge_graph must be legacy or strict")
+    if bridge_graph == "strict" and cfg.save_path:
+        try:
+            os.makedirs(cfg.save_path, exist_ok=False)
+        except FileExistsError:
+            raise ValueError("strict camera-group calibration needs a new save_path") from None
+    bridge_opt = {"bridge_graph": bridge_graph} if bridge_graph != "legacy" else {}
 
     # Launch the live view *before* detection starts, not once the geometry already exists:
     # on this repo's real MC-Calib dataset, corner detection (~5s) and the front-end's
@@ -1004,7 +1016,7 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
                              config_warnings=cfg.config_warnings, profile=cfg.profile,
                              excluded_views=describe(exclude - unmatched),
                              lens_gate=cfg.lens_gate, crossval_gate=cfg.crossval_gate,
-                             max_lens_sigma_px=cfg.max_lens_sigma_px)
+                             max_lens_sigma_px=cfg.max_lens_sigma_px, **bridge_opt)
     # NB: gross mis-detections are handled by *down-weighting* (GNC-TLS / Cauchy in the BA) plus
     # *robust reporting* (report.py's inlier_rms / n_gross note), NOT by hard-dropping — the
     # estimate is unchanged whether a blunder is dropped or down-weighted (verified: identical
