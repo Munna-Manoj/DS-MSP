@@ -40,6 +40,14 @@ def fixture(control):
 @pytest.mark.parametrize("control",[False,True])
 def test_strict_seed_cannot_be_final_bridge_certificate(tmp_path,control):
     sc,objects,cam,X,bad=fixture(control)
+    # Original capture has no same-target observation across cameras: each
+    # camera sees exactly its own distinct board. Only temporal A-B and B-C
+    # hand-eye edges are possible (never direct A-C).
+    for c in sc.cam_ids:
+        assert {o.object_id for o in sc.object_obs if o.cam_id==c}=={c}
+    raw_frames={c:{o.frame_id for o in sc.object_obs if o.cam_id==c} for c in sc.cam_ids}
+    assert len(raw_frames[0]&raw_frames[1])==10 and not (raw_frames[0]&raw_frames[2])
+    assert len(raw_frames[1]&raw_frames[2])==(20 if control else 10)
     if not control:
         # Pre-existing files must not be overwritten and no new export may appear.
         sentinel=tmp_path/"calibrated_cameras_data.yml"
@@ -69,6 +77,10 @@ def test_strict_seed_cannot_be_final_bridge_certificate(tmp_path,control):
     assert report["solver"]["bridge_graph"]=="strict"
     assert report["solver"]["strict_retained_topology"]["connected_to_reference"]
     assert report["solver"]["strict_retained_observability"]["status"]=="passed"
+    merged=[q for q in rig.solver_report["links"] if q.get("stage")=="strict_target_remap_v1"]
+    assert any(sorted(sum((v for v in q["merged_board_ids"].values()), []))==[0,1,2] and
+               len(q["merged_board_ids"])==1 for q in merged)
+    assert len(rig.objects)==1 and next(iter(rig.objects.values())).board_ids==[0,1,2]
     storage=cv2.FileStorage(result["paths"]["cameras"],cv2.FILE_STORAGE_READ)
     pose=storage.getNode("camera_2").getNode("camera_pose_matrix").mat()
     storage.release()
