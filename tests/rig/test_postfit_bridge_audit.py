@@ -40,9 +40,19 @@ def fixture(control):
 @pytest.mark.parametrize("control",[False,True])
 def test_strict_seed_cannot_be_final_bridge_certificate(tmp_path,control):
     sc,objects,cam,X,bad=fixture(control)
+    if not control:
+        # Pre-existing files must not be overwritten and no new export may appear.
+        sentinel=tmp_path/"calibrated_cameras_data.yml"
+        sentinel.write_text("pre-existing")
+        with pytest.raises(RuntimeError,match="strict retained-factor topology refused"):
+            calibrate_scenario(sc,"radtan",fix_intrinsics=True,init_cameras=cam,objects=objects,
+                structure_mode="off",bridge_graph="strict",reproj_gate_px=.08,
+                audit_gate="off",uncertainty_gate="off",save_dir=str(tmp_path))
+        assert sorted(tmp_path.iterdir())==[sentinel] and sentinel.read_text()=="pre-existing"
+        return
     result=calibrate_scenario(sc,"radtan",fix_intrinsics=True,init_cameras=cam,objects=objects,
         structure_mode="off",bridge_graph="strict",reproj_gate_px=.08,
-        audit_gate="warn",uncertainty_gate="off",save_dir=str(tmp_path))
+        audit_gate="off",uncertainty_gate="off",save_dir=str(tmp_path))
     rig=result["rig"]
     rejection={x["frame_id"] for x in rig.rejected if x["cam_id"]==2}
     assert bad <= rejection
@@ -57,6 +67,8 @@ def test_strict_seed_cannot_be_final_bridge_certificate(tmp_path,control):
     report=json.loads((tmp_path/"calibration_acceptance.json").read_text())
     assert not report["solver"]["unlinked_groups"]
     assert report["solver"]["bridge_graph"]=="strict"
+    assert report["solver"]["strict_retained_topology"]["connected_to_reference"]
+    assert report["solver"]["strict_retained_observability"]["status"]=="passed"
     storage=cv2.FileStorage(result["paths"]["cameras"],cv2.FILE_STORAGE_READ)
     pose=storage.getNode("camera_2").getNode("camera_pose_matrix").mat()
     storage.release()
@@ -84,7 +96,7 @@ def test_strict_seed_cannot_be_final_bridge_certificate(tmp_path,control):
 
 def test_existing_explicit_audit_refuse_does_not_export(tmp_path):
     sc,objects,cam,_,_=fixture(False)
-    with pytest.raises(RuntimeError,match="observability audit refused"):
+    with pytest.raises(RuntimeError,match="strict retained-factor topology refused"):
         calibrate_scenario(sc,"radtan",fix_intrinsics=True,init_cameras=cam,objects=objects,
             structure_mode="off",bridge_graph="strict",reproj_gate_px=.08,
             audit_gate="refuse",uncertainty_gate="off",save_dir=str(tmp_path))
