@@ -139,7 +139,7 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
                                  covariance=res.get("covariance"),
                                  metrics=res.get("metrics"),
                                  output_paths=res.get("paths"), manifest=manifest,
-                                 detector={"tuned": bool(cfg.charuco_tuned),
+                                 detector={"charuco_detector": cfg.charuco_detector,
                                            "legacy": bool(cfg.charuco_legacy)},
                                  lens=res.get("lens"), crossval=res.get("crossval"))
     res["exit_code"] = code

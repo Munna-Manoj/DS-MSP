@@ -54,8 +54,8 @@ import cv2
 import numpy as np
 from scipy.optimize import least_squares
 
-from ..detect.charuco import BoardSpec, detect_rig, single_board_object
-from .config_schema import RIG_CHARUCO_TUNED_DEFAULT
+from ..detect.charuco import BoardSpec, detect_rig, detector_level, single_board_object
+from .config_schema import RIG_CHARUCO_DETECTOR_DEFAULT
 from ..io.mccalib import (
     Scenario,
     _load_cameras,
@@ -419,7 +419,7 @@ class RigConfig:
     frame_pattern: Optional[str] = None         # regex; group "frame" = frame number in filename
     exclude_views: List[str] = field(default_factory=list)  # "cam:frame[:board]" left out (FR-RIG-034)
     keypoints_pixel_convention: Optional[str] = None  # pixel_center|opencv4_charuco (else file label)
-    charuco_tuned: bool = RIG_CHARUCO_TUNED_DEFAULT  # corner-recovering ChArUco detector (FR-CALIB-012)
+    charuco_detector: str = RIG_CHARUCO_DETECTOR_DEFAULT  # standard|refined|edge (FR-CALIB-012)
     charuco_legacy: bool = True                 # pre-OpenCV-4.7 ChArUco corner pattern
     accuracy_gate: str = "off"
     profile: str = "default"                    # default|production (strict gates, FR-RIG-028)
@@ -511,7 +511,7 @@ _KNOWN_KEYS = {
     "max_rotation_sigma_deg", "max_centre_sigma", "reject_outliers",
     "lens_gate", "crossval_gate", "max_lens_sigma_px", "exclude_views",
     "export_ldc", "ldc_output_size", "ldc_downsample_factor", "ldc_balance",
-    "export_isaac_lut", "isaac_lut_texture_size", "charuco_tuned", "charuco_legacy",
+    "export_isaac_lut", "isaac_lut_texture_size", "charuco_detector", "charuco_legacy",
 }
 #: MC-Calib keys DS-MSP accepts but does not act on, with what happens instead.
 _IGNORED_MCCALIB_KEYS = {
@@ -608,7 +608,9 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig
         structure_mode=ov.get("structure_mode", _scalar(fs, "structure_mode", None)),
         frame_pattern=ov.get("frame_pattern", _scalar(fs, "frame_pattern", None)) or None,
         exclude_views=_exclude_field(ov, fs),
-        charuco_tuned=_bool_field(ov, fs, "charuco_tuned", int(RIG_CHARUCO_TUNED_DEFAULT)),
+        charuco_detector=detector_level(
+            ov.get("charuco_detector", _scalar(fs, "charuco_detector", None))
+            or RIG_CHARUCO_DETECTOR_DEFAULT),
         charuco_legacy=_bool_field(ov, fs, "charuco_legacy", 1),
         keypoints_pixel_convention=ov.get("keypoints_pixel_convention",
                                           _scalar(fs, "keypoints_pixel_convention", None)) or None,
@@ -720,7 +722,7 @@ def _detect_obs(cfg: RigConfig, obj, *, animator=None):
         progress_cb = _compose_progress(cfg, animator)
         return detect_rig(cfg.root_path, cam_ids, cfg.boards, obj,
                           cam_prefix=cfg.cam_prefix, min_corners=8, progress_cb=progress_cb,
-                          frame_pattern=cfg.frame_pattern, tuned=cfg.charuco_tuned,
+                          frame_pattern=cfg.frame_pattern, detector=cfg.charuco_detector,
                           legacy=cfg.charuco_legacy)
     raise ValueError("config has neither keypoints_path nor root_path")
 
@@ -791,7 +793,7 @@ def _reconstruct(cfg: RigConfig, *, animator=None, exclude: Optional[set] = None
         objects, obs, img_size = reconstruct_objects_from_images(
             cfg.root_path, cam_ids, cfg.boards, cam_prefix=cfg.cam_prefix,
             init_models=init_models, progress_cb=progress_cb, frame_pattern=cfg.frame_pattern,
-            model_spec=model_spec, exclude=exclude, tuned=cfg.charuco_tuned,
+            model_spec=model_spec, exclude=exclude, detector=cfg.charuco_detector,
             legacy=cfg.charuco_legacy)
     else:
         raise ValueError("config has neither keypoints_path nor root_path")
@@ -1083,7 +1085,7 @@ def write_intrinsics_records(rig, object_obs, cfg: RigConfig, *, lens: Optional[
     for o in object_obs:
         frames.setdefault(o.cam_id, set()).add(o.frame_id)
     board = {"type": "charuco", "boards": [asdict(b) for b in cfg.boards]}
-    detector = {"tuned": bool(cfg.charuco_tuned), "legacy": bool(cfg.charuco_legacy)}
+    detector = {"charuco_detector": cfg.charuco_detector, "legacy": bool(cfg.charuco_legacy)}
     commit = source_commit()
     out_dir = os.path.join(cfg.save_path, "intrinsics")
     paths: Dict[str, str] = {}

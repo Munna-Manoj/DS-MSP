@@ -35,7 +35,7 @@ number_x_square_per_board: []
 number_y_square_per_board: []
 square_size_per_board: []
 
-charuco_tuned: "false"       # "true": corner-recovering ChArUco detector (more corners near the image edge)
+charuco_detector: "refined" # standard | refined (more corners, same fit) | edge (border corners; can add mis-detections on a rig)
 charuco_legacy: "true"       # "false" for boards generated with OpenCV >= 4.7 (differs only for an even number of square rows)
 
 ######################################## Camera Parameters ###################################################

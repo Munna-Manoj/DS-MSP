@@ -32,12 +32,14 @@ board:
   # length_marker: marker-generation inner marker size (metres); if omitted, defaults to
   #   0.75 * length_square (this repo's own rig templates use the same ratio: 0.04 / 0.03).
   # legacy: true matches boards generated before OpenCV 4.7's marker-pattern change.
-  # tuned: true (the default) uses the corner-recovering detector, which finds the corners
-  #   near the image edge that the basic detector drops. false restores the basic OpenCV
-  #   detector.
+  # charuco_detector: refined (the default) re-finds missed markers and refines marker
+  #   corners (+12-19% corners, same fit); standard is OpenCV's defaults; edge also accepts a
+  #   corner next to a single marker, recovering corners at the image border -- it can add
+  #   mis-detected corners on multi-camera rigs and is meant for a single wide lens with a
+  #   robust fit. (The older tuned: true/false reads as edge/standard.)
   # length_marker: 0.0
   # legacy: true
-  # tuned: true
+  # charuco_detector: refined
   # min_corners: 4
   #
   # Multiple simultaneous board definitions (no rigid fusion needed -- each board sighting is

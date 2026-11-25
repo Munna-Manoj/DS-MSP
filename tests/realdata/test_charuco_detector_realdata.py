@@ -1,19 +1,27 @@
-"""Real-data recall of the corner-recovering ChArUco detector (FR-CALIB-012).
+"""Real-data checks of the ChArUco detector settings (FR-CALIB-012).
 
+**edge recall.**
 On the MC-Calib fisheye sample (three 2592x1800 fisheye cameras, 7x7 ChArUco board), the
 board corners that should be visible in each frame are predicted from the dataset's published
 OpenCV-fisheye calibration and a pose fitted to the detected corners. Recall is the share of
 predicted corners that a detector found within 5 px. Near the image edge
 (radius >= 0.8 of the largest principal-point-to-image-corner distance) the measurement on
-2026-11-25 over cameras 0, 2, 4 was 12/50 = 0.24 for the basic detector and 43/50 = 0.86 for
-the tuned one; at radius >= 0.6 it was 790/1021 = 0.77 and 991/1021 = 0.97. The thresholds
+2026-11-25 over cameras 0, 2, 4 was 12/50 = 0.24 for ``standard`` and 43/50 = 0.86 for
+``edge``; at radius >= 0.6 it was 790/1021 = 0.77 and 991/1021 = 0.97. The thresholds
 below keep a margin under those numbers.
+
+**refined costs no accuracy.** Each camera is calibrated (KB, generic start) from the
+``standard`` and the ``refined`` detections. Measured 2026-11-26 on cameras 0, 2, 4: corners
+1949/2147/2212 -> 1954/2154/2212, RMS 1.432/0.327/0.612 -> 1.348/0.328/0.615 px, median
+0.261/0.223/0.185 -> 0.260/0.223/0.184 px. ``refined`` must find more corners in total and
+leave each camera's RMS within 0.05 px and median within 0.02 px of ``standard``.
 
 Dataset-gated like ``test_mccalib_calibration.py``: set
 ``DSMSP_MCCALIB_DIR=/path/to/2026_06_26_MC-Calib``; skips when the imagery is absent.
 """
 import glob
 import os
+import warnings
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -21,7 +29,9 @@ import cv2
 import numpy as np
 import pytest
 
+from ds_msp.calib import calibrate
 from ds_msp.detect.charuco import BoardSpec, detect_image, make_detectors
+from ds_msp.models.kb import KannalaBrandtModel
 
 pytestmark = [pytest.mark.realdata, pytest.mark.req("FR-CALIB-012")]
 
@@ -59,7 +69,8 @@ def _corners(detectors, gray):
 def _counts(cam_dir, radii):
     """``{radius: {tuned: (hits, predicted)}}`` over every usable frame of one camera."""
     K, D, W, H = _reference(cam_dir)
-    dets = {t: make_detectors([_SPEC], legacy=True, tuned=t) for t in (False, True)}
+    dets = {t: make_detectors([_SPEC], legacy=True, detector="edge" if t else "standard")
+            for t in (False, True)}
     rmax = max(np.hypot(x - K[0, 2], y - K[1, 2]) for x in (0, W) for y in (0, H))
     out = {r: {False: [0, 0], True: [0, 0]} for r in radii}
     for f in sorted(glob.glob(str(cam_dir / "*.png"))):
@@ -108,7 +119,7 @@ def recall():
             for r, v in total.items()}
 
 
-def test_tuned_detector_recovers_edge_corners(recall):
+def test_edge_detector_recovers_border_corners(recall):
     edge = recall[0.8]
     assert edge["n"] >= 40, edge                 # 50 predicted edge corners when measured
     assert edge[True] >= 0.75, edge              # measured 0.86
@@ -116,7 +127,45 @@ def test_tuned_detector_recovers_edge_corners(recall):
     assert edge[True] - edge[False] >= 0.4, edge
 
 
-def test_tuned_detector_recall_over_the_outer_field(recall):
+def test_edge_detector_recall_over_the_outer_field(recall):
     outer = recall[0.6]
     assert outer[True] >= 0.93, outer            # measured 0.97
     assert outer[True] > outer[False], outer     # measured 0.77
+
+
+def _fit(cam_dir, level):
+    dets = make_detectors([_SPEC], legacy=True, detector=level)
+    Xs, kps, vis, size = [], [], [], None
+    for f in sorted(glob.glob(str(cam_dir / "*.png"))):
+        gray = cv2.imread(f, cv2.IMREAD_GRAYSCALE)
+        if gray is None:
+            continue
+        size = gray.shape[::-1]
+        for board_id, ids, pts in detect_image(dets, gray, min_corners=6):
+            if board_id == 0:
+                Xs.append(_X[ids])
+                kps.append(np.asarray(pts, float))
+                vis.append(np.ones(len(ids), bool))
+    W, H = size
+    f0 = W / np.pi
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        r = calibrate(KannalaBrandtModel(f0, f0, W / 2, H / 2, 0, 0, 0, 0), Xs, kps, vis,
+                      max_nfev=200)
+    return sum(len(x) for x in Xs), r["rms_px"], r["median_px"]
+
+
+def test_refined_detector_adds_corners_without_hurting_the_fit():
+    root = _dataset_root()
+    if root is None:
+        pytest.skip("MC-Calib imagery not present (set DSMSP_MCCALIB_DIR)")
+    total = {"standard": 0, "refined": 0}
+    for cam in CAMERAS:
+        fits = {lv: _fit(root / f"calibration_images_{cam}", lv) for lv in total}
+        for lv, (n, _rms, _med) in fits.items():
+            total[lv] += n
+        (n_s, rms_s, med_s), (n_r, rms_r, med_r) = fits["standard"], fits["refined"]
+        assert n_r >= n_s, (cam, fits)
+        assert rms_r <= rms_s + 0.05, (cam, fits)             # measured at most +0.003 px
+        assert med_r <= med_s + 0.02, (cam, fits)             # measured at most +0.0003 px
+    assert total["refined"] > total["standard"], total        # measured 6320 vs 6308

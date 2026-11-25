@@ -729,7 +729,7 @@ def full_report_data(rig: RigState, scn, models: Dict[int, str],
     """Assemble the complete, JSON-safe calibration deliverable: capture summary, fit verdict,
     per-camera error distributions, calibrated intrinsics/extrinsics (with 1-sigma
     uncertainties when ``covariance`` is given), trust layer (audit + certificate),
-    reference comparisons, the detector settings (``detector``, e.g. ``{"tuned": True}``),
+    reference comparisons, the detector settings (``detector``, e.g. ``{"charuco_detector": "refined"}``),
     and the list of written output files. This dict is the single
     source both the terminal report and the persisted ``.txt``/``.json`` render from."""
     obs = [o for o in getattr(scn, "object_obs", []) if o.cam_id in rig.cameras]

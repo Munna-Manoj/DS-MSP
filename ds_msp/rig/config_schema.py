@@ -16,10 +16,10 @@ from typing import Any, Dict, List
 SCHEMA_ID = "ds-msp-rig-config"
 SCHEMA_VERSION = 1
 
-#: Rig default for ``charuco_tuned`` (FR-CALIB-012). Off until the corner-recovering detector
-#: is measured on a rig; the single-camera default is
-#: :data:`ds_msp.calib.config.CHARUCO_TUNED_DEFAULT`.
-RIG_CHARUCO_TUNED_DEFAULT = False
+#: ChArUco detector settings and the rig default for ``charuco_detector`` (FR-CALIB-012); the
+#: same values as :data:`ds_msp.detect.charuco.DETECTOR_LEVELS` and ``DEFAULT_DETECTOR``.
+DETECTOR_VALUES = ["standard", "refined", "edge"]
+RIG_CHARUCO_DETECTOR_DEFAULT = "refined"
 
 GATE_VALUES = ["off", "warn", "refuse"]
 MODEL_VALUES = ["radtan", "ucm", "eucm", "ds", "kb"]
@@ -74,9 +74,13 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
                                     "boards differ.", level="expert", items=_INT_LIST),
     "square_size_per_board": _p("array", [], "boards", "Per-board square size when the boards "
                                 "differ.", level="expert", items=_NUM_LIST),
-    "charuco_tuned": _p(_BOOL, RIG_CHARUCO_TUNED_DEFAULT, "boards", "Use the corner-recovering "
-                        "ChArUco detector (minMarkers 1, marker refinement), which finds more "
-                        "corners near the image edge.", level="expert"),
+    "charuco_detector": _p(_STR, RIG_CHARUCO_DETECTOR_DEFAULT, "boards", "ChArUco corner "
+                           "detector: standard (OpenCV defaults), refined (re-finds missed "
+                           "markers and refines marker corners; more corners, same fit) or edge "
+                           "(refined, and accepts a corner next to a single marker to recover "
+                           "corners at the image border; it can add mis-detected corners on "
+                           "multi-camera rigs and is meant for a single wide lens with a robust "
+                           "fit).", level="expert", enum=DETECTOR_VALUES),
     "charuco_legacy": _p(_BOOL, True, "boards", "Detect the ChArUco corner pattern of boards "
                          "generated before OpenCV 4.7; it only differs on boards with an even "
                          "number of square rows.", level="expert"),

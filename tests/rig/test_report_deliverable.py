@@ -183,7 +183,7 @@ def test_report_records_the_detector_setting(tmp_path):
     assert rpt.full_report_data(rig, scn, models, per_cam, overall, level,
                                 message)["detector"] is None
     data = rpt.full_report_data(rig, scn, models, per_cam, overall, level, message,
-                                detector={"tuned": True})
+                                detector={"charuco_detector": "refined"})
     paths = rpt.write_report_files(str(tmp_path), data)
     with open(paths["report_json"]) as f:
-        assert json.load(f)["detector"] == {"tuned": True}
+        assert json.load(f)["detector"] == {"charuco_detector": "refined"}

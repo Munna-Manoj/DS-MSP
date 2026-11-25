@@ -18,22 +18,24 @@ ever configures the physical thing they can count off a printed board's interior
 from __future__ import annotations
 
 import os
+import warnings
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 import yaml
 
-from ..detect.charuco import BoardSpec
+from ..detect.charuco import DEFAULT_DETECTOR, BoardSpec, detector_level
 from ..detect.checkerboard import CheckerboardSpec
 from .board import AprilGridBoard, Board, CharucoBoard, CheckerboardBoard
 from .targets import AprilGridTarget
 
 _BOARD_TYPES = ("checkerboard", "charuco", "aprilgrid")
 
-#: Single-camera default for ``board.tuned`` (FR-CALIB-012): the corner-recovering ChArUco
-#: detector (:func:`ds_msp.detect.charuco.make_detectors`). Measured 2026-11-25 on the
-#: MC-Calib fisheye sample (recall beyond 0.8 of the image radius 0.24→0.96).
-CHARUCO_TUNED_DEFAULT = True
+#: Single-camera default for ``board.charuco_detector`` (FR-CALIB-012), one of
+#: :data:`ds_msp.detect.charuco.DETECTOR_LEVELS`; measurements in
+#: :func:`ds_msp.detect.charuco.make_detectors`.
+CHARUCO_DETECTOR_DEFAULT = DEFAULT_DETECTOR
+_TUNED_WARNED = False
 
 
 @dataclass
@@ -58,7 +60,8 @@ class BoardConfig:
     length_square: float = 0.0                   # marker-generation square size; 0 -> square_size
     length_marker: float = 0.0                   # marker-generation inner marker size
     legacy: bool = True
-    tuned: bool = CHARUCO_TUNED_DEFAULT
+    charuco_detector: Optional[str] = None      # standard|refined|edge; None -> default
+    tuned: Optional[bool] = None                # superseded by charuco_detector
     min_corners: int = 4
 
     # checkerboard-only
@@ -211,6 +214,24 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> CalibConf
     return cfg
 
 
+def charuco_detector(b: BoardConfig) -> str:
+    """The board's ChArUco detector setting: ``charuco_detector``; else the superseded boolean
+    ``tuned`` (``true`` -> ``edge``, ``false`` -> ``standard``, with a one-time warning); else
+    :data:`CHARUCO_DETECTOR_DEFAULT`."""
+    global _TUNED_WARNED
+    if b.charuco_detector is not None:
+        return detector_level(b.charuco_detector)
+    if b.tuned is not None:
+        level = detector_level(tuned=bool(b.tuned))
+        if not _TUNED_WARNED:
+            _TUNED_WARNED = True
+            warnings.warn(f"board.tuned is superseded by board.charuco_detector "
+                          f"(standard|refined|edge); tuned: {str(bool(b.tuned)).lower()} "
+                          f"is read as charuco_detector: {level}", FutureWarning, stacklevel=2)
+        return level
+    return CHARUCO_DETECTOR_DEFAULT
+
+
 def build_board(cfg: CalibConfig) -> Board:
     """``cfg.board.type`` -> the matching native :class:`~ds_msp.calib.board.Board`."""
     b = cfg.board
@@ -235,7 +256,8 @@ def build_board(cfg: CalibConfig) -> Board:
                     for d in b.boards]
         else:
             specs = [_board_spec(b.rows, b.cols, b.square_size)]
-        return CharucoBoard(specs, legacy=b.legacy, tuned=b.tuned, min_corners=b.min_corners)
+        return CharucoBoard(specs, legacy=b.legacy, detector=charuco_detector(b),
+                            min_corners=b.min_corners)
     if b.type == "aprilgrid":
         target = AprilGridTarget(tag_rows=b.tag_rows, tag_cols=b.tag_cols,
                                 tag_size=b.tag_size, tag_spacing=b.tag_spacing)

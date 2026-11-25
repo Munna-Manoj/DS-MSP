@@ -41,7 +41,7 @@ def _run(cfg, out, **overrides):
 
 def test_a_rig_run_writes_one_record_per_camera(capture):
     root, cfg = capture
-    res = _run(cfg, root / "a", charuco_tuned="true")
+    res = _run(cfg, root / "a", charuco_detector="edge")
     rig = res["rig"]
     cams = list_cameras(root / "a" / "calibrated_cameras_data.yml")
     for c in sorted(rig.cameras):
@@ -52,7 +52,7 @@ def test_a_rig_run_writes_one_record_per_camera(capture):
         np.testing.assert_allclose(rec.to_model().params, rig.cameras[c].params)
         np.testing.assert_allclose(rec.to_model().params, cams[c].loaded.model.params,
                                    rtol=1e-9, atol=1e-9)
-        assert rec.detector == {"tuned": True, "legacy": True}
+        assert rec.detector == {"charuco_detector": "edge", "legacy": True}
         assert rec.board["type"] == "charuco" and len(rec.board["boards"]) == 1
         assert rec.stats["n_frames"] >= 1 and rec.stats["n_corners"] > 0
         assert 0 <= rec.stats["median_px"] < 1.0

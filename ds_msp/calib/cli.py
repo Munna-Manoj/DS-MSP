@@ -52,12 +52,13 @@ def _write_record(cfg: CalibConfig, result, files, w: int, h: int) -> str:
     There is no held-out check in this run, so the record is ``provisional``."""
     from dataclasses import asdict
 
+    from .config import charuco_detector
     from ..io.intrinsics_record import (FILE_NAME, IntrinsicsRecord, source_commit,
                                         write_intrinsics_record)
 
     board = asdict(cfg.board)
-    detector = {"tuned": bool(cfg.board.tuned), "legacy": bool(cfg.board.legacy)} \
-        if cfg.board.type == "charuco" else {}
+    detector = {"charuco_detector": charuco_detector(cfg.board),
+                "legacy": bool(cfg.board.legacy)} if cfg.board.type == "charuco" else {}
     stats = {"mean_px": result["mean_px"], "median_px": result["median_px"],
              "p95_px": result["p95_px"], "rms_px": result["rms_px"],
              "n_frames": result["n_images_detected"], "n_corners": result["n_obs"]}
