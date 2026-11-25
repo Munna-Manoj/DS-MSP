@@ -670,6 +670,11 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig
         raise ValueError("uncertainty_gate: refuse (and profile: production) needs "
                          "max_rotation_sigma_deg and max_centre_sigma")
     cfg.structure_mode = resolve_structure_mode(cfg.structure_mode, cfg.refine_structure)
+    if cfg.structure_mode == "free" and cfg.number_board < 2:
+        # The solver only runs per-corner refinement on a multi-board target; on one board it
+        # would do nothing, without a word.
+        raise ValueError("structure_mode free moves each corner of a multi-board target; with "
+                         "one board use bend (measures the board's bow) or rigid")
     if cfg.structure_prior_sigma is not None:
         cfg.structure_prior_sigma = float(cfg.structure_prior_sigma)
         if not np.isfinite(cfg.structure_prior_sigma) or cfg.structure_prior_sigma <= 0:
