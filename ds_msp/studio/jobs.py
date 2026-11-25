@@ -544,17 +544,24 @@ def _last_line(lines: Sequence[str]) -> Optional[str]:
 LENS_KINDS = ("estimate", "saved", "file")
 
 
+#: Detector settings a rig config may not know yet, and the value that changes nothing.
+_DETECTOR_KEYS = {"charuco_detector": "standard", "charuco_tuned": False}
+
+
 def _rig_detector(values: Dict[str, Any]) -> tuple:
-    """``charuco_tuned`` passes through when this DS-MSP's rig config knows it. An older rig
-    config without it refuses a request to switch it on, rather than quietly ignoring it."""
+    """The ChArUco detector choice (``charuco_detector``) passes through when this DS-MSP's rig
+    config knows it. A rig config without it refuses any other than the standard detector,
+    rather than quietly running a different one than the user chose."""
     values = dict(values)
-    if "charuco_tuned" not in values or "charuco_tuned" in configio.PROPERTIES:
-        return values, []
-    wanted = values.pop("charuco_tuned")
-    if wanted in (True, "true", "1", 1):
-        return values, [{"key": "charuco_tuned",
-                         "message": "this DS-MSP version cannot use the tuned detector for a rig"}]
-    return values, []
+    problems = []
+    for key, plain in _DETECTOR_KEYS.items():
+        if key not in values or key in configio.PROPERTIES:
+            continue
+        wanted = values.pop(key)
+        if str(wanted).strip().lower() not in (str(plain).lower(), "0", ""):
+            problems.append({"key": key, "message": "this DS-MSP version can only use the "
+                             "standard corner detector for a rig"})
+    return values, problems
 
 
 def check_lens_sources(sources: Any, values: Dict[str, Any]) -> tuple:

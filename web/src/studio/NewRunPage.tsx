@@ -14,7 +14,10 @@ import { readMarked, viewWords, writeMarked } from "./marks";
 import { int, num, when } from "./format";
 import { BoardStep, PhotoThumb } from "./setup/BoardStep";
 import { CameraStep, chosenFor, lensFields, type CameraInfo, type LensMode, type Typed } from "./setup/CameraStep";
-import { choiceCard, Explain, Mono, NumberBox, Part, Step, STEP_WORD } from "./setup/kit";
+import { choiceCard, Explain, Mono, NumberBox, Part, Step, STEP_WORD, Toggle } from "./setup/kit";
+import { KindStrip } from "./setup/KindStrip";
+import { LensSources, sourcesPayload, type Sources } from "./setup/LensSources";
+import { DetectorChoice } from "./setup/DetectorChoice";
 import { LineupStep } from "./setup/LineupStep";
 import { Settings, settingsChanged } from "./setup/Settings";
 import { StepDot, Tracker, type StepId, type TrackedStep } from "./setup/Tracker";
@@ -35,7 +38,7 @@ type Source = "photos" | "config" | "detections" | "result";
 
 // Each icon is drawn on a 24 x 24 grid with the current text colour.
 const SOURCES: { id: Source; title: string; text: string; icon: string }[] = [
-  { id: "photos", title: "My photos", text: "A folder of photos of the board, one subfolder per camera.",
+  { id: "photos", title: "My photos", text: "Photos of the board: one folder for one camera, or one subfolder per camera.",
     icon: "M3 7a2 2 0 0 1 2-2h3l1.5-2h5L16 5h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" },
   { id: "config", title: "A settings file", text: "A calib_param.yml you already have. It fills in the steps for you.",
     icon: "M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM14 2v5h5M8 12h8M8 16h6" },
@@ -54,7 +57,8 @@ const KEY_STEP: Record<string, StepId> = Object.fromEntries([
   ...["profile", "max_rotation_sigma_deg", "max_centre_sigma"].map((k) => [k, "rules"]),
   ["name", "start"],
 ]) as Record<string, StepId>;
-const stepOfKey = (key: string): StepId => KEY_STEP[key] ?? "more";
+const stepOfKey = (key: string): StepId =>
+  KEY_STEP[key] ?? (key.startsWith("lens_sources") ? "lens" : key.startsWith("charuco_") ? "board" : "more");
 
 function defaultName(): string {
   const d = new Date();
@@ -86,6 +90,9 @@ export function NewRunPage({ from }: { from?: string }) {
   const [lens, setLens] = useState<IntrinsicsScan | null>(null);
   const [lensMode, setLensMode] = useState<LensMode>("auto");
   const [typed, setTyped] = useState<Typed>({});
+  // each camera's starting lens, when the lens values are worked out here (ADR-0037)
+  const [sources, setSources] = useState<Sources>({});
+  const [sourceFiles, setSourceFiles] = useState<Record<string, IntrinsicsScan>>({});
   const [lineupBusy, setLineupBusy] = useState(false);
   const [lineupError, setLineupError] = useState<string | null>(null);
   // The folders of the lineup being changed, so changing it starts from what was chosen.
@@ -139,6 +146,17 @@ export function NewRunPage({ from }: { from?: string }) {
     const pattern = payloadRef.current.frame_pattern;
     api.scanPhotos(path, prefix, typeof pattern === "string" && pattern ? pattern : undefined).then(
       (doc) => {
+        // photos kept directly in the chosen folder: that folder is one camera
+        if (doc.number_camera === 0 && (doc.direct_images ?? 0) > 0 && !doc.folders.some((f) => f.images > 0)) {
+          api.stageLineup(path, ["."]).then(
+            (staged) => {
+              setValues((old) => ({ ...old, root_path: staged.root_path }));
+              runScanRef.current(staged.root_path);
+            },
+            (e: Error) => { setScanning(false); setScan(doc); setScanError(e.message); },
+          );
+          return;
+        }
         setScan(doc);
         setScanning(false);
         setValues((old) => {
@@ -154,6 +172,9 @@ export function NewRunPage({ from }: { from?: string }) {
       (e: Error) => { setScanning(false); setScan(null); setScanError(e.message); },
     );
   }, []);
+
+  const runScanRef = useRef(runScan);
+  runScanRef.current = runScan;
 
   const loadDetections = useCallback((path: string) => {
     setFileError(null);
@@ -223,6 +244,7 @@ export function NewRunPage({ from }: { from?: string }) {
     setLens(null);
     setLensMode("auto");
     setTyped({});
+    setSources({});
     setNotice(`${label}${ignored.length ? ` Keys DS-MSP does not use were left out: ${ignored.join(", ")}.` : ""}`);
     const detections = typeof next.keypoints_path === "string" && next.keypoints_path !== "";
     setSource(detections ? "detections" : "photos");
@@ -267,8 +289,10 @@ export function NewRunPage({ from }: { from?: string }) {
     if (nCam) out.number_camera = nCam;
     if (models.length) out.camera_models = models.slice(0, nCam || models.length);
     if (out.profile === "production") out.fix_intrinsic = true;   // strict: lens values are never computed
+    const given = lensMode === "auto" ? sourcesPayload(sources, nCam) : undefined;
+    if (given) out.lens_sources = given;
     return out;
-  }, [values, models, nCam]);
+  }, [values, models, nCam, lensMode, sources]);
   payloadRef.current = payload;
 
   // Complete, valid typed values for every camera, or null.
@@ -429,6 +453,7 @@ export function NewRunPage({ from }: { from?: string }) {
       if (Number.isInteger(k)) setRoot(k);
       setStartRef(ref);
       setLastLineup(null);
+      setSources({});
       runScan(path);
     }
   }
@@ -484,7 +509,17 @@ export function NewRunPage({ from }: { from?: string }) {
       );
     } else if (key === "@detections") loadDetections(path);
     else if (key === "@lens") loadLens(path);
-    else set(key, path);
+    else if (key.startsWith("@source:")) {
+      const k = Number(key.slice(8));
+      setFileError(null);
+      api.sourceIntrinsics(path).then(
+        (doc) => {
+          setSourceFiles((old) => ({ ...old, [doc.path]: doc }));
+          setSources((old) => ({ ...old, [k]: { camera: k, kind: "file", path: doc.path, index: doc.cameras[0]?.index ?? 0 } }));
+        },
+        (e: Error) => setFileError({ where: "lens", message: e.message }),
+      );
+    } else set(key, path);
   }
 
   function begin(next: Source) {
@@ -570,6 +605,10 @@ export function NewRunPage({ from }: { from?: string }) {
   const sized = values.square_size != null;
   const blocking = pending ? [] : scan?.problems ?? [];
   const keeps = production || values.fix_intrinsic === true;
+  // per-camera starting lenses: which cameras still need one chosen, and whether all have one
+  const sourceList = lensMode === "auto" ? Array.from({ length: nCam }, (_, k) => sources[k] ?? { camera: k, kind: "estimate" as const }) : [];
+  const unchosen = sourceList.filter((s) => s.kind !== "estimate" && !s.path).map((s) => s.camera);
+  const allGiven = sourceList.length > 0 && sourceList.every((s) => s.kind !== "estimate" && !!s.path);
   const limitsMissing = production && (values.max_rotation_sigma_deg == null || values.max_centre_sigma == null);
   // Everything that stops a run, by step, in the order of the page. The server checks the same again.
   const need: { step: StepId; text: string }[] = [
@@ -577,7 +616,10 @@ export function NewRunPage({ from }: { from?: string }) {
     ...(!pending && !photosReady ? [{ step: "data" as const, text: source === "detections" ? "Choose the corners file" : "Choose the folder with your photos" }] : []),
     ...(blocking.length ? [{ step: "data" as const, text: "Fix the problems with the photos" }] : []),
     ...(!sized ? [{ step: "board" as const, text: "Enter the size of one square" }] : []),
+    ...(unchosen.length ? [{ step: "lens" as const, text: `Choose the starting lens of ${unchosen.map((c) => `camera ${c}`).join(", ")}` }] : []),
     ...(nCam > 0 && lensMode === "typed" && !typedCams ? [{ step: "lens" as const, text: "Fill in every value on each camera's card" }]
+      : nCam > 0 && keeps && lensMode === "auto" && !production && !allGiven ? [{ step: "lens" as const, text: "Keeping lenses fixed needs a starting lens for every camera" }]
+      : nCam > 0 && keeps && lensMode === "auto" && !production && allGiven ? []
       : nCam > 0 && keeps && !values.cam_params_path ? [{ step: "lens" as const, text: production ? "Strict checking needs your lens values: choose a file or type them in" : "Choose the lens file, or type the values in" }]
       : nCam > 0 && keeps && lens && lens.cameras.length < nCam ? [{ step: "lens" as const, text: "Lens values are needed for every camera" }] : []),
     ...(limitsMissing ? [{ step: "rules" as const, text: "Strict checking needs both precision limits" }] : []),
@@ -587,7 +629,11 @@ export function NewRunPage({ from }: { from?: string }) {
   const ready = missing.length === 0 && !scanning;
   const shownRoot = scan?.lineup?.root ?? rootPath;
   const opensAt = startRef ?? (anywhere && shownRoot ? `abs:${shownRoot}` : null);
-  const originOf = (camera: string) => scan?.lineup?.cameras.find((c) => c.camera === camera)?.folder ?? null;
+  const originOf = (camera: string) => {
+    const f = scan?.lineup?.cameras.find((c) => c.camera === camera)?.folder ?? null;
+    return f === "." ? scan?.lineup?.root.split("/").filter(Boolean).pop() ?? f : f;
+  };
+  const oneFolder = scan?.lineup?.cameras.length === 1 && scan.lineup.cameras[0].folder === ".";
   const photoSource = source === "photos" && rootPath && scan?.number_camera ? { root: rootPath, prefix: scan.cam_prefix } : null;
   const cameras: CameraInfo[] = Array.from({ length: nCam }, (_, k) => {
     const d = kp?.cameras.find((x) => x.index === k);
@@ -695,6 +741,13 @@ export function NewRunPage({ from }: { from?: string }) {
       </header>
 
       {!started && (
+        <section className="grid gap-2" aria-label="What Studio calibrates">
+          <h2 className="text-xl font-semibold tracking-tight">One camera, a stereo pair or a whole rig</h2>
+          <KindStrip n={0} />
+        </section>
+      )}
+
+      {!started && (
         <section className="rounded-2xl bg-s-surface border border-s-rule shadow-[0_1px_2px_rgb(15_23_42/0.06),0_8px_24px_rgb(15_23_42/0.06)] overflow-hidden">
           <header className="px-5 sm:px-6 py-4 bg-s-accent-soft border-b border-s-accent/20">
             <h2 className="text-xl font-semibold tracking-tight">What do you have?</h2>
@@ -790,11 +843,12 @@ export function NewRunPage({ from }: { from?: string }) {
               )}
             </Step>
           ) : (
-            <Step n={1} of={6} title="Your photos" lead="The folder with one subfolder per camera." state={stepOf("data").state} active={at("data")} footer={stepNav("data")}>
+            <Step n={1} of={6} title="Your photos" lead="One folder of photos for one camera, or one subfolder per camera." state={stepOf("data").state} active={at("data")} footer={stepNav("data")}>
+              {!rootPath && !scanning && <KindStrip n={0} />}
               {!rootPath && !scanning && (
                 <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_auto] items-center">
                   <div className="grid gap-3">
-                    <Explain>Choose the folder, on the computer running Studio, that holds one subfolder per camera. Photos taken at the same moment have the same number in their file name.</Explain>
+                    <Explain>Choose the folder, on the computer running Studio, that holds one subfolder per camera. Photos taken at the same moment have the same number in their file name. For one camera, a folder that holds its photos directly works too.</Explain>
                     <Button kind="primary" className="justify-self-start min-h-12 !text-base px-5" onClick={() => setPicker({ mode: "folder", key: "root_path", title: "Folder with the photos" })}>Choose the photo folder</Button>
                   </div>
                   <pre className="font-studio-mono text-sm leading-relaxed text-s-muted bg-s-sunken rounded-lg px-4 py-3" aria-label="Example folder layout">{"my_rig/\n├─ Cam_001/\n│   ├─ 0001.png\n│   └─ 0002.png\n└─ Cam_002/\n    ├─ 0001.png\n    └─ 0002.png"}</pre>
@@ -810,10 +864,12 @@ export function NewRunPage({ from }: { from?: string }) {
               {scanning && <Loading what="the folder" />}
               {scanError && <ErrorBox title="Could not look at this folder" detail={scanError} />}
               {pending && scan && <LineupStep key={rootPath} root={rootPath} folders={scan.folders} previous={lastLineup} onApply={applyLineup} busy={lineupBusy} error={lineupError} />}
-              {scan?.lineup && <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><Explain>Your folders are linked under the names below and were not changed.</Explain><Button kind="quiet" onClick={() => changeLineup(scan.lineup!.root)}>Change which folder is which camera</Button></div>}
+              {scan?.lineup && !oneFolder && <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><Explain>Your folders are linked under the names below and were not changed.</Explain><Button kind="quiet" onClick={() => changeLineup(scan.lineup!.root)}>Change which folder is which camera</Button></div>}
+              {oneFolder && <Explain>The photos are all in one folder, so they are one camera. The folder is linked as Cam_001 and was not changed.</Explain>}
               {scan?.notes.map((n) => <Callout key={n} tone="info">{n}</Callout>)}
               {scan && !pending && scan.number_camera > 0 && (
                 <>
+                  <KindStrip n={scan.number_camera} />
                   <Callout tone={blocking.length ? "warn" : "ok"}
                     title={`Found ${scan.number_camera} camera${scan.number_camera === 1 ? "" : "s"} and ${int(scan.cameras.reduce((a, c) => a + c.images, 0))} photos`}>
                     {scan.number_camera > 1 && <>{int(scan.shared_frames)} moments were photographed by two or more cameras at once.</>}
@@ -909,6 +965,20 @@ export function NewRunPage({ from }: { from?: string }) {
               defaults={{ nx: Number(props.number_x_square.default), ny: Number(props.number_y_square.default), size: Number(props.square_size.default),
                 ls: Number(props.length_square.default), lm: Number(props.length_marker.default), shape: String(props.structure_mode.default) }}
               check={board} onCheck={runBoardCheck} checkBusy={boardBusy} checkError={boardError} problemOf={problemOf} />
+            {(props.charuco_detector || props.charuco_legacy) && (
+              <Part>
+                <div className="text-base font-semibold">Corner detection</div>
+                {props.charuco_detector && <DetectorChoice value={String(values.charuco_detector ?? props.charuco_detector.default ?? "refined")}
+                  onChange={(v) => set("charuco_detector", v)} cameras={nCam} problem={problemOf("charuco_detector")} />}
+                {props.charuco_legacy && (
+                  <div className="grid gap-1">
+                    <Toggle id="charuco_legacy" on={values.charuco_legacy != null ? values.charuco_legacy === true : props.charuco_legacy.default === true}
+                      onChange={(v) => set("charuco_legacy", v)}>Board made with OpenCV before 4.7</Toggle>
+                    <Explain>Only matters for a board with an even number of square rows. If the board check finds no corners, try switching it.</Explain>
+                  </div>
+                )}
+              </Part>
+            )}
           </Step>
 
           {/* 3 ---------------------------------------------------------------------------- */}
@@ -927,6 +997,12 @@ export function NewRunPage({ from }: { from?: string }) {
                   lensReading={reading?.where === "lens" ? reading.name : null}
                   fixed={keeps} onFixed={(v) => set("fix_intrinsic", v ? true : "")}
                   problem={problemOf("camera_models") ?? problemOf("cam_params_path")} lensProblem={problemOf("fix_intrinsic")} />}
+            {nCam > 0 && lensMode === "auto" && !production && (
+              <LensSources n={nCam} sizes={cameras.map((c) => [c.width, c.height] as const)} sources={sources} onChange={(s) => { setSources(s); setProblems((old) => old.filter((p) => !p.key.startsWith("lens_sources") && p.key !== "fix_intrinsic")); }}
+                fixed={values.fix_intrinsic === true} onFixed={(v) => set("fix_intrinsic", v ? true : "")}
+                onBrowse={(k) => setPicker({ mode: "file", key: `@source:${k}`, title: `Choose a calibration file for camera ${k}` })}
+                files={sourceFiles} problem={problemOf("fix_intrinsic") ?? problems.find((p) => p.key.startsWith("lens_sources"))?.message ?? null} />
+            )}
           </Step>
 
           {/* 4 ---------------------------------------------------------------------------- */}
@@ -949,7 +1025,7 @@ export function NewRunPage({ from }: { from?: string }) {
               })}
             </div>
             {problemOf("profile") && <div className="text-[15px] font-medium text-s-bad" role="alert">{problemOf("profile")}</div>}
-            <Part>
+            {nCam !== 1 && <Part>
               <div className="text-base font-semibold">How precisely must the cameras be known? {production ? <span className="text-s-bad">Needed for strict checking.</span> : <span className="font-normal text-s-muted">Optional.</span>}</div>
               <Explain>Between any two cameras, Studio estimates how uncertain their angle and their distance are. {production ? "A result less certain than these limits is refused." : "With limits, the result warns when a pair is less certain than you need."} The result page shows how close you came and what more photos would do.</Explain>
               <div className="flex flex-wrap gap-x-8 gap-y-4">
@@ -964,12 +1040,12 @@ export function NewRunPage({ from }: { from?: string }) {
                   {problemOf("max_centre_sigma") && <span className="text-[15px] font-medium text-s-bad" role="alert">{problemOf("max_centre_sigma")}</span>}
                 </label>
               </div>
-            </Part>
+            </Part>}
           </Step>
 
           {/* 5 ---------------------------------------------------------------------------- */}
           <Step n={5} of={6} title="More settings" lead="Optional. A normal calibration needs none of these." state={stepOf("more").state} active={at("more")} footer={stepNav("more")}>
-            <Settings schema={schema} values={values} problems={problems} set={set} source={source} strict={production}
+            <Settings schema={schema} values={values} problems={problems} set={set} source={source} strict={production} single={nCam === 1}
               refRun={from && fromName ? { id: from, name: fromName }
                 : source === "photos" && hist?.runs.length ? { id: hist.runs[0].id, name: hist.runs[0].name } : null}
               onBrowse={(key) => setPicker({ mode: "file", key, title: "Choose the file" })} />

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { href } from "../router";
 import { api, type JobBrief, type RunSummary } from "./api";
-import { int, num, when } from "./format";
+import { int, kindOf, num, when } from "./format";
 import { FolderPicker } from "./FolderPicker";
 import { Badge, Button, ErrorBox, Loading } from "./ui";
 
@@ -125,6 +125,7 @@ export function RunsPage() {
               <tr className="text-left text-s-faint text-xs uppercase tracking-wide border-b border-s-rule">
                 <th className="px-4 py-2.5 font-medium">Result</th>
                 <th className="px-4 py-2.5 font-medium">Created</th>
+                <th className="px-4 py-2.5 font-medium">Kind</th>
                 <th className="px-4 py-2.5 font-medium text-right">Cameras</th>
                 <th className="px-4 py-2.5 font-medium">Lens models</th>
                 <th className="px-4 py-2.5 font-medium text-right">Typical error</th>
@@ -142,6 +143,7 @@ export function RunsPage() {
                       </a>
                     </td>
                     <td className="px-4 py-3 text-s-muted whitespace-nowrap">{when(r.created_utc)}</td>
+                    <td className="px-4 py-3">{r.n_cameras ? <Badge tone="plain">{kindOf(r.n_cameras).short}</Badge> : "—"}</td>
                     <td className="px-4 py-3 text-right tnum">{int(r.n_cameras)}</td>
                     <td className="px-4 py-3 text-s-muted">{(r.models ?? []).join(", ") || "—"}</td>
                     <td className="px-4 py-3 text-right tnum whitespace-nowrap">

@@ -3,7 +3,7 @@ import { href } from "../router";
 import { api, type ExportSummary, type RunDoc } from "./api";
 import { ExportsPanel } from "./ExportsPanel";
 import { CameraDetail } from "./CameraDetail";
-import { int, px, when } from "./format";
+import { int, kindOf, px, when } from "./format";
 import { LinksTable } from "./LinksTable";
 import { PrecisionCard } from "./PrecisionCard";
 import { cameraStatus, camIds, STATE_TONE, type CamStatus } from "./status";
@@ -11,8 +11,9 @@ import { Actions } from "./Actions";
 import { Evidence } from "./Evidence";
 import { BoardFlatness, BowFinding } from "./BoardFlatness";
 import { TechDetails } from "./TechDetails";
+import { Undistorted } from "./Undistorted";
 import { Stage } from "./stage/Stage";
-import { Card, ErrorBox, Loading, Note } from "./ui";
+import { Badge, Card, ErrorBox, Loading, Note } from "./ui";
 
 export function RunPage({ id, cam }: { id: string; cam?: string }) {
   const [doc, setDoc] = useState<RunDoc | null>(null);
@@ -39,6 +40,7 @@ export function RunPage({ id, cam }: { id: string; cam?: string }) {
       </main>
     );
 
+  const nCam = statuses.length;
   const firstAttention = statuses.find((s) => s.state !== "accept")?.id;
   const selected = cam ?? firstAttention ?? statuses[0]?.id ?? "0";
   return (
@@ -50,16 +52,17 @@ export function RunPage({ id, cam }: { id: string; cam?: string }) {
       <PrecisionCard doc={doc} runId={id} />
       <Stage doc={doc} runId={id} cam={selected} statuses={statuses} />
       <CameraDetail doc={doc} cam={selected} status={statuses.find((s) => s.id === selected)} />
+      <Undistorted runId={id} cam={selected} />
       <RunExports id={id} />
       <details className="rounded-lg border border-s-rule bg-s-surface group">
         <summary className="cursor-pointer px-4 py-3.5 flex flex-wrap items-baseline gap-3">
           <h2 className="text-[15px] font-semibold">All the numbers</h2>
-          <span className="text-xs text-s-muted">Error charts, camera pairs, board flatness, solver stages and files</span>
+          <span className="text-xs text-s-muted">Error charts, {nCam > 1 ? "camera pairs, " : ""}board flatness, solver stages and files</span>
         </summary>
         <div className="px-4 pb-4 grid gap-5">
           <Evidence runId={id} cam={selected} available={!!doc.has_diagnostics} />
           <BoardFlatness doc={doc} />
-          <LinksTable doc={doc} />
+          {nCam > 1 && <LinksTable doc={doc} />}
           <SetAside doc={doc} />
           <TechDetails doc={doc} />
         </div>
@@ -75,7 +78,10 @@ function TitleRow({ doc, runId }: { doc: RunDoc; runId: string }) {
     <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
       <div className="grid gap-1 min-w-0">
         <a href={href({ page: "runs" })} className="text-xs text-s-accent hover:underline">← All results</a>
-        <h1 className="text-2xl font-semibold break-all">{doc.summary.path || doc.name}</h1>
+        <h1 className="text-2xl font-semibold break-all flex flex-wrap items-center gap-3">
+          {doc.summary.path || doc.name}
+          <Badge tone="info">{kindOf(cap?.n_cameras ?? doc.report.intrinsics?.length).short}</Badge>
+        </h1>
       </div>
       <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-s-muted ml-auto">
         <div><dt className="inline text-s-faint">Created </dt><dd className="inline">{when(doc.summary.created_utc)}</dd></div>
@@ -119,7 +125,7 @@ function Banner({ doc, statuses }: { doc: RunDoc; statuses: CamStatus[] }) {
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h2 className={`text-lg font-semibold ${ink}`}>{v?.headline ?? "Calibration result"}</h2>
         <span className="text-sm text-s-muted">
-          {ready} of {statuses.length} cameras ready · typical error {px(doc.report.overall_errors_px?.median)}, 95% under{" "}
+          {statuses.length === 1 ? (ready ? "Camera ready" : "Camera needs attention") : `${ready} of ${statuses.length} cameras ready`} · typical error {px(doc.report.overall_errors_px?.median)}, 95% under{" "}
           {px(doc.report.overall_errors_px?.p95)}
         </span>
       </div>

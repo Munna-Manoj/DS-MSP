@@ -103,15 +103,16 @@ def test_an_estimated_camera_cannot_be_kept_fixed(keypoints, resolver, tmp_path)
     assert resolver and (tmp_path / "mixed" / "starting_lenses.yml").is_file()
 
 
-def test_tuned_rig_detection_follows_the_rig_config(keypoints, monkeypatch, tmp_path):
+def test_the_rig_detector_choice_follows_the_rig_config(keypoints, monkeypatch, tmp_path):
     root, values = keypoints
     mgr = JobManager([tmp_path, root], python=_quiet_python(tmp_path))
-    if "charuco_tuned" not in configio.PROPERTIES:
+    if "charuco_detector" not in configio.PROPERTIES:
         with pytest.raises(JobError) as exc:
-            mgr.submit(0, "tuned", dict(values, charuco_tuned=True))
-        assert exc.value.problems[0]["key"] == "charuco_tuned"
-        mgr.submit(0, "plain", dict(values, charuco_tuned=False))   # off: nothing to refuse
-        monkeypatch.setitem(configio.PROPERTIES, "charuco_tuned",
-                            {"type": "boolean", "x-group": "Board"})
-    mgr.submit(0, "tuned", dict(values, charuco_tuned=True))
-    assert 'charuco_tuned: "true"' in (tmp_path / "tuned" / configio.CONFIG_NAME).read_text()
+            mgr.submit(0, "refined", dict(values, charuco_detector="refined"))
+        assert exc.value.problems[0]["key"] == "charuco_detector"
+        mgr.submit(0, "plain", dict(values, charuco_detector="standard"))   # nothing to refuse
+        monkeypatch.setitem(configio.PROPERTIES, "charuco_detector",
+                            {"type": "string", "enum": ["standard", "refined", "edge"],
+                             "x-group": "boards"})
+    mgr.submit(0, "refined", dict(values, charuco_detector="refined"))
+    assert 'charuco_detector: "refined"' in (tmp_path / "refined" / configio.CONFIG_NAME).read_text()
