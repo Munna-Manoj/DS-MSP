@@ -247,11 +247,11 @@ export function Stage({ doc, runId, cam, statuses }: {
                   <p className="text-xs text-slate-400 leading-relaxed">Position and angles are of {camName(other)} seen from {camName(cam)}: x right, y down, z forward.</p>
                 </>
               )}
-              <Control label={wobble > 0 ? `Uncertainty shown ×${wobble}` : "Show the uncertainty"}
+              {!single && <Control label={wobble > 0 ? `Uncertainty shown ×${wobble}` : "Show the uncertainty"}
                 help="Each camera sways by how unsure its position and angle are, enlarged by this factor so you can see it. The reference camera stands still: every other camera is measured from it.">
                 <input type="range" min={0} max={4} step={0.02} value={wobble > 0 ? Math.log10(wobble) : 0} aria-label="Uncertainty magnification"
                   onChange={(e) => { const v = Number(e.target.value); setWobble(v <= 0.01 ? 0 : Math.round(10 ** v)); }} className="w-full accent-amber-400" />
-              </Control>
+              </Control>}
               <UnitPicker unit={unit} onChange={setUnit} />
             </>
           )}

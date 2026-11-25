@@ -116,3 +116,13 @@ def test_the_rig_detector_choice_follows_the_rig_config(keypoints, monkeypatch, 
                              "x-group": "boards"})
     mgr.submit(0, "refined", dict(values, charuco_detector="refined"))
     assert 'charuco_detector: "refined"' in (tmp_path / "refined" / configio.CONFIG_NAME).read_text()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="uses a shell script as the interpreter")
+def test_saved_lenses_on_a_version_without_the_resolver_are_refused(keypoints, monkeypatch, tmp_path):
+    root, values = keypoints
+    monkeypatch.setitem(sys.modules, "ds_msp.rig.lens_sources", None)     # import fails
+    mgr = JobManager([tmp_path, root], python=_quiet_python(tmp_path))
+    with pytest.raises(JobError) as exc:
+        mgr.submit(0, "old", dict(values, lens_sources=[{"camera": 0, "kind": "saved", "path": "/r/i.json"}]))
+    assert exc.value.problems[0]["key"] == "lens_sources" and not (tmp_path / "old").exists()
