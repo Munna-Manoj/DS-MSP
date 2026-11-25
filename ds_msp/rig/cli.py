@@ -53,7 +53,8 @@ from .pipeline import calibrate_scenario, random_model_assignment
 
 def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_path,
                           audit=None, certificate=None, covariance=None, metrics=None,
-                          output_paths=None, manifest=None, lens=None, crossval=None):
+                          output_paths=None, manifest=None, lens=None, crossval=None,
+                          detector=None):
     """Shared tail for both entry points: assemble the full calibration deliverable ONCE
     (:func:`ds_msp.rig.report.full_report_data` — capture summary, error distributions +
     training-fit verdict, calibrated intrinsics/extrinsics with 1σ when covariance is on,
@@ -82,7 +83,7 @@ def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_
                                 metrics=metrics, audit=audit, certificate=certificate,
                                 lens=lens, crossval=crossval,
                                 covariance=covariance, provenance=prov.summary(manifest),
-                                output_files=files)
+                                output_files=files, detector=detector)
     print()
     print(rpt.render_full_report(data))
     if html_path:
@@ -138,6 +139,8 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
                                  covariance=res.get("covariance"),
                                  metrics=res.get("metrics"),
                                  output_paths=res.get("paths"), manifest=manifest,
+                                 detector={"tuned": bool(cfg.charuco_tuned),
+                                           "legacy": bool(cfg.charuco_legacy)},
                                  lens=res.get("lens"), crossval=res.get("crossval"))
     res["exit_code"] = code
     return res
@@ -218,7 +221,9 @@ def main():
     ap.add_argument("--set", action="append", metavar="KEY=VALUE",
                     help="override a config value (repeatable), e.g. --set save_path=/abs/out")
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--model", default="radtan", help="one model for all cameras")
+    g.add_argument("--model", default=None,
+                   help="one model for all cameras (default radtan; scenario runs only -- "
+                        "with --config set camera_models in the file or with --set)")
     g.add_argument("--models", help="comma-separated model per camera (cam 0,1,2,...)")
     g.add_argument("--random", choices=["pinhole", "fisheye"],
                    help="assign a random valid model per camera")
@@ -271,6 +276,11 @@ def main():
         return
 
     if args.config:
+        if args.model or args.models or args.random:
+            # The config's camera_models decides the lenses; a model flag here used to be
+            # dropped without a word.
+            ap.error("--model/--models/--random do not apply with --config: set camera_models "
+                     "in the config file or pass --set camera_models=a,b,c")
         sets = list(args.set or [])
         if args.quiet:
             sets.append("verbose=false")
@@ -283,6 +293,8 @@ def main():
         raise SystemExit(res["exit_code"])
     if not args.scenario:
         ap.error("provide a scenario directory or --config calib_param.yml")
+    if args.model is None:
+        args.model = "radtan"
     if args.fix_intrinsics and not os.path.isfile(os.path.join(
             args.scenario, "Results", "calibrated_cameras_data.yml")):
         ap.error("--fix-intrinsics needs Results/calibrated_cameras_data.yml "

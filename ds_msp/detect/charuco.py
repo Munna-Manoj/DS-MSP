@@ -107,10 +107,17 @@ def make_detectors(specs: List[BoardSpec], *, legacy: bool = True, tuned: bool =
     not two — the board-edge corners), and per-marker ``CORNER_REFINE_SUBPIX``. On the real
     8-camera rig it lifts the corner count ~24% (e.g. the 640px fisheyes 87/558 → 397/971).
 
-    **It is OFF by default because, measured on that rig, the extra corners HURT accuracy**:
-    the recovered corners are the strongly-distorted wide-fisheye *edge* corners, which are
-    noisier — reprojection RMS rose 0.61→0.89 px. Turn it on only for a near-pinhole / mild-
-    distortion rig, or when corner coverage (not accuracy) is the binding constraint."""
+    Measured 2026-11-25 on the MC-Calib sample dataset: on its fisheye cameras the recall of
+    corners beyond 0.8 of the image radius rose from 0.24 to 0.96 with ``tuned`` while the
+    KB median reprojection moved 0.286→0.292 px. The single-camera default is therefore on
+    (:data:`ds_msp.calib.config.CHARUCO_TUNED_DEFAULT`).
+
+    Historical note, not re-measured: an earlier run on the real 8-camera rig saw in-sample
+    reprojection RMS rise 0.61→0.89 px with ``tuned``; the recovered corners are the strongly
+    distorted wide-fisheye edge corners, so that RMS is over a larger, harder corner set. The
+    rig default stays off until a rig measurement lands
+    (:data:`ds_msp.rig.config_schema.RIG_CHARUCO_TUNED_DEFAULT`). This function's own default
+    is ``False``; workflows pass their setting explicitly."""
     dictionary = cv2.aruco.getPredefinedDictionary(_DICT)
     detectors, offset = [], 0
     for spec in specs:
@@ -256,16 +263,17 @@ _IMG_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
 _TLS = threading.local()
 
 
-def _thread_detectors(specs: List[BoardSpec], legacy: bool):
+def _thread_detectors(specs: List[BoardSpec], legacy: bool, tuned: bool = False):
     """One detector set per worker thread, built once and reused across that thread's images
     (``CharucoDetector`` construction is non-trivial; per-image rebuilds would dominate) —
     same idea as ``rig/reconstruct.py::_thread_detectors``, mirrored here rather than shared
     because that module builds board-level (object-free) detectors while this one detects
     straight onto a known fused :class:`Object3D`."""
     d = getattr(_TLS, "dets", None)
-    if d is None or _TLS.key != (id(specs), legacy):
-        d = make_detectors(specs, legacy=legacy)
-        _TLS.dets, _TLS.key = d, (id(specs), legacy)
+    key = (id(specs), legacy, tuned)
+    if d is None or _TLS.key != key:
+        d = make_detectors(specs, legacy=legacy, tuned=tuned)
+        _TLS.dets, _TLS.key = d, key
     return d
 
 
@@ -297,7 +305,7 @@ def _detect_one_image(cam_id: int, path: str, obj: Object3D, min_corners: int, d
 def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id: int, *,
                   legacy: bool = True, min_corners: int = 4, pattern: str = "*",
                   progress_cb: Optional[Callable[[int, int, int, str], None]] = None,
-                  frame_pattern: Optional[str] = None) -> List[ObjectObs]:
+                  frame_pattern: Optional[str] = None, tuned: bool = False) -> List[ObjectObs]:
     """Detect ChArUco corners over every image in ``image_dir`` for one camera, sequentially.
 
     Returns one :class:`ObjectObs` per (frame, board), with ``point_rows`` indexing
@@ -308,9 +316,10 @@ def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id:
     per-image OpenCV detection pass is the part of a real calibration run that otherwise
     stays silent for minutes on a large image set. This is the single-camera building block;
     :func:`detect_rig` parallelizes across every camera's images at once rather than calling
-    this once per camera.
+    this once per camera. ``tuned`` selects the corner-recovering detector
+    (:func:`make_detectors`).
     """
-    detectors = make_detectors(specs, legacy=legacy)
+    detectors = make_detectors(specs, legacy=legacy, tuned=tuned)
     files = sorted(f for f in glob.glob(os.path.join(image_dir, pattern))
                    if f.lower().endswith(_IMG_EXT))
     n = len(files)
@@ -327,7 +336,8 @@ def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id:
 def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: Object3D, *,
                cam_prefix: str = "Cam_", legacy: bool = True, min_corners: int = 4,
                progress_cb: Optional[Callable[[int, int, int, str], None]] = None,
-               workers: Optional[int] = None, frame_pattern: Optional[str] = None
+               workers: Optional[int] = None, frame_pattern: Optional[str] = None,
+               tuned: bool = False
                ) -> Tuple[List[ObjectObs], Dict[int, Tuple[int, int]]]:
     """Detect over ``<root_path>/<cam_prefix><cam+1:03d>/`` for every camera (MC-Calib's
     1-indexed layout). Returns ``(object_obs, img_size_per_cam)``.
@@ -354,6 +364,8 @@ def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: 
     progress readout would show a strictly sequential "cam 0 done, then cam 1 starts, ..."
     sweep even though the underlying work is genuinely concurrent — measured, not assumed
     (``rig/reconstruct.py::detect_board_obs_images`` had the exact same bug).
+
+    ``tuned`` selects the corner-recovering detector (:func:`make_detectors`) for every camera.
     """
     cam_dirs: Dict[int, str] = {}
     for c in cam_ids:
@@ -387,7 +399,7 @@ def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: 
             with lock:                          # serialize both the counter and the write
                 seen[c] += 1
                 progress_cb(c, seen[c], counts[c], path)
-        detectors = _thread_detectors(specs, legacy)
+        detectors = _thread_detectors(specs, legacy, tuned)
         return (c, *_detect_one_image(c, path, obj, min_corners, detectors, frame_pattern))
 
     n_workers = (os.cpu_count() or 4) if workers is None else workers

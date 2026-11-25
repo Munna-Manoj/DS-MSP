@@ -456,16 +456,18 @@ def object_obs_from_board_obs_multi(board_obs: List[BoardObs], objects: List[Obj
 def reconstruct_from_images(root_path: str, cam_ids: List[int], specs: List[BoardSpec], *,
                             cam_prefix: str = "Cam_", legacy: bool = True,
                             min_corners: int = 6, init_models: Optional[Dict[int, object]] = None,
-                            progress_cb=None, frame_pattern: Optional[str] = None
+                            progress_cb=None, frame_pattern: Optional[str] = None,
+                            tuned: bool = False
                             ) -> Tuple[Object3D, List[ObjectObs], Dict[int, Tuple[int, int]]]:
     """Raw image folder -> ``(fused object, object_obs, img_size)`` for a multi-board rig.
     ``init_models`` resects boards with the native per-camera model (see
     :func:`reconstruct_object`) — needed for a wide-FOV fisheye rig. ``progress_cb`` is
-    forwarded to :func:`detect_board_obs_images` -- see its docstring."""
+    forwarded to :func:`detect_board_obs_images` -- see its docstring, as is ``tuned``
+    (:func:`ds_msp.detect.charuco.make_detectors`)."""
     board_obs, img_size = detect_board_obs_images(
         root_path, cam_ids, specs, cam_prefix=cam_prefix, legacy=legacy,
         min_corners=min_corners, progress_cb=progress_cb,
-        frame_pattern=frame_pattern)
+        frame_pattern=frame_pattern, tuned=tuned)
     obj = reconstruct_object(board_obs, specs, img_size, init_models=init_models)
     return obj, object_obs_from_board_obs(board_obs, obj), img_size
 
@@ -488,7 +490,7 @@ def reconstruct_objects_from_images(root_path: str, cam_ids: List[int], specs: L
                                     init_models: Optional[Dict[int, object]] = None,
                                     progress_cb=None, frame_pattern: Optional[str] = None,
                                     model_spec: Optional[Dict[int, object]] = None,
-                                    exclude: Optional[set] = None
+                                    exclude: Optional[set] = None, tuned: bool = False
                                     ) -> Tuple[List[Object3D], List[ObjectObs],
                                                Dict[int, Tuple[int, int]]]:
     """Raw image folder -> ``(objects, object_obs, img_size)`` for a multi-*object* rig,
@@ -496,11 +498,13 @@ def reconstruct_objects_from_images(root_path: str, cam_ids: List[int], specs: L
     analogue of :func:`reconstruct_from_images`. ``init_models`` resects boards with the
     native per-camera model; ``progress_cb`` is forwarded to :func:`detect_board_obs_images`.
     ``exclude`` (:func:`ds_msp.rig.exclude.parse_exclusions`) is a set of views or boards to
-    leave out before the target is built; the entries that matched are removed from it."""
+    leave out before the target is built; the entries that matched are removed from it.
+    ``tuned`` selects the corner-recovering detector
+    (:func:`ds_msp.detect.charuco.make_detectors`)."""
     board_obs, img_size = detect_board_obs_images(
         root_path, cam_ids, specs, cam_prefix=cam_prefix, legacy=legacy,
         min_corners=min_corners, progress_cb=progress_cb,
-        frame_pattern=frame_pattern)
+        frame_pattern=frame_pattern, tuned=tuned)
     if exclude:
         from .exclude import drop_board_obs
         board_obs, used = drop_board_obs(board_obs, exclude)

@@ -30,6 +30,11 @@ from .targets import AprilGridTarget
 
 _BOARD_TYPES = ("checkerboard", "charuco", "aprilgrid")
 
+#: Single-camera default for ``board.tuned`` (FR-CALIB-012): the corner-recovering ChArUco
+#: detector (:func:`ds_msp.detect.charuco.make_detectors`). Measured 2026-11-25 on the
+#: MC-Calib fisheye sample (recall beyond 0.8 of the image radius 0.24→0.96).
+CHARUCO_TUNED_DEFAULT = True
+
 
 @dataclass
 class BoardConfig:
@@ -53,7 +58,7 @@ class BoardConfig:
     length_square: float = 0.0                   # marker-generation square size; 0 -> square_size
     length_marker: float = 0.0                   # marker-generation inner marker size
     legacy: bool = True
-    tuned: bool = False
+    tuned: bool = CHARUCO_TUNED_DEFAULT
     min_corners: int = 4
 
     # checkerboard-only

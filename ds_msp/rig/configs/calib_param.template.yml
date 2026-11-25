@@ -35,6 +35,9 @@ number_x_square_per_board: []
 number_y_square_per_board: []
 square_size_per_board: []
 
+charuco_tuned: "false"       # "true": corner-recovering ChArUco detector (more corners near the image edge)
+charuco_legacy: "true"       # "false" for boards generated with OpenCV >= 4.7 (differs only for an even number of square rows)
+
 ######################################## Camera Parameters ###################################################
 distortion_model: 0          # 0:Brown (radtan / perspective)  //  1: Kannala (kb / fisheye)
 distortion_per_camera: []    # per-camera 0/1; empty => all use `distortion_model`. Length must equal number_camera.

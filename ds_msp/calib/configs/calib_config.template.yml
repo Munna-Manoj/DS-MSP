@@ -32,12 +32,12 @@ board:
   # length_marker: marker-generation inner marker size (metres); if omitted, defaults to
   #   0.75 * length_square (this repo's own rig templates use the same ratio: 0.04 / 0.03).
   # legacy: true matches boards generated before OpenCV 4.7's marker-pattern change.
-  # tuned: true recovers more corners at the cost of noisier peripheral ones on wide-FOV
-  #   fisheye rigs (measured on a real 8-camera rig: +24% corners, but RMS 0.61->0.89 px) --
-  #   leave false unless corner coverage, not accuracy, is your binding constraint.
+  # tuned: true (the default) uses the corner-recovering detector, which finds the corners
+  #   near the image edge that the basic detector drops. false restores the basic OpenCV
+  #   detector.
   # length_marker: 0.0
   # legacy: true
-  # tuned: false
+  # tuned: true
   # min_corners: 4
   #
   # Multiple simultaneous board definitions (no rigid fusion needed -- each board sighting is
