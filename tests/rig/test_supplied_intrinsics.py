@@ -59,3 +59,22 @@ def test_partial_intrinsics_cannot_be_frozen():
     scn, _, models = _scene(.00015)
     with pytest.raises(ValueError, match=r"missing: \[1\]"):
         calibrate_scenario(scn, "kb", init_cameras={0: models[0]}, fix_intrinsics=True)
+
+
+@pytest.mark.integration
+@pytest.mark.req("FR-RIG-003")
+@pytest.mark.parametrize("multi_board", [False, True])
+def test_one_camera_with_a_fixed_lens_runs_every_check(multi_board):
+    """One camera with its lens held fixed leaves no shared parameter (or only board poses):
+    the uncertainty and audit steps must report that, not index an empty matrix."""
+    def factory(cam, rng):
+        return KannalaBrandtModel(650, 660, 640, 480, .03, -.006, .0007, .00015)
+
+    obj, obs, img, _truth, models = make_rig(n_cam=1, n_frame=12, noise_px=.05, seed=19,
+                                             multi_board=multi_board, model_factory=factory)
+    scn = Scenario(name="one-fixed", object=obj, object_obs=obs, cam_ids=sorted(img),
+                   img_size=img, gt={}, mccalib={}, mccalib_rms={})
+    original = models[0].params.copy()
+    result = calibrate_scenario(scn, "kb", init_cameras=models, fix_intrinsics=True)
+    np.testing.assert_array_equal(result["rig"].cameras[0].params, original)
+    assert result["uncertainty"]["identifiable"]
