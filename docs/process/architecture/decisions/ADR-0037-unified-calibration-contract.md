@@ -36,16 +36,24 @@ decision.
    detection) for every workflow: intrinsics, stereo, camera rig and robot rig. The rig
    configuration gains the field (`charuco_tuned`), and every code path that builds a ChArUco
    detector takes it. The setting is recorded in each result.
-4. **Studio runs the CLIs.** Following ADR-0035, an intrinsics job runs `ds-msp-calibrate` on a
-   folder of saved images and a rig job runs the rig CLI. Stereo is a two-camera rig. A robot rig
-   is a rig job with a robot section and is shown as experimental until it passes its own
-   real-data gate. Live camera capture writes saved images and then uses the same intrinsics job.
-5. **One setup flow.** Studio's new-calibration page starts with the kind of calibration, then
-   shares the steps every kind needs (images, board and detector, lens model) and adds the
-   kind-specific steps (the lens source per camera for a rig).
+4. **One core for every camera count.** Studio runs every calibration as a rig job through the
+   rig CLI (ADR-0035). One camera folder gives that camera's intrinsics and the board pose of
+   every view; two give a stereo pair; three or more give a multi-camera rig. All of them use the
+   same detection, lens seed, robust bundle adjustment, verdict, per-camera lens check,
+   observability audit and result files, and every rig run writes one `intrinsics.json` per
+   camera. The single-camera library entry point (`ds-msp-calibrate`) uses the same per-camera
+   seeding as the rig, so no calibration path has a weaker initialization. A robot rig is a rig
+   job with a robot section and is shown as experimental until it passes its own real-data gate.
+   Live camera capture writes saved images into a camera folder and starts the same job.
+5. **One setup flow and one result layout.** Studio's new-calibration page takes camera folders
+   and names the kind from their count, then shares the steps every kind needs (images, board and
+   detector, lens model per camera, starting lens per camera). Result pages are the same for
+   every count; only views that need two or more cameras (extrinsics, baselines) depend on it.
 
 ## Consequences
 
+- An intrinsics calibration is a one-camera rig, so it gets the rig's robustness, audit and
+  result pages without a second implementation.
 - Any lens calibrated alone, by DS-MSP or another tool, can start a rig, camera by camera, with a
   record of where each one came from.
 - Corner detection behaves the same in every workflow, and a result says which detector made it.
