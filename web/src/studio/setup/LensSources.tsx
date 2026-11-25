@@ -42,12 +42,12 @@ export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBro
         {Array.from({ length: n }, (_, k) => {
           const s = of(k);
           const file = s.kind === "file" && s.path ? files[s.path] : undefined;
-          const picked = s.kind === "saved" || (s.kind === "file" && s.path && !files[s.path])
+          const picked = s.via === "result"
             ? options.find((o) => o.cam.path === s.path && o.cam.index === (s.index ?? 0)) : undefined;
           const size = picked?.cam.size ?? (file ? [file.cameras.find((c) => c.index === (s.index ?? 0))?.width ?? null, file.cameras.find((c) => c.index === (s.index ?? 0))?.height ?? null] : null);
           const mine = sizes[k];
           const mismatch = size && mine && mine[0] && size[0] && (size[0] !== mine[0] || size[1] !== mine[1]);
-          const mode = s.kind === "estimate" ? "estimate" : picked ? "saved" : "file";
+          const mode = s.kind === "estimate" ? "estimate" : s.via === "result" ? "saved" : "file";
           return (
             <li key={k} className="rounded-xl border border-s-rule p-3.5 grid gap-2.5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -55,7 +55,8 @@ export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBro
                 <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`Starting lens of ${camName(String(k))}`}>
                   {([["estimate", "Work it out here"], ["saved", "An earlier result"], ["file", "A calibration file"]] as const).map(([id, title]) => (
                     <button key={id} type="button" role="radio" aria-checked={mode === id}
-                      onClick={() => put(k, id === "estimate" ? { camera: k, kind: "estimate" } : { camera: k, kind: id === "saved" ? "saved" : "file", path: "", index: 0 })}
+                      onClick={() => put(k, id === "estimate" ? { camera: k, kind: "estimate" }
+                        : { camera: k, kind: id === "saved" ? "saved" : "file", path: "", index: 0, via: id === "saved" ? "result" : "file" })}
                       className={`px-3 py-1.5 text-[15px] ${choiceCard(mode === id)}`}>{title}</button>
                   ))}
                 </div>
@@ -68,7 +69,7 @@ export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBro
                       value={picked ? picked.key : ""}
                       onChange={(e) => {
                         const o = options.find((x) => x.key === e.target.value);
-                        if (o) put(k, { camera: k, kind: o.cam.kind, path: o.cam.path, index: o.cam.index });
+                        if (o) put(k, { camera: k, kind: o.cam.kind, path: o.cam.path, index: o.cam.index, via: "result" });
                       }}>
                       <option value="">Choose a camera of an earlier result</option>
                       {options.map((o) => (
@@ -111,5 +112,6 @@ export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBro
 /** The sources to send: ``undefined`` when every camera is worked out here. */
 export function sourcesPayload(sources: Sources, n: number): LensSource[] | undefined {
   const list = Array.from({ length: n }, (_, k) => sources[k] ?? { camera: k, kind: "estimate" as const });
-  return list.some((s) => s.kind !== "estimate") ? list : undefined;
+  return list.some((s) => s.kind !== "estimate")
+    ? list.map(({ via: _via, ...rest }) => rest) : undefined;
 }

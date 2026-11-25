@@ -305,7 +305,11 @@ class JobManager:
         if sources:
             try:
                 clean["cam_params_path"] = str(resolve_sources(sources, clean, folder))
-            except (ValueError, OSError, KeyError) as exc:
+            except ImportError:
+                shutil.rmtree(folder)
+                raise JobError("This DS-MSP version cannot start cameras from saved lenses yet.",
+                               [{"key": "lens_sources", "message": "needs a newer DS-MSP"}]) from None
+            except (ValueError, OSError, KeyError, TypeError) as exc:
                 shutil.rmtree(folder)
                 raise JobError(f"The starting lenses could not be read: {exc}",
                                [{"key": "lens_sources", "message": str(exc)}]) from None

@@ -292,7 +292,11 @@ export interface LensCatalogRun {
   fit_level: string | null; cameras: SavedLens[];
 }
 /** Where one camera's starting lens comes from (ADR-0037). */
-export interface LensSource { camera: number; kind: "estimate" | "saved" | "file"; path?: string; index?: number }
+export interface LensSource {
+  camera: number; kind: "estimate" | "saved" | "file"; path?: string; index?: number;
+  /** Page only: how it was chosen (an earlier result can also be read as a file). */
+  via?: "result" | "file";
+}
 
 export interface ScanDoc {
   cam_prefix: string | null;

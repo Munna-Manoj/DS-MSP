@@ -515,7 +515,7 @@ export function NewRunPage({ from }: { from?: string }) {
       api.sourceIntrinsics(path).then(
         (doc) => {
           setSourceFiles((old) => ({ ...old, [doc.path]: doc }));
-          setSources((old) => ({ ...old, [k]: { camera: k, kind: "file", path: doc.path, index: doc.cameras[0]?.index ?? 0 } }));
+          setSources((old) => ({ ...old, [k]: { camera: k, kind: "file", path: doc.path, index: doc.cameras[0]?.index ?? 0, via: "file" } }));
         },
         (e: Error) => setFileError({ where: "lens", message: e.message }),
       );
