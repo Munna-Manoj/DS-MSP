@@ -313,7 +313,9 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     if crossval_gate != "off" and not fix_intrinsics:
         from .lens_check import crossval_lens
         crossval = crossval_lens(rig, scn.object_obs, structure_mode=structure_mode,
-                                 limit_px=lens_limit, lens=lens)
+                                 limit_px=lens_limit, lens=lens,
+                                 initial_objects={o.object_id: o for o in (objects or [scn.object])},
+                                 structure_prior_sigma=structure_prior_sigma)
         out["crossval"] = crossval
         _gate_crossval(crossval, crossval_gate)
     uncertainty = None

@@ -35,7 +35,7 @@ from typing import Dict, List, Optional
 import numpy as np
 
 from . import bundle
-from .types import ObjectObs, RigState
+from .types import Object3D, ObjectObs, RigState
 
 GRID = (24, 18)
 
@@ -299,7 +299,10 @@ def split_halves(frames: List[int], blocks: int = SPLIT_BLOCKS) -> List[set]:
 
 
 def crossval_lens(rig: RigState, object_obs: List[ObjectObs], *, structure_mode: str,
-                  limit_px: float, lens: Optional[Dict] = None, min_frames: int = 3) -> Dict:
+                  limit_px: float, lens: Optional[Dict] = None, min_frames: int = 3,
+                  initial_objects: Optional[Dict[int, Object3D]] = None,
+                  structure_prior_sigma: Optional[float] = None,
+                  structure_rounds: int = 3) -> Dict:
     """Check 3: re-solve on two halves of the frames and compare each camera's two lenses over
     the grid cells both halves observed.
 
@@ -314,12 +317,30 @@ def crossval_lens(rig: RigState, object_obs: List[ObjectObs], *, structure_mode:
 
     Cameras that see fewer than ``min_frames`` frames in either half are reported as not
     applicable (check 1 already covers them). ``lens`` (a :func:`lens_uncertainty` result) adds
-    the expected difference, ``2 x`` the full-data median sigma, for reference."""
+    the expected difference, ``2 x`` the full-data median sigma, for reference.
+
+    With ``structure_mode`` ``"bend"`` or ``"free"`` the full fit has learned the target's
+    shape from every frame, held-out ones included; reusing it would let the two halves share
+    that information and agree too well. Given ``initial_objects`` (the target before the
+    shape was refined), each half instead starts from that geometry and learns the shape from
+    its own frames only (bow per board, or every corner with ``structure_prior_sigma``);
+    ``structure`` in the result records which was done."""
     frames = sorted({o.frame_id for o in object_obs
                      if (o.object_id, o.frame_id) in rig.object_poses})
     halves = split_halves(frames)
     multi_board = any(len(o.board_ids) > 1 for o in rig.objects.values())
     refine_boards = multi_board and structure_mode in ("rigid", "bend")
+    relearn = structure_mode in ("bend", "free") and initial_objects is not None
+    start_objects = dict(rig.objects)
+    if relearn:
+        for oid, obj in rig.objects.items():
+            init = initial_objects.get(oid)
+            if init is None or np.shape(init.pts_3d) != np.shape(obj.pts_3d):
+                relearn = False                 # objects were merged/reshaped: cannot restore
+                break
+            start_objects[oid] = init
+    structure = ("relearned per half" if relearn else
+                 "shared from the full fit" if structure_mode in ("bend", "free") else "not refined")
     solved, statuses, counts = [], [], []
     for half in halves:
         obs_h = [o for o in object_obs if o.frame_id in half]
@@ -333,9 +354,24 @@ def crossval_lens(rig: RigState, object_obs: List[ObjectObs], *, structure_mode:
         rig_h.cameras = {c: copy.deepcopy(m) for c, m in rig.cameras.items()}
         rig_h.T_c_g = dict(rig.T_c_g)
         log: List[Dict] = []
-        rig_h = bundle.refine(rig_h, obs_h, fix_intrinsics=False, robust_kernel="cauchy",
-                              robust_scale="auto", refine_boards=refine_boards,
-                              bend_boards=refine_boards and structure_mode == "bend", log=log)
+        if relearn:
+            rig_h.objects = dict(start_objects)
+            bend = structure_mode == "bend"
+            rig_h = bundle.refine(rig_h, obs_h, fix_intrinsics=False, robust_kernel="cauchy",
+                                  robust_scale="auto", refine_boards=multi_board or bend,
+                                  bend_boards=bend, log=log)
+            if structure_mode == "free":
+                for _ in range(structure_rounds):
+                    rig_h = bundle.refine_object_structure(
+                        rig_h, obs_h, prior_sigma=structure_prior_sigma,
+                        prior_points=start_objects[next(iter(start_objects))].pts_3d)
+                    rig_h = bundle.refine(rig_h, obs_h, fix_intrinsics=False,
+                                          robust_kernel="cauchy", robust_scale="auto",
+                                          max_iter=25, log=log)
+        else:
+            rig_h = bundle.refine(rig_h, obs_h, fix_intrinsics=False, robust_kernel="cauchy",
+                                  robust_scale="auto", refine_boards=refine_boards,
+                                  bend_boards=refine_boards and structure_mode == "bend", log=log)
         solved.append(rig_h)
         statuses.append(log[-1]["status"] if log else None)
     cams = {}
@@ -370,5 +406,6 @@ def crossval_lens(rig: RigState, object_obs: List[ObjectObs], *, structure_mode:
                    ok=bool(np.isfinite(med) and med / 2.0 <= limit_px))
         cams[str(c)] = row
     return {"method": _SPLIT_METHOD, "applicable": True, "limit_px": float(limit_px), "half_status": statuses,
+            "structure": structure,
             "cameras": cams,
             "failed": [c for c, v in cams.items() if v.get("applicable") and not v["ok"]]}

@@ -44,7 +44,15 @@ def _uneven(exact_anchors, mode, seed=7):
         res = calibrate_scenario(scn, "radtan", structure_mode=mode, noise_bound=1.0,
                                  audit_gate="off", uncertainty_gate="off",
                                  crossval_gate="off", lens_gate="off")
+    _OBS[mode] = obs
     return obj, obj.pts_3d + off, res["rig"]
+
+
+_OBS: dict = {}
+
+
+def _uneven_obs(mode):
+    return _OBS[mode]
 
 
 def test_rigid_keeps_the_printed_single_board():
@@ -62,3 +70,29 @@ def test_free_recovers_an_uneven_single_board(exact_anchors, max_share):
     free = _aligned_rms(rig.objects[obj.object_id].pts_3d, truth)
     assert printed > 7e-4
     assert free < max_share * printed, (free, printed)
+
+
+@pytest.mark.req("FR-RIG-030")
+@pytest.mark.parametrize("mode", ["bend", "free"])
+def test_split_check_relearns_the_board_shape_per_half(mode, monkeypatch):
+    """The lens split check must not reuse a board shape learned from the held-out frames:
+    each half starts from the printed board and learns the shape from its own frames."""
+    from ds_msp.rig import bundle, lens_check
+    obj, _truth, rig = _uneven(False, mode)
+    assert not np.array_equal(rig.objects[obj.object_id].pts_3d, obj.pts_3d)  # shape learned
+    starts = []
+    real_refine = bundle.refine
+
+    def spy(r, *a, **kw):
+        starts.append(np.array_equal(r.objects[obj.object_id].pts_3d, obj.pts_3d))
+        return real_refine(r, *a, **kw)
+
+    obs = _uneven_obs(mode)
+    monkeypatch.setattr(bundle, "refine", spy)
+    cv = lens_check.crossval_lens(rig, obs, structure_mode=mode, limit_px=1.0,
+                                  initial_objects={obj.object_id: obj})
+    assert cv["structure"] == "relearned per half"
+    # one solve per half starts from the printed board; later polishes use that half's shape
+    assert starts[0] and sum(starts) == 2, starts
+    shared = lens_check.crossval_lens(rig, obs, structure_mode=mode, limit_px=1.0)
+    assert shared["structure"] == "shared from the full fit"
