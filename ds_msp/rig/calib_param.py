@@ -1013,12 +1013,94 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
     animator.finish(res["rig"], rms=res["metrics"]["max_rms_px"])
     if cfg.export_ldc or cfg.export_isaac_lut:
         res.setdefault("paths", {}).update(write_exports(res["rig"], cfg))
+    if cfg.save_path:
+        # Kept out of ``paths`` (the manifest outputs): each record carries its creation time,
+        # so it would never hash the same in a repeated run.
+        res["intrinsics_records"] = write_intrinsics_records(
+            res["rig"], object_obs, cfg, lens=res.get("lens"), crossval=res.get("crossval"))
     res["config"] = cfg
     res["scenario"] = scn
     # Preserve the pre-optimization target geometry for the run manifest.  The calibrated rig may
     # hold a structure-refined copy; provenance must identify the prior/input, not only the result.
     res["input_objects"] = objects
     return res
+
+
+_RECORD_IMG_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
+
+
+def _camera_images(cfg: RigConfig, cam: int, object_obs) -> List[str]:
+    """The image files a camera was calibrated from: its folder under ``root_path``, else the
+    images its observations name (none for a run from saved keypoints)."""
+    if cfg.root_path:
+        d = os.path.join(cfg.root_path, f"{cfg.cam_prefix}{cam + 1:03d}")
+        if os.path.isdir(d):
+            return sorted(os.path.join(d, f) for f in os.listdir(d)
+                          if f.lower().endswith(_RECORD_IMG_EXT))
+    return sorted({o.image_path for o in object_obs
+                   if o.cam_id == cam and getattr(o, "image_path", None)})
+
+
+def _camera_quality(cam: int, lens: Optional[Dict], crossval: Optional[Dict]) -> Optional[Dict]:
+    """The record's ``heldout`` block for one camera: the block-split cross-validation (the
+    held-out check; ``passed`` is its verdict) and the lens-uncertainty check (median, widened
+    median and p95 sigma), when the run made them. ``passed`` stays ``None`` without a
+    cross-validation, so the record is ``provisional``."""
+    key = str(cam)
+    lens_row = (lens or {}).get("cameras", {}).get(key)
+    cv_row = (crossval or {}).get("cameras", {}).get(key) if crossval and \
+        crossval.get("applicable") else None
+    if lens_row is None and cv_row is None:
+        return None
+    out: Dict = {"passed": bool(cv_row["ok"]) if cv_row and cv_row.get("applicable") else None}
+    if cv_row is not None:
+        out["crossval"] = {"method": crossval.get("method"), "limit_px": crossval.get("limit_px"),
+                           **{k: cv_row.get(k) for k in ("ok", "error_estimate_px",
+                                                         "diff_median_observed_px",
+                                                         "diff_p95_observed_px")}}
+    if lens_row is not None:
+        out["lens_check"] = {"limit_px": lens.get("limit_px"),
+                             **{k: lens_row.get(k) for k in ("ok", "frames", "sigma_median_px",
+                                                             "sigma_median_widened_px",
+                                                             "sigma_p95_px", "reasons")}}
+    return out
+
+
+def write_intrinsics_records(rig, object_obs, cfg: RigConfig, *, lens: Optional[Dict] = None,
+                             crossval: Optional[Dict] = None) -> Dict[str, str]:
+    """One ``intrinsics.json`` (``ds_msp.intrinsics.v1``, FR-CALIB-011) per calibrated camera
+    in ``<save_path>/intrinsics/<cam_prefix><i+1:03d>.intrinsics.json``: the lens, that
+    camera's reprojection statistics, the lens checks (``heldout``), the board and detector
+    settings, and the SHA-256 of that camera's images. Returns ``{"intrinsics_camera_<i>":
+    path}``."""
+    from dataclasses import asdict
+
+    from ..io.intrinsics_record import IntrinsicsRecord, source_commit, write_intrinsics_record
+    from .report import camera_and_overall_stats
+
+    per_cam, _ = camera_and_overall_stats(rig, object_obs)
+    frames: Dict[int, set] = {}
+    for o in object_obs:
+        frames.setdefault(o.cam_id, set()).add(o.frame_id)
+    board = {"type": "charuco", "boards": [asdict(b) for b in cfg.boards]}
+    detector = {"tuned": bool(cfg.charuco_tuned), "legacy": bool(cfg.charuco_legacy)}
+    commit = source_commit()
+    out_dir = os.path.join(cfg.save_path, "intrinsics")
+    paths: Dict[str, str] = {}
+    for c in sorted(rig.cameras):
+        st = per_cam.get(c)
+        if st is None or st.n == 0:
+            continue
+        stats = {"mean_px": st.mean, "median_px": st.median, "p95_px": st.p95,
+                 "rms_px": st.rms, "n_frames": len(frames.get(c, ())), "n_corners": st.n}
+        w, h = (int(v) for v in rig.img_size[c])
+        record = IntrinsicsRecord.from_model(
+            rig.cameras[c], w, h, stats=stats, board=board, detector=detector,
+            heldout=_camera_quality(c, lens, crossval),
+            images=_camera_images(cfg, c, object_obs), source_commit=commit)
+        path = os.path.join(out_dir, f"{cfg.cam_prefix}{c + 1:03d}.intrinsics.json")
+        paths[f"intrinsics_camera_{c}"] = str(write_intrinsics_record(record, path))
+    return paths
 
 
 def write_exports(rig, cfg: RigConfig) -> Dict[str, str]:

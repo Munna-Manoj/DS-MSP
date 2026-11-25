@@ -99,7 +99,7 @@ def _render_checkerboard(model, R, t, rows, cols, square, w, h, supersample=4):
     return cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
 
 
-@pytest.mark.req("FR-CALIB-007")
+@pytest.mark.req("FR-CALIB-007", "FR-CALIB-011")
 def test_end_to_end_checkerboard_run_via_config(tmp_path, monkeypatch):
     """A real run: render real checkerboard images from a known camera, drive the CLI through
     --config, and confirm it detects, calibrates, and writes a real Kalibr output file. Not a
@@ -156,6 +156,14 @@ ldc:
     loaded = calib.load_camera(str(out_file))
     assert isinstance(loaded, DoubleSphereModel)
     assert np.isclose(loaded.fx, fx)
+
+    from ds_msp.io.intrinsics_record import read_intrinsics_record
+    record = read_intrinsics_record(save_dir / "intrinsics.json")
+    assert record.model == "ds" and (record.width, record.height) == (w, h)
+    assert np.allclose(record.to_model().params, loaded.params)
+    assert record.board["type"] == "checkerboard" and record.status == "provisional"
+    assert len(record.provenance["images"]) == 10
+    assert record.stats["n_frames"] >= 1 and record.stats["median_px"] >= 0
 
     lut_dir = save_dir / "isaac_lut"
     assert len(list(lut_dir.glob("*_ray_enter_direction.exr"))) == 1
