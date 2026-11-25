@@ -36,7 +36,7 @@ from ..calib.lens_seed import MAX_SEED_MEDIAN_PX, calibrate_from_views
 from ..heap import release_free_heap
 from ..detect.charuco import (BoardSpec, _frame_id_from_name, _validate_frame_association,
                               _validate_frame_names, board_object_points,
-                             detect_image, make_detectors)
+                             detect_image, detector_level, make_detectors)
 from ..io.mccalib import keypoint_pixel_shift
 from .object3d import build_objects
 from .pose_init import robust_pose_irls
@@ -59,17 +59,17 @@ def _T_from_rt(rvec, tvec) -> np.ndarray:
 _TLS = threading.local()
 
 
-def _thread_detectors(specs, legacy, tuned):
+def _thread_detectors(specs, legacy, detector):
     """One detector set per worker thread, built once and reused across that thread's images
     (CharucoDetector construction is non-trivial; per-image rebuilds would dominate)."""
     d = getattr(_TLS, "dets", None)
-    if d is None or _TLS.key != (id(specs), legacy, tuned):
-        d = make_detectors(specs, legacy=legacy, tuned=tuned)
-        _TLS.dets, _TLS.key = d, (id(specs), legacy, tuned)
+    if d is None or _TLS.key != (id(specs), legacy, detector):
+        d = make_detectors(specs, legacy=legacy, detector=detector)
+        _TLS.dets, _TLS.key = d, (id(specs), legacy, detector)
     return d
 
 
-def _detect_one_image(root_path, c, path, specs, cam_prefix, legacy, min_corners, subpix, tuned,
+def _detect_one_image(root_path, c, path, specs, cam_prefix, legacy, min_corners, subpix, detector,
                       frame_pattern=None):
     """Detect every board in one image — the unit of work for image-level load balancing (the
     big 2592px cameras have far more work than the 640px ones, so balancing per image, not per
@@ -77,7 +77,7 @@ def _detect_one_image(root_path, c, path, specs, cam_prefix, legacy, min_corners
     gray = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
     if gray is None:
         return c, None, []
-    dets = _thread_detectors(specs, legacy, tuned)
+    dets = _thread_detectors(specs, legacy, detector)
     frame_id = _frame_id_from_name(path, frame_pattern)
     out = []
     for board_id, corner_ids, pts in detect_image(dets, gray, min_corners=min_corners,
@@ -89,7 +89,8 @@ def _detect_one_image(root_path, c, path, specs, cam_prefix, legacy, min_corners
 
 def detect_board_obs_images(root_path: str, cam_ids: List[int], specs: List[BoardSpec], *,
                             cam_prefix: str = "Cam_", legacy: bool = True,
-                            min_corners: int = 6, subpix: bool = False, tuned: bool = False,
+                            min_corners: int = 6, subpix: bool = False,
+                            tuned: Optional[bool] = None, detector: Optional[str] = None,
                             workers: Optional[int] = None, progress_cb=None,
                             frame_pattern: Optional[str] = None
                             ) -> Tuple[List[BoardObs], Dict[int, Tuple[int, int]]]:
@@ -111,6 +112,7 @@ def detect_board_obs_images(root_path: str, cam_ids: List[int], specs: List[Boar
     camera 0's whole directory before camera 1 is ever touched, so the live progress readout
     showed a strictly sequential "cam 0 done, then cam 1 starts, ..." sweep even though the
     wall-clock work underneath was genuinely parallel — honest progress needs honest ordering."""
+    level = detector_level(detector, tuned=tuned)
     if workers is None:
         workers = (os.cpu_count() or 4)
     files_by_cam: Dict[int, List[str]] = {}
@@ -147,7 +149,7 @@ def detect_board_obs_images(root_path: str, cam_ids: List[int], specs: List[Boar
                 seen[c] += 1
                 progress_cb(c, seen[c], counts[c], path)
         return _detect_one_image(root_path, c, path, specs, cam_prefix, legacy,
-                                 min_corners, subpix, tuned, frame_pattern)
+                                 min_corners, subpix, level, frame_pattern)
 
     if workers and workers > 1 and len(tasks) > 1:
         with ThreadPoolExecutor(max_workers=workers) as ex:
@@ -456,16 +458,18 @@ def object_obs_from_board_obs_multi(board_obs: List[BoardObs], objects: List[Obj
 def reconstruct_from_images(root_path: str, cam_ids: List[int], specs: List[BoardSpec], *,
                             cam_prefix: str = "Cam_", legacy: bool = True,
                             min_corners: int = 6, init_models: Optional[Dict[int, object]] = None,
-                            progress_cb=None, frame_pattern: Optional[str] = None
+                            progress_cb=None, frame_pattern: Optional[str] = None,
+                            detector: Optional[str] = None
                             ) -> Tuple[Object3D, List[ObjectObs], Dict[int, Tuple[int, int]]]:
     """Raw image folder -> ``(fused object, object_obs, img_size)`` for a multi-board rig.
     ``init_models`` resects boards with the native per-camera model (see
     :func:`reconstruct_object`) — needed for a wide-FOV fisheye rig. ``progress_cb`` is
-    forwarded to :func:`detect_board_obs_images` -- see its docstring."""
+    forwarded to :func:`detect_board_obs_images` -- see its docstring, as is ``detector``
+    (:func:`ds_msp.detect.charuco.make_detectors`)."""
     board_obs, img_size = detect_board_obs_images(
         root_path, cam_ids, specs, cam_prefix=cam_prefix, legacy=legacy,
         min_corners=min_corners, progress_cb=progress_cb,
-        frame_pattern=frame_pattern)
+        frame_pattern=frame_pattern, detector=detector)
     obj = reconstruct_object(board_obs, specs, img_size, init_models=init_models)
     return obj, object_obs_from_board_obs(board_obs, obj), img_size
 
@@ -488,7 +492,8 @@ def reconstruct_objects_from_images(root_path: str, cam_ids: List[int], specs: L
                                     init_models: Optional[Dict[int, object]] = None,
                                     progress_cb=None, frame_pattern: Optional[str] = None,
                                     model_spec: Optional[Dict[int, object]] = None,
-                                    exclude: Optional[set] = None
+                                    exclude: Optional[set] = None,
+                                    detector: Optional[str] = None
                                     ) -> Tuple[List[Object3D], List[ObjectObs],
                                                Dict[int, Tuple[int, int]]]:
     """Raw image folder -> ``(objects, object_obs, img_size)`` for a multi-*object* rig,
@@ -496,11 +501,13 @@ def reconstruct_objects_from_images(root_path: str, cam_ids: List[int], specs: L
     analogue of :func:`reconstruct_from_images`. ``init_models`` resects boards with the
     native per-camera model; ``progress_cb`` is forwarded to :func:`detect_board_obs_images`.
     ``exclude`` (:func:`ds_msp.rig.exclude.parse_exclusions`) is a set of views or boards to
-    leave out before the target is built; the entries that matched are removed from it."""
+    leave out before the target is built; the entries that matched are removed from it.
+    ``detector`` is the ChArUco detector setting
+    (:func:`ds_msp.detect.charuco.make_detectors`)."""
     board_obs, img_size = detect_board_obs_images(
         root_path, cam_ids, specs, cam_prefix=cam_prefix, legacy=legacy,
         min_corners=min_corners, progress_cb=progress_cb,
-        frame_pattern=frame_pattern)
+        frame_pattern=frame_pattern, detector=detector)
     if exclude:
         from .exclude import drop_board_obs
         board_obs, used = drop_board_obs(board_obs, exclude)

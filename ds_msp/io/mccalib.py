@@ -233,18 +233,68 @@ def _camera_model_field(cn) -> Optional[str]:
     return None
 
 
+def _open_storage(path: str):
+    """Open an OpenCV YAML file for reading; ``ValueError`` (not cv2's ``SystemError``) when
+    it is missing or cannot be parsed."""
+    try:
+        fs = cv2.FileStorage(str(path), cv2.FILE_STORAGE_READ)
+    except (cv2.error, SystemError) as exc:
+        raise ValueError(f"{path} is not a readable OpenCV YAML file: "
+                         f"{str(exc).strip().splitlines()[-1] if str(exc).strip() else exc}"
+                         ) from exc
+    if not fs.isOpened():
+        raise ValueError(f"{path} cannot be opened")
+    return fs
+
+
+def _matrix(cn, name: str, where: str, shape=None) -> Optional[np.ndarray]:
+    """A matrix field of a camera node, ``None`` when absent; ``ValueError`` when it is not a
+    finite matrix (of ``shape`` when given)."""
+    n = cn.getNode(name)
+    if n is None or n.empty():
+        return None
+    m = n.mat() if n.isMap() else None
+    if m is None:
+        raise ValueError(f"{where}: {name} is not an OpenCV matrix")
+    m = np.asarray(m, float)
+    if shape is not None and m.shape != shape:
+        raise ValueError(f"{where}: {name} must be {shape[0]}x{shape[1]}, got "
+                         f"{'x'.join(map(str, m.shape))}")
+    if not np.all(np.isfinite(m)):
+        raise ValueError(f"{where}: {name} has non-finite values")
+    return m
+
+
 def _load_cameras(path: str) -> Tuple[Dict[int, CameraGT], Dict[int, float]]:
-    fs = cv2.FileStorage(path, cv2.FILE_STORAGE_READ)
-    nb = int(fs.getNode("nb_camera").real())
-    cams: Dict[int, CameraGT] = {}
-    for ci in range(nb):
-        cn = fs.getNode(f"camera_{ci}")
-        K = cn.getNode("camera_matrix").mat()
-        dist = cn.getNode("distortion_vector").mat()
-        pose = cn.getNode("camera_pose_matrix").mat()
-        cams[ci] = CameraGT(K=K, dist=dist.ravel() if dist is not None else None, pose=pose,
-                            model_name=_camera_model_field(cn))
-    fs.release()
+    """Every ``camera_<i>`` (``i < nb_camera``) of an MC-Calib camera file. A camera absent
+    from the file is left out (its lens starts from scratch); a camera node that is present
+    but malformed -- not a map, no ``camera_matrix``, a matrix of the wrong size or with
+    non-finite values -- raises ``ValueError``, as does a file without ``nb_camera``."""
+    fs = _open_storage(path)
+    try:
+        nbn = fs.getNode("nb_camera")
+        if nbn is None or nbn.empty() or not nbn.isReal() and not nbn.isInt():
+            raise ValueError(f"{path} has no numeric nb_camera")
+        nb = int(nbn.real())
+        if nb < 0:
+            raise ValueError(f"{path}: nb_camera is negative ({nb})")
+        cams: Dict[int, CameraGT] = {}
+        for ci in range(nb):
+            cn = fs.getNode(f"camera_{ci}")
+            if cn is None or cn.empty() and not cn.isMap():
+                continue
+            where = f"{path}: camera_{ci}"
+            if not cn.isMap():
+                raise ValueError(f"{where} is not a map")
+            K = _matrix(cn, "camera_matrix", where, (3, 3))
+            if K is None:
+                raise ValueError(f"{where} has no camera_matrix")
+            dist = _matrix(cn, "distortion_vector", where)
+            pose = _matrix(cn, "camera_pose_matrix", where, (4, 4))
+            cams[ci] = CameraGT(K=K, dist=dist.ravel() if dist is not None else None,
+                                pose=pose, model_name=_camera_model_field(cn))
+    finally:
+        fs.release()
     return cams, {}
 
 
@@ -267,7 +317,8 @@ def load_scenario(scn_dir: str) -> Scenario:
     obj = _load_object(os.path.join(results, "calibrated_objects_data.yml"))
     per_cam, img_size = _load_detections(
         os.path.join(results, "detected_keypoints_data.yml"), obj, include_covariances=True)
-    mccalib, _ = _load_cameras(os.path.join(results, "calibrated_cameras_data.yml"))
+    mc_path = os.path.join(results, "calibrated_cameras_data.yml")
+    mccalib = _load_cameras(mc_path)[0] if os.path.exists(mc_path) else {}
     gt_path = os.path.join(scn_dir, "GroundTruth.yml")
     gt = _load_groundtruth(gt_path) if os.path.exists(gt_path) else {}
 
@@ -294,7 +345,7 @@ def _T_to_rodrigues(T: np.ndarray):
 
 
 def save_mccalib_cameras(rig, path: str, *, cam_groups: Optional[Dict[int, int]] = None,
-                         cam_order=None) -> None:
+                         cam_order=None, nb_camera: Optional[int] = None) -> None:
     """Write ``calibrated_cameras_data.yml`` in MC-Calib's exact OpenCV-YAML schema.
 
     Per ``Calibration::saveCamerasParams`` (McCalib.cpp:386): a top-level ``nb_camera`` and,
@@ -302,12 +353,20 @@ def save_mccalib_cameras(rig, path: str, *, cam_groups: Optional[Dict[int, int]]
     (1xN), ``camera_model`` (string), ``camera_group``, ``img_width``, ``img_height`` and
     ``camera_pose_matrix`` — the **camera->world** pose, i.e. ``inv(T_c_g)`` (MC-Calib writes
     ``getCameraPoseMat().inv()``; ``RigState.T_c_g`` is the world->camera projection extrinsic).
+
+    ``nb_camera`` is the rig's camera count when it differs from the cameras written (a file
+    of starting lenses that leaves some cameras out); by default it is the number written.
+    Readers iterate ``camera_0 .. camera_<nb_camera-1>``, so it must exceed every index.
     """
     from ..models.registry import mccalib_name
     order = list(cam_order) if cam_order is not None else sorted(rig.cameras)
     groups = cam_groups or {c: 0 for c in order}
+    nb = int(len(order)) if nb_camera is None else int(nb_camera)
+    if order and nb <= max(order):
+        raise ValueError(f"nb_camera={nb} must exceed every camera index written "
+                         f"(highest {max(order)})")
     fs = cv2.FileStorage(str(path), cv2.FILE_STORAGE_WRITE)
-    fs.write("nb_camera", int(len(order)))
+    fs.write("nb_camera", nb)
     for c in order:
         model = rig.cameras[c]
         w, h = rig.img_size.get(c, (0, 0))
@@ -351,16 +410,22 @@ def load_camera(path: str, cam_id: int):
     so this takes the 0-based ``cam_id`` (matching ``camera_<cam_id>`` in the file, the same
     indexing :func:`save_mccalib_cameras` writes)."""
     from ..models.registry import model_class
-    fs = cv2.FileStorage(str(path), cv2.FILE_STORAGE_READ)
+    fs = _open_storage(str(path))
     cn = fs.getNode(f"camera_{cam_id}")
     if cn.empty():
         fs.release()
         raise KeyError(f"no camera_{cam_id} in {path}")
-    name = _camera_model_field(cn)
-    K = cn.getNode("camera_matrix").mat()
-    dist_node = cn.getNode("distortion_vector")
-    dist = dist_node.mat() if not dist_node.empty() else None
-    fs.release()
+    try:
+        where = f"{path}: camera_{cam_id}"
+        if not cn.isMap():
+            raise ValueError(f"{where} is not a map")
+        name = _camera_model_field(cn)
+        K = _matrix(cn, "camera_matrix", where, (3, 3))
+        if K is None:
+            raise ValueError(f"{where} has no camera_matrix")
+        dist = _matrix(cn, "distortion_vector", where)
+    finally:
+        fs.release()
     if name is None:
         raise ValueError(f"camera_{cam_id} in {path} states no camera_model/distortion_type "
                          f"-- cannot tell which model to reconstruct")

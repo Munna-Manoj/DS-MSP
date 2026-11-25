@@ -13,6 +13,8 @@ import yaml
 
 from ..core.contracts import CameraModel
 from ..models.registry import canonical_name, model_class
+from .intrinsics_record import is_intrinsics_record
+from .intrinsics_record import validate as validate_intrinsics_record
 
 
 @dataclass(frozen=True)
@@ -289,7 +291,8 @@ def load_calibration(
 ) -> LoadedCalibration:
     """Load one camera from an existing calibration file.
 
-    Supported inputs are MC-Calib OpenCV YAML (also what a DS-MSP rig run writes),
+    Supported inputs are a DS-MSP ``intrinsics.json`` lens record (``ds_msp.intrinsics.v1``,
+    strictly validated), MC-Calib OpenCV YAML (also what a DS-MSP rig run writes),
     Kalibr/DS-MSP camchain YAML, COLMAP ``cameras.txt`` (or the folder holding it),
     nerfstudio ``transforms.json``, ``CameraModel.to_dict()`` JSON/YAML, and DS-MSP
     Isaac LUT manifests. ``model_name`` can supply the missing model label in older
@@ -305,6 +308,16 @@ def load_calibration(
         return _load_mccalib(source, camera, model_name, resolution)
 
     data = _read_mapping(source)
+    if is_intrinsics_record(data):
+        record = validate_intrinsics_record(data, source=str(source))
+        model = record.to_model()
+        _check_requested_model(model, model_name)
+        return LoadedCalibration(
+            model,
+            _resolution_or_override((record.width, record.height), resolution),
+            "ds-msp-intrinsics",
+            "cam0",
+        )
     if _is_nerfstudio(data):
         return _load_nerfstudio(data, source, model_name, resolution)
 
@@ -353,6 +366,8 @@ def _camera_keys(source: Path) -> list[str]:
             fs.release()
         return sorted(keys, key=_camera_number)
     data = _read_mapping(source)
+    if is_intrinsics_record(data):
+        return ["cam0"]
     kalibr = [k for k, v in data.items() if isinstance(v, Mapping) and "intrinsics" in v]
     return [str(k) for k in kalibr] or ["cam0"]
 

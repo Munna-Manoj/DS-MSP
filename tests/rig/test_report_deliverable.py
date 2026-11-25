@@ -172,3 +172,18 @@ def test_cli_tail_prints_the_same_content_it_persists(tmp_path, capsys):
     report_data = json.loads((tmp_path / "calibration_report.json").read_text())
     assert report_data["provenance"]["run_id"] == manifest["run_id"]
     assert str(manifest_path) in report_data["output_files"].values()
+
+
+@pytest.mark.req("FR-CALIB-012")
+def test_report_records_the_detector_setting(tmp_path):
+    rig, scn = _consistent_rig()
+    per_cam, overall = rpt.camera_and_overall_stats(rig, scn.object_obs)
+    level, message = rpt.verdict(overall)
+    models = {c: rig.cameras[c].name for c in rig.cameras}
+    assert rpt.full_report_data(rig, scn, models, per_cam, overall, level,
+                                message)["detector"] is None
+    data = rpt.full_report_data(rig, scn, models, per_cam, overall, level, message,
+                                detector={"charuco_detector": "refined"})
+    paths = rpt.write_report_files(str(tmp_path), data)
+    with open(paths["report_json"]) as f:
+        assert json.load(f)["detector"] == {"charuco_detector": "refined"}

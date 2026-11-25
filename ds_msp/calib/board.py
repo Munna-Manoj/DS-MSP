@@ -133,11 +133,13 @@ class CharucoBoard:
     same image is irrelevant to the bundle adjustment, which already solves one independent
     pose per observation while sharing one global intrinsics estimate across all of them."""
 
-    def __init__(self, specs: Sequence[BoardSpec], *, legacy: bool = True, tuned: bool = False,
-                min_corners: int = 4):
+    def __init__(self, specs: Sequence[BoardSpec], *, legacy: bool = True,
+                 tuned: Optional[bool] = None, min_corners: int = 4,
+                 detector: Optional[str] = None):
         self.specs = list(specs)
         self.min_corners = min_corners
-        self._detectors = make_detectors(self.specs, legacy=legacy, tuned=tuned)
+        self._detectors = make_detectors(self.specs, legacy=legacy, detector=detector,
+                                         tuned=tuned)
         self._xyz_by_board = [charuco_object_points(s) for s in self.specs]
 
     def detect(self, image_paths: Sequence[str],

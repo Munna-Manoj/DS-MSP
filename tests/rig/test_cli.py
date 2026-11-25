@@ -47,3 +47,17 @@ def test_no_scenario_or_config_is_a_clear_argument_error(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cli.main()
     assert "scenario" in capsys.readouterr().err.lower()
+
+
+@pytest.mark.req("FR-RIG-016")
+@pytest.mark.parametrize("flag", [["--model", "kb"], ["--models", "kb,ds"],
+                                  ["--random", "fisheye"]])
+def test_model_flags_with_config_are_an_error_not_silently_ignored(tmp_path, monkeypatch,
+                                                                    capsys, flag):
+    cfg = tmp_path / "calib_param.yml"
+    cfg.write_text("%YAML:1.0\nnumber_camera: 2\n")
+    monkeypatch.setattr(sys, "argv", ["ds-msp-calibrate-rig", "--config", str(cfg), *flag])
+    with pytest.raises(SystemExit) as e:
+        cli.main()
+    assert e.value.code == 2
+    assert "camera_models" in capsys.readouterr().err

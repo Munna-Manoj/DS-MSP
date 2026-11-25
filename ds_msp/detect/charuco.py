@@ -98,34 +98,72 @@ def _canonical_charuco_corners(
     raise ValueError(f"ChArUco pixel convention not measured for OpenCV {opencv_version}")
 
 
-def make_detectors(specs: List[BoardSpec], *, legacy: bool = True, tuned: bool = False):
+#: ChArUco detector settings, from fewest to most recovered corners (FR-CALIB-012):
+#:
+#: * ``standard`` -- OpenCV's defaults.
+#: * ``refined`` -- also re-finds markers missed on the first pass from the board layout
+#:   (``tryRefineMarkers``) and refines marker corners to sub-pixel (``CORNER_REFINE_SUBPIX``).
+#: * ``edge`` -- ``refined`` plus ``minMarkers=1``: a ChArUco corner next to a single decoded
+#:   marker is accepted, which recovers corners at the image border. It can also accept
+#:   mis-detected corners; meant for a single wide lens with a robust fit.
+DETECTOR_LEVELS = ("standard", "refined", "edge")
+#: The workflow default for single-camera and rig calibration.
+DEFAULT_DETECTOR = "refined"
+
+
+def detector_level(detector: Optional[str] = None, *, tuned: Optional[bool] = None) -> str:
+    """Resolve a detector setting. ``detector`` wins; otherwise the older boolean ``tuned``
+    maps ``True`` to ``edge`` and ``False`` to ``standard``; with neither, ``standard``."""
+    if detector is None:
+        if tuned is None:
+            return "standard"
+        return "edge" if tuned else "standard"
+    level = str(detector).strip().lower()
+    if level not in DETECTOR_LEVELS:
+        raise ValueError(f"ChArUco detector must be one of {', '.join(DETECTOR_LEVELS)}, "
+                         f"got {detector!r}")
+    return level
+
+
+def make_detectors(specs: List[BoardSpec], *, legacy: bool = True,
+                   detector: Optional[str] = None, tuned: Optional[bool] = None):
     """One :class:`cv2.aruco.CharucoDetector` per board, with MC-Calib's id offsets.
 
-    ``tuned=True`` enables the detection tricks that *recover more corners* a basic detector
-    drops — ``tryRefineMarkers`` (re-find markers missed on the first pass via the board
-    layout), ``minMarkers=1`` (accept a ChArUco corner adjacent to a single decoded marker,
-    not two — the board-edge corners), and per-marker ``CORNER_REFINE_SUBPIX``. On the real
-    8-camera rig it lifts the corner count ~24% (e.g. the 640px fisheyes 87/558 → 397/971).
+    ``detector`` is one of :data:`DETECTOR_LEVELS` (default ``standard`` here; the calibration
+    workflows pass :data:`DEFAULT_DETECTOR`). ``tuned`` is the older boolean and maps to
+    ``edge`` (``True``) or ``standard`` (``False``) when ``detector`` is not given.
 
-    **It is OFF by default because, measured on that rig, the extra corners HURT accuracy**:
-    the recovered corners are the strongly-distorted wide-fisheye *edge* corners, which are
-    noisier — reprojection RMS rose 0.61→0.89 px. Turn it on only for a near-pinhole / mild-
-    distortion rig, or when corner coverage (not accuracy) is the binding constraint."""
+    Measured 2026-11-25/26 on the MC-Calib sample dataset and MC-Calib Seq03, reprojection RMS
+    and corners above 5 px after calibration:
+
+    * ``edge`` (``minMarkers=1``) on the 8-camera rig of the MC-Calib sample: RMS 0.661→0.931
+      px, corners above 5 px 3→47 (up to 16 px); on Seq03 0.113→0.402 px, 0→64. ``minMarkers=1``
+      alone causes it (0.885 px / 33; 0.277 px / 22). On the MC-Calib fisheye cameras it
+      raised the recall of corners beyond 0.8 of the image radius from 0.24 to 0.86.
+    * ``refined`` (``tryRefineMarkers`` + sub-pixel marker corners): +19 % corners on the
+      8-camera rig and +12 % on Seq03, with the same fit on the corners both settings find
+      (0.656/0.657 px; 0.113/0.114 px); RMS 0.684 px with 4 corners above 5 px, and
+      0.147 px with 4. Sub-pixel marker corners alone: 0.650 px / 1, 0.109 px / 0.
+
+    Historical note, not re-measured: an earlier 8-camera run saw RMS rise 0.61→0.89 px with
+    the old boolean ``tuned`` (now ``edge``)."""
+    level = detector_level(detector, tuned=tuned)
     dictionary = cv2.aruco.getPredefinedDictionary(_DICT)
     detectors, offset = [], 0
     for spec in specs:
         if spec.id_offset is not None:          # MC-Calib boards_index: physical board ids
             offset = spec.id_offset
         board = _make_board(spec, dictionary, offset, legacy)
-        if tuned:
+        if level == "standard":
+            detectors.append(cv2.aruco.CharucoDetector(board))
+        else:
             cp = cv2.aruco.CharucoParameters()
             cp.tryRefineMarkers = True
-            cp.minMarkers = 1
+            if level == "edge":
+                cp.minMarkers = 1
             dp = cv2.aruco.DetectorParameters()
             dp.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
             detectors.append(cv2.aruco.CharucoDetector(board, cp, dp))
-        else:
-            detectors.append(cv2.aruco.CharucoDetector(board))
         offset += spec.n_markers
     return detectors
 
@@ -256,16 +294,17 @@ _IMG_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
 _TLS = threading.local()
 
 
-def _thread_detectors(specs: List[BoardSpec], legacy: bool):
+def _thread_detectors(specs: List[BoardSpec], legacy: bool, detector: str = "standard"):
     """One detector set per worker thread, built once and reused across that thread's images
     (``CharucoDetector`` construction is non-trivial; per-image rebuilds would dominate) —
     same idea as ``rig/reconstruct.py::_thread_detectors``, mirrored here rather than shared
     because that module builds board-level (object-free) detectors while this one detects
     straight onto a known fused :class:`Object3D`."""
     d = getattr(_TLS, "dets", None)
-    if d is None or _TLS.key != (id(specs), legacy):
-        d = make_detectors(specs, legacy=legacy)
-        _TLS.dets, _TLS.key = d, (id(specs), legacy)
+    key = (id(specs), legacy, detector)
+    if d is None or _TLS.key != key:
+        d = make_detectors(specs, legacy=legacy, detector=detector)
+        _TLS.dets, _TLS.key = d, key
     return d
 
 
@@ -297,7 +336,8 @@ def _detect_one_image(cam_id: int, path: str, obj: Object3D, min_corners: int, d
 def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id: int, *,
                   legacy: bool = True, min_corners: int = 4, pattern: str = "*",
                   progress_cb: Optional[Callable[[int, int, int, str], None]] = None,
-                  frame_pattern: Optional[str] = None) -> List[ObjectObs]:
+                  frame_pattern: Optional[str] = None, detector: Optional[str] = None,
+                  tuned: Optional[bool] = None) -> List[ObjectObs]:
     """Detect ChArUco corners over every image in ``image_dir`` for one camera, sequentially.
 
     Returns one :class:`ObjectObs` per (frame, board), with ``point_rows`` indexing
@@ -308,9 +348,10 @@ def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id:
     per-image OpenCV detection pass is the part of a real calibration run that otherwise
     stays silent for minutes on a large image set. This is the single-camera building block;
     :func:`detect_rig` parallelizes across every camera's images at once rather than calling
-    this once per camera.
+    this once per camera. ``detector`` (or the older ``tuned``) is the ChArUco detector
+    setting (:func:`make_detectors`).
     """
-    detectors = make_detectors(specs, legacy=legacy)
+    detectors = make_detectors(specs, legacy=legacy, detector=detector, tuned=tuned)
     files = sorted(f for f in glob.glob(os.path.join(image_dir, pattern))
                    if f.lower().endswith(_IMG_EXT))
     n = len(files)
@@ -327,7 +368,8 @@ def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id:
 def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: Object3D, *,
                cam_prefix: str = "Cam_", legacy: bool = True, min_corners: int = 4,
                progress_cb: Optional[Callable[[int, int, int, str], None]] = None,
-               workers: Optional[int] = None, frame_pattern: Optional[str] = None
+               workers: Optional[int] = None, frame_pattern: Optional[str] = None,
+               detector: Optional[str] = None, tuned: Optional[bool] = None
                ) -> Tuple[List[ObjectObs], Dict[int, Tuple[int, int]]]:
     """Detect over ``<root_path>/<cam_prefix><cam+1:03d>/`` for every camera (MC-Calib's
     1-indexed layout). Returns ``(object_obs, img_size_per_cam)``.
@@ -354,7 +396,11 @@ def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: 
     progress readout would show a strictly sequential "cam 0 done, then cam 1 starts, ..."
     sweep even though the underlying work is genuinely concurrent — measured, not assumed
     (``rig/reconstruct.py::detect_board_obs_images`` had the exact same bug).
+
+    ``detector`` (or the older ``tuned``) is the ChArUco detector setting for every camera
+    (:func:`make_detectors`).
     """
+    level = detector_level(detector, tuned=tuned)
     cam_dirs: Dict[int, str] = {}
     for c in cam_ids:
         d = os.path.join(root_path, f"{cam_prefix}{c + 1:03d}")
@@ -387,7 +433,7 @@ def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: 
             with lock:                          # serialize both the counter and the write
                 seen[c] += 1
                 progress_cb(c, seen[c], counts[c], path)
-        detectors = _thread_detectors(specs, legacy)
+        detectors = _thread_detectors(specs, legacy, level)
         return (c, *_detect_one_image(c, path, obj, min_corners, detectors, frame_pattern))
 
     n_workers = (os.cpu_count() or 4) if workers is None else workers
