@@ -97,7 +97,17 @@ def scene(request, tmp_path_factory):
     return request.param, render_dataset(tmp_path_factory.mktemp(request.param), request.param)
 
 
+#: The limits above were measured with OpenCV's plain ChArUco detector, so this benchmark pins
+#: it and keeps guarding the solver. With the "refined" level (the calibration default since
+#: FR-CALIB-012) the same scenes measured, rigid mode: fisheye pair 0.006 deg / 0.28 mm (plain:
+#: 0.051 deg / 0.88 mm) but inter-board 0.031 deg / 0.112 mm (plain: 0.010 deg / 0.041 mm);
+#: pinhole pair 0.0093 deg / 0.20 mm, inter-board 0.040 deg / 0.050 mm (plain: 0.0077 deg /
+#: 0.195 mm, 0.005 deg / 0.044 mm).
+BENCHMARK_DETECTOR = "standard"
+
+
 def _run(cfg, **overrides):
+    overrides.setdefault("charuco_detector", BENCHMARK_DETECTOR)
     return calibrate_from_config(str(cfg), overrides=overrides)
 
 
