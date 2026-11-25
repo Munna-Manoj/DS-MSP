@@ -509,9 +509,10 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
     ``structure_mode`` selects the multi-board target refinement (stage d): ``"rigid"``
     (default) refines each non-reference board's 6-DOF pose in the fused object with its
     printed shape held; ``"bend"`` adds a 3-parameter quadratic out-of-plane bow per board for
-    physically warped targets, and is the one mode that also acts on a single-board target (its
-    bow is then the only target parameter); ``"free"`` moves every object point (MC-Calib ``refineObject``; can
-    absorb detector bias — pair it with ``structure_prior_sigma``); ``"off"`` freezes the
+    physically warped targets, and also acts on a single-board target (its bow is then the
+    only target parameter); ``"free"`` moves every object point except three spanning corners
+    of the reference board that hold the gauge (MC-Calib ``refineObject``), on one board or
+    several; it can absorb detector bias — pair it with ``structure_prior_sigma``; ``"off"`` freezes the
     PnP-averaged inter-board poses from :func:`~.object3d.build_objects`. The legacy
     ``refine_structure=True`` means ``"free"`` when ``structure_mode`` is not given.
 
@@ -701,7 +702,9 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
                             bend_boards=bend, verbose=verbose,
                             on_iter=on_iter, log=stages)
         _label(f"d_{structure_mode}_boards", n0)
-    elif structure_mode == "free" and multi_board:
+    elif structure_mode == "free":
+        # every corner moves except three spanning corners of the reference board, which hold
+        # the scale and frame -- so a single board works too (an uneven print is per corner)
         if structure_prior_sigma is None:
             warnings.warn("unconstrained structure refinement can absorb camera/detection bias; "
                           "supply structure_prior_sigma in target units for a geometry prior",

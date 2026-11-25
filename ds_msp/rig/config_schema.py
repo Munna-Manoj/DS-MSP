@@ -125,7 +125,8 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
     "noise_bound": _p(_OPT_NUM, 1.0, "solver", "Expected corner noise in pixels; also the "
                       "default lens limit.", level="expert"),
     "structure_mode": _p(_STR, "rigid", "solver", "Target refinement: rigid, bend, free or off. "
-                         "bend also measures the bow of a single board.",
+                         "bend measures each board's bow; free moves every corner (any number "
+                         "of boards; opt-in, can absorb detector bias, see structure_prior_sigma).",
                          level="expert", enum=["rigid", "bend", "free", "off"]),
     "refine_structure": _p(_BOOL, False, "solver", "Legacy: true means structure_mode free.",
                            level="expert"),

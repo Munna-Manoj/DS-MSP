@@ -326,7 +326,7 @@ export function BoardStep({ values, set, defaults, photos, payload, check, onChe
         {values.structure_mode === "bend" && (
           <Explain><b className="font-semibold text-s-text">Good to know: </b>this needs photos with the board tilted and at different distances. The result page shows the bow it found; a bow near zero means the board was flat after all.</Explain>
         )}
-        {nb > 1 && values.structure_mode === "free" && (
+        {values.structure_mode === "free" && (
           <label className="grid gap-1.5 text-base font-semibold">
             How far may a corner move from its printed place?
             <span className="text-[15px] font-normal text-s-muted">Without a limit the target can absorb errors that belong to the lens. In the unit of your square size.</span>

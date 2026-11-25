@@ -37,8 +37,8 @@ def make_object(board_poses: Dict[int, np.ndarray], nx=4, ny=4, pitch=0.1) -> Ob
 
 
 def make_rig(n_cam=3, n_frame=40, noise_px=0.0, seed=0, w=1280, h=960,
-             multi_board=True, model_factory=None, outlier_frac=0.0, outlier_px=40.0
-             ) -> Tuple[Object3D, List[ObjectObs], Dict, Dict, Dict]:
+             multi_board=True, model_factory=None, outlier_frac=0.0, outlier_px=40.0,
+             point_offsets=None) -> Tuple[Object3D, List[ObjectObs], Dict, Dict, Dict]:
     """Return ``(object, object_obs, img_size, gt_extrinsics, gt_models)``.
 
     ``gt_extrinsics[c]`` is the ground-truth ``T_c_g`` (group-ref -> camera, cam 0 = id).
@@ -47,7 +47,9 @@ def make_rig(n_cam=3, n_frame=40, noise_px=0.0, seed=0, w=1280, h=960,
     ``model_factory(cam_id, rng) -> CameraModel`` lets the caller represent cameras with
     any model (DS/UCM/EUCM/KB/...) to exercise model-agnosticism. Defaults to RadTan.
     ``outlier_frac`` corrupts that fraction of detections with a gross ``outlier_px`` shift
-    (mis-decoded corners) to exercise robust weighting.
+    (mis-decoded corners) to exercise robust weighting. ``point_offsets`` (``(n_pts, 3)``,
+    object units) displaces the physical corners the cameras see, as on an uneven printed
+    board, while the returned object keeps the printed geometry.
     """
     rng = np.random.default_rng(seed)
     f = 800.0
@@ -100,7 +102,8 @@ def make_rig(n_cam=3, n_frame=40, noise_px=0.0, seed=0, w=1280, h=960,
         T_g_o = np.eye(4)
         T_g_o[:3, :3] = Rg
         T_g_o[:3, 3] = tg
-        Xg = (T_g_o[:3, :3] @ obj.pts_3d.T).T + T_g_o[:3, 3]
+        P_true = obj.pts_3d if point_offsets is None else obj.pts_3d + point_offsets
+        Xg = (T_g_o[:3, :3] @ P_true.T).T + T_g_o[:3, 3]
         for c in range(n_cam):
             Xc = (gt_ext[c][:3, :3] @ Xg.T).T + gt_ext[c][:3, 3]
             uv, valid = gt_models[c].project(Xc)
