@@ -135,11 +135,12 @@ def test_production_profile_refuses_non_convergence(tmp_path):
 @pytest.mark.req("NFR-NUM-012")
 def test_front_end_focal_collapse_is_recorded(monkeypatch):
     obj, obs, img_size, _ext, _m = make_rig(n_cam=2, n_frame=14, noise_px=0.3, seed=2)
-    real = rc._calibrate_single
+    import ds_msp.calib.camera_seed as cs   # the shared per-camera seed calls calibrate here
+    real = cs._calibrate_single
 
     def nan_fit(*a, **k):                                  # every candidate fit diverges
         return dict(real(*a, **k), rms_px=float("nan"))
-    monkeypatch.setattr(rc, "_calibrate_single", nan_fit)
+    monkeypatch.setattr(cs, "_calibrate_single", nan_fit)
     monkeypatch.setattr(rc, "_fit_from_boards", lambda *a, **k: None)
     cam0 = [o for o in obs if o.cam_id == 0]
     w, h = img_size[0]

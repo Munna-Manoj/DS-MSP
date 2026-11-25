@@ -9,6 +9,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
+import ds_msp.calib.camera_seed as cs
 import ds_msp.rig.calibrate as rc
 from ds_msp.models.double_sphere import DoubleSphereModel
 from ds_msp.models.kb import KannalaBrandtModel
@@ -26,7 +27,7 @@ def _count_calibrate_single_calls(model_name, model_factory, n_frame=10, seed=0)
     obj, obs, img, gt_ext, gtm = make_rig(n_cam=1, n_frame=n_frame, noise_px=0.2, seed=seed,
                                           w=W, h=H, model_factory=model_factory)
     obs_by_cam = {0: obs}
-    orig = rc._calibrate_single
+    orig = cs._calibrate_single   # the shared per-camera seed (calib.camera_seed)
     calls = {"n": 0}
 
     def counting(*a, **kw):
@@ -34,7 +35,7 @@ def _count_calibrate_single_calls(model_name, model_factory, n_frame=10, seed=0)
         return orig(*a, **kw)
 
     # The two-start step is the fallback for when the board-level fit does not apply.
-    with patch.object(rc, "_calibrate_single", side_effect=counting), \
+    with patch.object(cs, "_calibrate_single", side_effect=counting), \
             patch.object(rc, "_fit_from_boards", return_value=None):
         fe = make_bundle_front_end(model_name)
         fe(obj, obs_by_cam, img)

@@ -54,8 +54,8 @@ def test_robust_pinhole_forces_multistart_on_its_internal_seed():
     ever changes again)."""
     import inspect
 
-    import ds_msp.rig.calibrate as rc
-    src = inspect.getsource(rc._robust_pinhole)
+    from ds_msp.calib.camera_seed import robust_pinhole
+    src = inspect.getsource(robust_pinhole)
     assert "force_multistart=True" in src, (
         "_robust_pinhole must force full multi-start on its internal RadTan seed refine — "
         "its output feeds every downstream model's initialization (see module docstring)."
