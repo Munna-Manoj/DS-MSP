@@ -503,9 +503,16 @@ def verdict(overall: ErrorStats, pass_px: float = DEFAULT_PASS_PX,
     if overall.median <= pass_px and overall.p95 <= 3 * pass_px:
         return "PASS", (f"median {overall.median:.3f}px, p95 {overall.p95:.3f}px "
                         f"<= {pass_px:.2f}/{3 * pass_px:.2f}px")
-    if overall.median <= warn_px:
+    if overall.median <= warn_px and overall.p95 <= 3 * warn_px:
         return "WARN", (f"median {overall.median:.3f}px is above the {pass_px:.2f}px bar "
                         f"but under {warn_px:.2f}px — check per-camera table below")
+    if overall.median <= warn_px:
+        # A small median does not validate a fit whose tail is large: a redescending kernel can
+        # fit the image centre and leave the periphery tens of pixels off (lens-model misfit or
+        # bad frames), so the same 3x median-to-p95 ratio as the PASS bar applies here.
+        return "FAIL", (f"p95 {overall.p95:.3f}px exceeds {3 * warn_px:.2f}px although the median "
+                        f"is {overall.median:.3f}px — a systematic tail (bad frames or a lens model "
+                        "that does not fit the image periphery); check per-camera table below")
     return "FAIL", (f"median {overall.median:.3f}px exceeds the {warn_px:.2f}px bar — "
                     "likely a wrong model, bad init, or outlier-contaminated detections")
 
