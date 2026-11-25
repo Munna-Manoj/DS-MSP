@@ -282,6 +282,22 @@ export interface BrowseDoc {
   places?: { name: string; ref: string; path: string }[];
 }
 
+/** One camera of an earlier result, offered as a starting lens. */
+export interface SavedLens {
+  camera: number; model: string | null; size: [number, number] | null; fx: number | null;
+  kind: "saved" | "file"; path: string; index: number; status: string | null; median_px?: number | null;
+}
+export interface LensCatalogRun {
+  id: string; name: string; path: string; created_utc: string | null; median_px: number | null;
+  fit_level: string | null; cameras: SavedLens[];
+}
+/** Where one camera's starting lens comes from (ADR-0037). */
+export interface LensSource {
+  camera: number; kind: "estimate" | "saved" | "file"; path?: string; index?: number;
+  /** Page only: how it was chosen (an earlier result can also be read as a file). */
+  via?: "result" | "file";
+}
+
 export interface ScanDoc {
   cam_prefix: string | null;
   number_camera: number;
@@ -299,6 +315,8 @@ export interface ScanDoc {
   lineup: { root: string; cameras: { camera: string; folder: string }[] } | null;
   /** Files in the same folder that a calibration can use. */
   found?: { name: string; path: string; kind: "settings" | "lens" | "corners" }[];
+  /** Photos kept directly in the folder itself (one camera's photos, without a subfolder). */
+  direct_images?: number;
 }
 
 export interface BoardCheck {
@@ -576,6 +594,10 @@ export const api = {
     getJSON<FrameCorners>(`api/run/frame?id=${encodeURIComponent(id)}&cam=${cam}&frame=${frame}`),
   photoUrl: (id: string, cam: string | number, frame: number, w = 1280) =>
     `api/run/photo?id=${encodeURIComponent(id)}&cam=${cam}&frame=${frame}&w=${w}`,
+  undistortedUrl: (id: string, cam: string | number, frame: number, balance = 0.5) =>
+    `api/run/undistorted?id=${encodeURIComponent(id)}&cam=${cam}&frame=${frame}&balance=${balance}`,
+  /** Every earlier result's cameras, as starting lenses for a new calibration. */
+  lensCatalog: () => getJSON<{ results: LensCatalogRun[] }>("api/lens/catalog"),
   pair: (id: string, a: string | number, b: string | number) =>
     getJSON<PairDoc>(`api/run/pair?id=${encodeURIComponent(id)}&a=${a}&b=${b}`),
   precision: (id: string, rotation: number | null, centre: number | null) =>

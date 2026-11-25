@@ -31,6 +31,11 @@ export function Stage({ doc, runId, cam, statuses }: {
   doc: RunDoc; runId: string; cam: string; statuses: CamStatus[];
 }) {
   const [mode, setMode] = useState<Mode>("photos");
+  const single = (doc.report.extrinsics?.length ?? statuses.length) < 2;
+  // one camera: the 3D view shows where the board was; there is no pair to measure with
+  const modes = single
+    ? [MODES[0], { id: "rig" as const, label: "The camera in 3D", question: "Where was the board in each photo?" }]
+    : MODES;
   const [frames, setFrames] = useState<FrameStat[]>([]);
   const [frame, setFrame] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -117,13 +122,13 @@ export function Stage({ doc, runId, cam, statuses }: {
     <section className="rounded-xl overflow-hidden border border-slate-800 bg-[#0b1120] text-slate-100" aria-label="Explore this calibration">
       {/* which question */}
       <div className="flex flex-wrap items-stretch gap-x-1 border-b border-white/10 px-2 pt-2" role="tablist">
-        {MODES.map((m) => (
+        {modes.map((m) => (
           <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} onClick={() => setMode(m.id)}
             className={`px-3.5 py-2.5 text-sm font-medium rounded-t-md border-b-2 ${mode === m.id ? "border-sky-400 text-white bg-white/5" : "border-transparent text-slate-400 hover:text-slate-200"}`}>
             {m.label}
           </button>
         ))}
-        <p className="ml-auto self-center hidden md:block text-xs text-slate-400 pr-2">{MODES.find((m) => m.id === mode)?.question}</p>
+        <p className="ml-auto self-center hidden md:block text-xs text-slate-400 pr-2">{modes.find((m) => m.id === mode)?.question}</p>
       </div>
 
       {/* which camera */}
@@ -223,7 +228,9 @@ export function Stage({ doc, runId, cam, statuses }: {
                   <>
                     {camName(other)} is <b>{length(pair.distance, unit)}</b> from {camName(cam)}, turned <b>{deg(pair.angle_deg)}</b>.
                   </>
-                ) : <>One camera: nothing to measure between.</>}
+                ) : single
+                  ? <>One camera. Each faint outline is where the board was in one photo; the solid one is the selected photo. Boards spread over the view, near and far and tilted, pin the lens down best.</>
+                  : <>One camera: nothing to measure between.</>}
               </Answer>
               {pair && other != null && (
                 <>
@@ -240,11 +247,11 @@ export function Stage({ doc, runId, cam, statuses }: {
                   <p className="text-xs text-slate-400 leading-relaxed">Position and angles are of {camName(other)} seen from {camName(cam)}: x right, y down, z forward.</p>
                 </>
               )}
-              <Control label={wobble > 0 ? `Uncertainty shown ×${wobble}` : "Show the uncertainty"}
+              {!single && <Control label={wobble > 0 ? `Uncertainty shown ×${wobble}` : "Show the uncertainty"}
                 help="Each camera sways by how unsure its position and angle are, enlarged by this factor so you can see it. The reference camera stands still: every other camera is measured from it.">
                 <input type="range" min={0} max={4} step={0.02} value={wobble > 0 ? Math.log10(wobble) : 0} aria-label="Uncertainty magnification"
                   onChange={(e) => { const v = Number(e.target.value); setWobble(v <= 0.01 ? 0 : Math.round(10 ** v)); }} className="w-full accent-amber-400" />
-              </Control>
+              </Control>}
               <UnitPicker unit={unit} onChange={setUnit} />
             </>
           )}

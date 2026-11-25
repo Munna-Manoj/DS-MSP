@@ -93,7 +93,11 @@ export default function RigStage({ doc, scene, frame, selected, from, to, onPick
     const nn = centres
       .map((a, i) => Math.min(...centres.filter((_, j) => j !== i).map((b) => dist(a, b))))
       .filter((d) => Number.isFinite(d) && d > 0).sort((x, y) => x - y);
-    const gap = nn.length ? nn[Math.floor(nn.length / 2)] : span || 1;
+    // one camera: size it from how far away the board was, as there is no other camera
+    const reach = (scene?.frames ?? []).map((f) => Math.hypot(f.T[0][3], f.T[1][3], f.T[2][3]))
+      .filter((d) => Number.isFinite(d) && d > 0).sort((x, y) => x - y);
+    const gap = nn.length ? nn[Math.floor(nn.length / 2)]
+      : span || (reach.length ? reach[Math.floor(reach.length / 2)] * 0.4 : 1);
     const depth = Math.min(Math.max(gap * 0.55, (span || gap) * 0.02), (span || gap) * 0.25);
     const refId = doc.report.capture?.ref_cam_id ?? ext.find((e) => e.is_ref)?.cam_id ?? 0;
     const pairs = doc.acceptance?.extrinsic_uncertainty?.pairs ?? {};
@@ -111,7 +115,16 @@ export default function RigStage({ doc, scene, frame, selected, from, to, onPick
         };
       }),
     };
-  }, [doc]);
+  }, [doc, scene]);
+
+  // with one or two cameras, every board position of the capture is drawn faintly
+  const ghosts = useMemo(() => {
+    if (!scene || cams.list.length > 2) return [];
+    return scene.frames.slice(0, 400).flatMap((f) => scene.boards.map((b) => {
+      const q = b.outline.map((p) => toView(applyT(f.T, p)));
+      return { key: `${f.frame}-${b.id}`, loop: [...q, q[0]] };
+    }));
+  }, [scene, cams.list.length]);
 
   const board = useMemo(() => {
     const f = scene?.frames.find((x) => x.frame === frame);
@@ -168,6 +181,7 @@ export default function RigStage({ doc, scene, frame, selected, from, to, onPick
             )}
           </CameraNode>
         ))}
+        {ghosts.map((g) => <Line key={g.key} points={g.loop} color="#64748b" lineWidth={1} transparent opacity={0.45} />)}
         {board?.map((bd) => (
           <group key={bd.id}>
             <mesh>
@@ -202,7 +216,7 @@ export default function RigStage({ doc, scene, frame, selected, from, to, onPick
         )}
       </Canvas>
       <div className="absolute bottom-2 left-2 right-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-300 pointer-events-none">
-        <span>Drag to turn, scroll to zoom. Click a camera to measure to it.</span>
+        <span>Drag to turn, scroll to zoom.{cams.list.length > 1 ? " Click a camera to measure to it." : ""}</span>
         {board ? <span>The boards are where the target was in the selected photo, each outlined in its colour.</span> : <span>No board position is recorded for this photo.</span>}
       </div>
     </div>

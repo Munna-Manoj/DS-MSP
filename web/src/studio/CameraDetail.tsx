@@ -49,12 +49,12 @@ export function CameraDetail({ doc, cam, status }: { doc: RunDoc; cam: string; s
             v={geo?.tilt_range_deg != null ? `${num(geo.tilt_range_deg, 0)}°` : "—"}
             sub="range across photos"
           />
-          <Stat
+          {(doc.report.extrinsics?.length ?? 0) > 1 && <Stat
             k="Position in rig"
             v={extr ? (extr.is_ref ? "reference" : `${num(extr.baseline)} from ref`) : "—"}
             
             sub={extr && !extr.is_ref ? `scene units · ${num(extr.rot_deg, 1)}° turned` : undefined}
-          />
+          />}
         </div>
 
         {cv && (

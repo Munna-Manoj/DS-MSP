@@ -38,7 +38,9 @@ def _digest(doc: Any) -> str:
 
 def stage(root: Path, folders: Sequence[str], under: Path) -> Path:
     """Link the subfolders ``folders`` of ``root``, in that order, as ``Cam_001``, ``Cam_002``,
-    ... in a folder under ``under``, and return that folder. ``root`` is not changed."""
+    ... in a folder under ``under``, and return that folder. ``root`` is not changed.
+    ``folders == ["."]`` links ``root`` itself as ``Cam_001``: a single camera's photos kept
+    directly in one folder."""
     from .photos import _images
 
     root = Path(root).resolve()
@@ -47,6 +49,10 @@ def stage(root: Path, folders: Sequence[str], under: Path) -> Path:
     if len(set(folders)) != len(folders):
         raise ValueError("a folder is used for two cameras")
     for name in folders:
+        if name == "." and len(folders) == 1:          # one folder of photos: one camera
+            if not _images(root):
+                raise ValueError("this folder holds no photos")
+            continue
         if Path(name).name != name or name in (".", ".."):
             raise ValueError(f"{name!r} is not a folder directly inside this one")
         if not _images(root / name):
@@ -60,7 +66,7 @@ def stage(root: Path, folders: Sequence[str], under: Path) -> Path:
         if link.is_symlink():
             link.unlink()
         try:
-            os.symlink(root / name, link, target_is_directory=True)
+            os.symlink(root if name == "." else root / name, link, target_is_directory=True)
         except OSError as exc:
             raise ValueError(f"could not link {name} as {camera}: {exc}") from None
         cameras.append({"camera": camera, "folder": name})

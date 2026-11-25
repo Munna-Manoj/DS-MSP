@@ -306,6 +306,30 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
         return Response(data, media_type="image/jpeg",
                         headers={"cache-control": "private, max-age=3600"})
 
+    @app.get("/api/run/undistorted")
+    def get_run_undistorted(id: str = Query(...), cam: int = Query(..., ge=0),  # noqa: A002
+                            frame: int = Query(..., ge=0), balance: float = Query(0.5, ge=0, le=1),
+                            zoom: float = Query(1.0, ge=0.25, le=4)):
+        """A photo as a pinhole camera with the fitted lens would see it."""
+        from .undistortion import undistorted_jpeg
+        try:
+            data = undistorted_jpeg(_folder(id), cam, frame, readable, balance, zoom)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from None
+        except BlockingIOError:
+            raise HTTPException(503, "busy drawing another preview; try again",
+                                headers={"Retry-After": "1"}) from None
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(422, str(exc)) from None
+        return Response(data, media_type="image/jpeg",
+                        headers={"cache-control": "private, max-age=3600"})
+
+    @app.get("/api/lens/catalog")
+    def lens_catalog() -> Dict[str, Any]:
+        """Every earlier result's cameras, as starting lenses for a new calibration."""
+        from .lens_catalog import catalog
+        return {"results": catalog(rs.paths, max_depth=max_depth)}
+
     @app.get("/api/run/pair")
     def get_run_pair(id: str = Query(...), a: int = Query(..., ge=0),  # noqa: A002
                      b: int = Query(..., ge=0)) -> Dict[str, Any]:

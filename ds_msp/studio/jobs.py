@@ -9,6 +9,14 @@ of its own to the folder: the job record, the captured output and the progress l
 Jobs run one at a time, in the order they were started: a calibration uses every core, and two
 at once only slow each other down. Cancelling stops the process; what it had written stays in
 the folder.
+
+One camera folder is a single-camera (intrinsics) calibration, two a stereo pair, more a
+multi-camera rig: the same job, the same CLI (ADR-0037). Each camera's starting lens can come
+from an earlier result or a calibration file (``lens_sources``); the library resolves those into
+the one lens file the CLI reads.
+
+A job record written by another Studio version loads as long as the fields this version needs
+are there: fields it does not know are ignored.
 """
 from __future__ import annotations
 
@@ -219,8 +227,9 @@ class JobManager:
                 if record.is_file():
                     try:
                         doc = json.loads(record.read_text(encoding="utf-8"))
-                        job = Job(folder=folder, **{k: doc.get(k) for k in Job.__dataclass_fields__
-                                                    if k != "folder"})
+                        known = {k: doc[k] for k in Job.__dataclass_fields__
+                                 if k != "folder" and k in doc}
+                        job = Job(folder=folder, **known)
                         job.id = self._id(folder)
                         job.kind = job.kind or "rig"
                     except (ValueError, TypeError, KeyError):
@@ -242,15 +251,24 @@ class JobManager:
     # -- creating --------------------------------------------------------------------------
     def prepare(self, values: Dict[str, Any]) -> Dict[str, Any]:
         """Check form values without creating anything. Returns ``{"ok", "problems",
-        "warnings", "yaml"}``."""
+        "warnings", "yaml", "values", "sources"}``. ``lens_sources`` (one entry per camera) is
+        not a config key: it is checked here and resolved when the job is created."""
+        values = dict(values)
+        values.pop("kind", None)
+        sources, early = check_lens_sources(values.pop("lens_sources", None), values)
+        values, tuned = _rig_detector(values)
         clean, problems = configio.check_values(values)
+        problems = early + tuned + problems
         problems += configio.path_problems(clean, None if self.anywhere else self.roots, skip=("save_path",))
         if not problems and not (clean.get("root_path") or clean.get("keypoints_path")):
             problems.append({"key": "root_path", "message": "choose the folder with the photos"})
         elif not problems:
-            problems += lineup.run_problems(clean)
+            later = lineup.run_problems(clean)
+            if sources:                    # the lens file is made from the sources later
+                later = [p for p in later if p["key"] != "cam_params_path"]
+            problems += later
         return {"ok": not problems, "problems": problems, "warnings": [],
-                "yaml": configio.render_config(clean), "values": clean}
+                "yaml": configio.render_config(clean), "values": clean, "sources": sources}
 
     def submit(self, root: int, name: str, values: Dict[str, Any], parent: str = "",
                reuse: Optional[str] = None) -> Job:
@@ -259,6 +277,7 @@ class JobManager:
         checking again that they still fit (:mod:`ds_msp.studio.capture`)."""
         folder_name(name)                                # a bad name is reported first
         checked = self.prepare(values)
+        sources = checked["sources"]
         if not checked["ok"]:
             raise JobError("The settings have problems.", checked["problems"])
         folder = self._target(root, name, parent)
@@ -283,6 +302,17 @@ class JobManager:
         note = Path(str(clean.get("root_path") or "")) / lineup.LINEUP_FILE
         if clean.get("root_path") and note.is_file():
             shutil.copy(note, folder / lineup.LINEUP_FILE)
+        if sources:
+            try:
+                clean["cam_params_path"] = str(resolve_sources(sources, clean, folder))
+            except ImportError:
+                shutil.rmtree(folder)
+                raise JobError("This DS-MSP version cannot start cameras from saved lenses yet.",
+                               [{"key": "lens_sources", "message": "needs a newer DS-MSP"}]) from None
+            except (ValueError, OSError, KeyError, TypeError) as exc:
+                shutil.rmtree(folder)
+                raise JobError(f"The starting lenses could not be read: {exc}",
+                               [{"key": "lens_sources", "message": str(exc)}]) from None
         lens = clean.get("cam_params_path")
         if lens and lineup.in_work_dir(Path(str(lens))):
             clean["cam_params_path"] = str(shutil.copy(str(lens), folder / lineup.LENS_FILE))
@@ -415,7 +445,8 @@ class JobManager:
                 job.state = "done"
             else:
                 job.state = "failed"
-                job.error = job.error or error_headline(log_tail(job.folder / LOG_FILE)) or (
+                job.error = job.error or error_headline(log_tail(job.folder / LOG_FILE)) \
+                    or _last_line(log_tail(job.folder / LOG_FILE)) or (
                     "The export stopped before writing anything." if job.kind == "export"
                     else "The calibration stopped before writing a result.")
             job.save()
@@ -503,6 +534,98 @@ def _result_file(job: Job) -> str:
         from ..exports import SUMMARY_FILE
         return SUMMARY_FILE
     return REPORT_FILE
+
+
+def _last_line(lines: Sequence[str]) -> Optional[str]:
+    """A run that ended with ``SystemExit("message")`` prints only the message."""
+    for line in reversed(lines):
+        text = line.strip()
+        if text and not text.startswith(("[", "=", "-", "wrote", "note:")):
+            return text[:300]
+    return None
+
+
+LENS_KINDS = ("estimate", "saved", "file")
+
+
+#: Detector settings a rig config may not know yet, and the value that changes nothing.
+_DETECTOR_KEYS = {"charuco_detector": "standard", "charuco_tuned": False}
+
+
+def _rig_detector(values: Dict[str, Any]) -> tuple:
+    """The ChArUco detector choice (``charuco_detector``) passes through when this DS-MSP's rig
+    config knows it. A rig config without it refuses any other than the standard detector,
+    rather than quietly running a different one than the user chose."""
+    values = dict(values)
+    problems = []
+    for key, plain in _DETECTOR_KEYS.items():
+        if key not in values or key in configio.PROPERTIES:
+            continue
+        wanted = values.pop(key)
+        if str(wanted).strip().lower() not in (str(plain).lower(), "0", ""):
+            problems.append({"key": key, "message": "this DS-MSP version can only use the "
+                             "standard corner detector for a rig"})
+    return values, problems
+
+
+def check_lens_sources(sources: Any, values: Dict[str, Any]) -> tuple:
+    """Check the per-camera lens sources of a rig (ADR-0037). Returns ``(sources, problems)``;
+    ``sources`` is ``None`` when every camera is estimated (nothing to resolve)."""
+    if not sources:
+        return None, []
+    problems: List[Dict[str, str]] = []
+    if not isinstance(sources, list):
+        return None, [{"key": "lens_sources", "message": "must be a list"}]
+    out = []
+    for k, item in enumerate(sources):
+        if not isinstance(item, dict):
+            problems.append({"key": "lens_sources", "message": f"entry {k + 1} is not a camera"})
+            continue
+        kind = str(item.get("kind") or "estimate")
+        if kind not in LENS_KINDS:
+            problems.append({"key": f"lens_sources.{k}", "message": "unknown lens source"})
+            continue
+        try:
+            cam = int(item.get("camera", k))
+            index = int(item.get("index") or 0)
+        except (TypeError, ValueError):
+            problems.append({"key": f"lens_sources.{k}", "message": "camera must be a number"})
+            continue
+        path = str(item.get("path") or "")
+        if kind != "estimate" and not path:
+            problems.append({"key": f"lens_sources.{k}",
+                             "message": f"camera {cam + 1}: choose its lens file"})
+        out.append({"camera": cam, "kind": kind, "path": path, "index": index})
+    if any(s["kind"] != "estimate" for s in out) and values.get("cam_params_path"):
+        problems.append({"key": "cam_params_path",
+                         "message": "give the starting lenses per camera or as one file, not both"})
+    fixed = values.get("fix_intrinsic") in (True, "true", "1", 1)
+    if fixed and any(s["kind"] == "estimate" for s in out):
+        problems.append({"key": "fix_intrinsic",
+                         "message": "keeping lenses fixed needs a starting lens for every camera"})
+    if not any(s["kind"] != "estimate" for s in out):
+        return None, problems
+    return out, problems
+
+
+def _camera_sizes(values: Dict[str, Any]) -> List[Optional[tuple]]:
+    from .photos import scan_photos
+
+    root = values.get("root_path")
+    if not root:
+        return []
+    doc = scan_photos(str(root), values.get("cam_prefix"))
+    return [(c.get("width"), c.get("height")) for c in doc.get("cameras", [])]
+
+
+def resolve_sources(sources: List[Dict[str, Any]], values: Dict[str, Any], folder: Path) -> Path:
+    """The one starting-lens file the rig CLI reads (``cam_params_path``), from the per-camera
+    sources, written into the result folder by :func:`ds_msp.rig.lens_sources.resolve_lens_sources`."""
+    from ..rig.lens_sources import resolve_lens_sources
+
+    count = int(values.get("number_camera") or len(sources))
+    return Path(resolve_lens_sources(sources, count=count, sizes=_camera_sizes(values),
+                                     out_dir=folder))
 
 
 def _stop(proc: subprocess.Popen, grace: float = 5.0) -> None:

@@ -16,7 +16,7 @@ const ELSEWHERE = new Set([
   "square_size", "number_board", "profile", "max_rotation_sigma_deg", "max_centre_sigma", "save_path",
   "webviewer", "keypoints_path", "cam_params_path", "fix_intrinsic", "exclude_views", "length_square",
   "length_marker", "boards_index", "number_x_square_per_board", "number_y_square_per_board",
-  "square_size_per_board", "structure_mode", "structure_prior_sigma",
+  "square_size_per_board", "structure_mode", "structure_prior_sigma", "charuco_tuned", "charuco_detector", "charuco_legacy",
 ]);
 const HERE = new Set([
   "noise_bound", "reject_outliers", "ransac_threshold",
@@ -97,11 +97,13 @@ export function settingsChanged(values: Values): number {
   return [...HERE].filter((k) => values[k] !== undefined && values[k] !== "").length;
 }
 
-export function Settings({ schema, values, problems, set, onBrowse, refRun, source, strict }: {
+export function Settings({ schema, values, problems, set, onBrowse, refRun, source, strict, single = false }: {
   schema: ConfigSchema; values: Values; problems: Problem[]; set: Set; onBrowse: (key: string) => void;
   refRun: { id: string; name: string } | null; source: string;
   /** Step 4 is set to refuse a doubtful result: untouched checks then take the strict defaults. */
   strict: boolean;
+  /** One camera: settings about pairs of cameras do not apply and are not shown. */
+  single?: boolean;
 }) {
   const P = schema.properties;
   const usual = (strict ? schema["x-profiles"]?.production : undefined) ?? {};
@@ -165,7 +167,7 @@ export function Settings({ schema, values, problems, set, onBrowse, refRun, sour
                 words="of each camera's corners must be used" onChange={(v) => set("min_camera_coverage", v / 100)} />
             ))}
           {gate("audit_gate", "Is every camera really pinned down?", <>Looks for a direction in which a camera could shift or turn without the photos showing it. That happens when the board was only ever seen in one spot or at one angle.</>)}
-          {gate("uncertainty_gate", "Are the cameras known as precisely as you need?", <>Compares how uncertain each pair of cameras is with the two limits you give in step 4. Without limits there is nothing to compare.</>)}
+          {!single && gate("uncertainty_gate", "Are the cameras known as precisely as you need?", <>Compares how uncertain each pair of cameras is with the two limits you give in step 4. Without limits there is nothing to compare.</>)}
           {gate("lens_gate", "Is each lens known precisely enough?", <>Checks how uncertain each lens is, in pixels, across its image, and whether one of its values ran into a limit.</>,
             String(val<string>("lens_gate")) !== "off" && (
               <label className="grid gap-1 text-[15px] font-medium">
@@ -190,12 +192,12 @@ export function Settings({ schema, values, problems, set, onBrowse, refRun, sour
             when={<>a result says the calibration did not finish. Raise it then.</>}>
             <Range id="number_iterations" value={Number(val<number>("number_iterations"))} min={100} max={5000} step={100} unit="rounds at most" onChange={(v) => set("number_iterations", v)} />
           </Setting>
-          <Setting title="Placing cameras that never see the board together" k="he_approach" changed={has("he_approach")} onReset={reset("he_approach")} problem={problem("he_approach")}
+          {!single && <Setting title="Placing cameras that never see the board together" k="he_approach" changed={has("he_approach")} onReset={reset("he_approach")} problem={problem("he_approach")}
             why={<>Two cameras that never see the board at the same moment are linked through how the board moved. There are two ways to get the first estimate; both are improved afterwards.</>}
             when={<>a result says a camera could not be linked to the others. Try the other method.</>}>
             <Segmented label="Linking method" value={String(val<number>("he_approach"))}
               options={[{ id: "0", title: "Bootstrapped" }, { id: "1", title: "Classic" }]} onChange={(v) => set("he_approach", Number(v))} />
-          </Setting>
+          </Setting>}
         </Group>
 
         <Group title="Extra things to save">

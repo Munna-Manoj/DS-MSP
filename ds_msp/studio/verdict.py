@@ -164,8 +164,9 @@ def run_verdict(report: Dict[str, Any], acceptance: Optional[Dict[str, Any]]) ->
     level = max(levels, key=_rank) if levels else "accept"
     col.actions.sort(key=lambda a: -_rank(a["level"]))
     bad = [c for c, e in col.cams.items() if e["level"] in ("improve", "reject")]
+    what = "camera" if int(n or 0) == 1 else "stereo pair" if int(n or 0) == 2 else "rig"
     headline = {
-        "accept": "Your rig is calibrated",
+        "accept": f"Your {what} is calibrated",
         "check": "Calibrated; a few items to check",
         "improve": f"Usable, but {len(bad)} camera{'s' if len(bad) != 1 else ''} would gain from more photos"
                    if bad else "Usable, but the actions below should help",

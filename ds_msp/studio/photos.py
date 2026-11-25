@@ -93,6 +93,7 @@ def scan_photos(root_path: str, cam_prefix: Optional[str] = None,
     if not root.is_dir():
         return doc
     doc["lineup"] = origin(root)
+    doc["direct_images"] = len(_images(root))     # photos kept in the folder itself
     used = {c["folder"] for c in doc["cameras"]}
     doc["folders"] = _subfolders(root, doc["cam_prefix"], used)
     spare = [f for f in doc["folders"] if f["images"] and f["name"] not in used]
