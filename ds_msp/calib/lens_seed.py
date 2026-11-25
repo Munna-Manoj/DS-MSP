@@ -215,6 +215,24 @@ def calibrate_from_views(cls: Type, object_points: Sequence[np.ndarray],
     return dict(best, view_indices=used, basins=len(candidates), trimmed_rms_px=float(np.sqrt(best_cost)))
 
 
+def seed_from_views(cls: Type, object_points: Sequence[np.ndarray],
+                    pixels: Sequence[np.ndarray], width: int, height: int,
+                    *, principal_point: Optional[Tuple[float, float]] = None,
+                    loss: str = "soft_l1", f_scale: float = 1.0, max_nfev: int = 150,
+                    pixel_covariances: Optional[Sequence] = None) -> Optional[Dict]:
+    """:func:`calibrate_from_views`, kept only when it is usable as a camera's seed.
+
+    The one per-camera lens initialization shared by the rig front end and single-camera
+    calibration. Returns ``None`` when no consistent lens is found or the fit's median exceeds
+    :data:`MAX_SEED_MEDIAN_PX`, so the caller falls back to its pinhole seed."""
+    res = calibrate_from_views(cls, object_points, pixels, width, height,
+                               principal_point=principal_point, loss=loss, f_scale=f_scale,
+                               max_nfev=max_nfev, pixel_covariances=pixel_covariances)
+    if res is None or not np.isfinite(res["median_px"]) or res["median_px"] > MAX_SEED_MEDIAN_PX:
+        return None
+    return res
+
+
 def _axial_focal(model) -> float:
     """Pixels per radian on the optical axis, whatever the projection model."""
     theta = 1e-4
