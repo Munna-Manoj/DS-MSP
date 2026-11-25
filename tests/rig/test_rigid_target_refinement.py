@@ -120,8 +120,8 @@ def test_structure_mode_resolution_and_config_default(tmp_path):
     with pytest.raises(ValueError):
         resolve_structure_mode("warp")
     cfg = tmp_path / "calib_param.yml"
-    cfg.write_text("%YAML:1.0\n---\nnumber_camera: 1\nnumber_board: 2\nnumber_x_square: 5\n"
-                   "number_y_square: 5\nroot_path: \"\"\nsave_path: \"\"\n")
+    cfg.write_text("%YAML:1.0\n---\nnumber_camera: 1\nnumber_x_square: 5\nnumber_y_square: 5\n"
+                   "root_path: \"\"\nsave_path: \"\"\n")
     assert load_config(str(cfg)).structure_mode == "rigid"
     assert load_config(str(cfg), {"structure_mode": "free"}).structure_mode == "free"
     assert load_config(str(cfg), {"refine_structure": "true"}).structure_mode == "free"
