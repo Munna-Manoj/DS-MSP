@@ -5,9 +5,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { href } from "../router";
 import {
-  api, ApiError, type ConfigSchema, type LiveCapability, type LiveDevice, type LiveGuidance,
+  api, ApiError, type ConfigSchema, type LiveCapability, type LiveDevice, type LiveExisting, type LiveGuidance,
   type LiveMode, type LiveProbe, type LiveStatus, type Values,
 } from "./api";
+import { FolderPicker } from "./FolderPicker";
 import { num } from "./format";
 import { DetectorChoice } from "./setup/DetectorChoice";
 import { choiceCard, Explain, Mono, NumberBox, Part, Step, Toggle } from "./setup/kit";
@@ -25,6 +26,29 @@ function defaultName(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   return `live_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+}
+
+/** The folder name the server makes of a typed name (spaces become "_"). */
+const asFolder = (name: string) => name.trim().replace(/\s+/g, "_");
+const joinPath = (dir: string, name: string) => `${dir.replace(/[\\/]+$/, "")}/${asFolder(name)}`;
+
+/** A folder field with a Browse button that opens the server-side folder picker. */
+function SaveIn({ id, label, value, onChange, help }: {
+  id: string; label: string; value: string; onChange: (v: string) => void; help?: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor={id} className="text-base font-semibold">{label}</label>
+      <div className="flex gap-2">
+        <input id={id} className={`${INPUT} min-w-0 flex-1 font-studio-mono !text-[14px]`} value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
+        <Button onClick={() => setOpen(true)}>Browse…</Button>
+      </div>
+      {help && <span className="text-[14px] text-s-muted">{help}</span>}
+      {open && <FolderPicker mode="folder" title={label} start={value ? `abs:${value}` : null}
+        onClose={() => setOpen(false)} onPick={(path) => { setOpen(false); onChange(path); }} />}
+    </div>
+  );
 }
 
 const modeKey = (m: LiveMode) => `${m.fourcc} ${m.width}x${m.height}${m.fps ? ` ${m.fps}` : ""}`;
@@ -70,6 +94,11 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
   const [color, setColor] = useState(false);
   const [model, setModel] = useState("kb");
   const [name, setName] = useState(defaultName);
+  const [label, setLabel] = useState("");
+  const [saveIn, setSaveIn] = useState(cap.default_save_in ?? "");
+  const [existing, setExisting] = useState<LiveExisting | null>(null);
+  const [resume, setResume] = useState(false);
+  const [moved, setMoved] = useState(false);
   const [values, setValues] = useState<Values>({});
   const [probes, setProbes] = useState<Record<string, LiveProbe | "busy">>({});
   const [starting, setStarting] = useState(false);
@@ -93,12 +122,33 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
       (e: Error) => setProbes((o) => ({ ...o, [d.id]: { ok: false, frames: 0, fps: null, mode: null, order: null, error: e.message } })));
   }
 
+  // Whether the session folder exists already, and what it holds.
+  useEffect(() => {
+    setExisting(null);
+    setResume(false);
+    setMoved(false);
+    if (!name.trim()) return;
+    let on = true;
+    const t = window.setTimeout(() => {
+      api.liveExisting(name.trim(), saveIn.trim() || null).then((x) => on && setExisting(x), () => undefined);
+    }, 250);
+    return () => { on = false; window.clearTimeout(t); };
+  }, [name, saveIn]);
+
+  const prior = existing?.session ?? null;
+  const elsewhere = !!(prior && chosen && (prior.device !== chosen.id || (prior.by_path ?? null) !== (chosen.by_path ?? null)));
+  const otherLabel = !!(prior && prior.camera_label && label.trim() && prior.camera_label !== label.trim().replace(/\s+/g, " "));
+  const blocked = !!existing?.exists && (!resume || !prior || otherLabel || (elsewhere && !moved));
+  const target = existing?.folder ?? (saveIn.trim() && name.trim() ? joinPath(saveIn.trim(), name) : null);
+
   function start() {
     if (!chosen) return;
     setStarting(true);
     setProblem(null);
     const m = chosen.modes.find((x) => modeKey(x) === mode);
-    api.liveStart({ device: chosen.id, name, values, model, pixel_order: order, color, mode: m ?? null, auto: true }).then(
+    api.liveStart({ device: chosen.id, name, camera_label: label, save_in: saveIn.trim() || null,
+      resume: !!existing?.exists && resume, confirm_moved: moved,
+      values, model, pixel_order: order, color, mode: m ?? null, auto: true }).then(
       (s) => { setStarting(false); onStarted(s); },
       (e: Error) => { setStarting(false); setProblem(e.message); },
     );
@@ -192,13 +242,20 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
         )}
       </Step>
 
-      <Step n={3} of={3} title="Name and start" lead="Photos are saved in a folder with this name, under Intrinsics." state={name ? "done" : "todo"}>
+      <Step n={3} of={3} title="Camera label, folder and start" lead="The label says which camera this is: the device path does not, as another camera can get it after a restart or replug." state={name && label.trim() ? "done" : "todo"}>
         <div className="grid gap-4 sm:grid-cols-2">
+          <label className="grid gap-1.5 text-base font-semibold">Camera label
+            <input className={INPUT} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="The name written on the camera" maxLength={80} />
+            <span className="text-[14px] font-normal text-s-muted">Saved with every photo session and with the calibration result.</span>
+          </label>
           <label className="grid gap-1.5 text-base font-semibold">Session name
             <input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} list="live-sessions" />
-            <datalist id="live-sessions">{cap.sessions.map((s) => <option key={s.name} value={s.name}>{s.frames} photos</option>)}</datalist>
-            <span className="text-[14px] font-normal text-s-muted">An earlier session's name continues it ({cap.sessions.length} saved).</span>
+            <datalist id="live-sessions">{cap.sessions.filter((s) => s.save_in === saveIn).map((s) => <option key={s.folder} value={s.name}>{s.frames} photos{s.camera_label ? `, ${s.camera_label}` : ""}</option>)}</datalist>
           </label>
+          <div className="sm:col-span-2">
+            <SaveIn id="live-save-in" label="Save in" value={saveIn} onChange={setSaveIn}
+              help="An existing folder. Each session gets its own folder inside it, named as above." />
+          </div>
           <label className="grid gap-1.5 text-base font-semibold">Lens type
             <select className={INPUT} value={model} onChange={(e) => setModel(e.target.value)}>
               {MODELS.map((m) => <option key={m.id} value={m.id}>{m.text}</option>)}
@@ -206,9 +263,27 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
             <span className="text-[14px] font-normal text-s-muted">The guidance fits a quick fisheye lens either way.</span>
           </label>
         </div>
+        {target && <div className="text-[15px]">Photos will be written to <Mono>{target}/frames</Mono></div>}
+        {existing?.exists && existing.problem && <Callout tone="bad" title="This folder is taken">{existing.problem} Pick another name or folder.</Callout>}
+        {existing?.exists && prior && (
+          <Callout tone={resume ? "info" : "warn"} title={`A capture named ${prior.name} already exists here`}>
+            <div className="grid gap-2">
+              <span>{prior.frames} photos{prior.image_size ? `, ${prior.image_size[0]} × ${prior.image_size[1]}` : ""}, camera {prior.camera_label ? <b>{prior.camera_label}</b> : "without a label"}
+                {prior.device ? <> from <Mono>{prior.device}</Mono></> : null}{prior.by_path ? <> on port <Mono>{prior.by_path}</Mono></> : null}.
+                {" "}Pick another name to start a new capture, or continue this one with the same camera.</span>
+              <Toggle id="live-resume" on={resume} onChange={setResume}>Continue this session</Toggle>
+              {resume && otherLabel && <span className="text-s-bad">It was taken with the camera labelled {prior.camera_label}; only that camera can continue it.</span>}
+              {resume && elsewhere && (
+                <Toggle id="live-moved" on={moved} onChange={setMoved}>
+                  It is the same camera on another device or port (now <Mono>{chosen?.id}</Mono>{chosen?.by_path ? <> on <Mono>{chosen.by_path}</Mono></> : null})
+                </Toggle>
+              )}
+            </div>
+          </Callout>
+        )}
         {problem && <Callout tone="bad" title="Not started">{problem}</Callout>}
         {!sized && <div className="text-[15px] font-medium text-s-accent">Enter the size of one square.</div>}
-        <Button kind="primary" className="min-h-14 !text-lg justify-self-start" disabled={!chosen || !sized || !name.trim()} busy={starting} onClick={start}>Start the camera</Button>
+        <Button kind="primary" className="min-h-14 !text-lg justify-self-start" disabled={!chosen || !sized || !name.trim() || !label.trim() || !saveIn.trim() || blocked} busy={starting} onClick={start}>{existing?.exists && resume ? "Continue the session" : "Start the camera"}</Button>
       </Step>
     </div>
   );
@@ -221,6 +296,7 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
   const [note, setNote] = useState<string | null>(null);
   const [calName, setCalName] = useState(`${first.name}_calib`);
   const [calModel, setCalModel] = useState(first.model);
+  const [calIn, setCalIn] = useState(first.save_in);
   const live = st.state === "running" || st.state === "starting";
   const seq = useRef(0);
   seq.current = st.stats.preview_seq;
@@ -243,7 +319,7 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
   function calibrate() {
     setBusy("calibrate");
     setNote(null);
-    api.liveCalibrate(st.id, calName, calModel).then(
+    api.liveCalibrate(st.id, calName, calModel, calIn.trim() || null).then(
       (job) => { window.location.hash = href({ page: "job", id: job.id }); },
       (e: Error) => { setBusy(null); setNote(e instanceof ApiError && e.problems.length ? `${e.message} ${e.problems.map((p) => `${p.key} ${p.message}`).join("; ")}` : e.message); },
     );
@@ -273,7 +349,7 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
         <Part>
           <div className="flex flex-wrap items-baseline gap-3">
             <div className="text-base font-semibold mr-auto">Saved photos ({st.frames.length})</div>
-            <span className="text-[14px] text-s-muted">in <Mono>Intrinsics/{st.name}/frames</Mono></span>
+            <span className="text-[14px] text-s-muted">in <Mono>{st.folder}/frames</Mono></span>
           </div>
           {st.frames.length === 0 && <Explain>Hold the board still where the hint says. A view that adds something is saved by itself.</Explain>}
           <ul className="flex gap-3 overflow-x-auto pb-2" aria-label="Saved photos">
@@ -305,6 +381,8 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
             <span className="text-s-muted">Dropped</span><span className="tnum">{st.stats.dropped}</span>
             <span className="text-s-muted">Preview delay</span><span className="tnum">{st.stats.latency_ms != null ? `${num(st.stats.latency_ms, 0)} ms` : "—"}</span>
             <span className="text-s-muted">Image</span><span className="tnum">{st.size ? `${st.size[0]} × ${st.size[1]}` : "—"}</span>
+            <span className="text-s-muted">Camera</span><span className="break-words">{st.camera.label ?? "—"}</span>
+            {st.camera.by_path && <><span className="text-s-muted">Port</span><span className="break-all font-studio-mono text-[13px]">{st.camera.by_path}</span></>}
             <span className="text-s-muted">Detector</span><span>{st.detector}</span>
             {order?.order && <><span className="text-s-muted">Pixel order</span><span>{order.order} <span className="text-s-muted">({order.pending ? "checking…" : order.how}{order.confidence ? `, margin ${num(order.confidence, 1)}` : ""})</span></span></>}
           </div>
@@ -327,12 +405,14 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
           <label className="grid gap-1.5 text-[15px] font-semibold">Result name
             <input className={INPUT} value={calName} onChange={(e) => setCalName(e.target.value)} />
           </label>
+          <SaveIn id="live-cal-in" label="Save the result in" value={calIn} onChange={setCalIn} />
+          {calIn.trim() && calName.trim() && <div className="text-[14px] break-all">Result folder: <Mono>{joinPath(calIn.trim(), calName)}</Mono> (a new folder; an existing one is never replaced)</div>}
           <label className="grid gap-1.5 text-[15px] font-semibold">Lens type
             <select className={INPUT} value={calModel} onChange={(e) => setCalModel(e.target.value)}>
               {MODELS.map((m) => <option key={m.id} value={m.id}>{m.text}</option>)}
             </select>
           </label>
-          <Button kind={g?.ready ? "primary" : "secondary"} disabled={st.frames.length < 3 || !calName.trim()} busy={busy === "calibrate"} onClick={calibrate}>
+          <Button kind={g?.ready ? "primary" : "secondary"} disabled={st.frames.length < 3 || !calName.trim() || !calIn.trim()} busy={busy === "calibrate"} onClick={calibrate}>
             Calibrate {st.frames.length} photos
           </Button>
           {!g?.ready && st.frames.length >= 3 && <Explain>The checks above are not all met yet; the result will say what is weak.</Explain>}

@@ -518,12 +518,20 @@ export interface LiveDevice {
   id: string; kind: "v4l2" | "replay"; name: string; path: string | null; modes: LiveMode[];
   current: LiveMode | null; capture: boolean | null; busy: number[]; in_session?: boolean;
   profile: { pixel_order: string | null; color: boolean | null; note: string | null } | null;
-  probe?: LiveProbe | null; images?: number;
+  probe?: LiveProbe | null; images?: number; by_path?: string | null;
 }
+/** A saved live session: where it is, its photos and the camera it was taken with. */
+export interface LiveSaved {
+  name: string; folder: string; save_in: string; frames: number; updated_utc: string | null;
+  image_size: number[] | null; model: string | null; camera_label: string | null;
+  device: string | null; by_path: string | null; mode: LiveMode | null; sessions: number;
+}
+export interface LiveExisting { folder: string; save_in: string; exists: boolean; session: LiveSaved | null; problem: string | null }
 export interface LiveCapability {
   available: boolean; v4l2: boolean; replay: { id: string; name: string; images: number }[];
   profiles: { file: string; count: number; error: string | null } | null;
-  sessions: { name: string; frames: number; updated_utc: string | null; image_size: number[] | null; model: string | null }[];
+  default_save_in?: string;
+  sessions: LiveSaved[];
 }
 export interface LiveCheck { id: string; label: string; ok: boolean; value: string | null }
 export interface LiveGuidance {
@@ -538,6 +546,8 @@ export interface LiveGuidance {
 }
 export interface LiveStatus {
   id: string; name: string; state: string; error: string | null; size: [number, number] | null;
+  folder: string; save_in: string; sessions: number;
+  camera: { label: string | null; device: string | null; by_path: string | null };
   source: Record<string, unknown>; detector: string; model: string; auto: boolean; min_capture: number;
   stats: { frames: number; analysed: number; dropped: number; fps: number | null; mean_fps: number;
     latency_ms: number | null; analysis_ms: number | null; preview_seq: number };
@@ -595,8 +605,10 @@ export const api = {
   liveAuto: (id: string, auto: boolean) => postJSON<LiveStatus>("api/live/auto", { id, auto }),
   liveRecheck: (id: string) => postJSON<LiveStatus>("api/live/recheck", { id }),
   liveStop: (id: string) => postJSON<LiveStatus>("api/live/stop", { id }),
-  liveCalibrate: (id: string, name: string, model: string) =>
-    postJSON<JobDoc>("api/live/calibrate", { id, name, model }),
+  liveExisting: (name: string, saveIn: string | null) =>
+    getJSON<LiveExisting>(`api/live/existing?name=${encodeURIComponent(name)}${saveIn ? `&save_in=${encodeURIComponent(saveIn)}` : ""}`),
+  liveCalibrate: (id: string, name: string, model: string, saveIn: string | null) =>
+    postJSON<JobDoc>("api/live/calibrate", { id, name, model, save_in: saveIn }),
   health: () =>
     getJSON<{ ok: boolean; version: string; api_version: number; can_run?: boolean }>("api/health"),
   schema: () => getJSON<ConfigSchema>("api/schema/rig-config"),
