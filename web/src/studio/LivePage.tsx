@@ -429,7 +429,7 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
           {!live && <Button onClick={onClosed} className="justify-self-start">Start another session</Button>}
           {note && <Callout tone="bad">{note}</Callout>}
         </Part>
-        <LiveErrorPanel le={st.live_error ?? null} saved={st.frames.length} fitting={st.fitting} />
+        <LiveErrorPanel le={st.live_error ?? null} saved={st.frames.length} fitting={st.fitting} bg={st.background ?? null} />
         {g && <Checks g={g} lens={st.lens} />}
         <Part>
           <div className="text-base font-semibold">Calibrate</div>
@@ -454,6 +454,8 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
   );
 }
 
+const FALLBACK_LE = { ok_px: 1, bad_px: 3 } as LiveError;
+
 /** Colour of an error in px, with the thresholds the preview uses. */
 function errTone(v: number | null | undefined, le: LiveError): string {
   if (v == null) return "";
@@ -465,17 +467,25 @@ function Px({ v, le }: { v: number | null | undefined; le: LiveError }) {
 }
 
 /** How well the provisional lens explains the newest frame and the frames that were not saved. */
-function LiveErrorPanel({ le, saved, fitting }: { le: LiveError | null; saved: number; fitting: boolean }) {
+function LiveErrorPanel({ le, saved, fitting, bg }: { le: LiveError | null; saved: number; fitting: boolean; bg: LiveStatus["background"] | null }) {
   const f = le?.this_frame ?? null;
   const w = le?.held_out;
+  const last = bg?.last ?? null;
   return (
     <Part>
       <div className="flex items-baseline gap-2">
         <div className="text-base font-semibold mr-auto">Lens check on new frames</div>
-        {le?.fit != null && <span className="text-[13px] text-s-muted">fit #{le.fit} on {le.fit_views} views</span>}
+        {le?.fit != null && <span className="text-[13px] text-s-muted">{le.rough ? `rough lens from ${le.fit_views} view${le.fit_views === 1 ? "" : "s"}` : `calibration #${le.fit} on ${le.fit_views} views`}</span>}
+      </div>
+      <div className="text-[14px] grid gap-0.5">
+        {last
+          ? <span>Lens from calibration #{last.run} on {last.views} views, <Px v={last.median_px} le={le ?? FALLBACK_LE} /> / <Px v={last.p95_px} le={le ?? FALLBACK_LE} /> px median / p95, finished {new Date(last.finished_utc).toLocaleTimeString()} (took {num(last.seconds, 1)} s)</span>
+          : <span className="text-s-muted">{saved > 0 ? "Rough lens until the first background calibration" : "A rough lens and the board pose come with the first kept view"}; the calibration runs from {bg?.min_views ?? 4} views, again every {bg?.every ?? 3} new ones.</span>}
+        {bg?.running && <span className="text-s-accent">Calibration #{bg.running.run} on {bg.running.views} views running ({num(bg.running.seconds, 0)} s)…</span>}
+        {bg?.error && <span className="text-s-bad">{bg.error}</span>}
       </div>
       {!le || le.fit == null ? (
-        <Explain>{fitting ? "Fitting the first lens estimate…" : `A lens estimate comes after ${le?.min_fit_views ?? 4} saved views (${saved} so far); each new frame is then checked against it.`}</Explain>
+        <Explain>{fitting ? "Fitting a rough lens…" : "Each new frame is checked against the lens once there is one."}</Explain>
       ) : (
         <>
           <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[14px] items-baseline">
@@ -529,7 +539,7 @@ function FitTrend({ le }: { le: LiveError }) {
         <thead><tr className="text-s-muted text-left"><th className="font-normal">fit</th><th className="font-normal">views</th><th className="font-normal">median</th><th className="font-normal">p95</th><th className="font-normal">frames</th></tr></thead>
         <tbody>
           {rows.slice(-6).map((h) => (
-            <tr key={h.fit}><td>#{h.fit}</td><td>{h.views}</td><td><Px v={h.held_out_median_px} le={le} /></td><td><Px v={h.held_out_p95_px} le={le} /></td><td>{h.samples}</td></tr>
+            <tr key={h.fit}><td>#{h.fit}{h.rough ? " rough" : ""}</td><td>{h.views}</td><td><Px v={h.held_out_median_px} le={le} /></td><td><Px v={h.held_out_p95_px} le={le} /></td><td>{h.samples}</td></tr>
           ))}
         </tbody>
       </table>
@@ -610,7 +620,9 @@ function Checks({ g, lens }: { g: LiveGuidance; lens: LiveStatus["lens"] }) {
         ))}
       </ul>
       {g.audit && g.audit.findings.length > 0 && <Callout tone="warn" title="The audit names a weak direction">{g.audit.findings[0].message}</Callout>}
-      {lens && <Explain>Quick {lens.model} lens from {lens.views} views: typical error {num(lens.median_px)} px, focal {num(lens.params.fx, 1)} px. It guides the capture; Calibrate computes the real one.</Explain>}
+      {lens && <Explain>{lens.source === "calibration"
+        ? `Lens from background calibration #${lens.fit} on ${lens.views} views (the same calibration Calibrate runs): typical error ${num(lens.median_px)} px, focal ${num(lens.params.fx, 1)} px.`
+        : `Rough ${lens.model} lens from ${lens.views} view${lens.views === 1 ? "" : "s"}, focal ${num(lens.params.fx, 1)} px: it places the board until the background calibration is done.`}</Explain>}
     </Part>
   );
 }

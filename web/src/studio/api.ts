@@ -550,14 +550,14 @@ export interface LiveHeldOut { frames: number; corners: number; median_px: numbe
 /** The provisional lens's reprojection error on the newest frame and on frames that were not
  * saved (held out from its fit): over the last few seconds and per fit version. */
 export interface LiveError {
-  fit: number | null; fit_views: number | null; gain: number; ok_px: number; bad_px: number; min_fit_views: number;
+  fit: number | null; fit_views: number | null; rough?: boolean; gain: number; ok_px: number; bad_px: number; min_fit_views: number;
   this_frame: (LiveErrorStats & {
     frame: number; fit: number; centre: LiveErrorStats | null; edge: LiveErrorStats | null;
     reference_deg: number | null; repeat: boolean; held_out: boolean; in_sample: boolean;
     pose: { distance_m: number; tilt_deg: number; nearer: string | null };
   }) | null;
   held_out: LiveHeldOut & { window_s: number };
-  history: { fit: number; views: number; saved_views: number; fit_median_px: number | null;
+  history: { fit: number; rough?: boolean; views: number; saved_views: number; fit_median_px: number | null;
     samples: number; corners: number; held_out_median_px: number | null; held_out_p95_px: number | null }[];
 }
 export interface LiveStatus {
@@ -573,8 +573,12 @@ export interface LiveStatus {
     sharp: boolean | null; adds: string[]; useful?: boolean; duplicate_of: string | null; why_not: string | null } | null;
   frames: { name: string; corners: number; auto: boolean; sharpness: number | null; reasons?: string[];
     geometry: { tilt_deg: number; nearer: string | null; distance: number } | null }[];
-  lens: { model: string; median_px: number; views: number; fitted_on: number; params: Record<string, number> } | null;
+  lens: { source?: string | null; fit?: number; model: string; median_px: number; views: number; fitted_on: number; params: Record<string, number> } | null;
   fitting: boolean; guidance: LiveGuidance | null; live_error?: LiveError | null;
+  background?: { running: { run: number; views: number; seconds: number } | null;
+    last: { run: number; views: number; model: string; median_px: number | null; p95_px: number | null;
+      mean_px: number | null; finished_utc: string; seconds: number } | null;
+    error: string | null; every: number; min_views: number };
   keep_rule?: { max_frames: number; min_corners: number; cooldown_s: number;
     progress: { completed: number; total: number; checks: { label: string; complete: boolean }[]; unmeasurable_tilt: number } };
 }

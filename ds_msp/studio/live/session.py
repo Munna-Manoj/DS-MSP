@@ -41,6 +41,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
+from . import background as BG
 from . import diversity as D
 from . import guidance as G
 from . import live_error as LE
@@ -171,6 +172,11 @@ class LiveSession:
         #: Provisional-fit version: 0 before the first fit, one more at every fit.
         self.fit_id = 0
         self.live_error = LE.LiveErrorTracker()
+        #: Where the live lens comes from: ``None``, ``"rough"`` (fit 0, before the first
+        #: background calibration) or ``"calibration"`` (fit k = background run k).
+        self.lens_source: Optional[str] = None
+        self.bg = BG.BackgroundCalibration(self.folder, self.values, model, self.spec,
+                                           self._on_background)
         self._frame_error: Optional[Dict[str, Any]] = None
         self._lock = threading.RLock()
         self._stop = threading.Event()
@@ -249,7 +255,7 @@ class LiveSession:
             t = threading.Thread(target=target, name=f"dsmsp-live-{label}", daemon=True)
             t.start()
             self._threads.append(t)
-        if len(self.views) >= G.MIN_FIT_VIEWS:
+        if self.views:
             self._fit_wanted.set()
         else:
             self._refresh_summary()
@@ -264,6 +270,7 @@ class LiveSession:
             self.state = "stopping"
         self._stop.set()
         self._fit_wanted.set()
+        self.bg.stop()
         with self._new_frame:
             self._new_frame.notify_all()
         with self._pose_cv:
@@ -636,9 +643,11 @@ class LiveSession:
         if overlay is None:
             n = len(self.views)
             if self.fitting:
-                return [f"fitting the lens estimate on {n} views"]
-            return [f"lens estimate after {G.MIN_FIT_VIEWS} views ({n} saved)"]
-        head = f"lens fit #{overlay['fit']} on {overlay['views']} views"
+                return [f"fitting a rough lens on {n} view{'s' if n != 1 else ''}"]
+            return ["a rough lens and the board pose come with the first kept view"]
+        v = overlay["views"]
+        head = (f"rough lens from {v} view{'s' if v != 1 else ''}" if overlay["fit"] == 0
+                else f"lens from calibration #{overlay['fit']} on {v} views")
         fe = overlay.get("fe")
         if fe is None:
             return [f"{head} | {overlay.get('why')}"]
@@ -732,9 +741,8 @@ class LiveSession:
             self._last_capture_t = frame.t
             self._write_manifest()
             n = len(self.views)
-        if n >= G.MIN_FIT_VIEWS and (self.prov is None or n - self.fitted_on >= FIT_EVERY):
-            self._fit_wanted.set()
-        else:
+        self._fit_wanted.set()                  # the fit loop decides: rough lens or a run
+        if n < G.MIN_FIT_VIEWS:
             self._refresh_summary()
         return {"name": name, "corners": meta["corners"], "auto": auto}
 
@@ -750,12 +758,12 @@ class LiveSession:
             self._write_manifest()
             if self.prov is not None:
                 self.prov.poses.pop(name, None)
-        if len(self.views) >= G.MIN_FIT_VIEWS:
+        if self.views:
             self._fit_wanted.set()
         else:
             with self._lock:
                 self.prov, self.audit, self.fitted_on = None, None, 0
-                self.geometry = {}
+                self.geometry, self.lens_source, self.fit_id = {}, None, 0
             self._refresh_summary()
 
     def manifest(self) -> Dict[str, Any]:
@@ -829,38 +837,79 @@ class LiveSession:
             self.refit()
 
     def refit(self) -> None:
-        """Fit the provisional lens to the saved views, pose every view, run the audit."""
+        """Start a background calibration when one is due (a started session only), and, until
+        the first one has finished, fit the rough lens (fit 0): the quick provisional fit from
+        :data:`~.guidance.MIN_FIT_VIEWS` views, the one-focal rough lens before."""
         with self._lock:
             views = list(self.views)
             size = self.size
-        if size is None or len(views) < G.MIN_FIT_VIEWS:
+            source = self.lens_source
+        if size is None or not views:
+            return
+        if self._pose_async and self.bg.wanted(len(views)):
+            self.bg.start([(v.name, v.ids, v.uv) for v in views], size, self.folder / FRAMES_DIR)
+        n = len(views)
+        if source == "calibration" or (
+                source == "rough" and n >= G.MIN_FIT_VIEWS and self.fitted_on >= G.MIN_FIT_VIEWS
+                and n - self.fitted_on < FIT_EVERY):
             return
         self.fitting = True
         try:
-            prov = G.fit_provisional(views, self.board_points, size[0], size[1], self.model)
-            geometry: Dict[str, Dict[str, Any]] = {}
-            audit = None
-            if prov is not None:
-                for v in views:
-                    T = prov.poses.get(v.name)
-                    if T is None:
-                        T = G.pose_of(prov.model, self.board_points, v.ids, v.uv)
-                        if T is not None:
-                            prov.poses[v.name] = T
-                    if T is not None:
-                        geometry[v.name] = G.view_geometry(T, self.board_points[v.ids])
-                audit = G.audit_views(prov, views, self.spec, size[0], size[1])
+            prov = None
+            if n >= G.MIN_FIT_VIEWS:
+                prov = G.fit_provisional(views, self.board_points, size[0], size[1], self.model)
+            if prov is None:
+                prov = G.rough_lens(views, self.board_points, size[0], size[1])
+            geometry, audit = self._pose_views(prov, views, size)
             with self._lock:
+                if self.lens_source == "calibration":    # a calibration finished meanwhile
+                    return
                 names = {v.name for v in self.views}
                 self.prov = prov
                 self.audit = audit
                 self.geometry = {k: g for k, g in geometry.items() if k in names}
-                self.fitted_on = len(views)
+                self.fitted_on = n
                 if prov is not None:
-                    self.fit_id += 1
-                    self.live_error.new_fit(self.fit_id, prov.views, len(views), prov.median_px)
+                    self.fit_id, self.lens_source = 0, "rough"
+                    self.live_error.new_fit(0, prov.views, n, prov.median_px, rough=True)
         finally:
             self.fitting = False
+        self._refresh_summary()
+
+    def _pose_views(self, prov: Optional[G.Provisional], views: List[G.View], size):
+        """Each view's pose and geometry with ``prov``, and the audit (from four views)."""
+        geometry: Dict[str, Dict[str, Any]] = {}
+        if prov is None:
+            return geometry, None
+        for v in views:
+            T = prov.poses.get(v.name)
+            if T is None:
+                T = G.pose_of(prov.model, self.board_points, v.ids, v.uv)
+                if T is not None:
+                    prov.poses[v.name] = T
+            if T is not None:
+                geometry[v.name] = G.view_geometry(T, self.board_points[v.ids])
+        audit = (G.audit_views(prov, views, self.spec, size[0], size[1])
+                 if len(views) >= G.MIN_FIT_VIEWS else None)
+        return geometry, audit
+
+    def _on_background(self, res: BG.Result) -> None:
+        """A background calibration finished: its lens becomes the live lens (fit ``res.run``)."""
+        with self._lock:
+            views = list(self.views)
+            size = self.size
+        if size is None:
+            return
+        prov = G.Provisional(res.model, {}, float(res.stats.get("median_px") or np.nan),
+                             len(res.views))
+        geometry, audit = self._pose_views(prov, views, size)
+        with self._lock:
+            names = {v.name for v in self.views}
+            self.prov, self.audit = prov, audit
+            self.geometry = {k: g for k, g in geometry.items() if k in names}
+            self.fitted_on = len(res.views)
+            self.fit_id, self.lens_source = res.run, "calibration"
+            self.live_error.new_fit(res.run, len(res.views), len(views), prov.median_px)
         self._refresh_summary()
 
     def _refresh_summary(self) -> None:
@@ -871,6 +920,15 @@ class LiveSession:
         if size is None:
             return
         summary = G.summarize(views, size[0], size[1], prov, geometry, audit)
+        with self._lock:
+            source, last = self.lens_source, self.bg.last
+        for c in summary["checks"]:                     # the rough lens does not count here
+            if c["id"] == "lens":
+                c["label"] = "Lens from a background calibration of the kept views"
+                c["ok"] = source == "calibration"
+                c["value"] = None if last is None or source != "calibration" else (
+                    f"#{last.run}, {len(last.views)} views, median "
+                    f"{float(last.stats.get('median_px') or 0):.2f} px")
         with self._lock:
             self.summary = summary
 
@@ -918,6 +976,7 @@ class LiveSession:
             cur = dict(a["cur"]) if a else None
             prov = self.prov
             lens = None if prov is None else {
+                "source": self.lens_source, "fit": self.fit_id,
                 "model": str(getattr(prov.model, "name", self.model)),
                 "median_px": prov.median_px, "views": prov.views, "fitted_on": self.fitted_on,
                 "params": {n: float(v) for n, v in zip(type(prov.model).param_names,
@@ -935,6 +994,7 @@ class LiveSession:
             if fe["in_sample"]:
                 fe["held_out"] = False
         live_error = {"fit": fit_id, "fit_views": None if prov is None else prov.views,
+                      "rough": fit_id == 0,
                       "this_frame": fe, "held_out": self.live_error.window(time.monotonic()),
                       "history": self.live_error.history(),
                       "gain": RES_GAIN, "ok_px": RES_OK_PX, "bad_px": RES_BAD_PX,
@@ -957,6 +1017,7 @@ class LiveSession:
                 "pixel_order": dict(getattr(self.source, "order", {}) or {}) or None,
                 "current": cur, "frames": frames, "lens": lens, "fitting": self.fitting,
                 "guidance": summary, "min_capture": self.min_capture, "live_error": live_error,
+                "background": self.bg.status(),
                 "keep_rule": {"max_frames": MAX_FRAMES, "min_corners": AUTO_MIN_CORNERS,
                               "cooldown_s": AUTO_COOLDOWN_S,
                               "progress": D.pose_progress(kept)}}

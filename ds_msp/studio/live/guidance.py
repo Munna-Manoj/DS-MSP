@@ -190,6 +190,71 @@ def fit_provisional(views: Sequence[View], board_points: np.ndarray, width: int,
     return Provisional(res["model"], poses, float(res["median_px"]), fitted)
 
 
+#: Focal lengths (px) tried for the rough lens, as fractions of the half image diagonal.
+ROUGH_FOCAL_RANGE = (0.15, 2.0)
+
+
+def rough_lens(views: Sequence[View], board_points: np.ndarray, width: int, height: int
+               ) -> Optional[Provisional]:
+    """A rough lens from as few as one view, for the pose overlay before the first real fit: an
+    equidistant fisheye (Kannala-Brandt with no distortion terms) centred in the image, whose
+    one focal length is the one under which robust PnP explains the views' corners best
+    (golden-section search on the median reprojection error). ``None`` without a usable view."""
+    from ...models.kb import KannalaBrandtModel
+    from .live_error import project_board
+
+    use = [v for v in views if len(v.ids) >= 6][-MIN_FIT_VIEWS:]
+    if not use:
+        return None
+    cx, cy = (width - 1) / 2.0, (height - 1) / 2.0
+    half = 0.5 * float(np.hypot(width, height))
+    X = np.asarray(board_points, float)
+
+    def lens(f):
+        return KannalaBrandtModel(f, f, cx, cy, 0.0, 0.0, 0.0, 0.0)
+
+    def cost(logf):
+        m = lens(float(np.exp(logf)))
+        errs = []
+        for v in use:
+            T = pose_of(m, X, v.ids, v.uv)
+            if T is None:
+                return np.inf
+            q = project_board(m, X[np.asarray(v.ids, int)], T)
+            errs.append(np.linalg.norm(q - np.asarray(v.uv, float), axis=1))
+        e = np.concatenate(errs)
+        e = e[np.isfinite(e)]
+        return float(np.median(e)) if len(e) else np.inf
+
+    lo, hi = np.log(ROUGH_FOCAL_RANGE[0] * half), np.log(ROUGH_FOCAL_RANGE[1] * half)
+    grid = np.linspace(lo, hi, 9)
+    costs = [cost(g) for g in grid]
+    k = int(np.argmin(costs))
+    if not np.isfinite(costs[k]):
+        return None
+    a, b = grid[max(k - 1, 0)], grid[min(k + 1, len(grid) - 1)]
+    r = (np.sqrt(5.0) - 1.0) / 2.0
+    c, d = b - r * (b - a), a + r * (b - a)
+    fc, fd = cost(c), cost(d)
+    for _ in range(14):
+        if fc < fd:
+            b, d, fd = d, c, fc
+            c = b - r * (b - a)
+            fc = cost(c)
+        else:
+            a, c, fc = c, d, fd
+            d = a + r * (b - a)
+            fd = cost(d)
+    best = c if fc < fd else d
+    model = lens(float(np.exp(best)))
+    poses = {}
+    for v in views:
+        T = pose_of(model, X, v.ids, v.uv)
+        if T is not None:
+            poses[v.name] = T
+    return Provisional(model, poses, float(min(fc, fd)), len(use))
+
+
 def pose_of(model, board_points: np.ndarray, ids: np.ndarray, uv: np.ndarray
             ) -> Optional[np.ndarray]:
     """Board-to-camera pose of one detection with a known lens (robust PnP), or ``None``."""

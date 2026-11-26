@@ -109,13 +109,16 @@ class LiveErrorTracker:
         self._saved: Deque[int] = deque(maxlen=KEEP_SAVED)
 
     def new_fit(self, fit: int, views: int, saved_views: int,
-                median_px: Optional[float]) -> None:
+                median_px: Optional[float], *, rough: bool = False) -> None:
         """Start the record of fit version ``fit``: ``views`` used by the fit, ``saved_views``
-        saved when it was made, its own (in-sample) median error."""
+        saved when it was made, its own (in-sample) median error. The rough lens used before
+        the first background calibration is fit ``0`` with ``rough``; each new rough lens
+        restarts that one record, so it never mixes into the calibrations' history."""
         with self._lock:
             self._fits[int(fit)] = {"fit": int(fit), "views": int(views),
                                     "saved_views": int(saved_views),
                                     "fit_median_px": None if median_px is None else float(median_px),
+                                    "rough": bool(rough),
                                     "entries": deque(maxlen=self._keep)}
             while len(self._fits) > KEEP_FITS:
                 del self._fits[min(self._fits)]

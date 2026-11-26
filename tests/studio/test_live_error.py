@@ -141,7 +141,7 @@ def test_overlay_draws_with_and_without_a_lens(tmp_path, images):
     plain = _jpg(s.preview())
     assert plain.shape[:2] == (H, W)
     assert s.status()["live_error"]["this_frame"] is None
-    assert s._strip_text(None)[0].startswith(f"lens estimate after {G.MIN_FIT_VIEWS} views")
+    assert s._strip_text(None)[0].startswith("a rough lens and the board pose come with")
     _set_truth(s)
     s._analyse(Frame(gray=images[0], t=1.1, index=2))
     over = _jpg(s.preview())
@@ -171,19 +171,35 @@ def test_a_saved_frame_is_in_sample(tmp_path, images):
     assert s.status()["live_error"]["held_out"]["frames"] == 1
 
 
-def test_refit_starts_a_new_fit_version(tmp_path, images):
+def test_the_rough_lens_is_fit_0_and_a_calibration_replaces_it(tmp_path, images):
+    """Before the first background calibration the lens is the rough fit 0; each new rough fit
+    restarts that one record; a finished calibration becomes fit #run, never mixed with it."""
+    from ds_msp.studio.live import background as BG
+
     s = _session(tmp_path)
     fit_views = syn.views(poses=syn.POSES[6:])            # none of them repeats images[3:6]
     s.views = [G.View(f"{k:04d}.png", ids, uv) for k, (_T, ids, uv) in enumerate(fit_views)]
     s.meta = {v.name: {} for v in s.views}
     s.refit()
-    assert s.fit_id == 1 and s.prov is not None
+    assert (s.fit_id, s.lens_source) == (0, "rough") and s.prov is not None
     s._analyse(Frame(gray=images[3], t=time.monotonic(), index=1))
+    assert s._strip_text({"fit": 0, "views": s.prov.views})[0].startswith("rough lens from")
+    s.fitted_on = 0
     s.refit()
-    assert s.fit_id == 2
+    assert s.fit_id == 0
     s._analyse(Frame(gray=images[4], t=time.monotonic(), index=2))
-    s._analyse(Frame(gray=images[5], t=time.monotonic(), index=3))
     h = s.status()["live_error"]["history"]
-    assert [r["fit"] for r in h] == [1, 2]
-    assert [r["samples"] for r in h] == [1, 2]
-    assert h[1]["views"] == s.prov.views and h[1]["held_out_median_px"] < 1.0
+    assert [(r["fit"], r["rough"]) for r in h] == [(0, True)] and h[0]["samples"] == 1
+    s._on_background(BG.Result(1, [v.name for v in s.views], syn.camera(),
+                               {"median_px": 0.2, "p95_px": 0.5}, "2026-01-01T00:00:00+00:00",
+                               1.0, str(tmp_path)))
+    assert (s.fit_id, s.lens_source) == (1, "calibration")
+    s.refit()                                             # no rough fit after a calibration
+    assert s.fit_id == 1
+    s._analyse(Frame(gray=images[5], t=time.monotonic(), index=3))
+    st = s.status()
+    assert [(r["fit"], r["rough"]) for r in st["live_error"]["history"]] == [(0, True), (1, False)]
+    assert st["live_error"]["history"][1]["held_out_median_px"] < 1.0
+    assert st["lens"]["source"] == "calibration"
+    lens_check = next(c for c in st["guidance"]["checks"] if c["id"] == "lens")
+    assert lens_check["ok"]
