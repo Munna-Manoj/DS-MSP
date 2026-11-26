@@ -67,6 +67,45 @@ def _column_labels(rig: RigState, *, fix_intrinsics: bool) -> List[Tuple]:
     return labels
 
 
+def _field_coverage(model, uv: np.ndarray, wh) -> Tuple[np.ndarray, float, Optional[float]]:
+    """Radial occupancy and periphery fraction of the corners ``uv`` in *viewing angle*.
+
+    A corner's incidence angle comes from unprojecting it with the camera's current model. The
+    reference angle is the smallest incidence reached at the four points where the axes through
+    the principal point meet the image border: the largest field the sensor captures in every
+    direction. The periphery is the band beyond 0.8x that angle, and the occupancy annuli are
+    taken over ``angle / reference``. Normalising by the sensor's half-diagonal instead puts the
+    band outside the image circle of a circular-image fisheye, where no corner can appear.
+    Falls back to the half-diagonal radius when the image size is unknown or the model cannot
+    unproject the border.
+    """
+    K = model.K
+    center = np.array([K[0, 2], K[1, 2]])
+    if wh is not None:
+        w, h = (float(v) for v in wh)
+        border = np.array([[center[0], 0.0], [center[0], h], [0.0, center[1]], [w, center[1]]])
+        rays_b, ok_b = model.unproject(border)
+        rays, ok = model.unproject(np.asarray(uv, float))
+        ok_b = np.asarray(ok_b, bool).ravel()
+        ok = np.asarray(ok, bool).ravel()
+        if ok_b.any() and ok.any():
+            def _theta(r):
+                r = np.asarray(r, float)
+                return np.arctan2(np.linalg.norm(r[:, :2], axis=1), r[:, 2])
+            theta_ref = float(np.min(_theta(rays_b[ok_b])))
+            if theta_ref > 0.0:
+                rho = _theta(rays[ok]) / theta_ref
+                occ, periphery_frac = radial_occupancy(np.c_[rho, np.zeros_like(rho)],
+                                                       np.zeros(2), R=1.0)
+                return occ, periphery_frac, float(np.degrees(theta_ref))
+        corners = np.array([[0, 0], [w, 0], [0, h], [w, h]], float)
+        R = float(np.max(np.linalg.norm(corners - center[None, :], axis=1)))
+    else:
+        R = None
+    occ, periphery_frac = radial_occupancy(uv, center, R=R)
+    return occ, periphery_frac, None
+
+
 def _coverage(rig: RigState, object_obs: List[ObjectObs]) -> Dict[int, Dict]:
     """Per-camera radial occupancy + board-tilt diversity (cheap, Hessian-free)."""
     out: Dict[int, Dict] = {}
@@ -76,16 +115,7 @@ def _coverage(rig: RigState, object_obs: List[ObjectObs]) -> Dict[int, Dict]:
         if not uv:
             continue
         uv = np.concatenate(uv, axis=0)
-        K = rig.cameras[c].K
-        center = np.array([K[0, 2], K[1, 2]])
-        wh = rig.img_size.get(c)
-        if wh is not None:
-            w, h = wh
-            corners = np.array([[0, 0], [w, 0], [0, h], [w, h]], float)
-            R = float(np.max(np.linalg.norm(corners - center[None, :], axis=1)))
-        else:
-            R = None
-        occ, periphery_frac = radial_occupancy(uv, center, R=R)
+        occ, periphery_frac, theta_ref = _field_coverage(rig.cameras[c], uv, rig.img_size.get(c))
 
         normals, tilts = [], []
         R_cg = rig.T_c_g[c][:3, :3]
@@ -111,6 +141,7 @@ def _coverage(rig: RigState, object_obs: List[ObjectObs]) -> Dict[int, Dict]:
         else:
             tilt_diversity, tilt_range = 0.0, 0.0
         out[c] = {"periphery_frac": periphery_frac, "occ": occ,
+                  "periphery_ref_deg": theta_ref,
                   "tilt_diversity": float(tilt_diversity), "tilt_range_deg": tilt_range}
     return out
 
@@ -296,7 +327,7 @@ def _name_direction(energy: np.ndarray, labels: List[Tuple], Hh_pairs: List[Tupl
                                 f"({', '.join(sorted(outer, key=lambda p: -p_energy[p]))}) "
                                 f"weakly observed — only "
                                 f"{100 * cov.get('periphery_frac', 0.0):.0f}% of corners "
-                                "fall in the outer radial annulus; capture the board near "
+                                "fall in the outer field (beyond 0.8x the viewing angle at the image edge); capture the board near "
                                 "the image periphery")}
         top_params = tuple(sorted(p_energy, key=lambda p: -p_energy[p])[:3])
         return {"kind": "intrinsic_weak", "cam": cam, "frames": None, "params": top_params,
