@@ -508,6 +508,49 @@ export class ApiError extends Error {
   }
 }
 
+
+// -- live capture (ADR-0038) ------------------------------------------------------------
+export interface LiveMode { fourcc: string; width: number; height: number; fps: number | null; stride?: number | null }
+export interface PixelOrder { order: string | null; how: string; confidence: number | null; reported?: string; pending?: boolean }
+export interface LiveProbe { ok: boolean; frames: number; fps: number | null; mode: LiveMode | null;
+  order: PixelOrder | null; error: string | null; suspect?: { ratio: number | null; suspect: boolean } | null }
+export interface LiveDevice {
+  id: string; kind: "v4l2" | "replay"; name: string; path: string | null; modes: LiveMode[];
+  current: LiveMode | null; capture: boolean | null; busy: number[]; in_session?: boolean;
+  profile: { pixel_order: string | null; color: boolean | null; note: string | null } | null;
+  probe?: LiveProbe | null; images?: number;
+}
+export interface LiveCapability {
+  available: boolean; v4l2: boolean; replay: { id: string; name: string; images: number }[];
+  profiles: { file: string; count: number; error: string | null } | null;
+  sessions: { name: string; frames: number; updated_utc: string | null; image_size: number[] | null; model: string | null }[];
+}
+export interface LiveCheck { id: string; label: string; ok: boolean; value: string | null }
+export interface LiveGuidance {
+  grid: { rows: number; cols: number; counts: number[][]; visible: boolean[][] | null; covered_frac: number; min_corners: number };
+  angle: { occupancy: number[]; periphery_frac: number; reference_deg: number | null; max_deg: number | null } | null;
+  poses: { views: number; nearer: Record<string, number>; tilt_max_deg: number | null;
+    distance_min: number | null; distance_max: number | null; distance_ratio: number | null };
+  audit: { n_weak: number; n_soft: number; findings: { kind: string; params: string[]; message: string }[];
+    periphery_frac: number | null; tilt_range_deg: number | null } | null;
+  next: { text: string; target: { kind: string; region?: string; nearer?: string } };
+  ready: boolean; checks: LiveCheck[];
+}
+export interface LiveStatus {
+  id: string; name: string; state: string; error: string | null; size: [number, number] | null;
+  source: Record<string, unknown>; detector: string; model: string; auto: boolean; min_capture: number;
+  stats: { frames: number; analysed: number; dropped: number; fps: number | null; mean_fps: number;
+    latency_ms: number | null; analysis_ms: number | null; preview_seq: number };
+  pixel_check: { ratio: number | null; suspect: boolean } | null;
+  pixel_order: PixelOrder | null;
+  current: { corners: number; sharpness: number | null; speed_px_s: number | null; steady: boolean;
+    sharp: boolean | null; adds: string[]; duplicate_of: string | null; why_not: string | null } | null;
+  frames: { name: string; corners: number; auto: boolean; sharpness: number | null;
+    geometry: { tilt_deg: number; nearer: string | null; distance: number } | null }[];
+  lens: { model: string; median_px: number; views: number; fitted_on: number; params: Record<string, number> } | null;
+  fitting: boolean; guidance: LiveGuidance | null;
+}
+
 async function parse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = res.statusText;
@@ -539,6 +582,21 @@ async function postJSON<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const api = {
+  liveCapability: () => getJSON<LiveCapability>("api/live/capability"),
+  liveDevices: () => getJSON<LiveDevice[]>("api/live/devices"),
+  liveProbe: (device: string) => postJSON<LiveProbe>("api/live/probe", { device }),
+  liveStart: (body: Record<string, unknown>) => postJSON<LiveStatus>("api/live/start", body),
+  liveStatus: (id: string) => getJSON<LiveStatus>(`api/live/status?id=${encodeURIComponent(id)}`),
+  livePreviewUrl: (id: string, seq: number) => `api/live/preview?id=${encodeURIComponent(id)}&seq=${seq}`,
+  liveFrameUrl: (id: string, name: string, w = 240) =>
+    `api/live/frame?id=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}&w=${w}`,
+  liveCapture: (id: string) => postJSON<{ saved: { name: string }; status: LiveStatus }>("api/live/capture", { id }),
+  liveDelete: (id: string, name: string) => postJSON<LiveStatus>("api/live/delete", { id, name }),
+  liveAuto: (id: string, auto: boolean) => postJSON<LiveStatus>("api/live/auto", { id, auto }),
+  liveRecheck: (id: string) => postJSON<LiveStatus>("api/live/recheck", { id }),
+  liveStop: (id: string) => postJSON<LiveStatus>("api/live/stop", { id }),
+  liveCalibrate: (id: string, name: string, model: string) =>
+    postJSON<JobDoc>("api/live/calibrate", { id, name, model }),
   health: () =>
     getJSON<{ ok: boolean; version: string; api_version: number; can_run?: boolean }>("api/health"),
   schema: () => getJSON<ConfigSchema>("api/schema/rig-config"),

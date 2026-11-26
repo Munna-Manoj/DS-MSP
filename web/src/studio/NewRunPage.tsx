@@ -70,6 +70,8 @@ export function NewRunPage({ from }: { from?: string }) {
   const [schema, setSchema] = useState<ConfigSchema | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [canRun, setCanRun] = useState(true);
+  // live capture of one camera's photos, offered only where this Studio can do it (ADR-0038)
+  const [live, setLive] = useState(false);
   const [values, setValues] = useState<Values>({});
   const [models, setModels] = useState<string[]>([]);
   const [scan, setScan] = useState<ScanDoc | null>(null);
@@ -258,6 +260,7 @@ export function NewRunPage({ from }: { from?: string }) {
 
   useEffect(() => {
     api.health().then((h) => setCanRun(h.can_run !== false), () => undefined);
+    api.liveCapability().then((c) => setLive(c.available), () => setLive(false));
     api.schema().then(setSchema, (e: Error) => setFatal(e.message));
     api.browse(null).then((d) => { setRoots(d.dirs.map((x) => ({ name: x.name, path: x.path }))); setAnywhere(d.anywhere === true); }, () => undefined);
   }, []);
@@ -765,6 +768,17 @@ export function NewRunPage({ from }: { from?: string }) {
                 <span className="text-[15px] text-s-muted leading-snug">{o.text}</span>
               </button>
             ))}
+            {live && (
+              <a href={href({ page: "live" })}
+                className={`group text-left p-5 grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-4 gap-y-1 items-center ${choiceCard(false)}`}>
+                <span className="row-span-2 size-14 rounded-xl grid place-items-center bg-s-accent-soft text-s-accent transition group-hover:bg-s-accent group-hover:text-white" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={LIVE_ICON} /></svg>
+                </span>
+                <span className="text-lg font-semibold leading-tight">Live camera</span>
+                <span className="row-span-2 text-2xl text-s-faint transition group-hover:text-s-accent group-hover:translate-x-1" aria-hidden="true">→</span>
+                <span className="text-[15px] text-s-muted leading-snug">One camera's lens: take the photos now, guided by what the calibration still needs.</span>
+              </a>
+            )}
           </div>
         </section>
       )}
@@ -1144,6 +1158,8 @@ export function NewRunPage({ from }: { from?: string }) {
     </Page>
   );
 }
+
+const LIVE_ICON = "M3 8a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM16 10.5l5-3v9l-5-3M7 10h.01";
 
 const LINK_BUTTON = "inline-flex items-center rounded-lg px-4 min-h-11 text-[15px] font-semibold border-[1.5px] border-s-field-line/70 bg-s-surface shadow-sm hover:bg-s-sunken hover:border-s-strong/50";
 

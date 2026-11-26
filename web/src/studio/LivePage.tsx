@@ -1,0 +1,425 @@
+// Live capture of one camera's photos for its intrinsics (ADR-0038). The camera is read on the
+// computer running Studio; the board is found in every frame with the calibration's own detector;
+// the guidance comes from a provisional lens and the observability audit; Calibrate starts the
+// normal one-camera rig job on the saved folder, so the result page is the same as for any photos.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { href } from "../router";
+import {
+  api, ApiError, type ConfigSchema, type LiveCapability, type LiveDevice, type LiveGuidance,
+  type LiveMode, type LiveProbe, type LiveStatus, type Values,
+} from "./api";
+import { num } from "./format";
+import { DetectorChoice } from "./setup/DetectorChoice";
+import { choiceCard, Explain, Mono, NumberBox, Part, Step, Toggle } from "./setup/kit";
+import { Button, Callout, ErrorBox, INPUT, Loading } from "./ui";
+
+const MODELS = [
+  { id: "kb", text: "Fisheye (Kannala-Brandt)" }, { id: "eucm", text: "EUCM" },
+  { id: "ds", text: "Double Sphere" }, { id: "ucm", text: "UCM" }, { id: "radtan", text: "Standard (radial-tangential)" },
+];
+const ORDERS = [
+  { id: "auto", text: "Detect from the frames" }, { id: "YUYV", text: "YUYV" }, { id: "UYVY", text: "UYVY" },
+];
+
+function defaultName(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `live_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+}
+
+const modeKey = (m: LiveMode) => `${m.fourcc} ${m.width}x${m.height}${m.fps ? ` ${m.fps}` : ""}`;
+const modeText = (m: LiveMode) => `${m.fourcc} ${m.width} × ${m.height}${m.fps ? ` at ${num(m.fps, 1)} fps` : ""}`;
+
+export function LivePage() {
+  const [cap, setCap] = useState<LiveCapability | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<LiveStatus | null>(null);
+  if (error && !cap) return <Page><ErrorBox title="Live capture is not available" detail={error} /></Page>;
+  return (
+    <Page>
+      <header className="grid gap-2">
+        <a href={href({ page: "new" })} className="text-[15px] font-medium text-s-accent hover:underline justify-self-start">← New calibration</a>
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Live camera</h1>
+        <p className="text-lg text-s-muted max-w-[70ch]">Photos of the board for one camera's lens, taken now. Studio finds the board in every frame,
+          keeps the views that add something, and says where to hold the board next. Calibrate runs the usual calibration on the saved photos.</p>
+      </header>
+      <Loader onCap={setCap} onError={setError} />
+      {cap && !cap.available && (
+        <Callout tone="info" title="No live camera here">
+          This Studio cannot read a camera: it needs Linux with OpenCV's V4L2 support, and a Studio that can save results.
+        </Callout>
+      )}
+      {cap?.available && !status && <Setup cap={cap} onStarted={setStatus} />}
+      {status && <Session first={status} onClosed={() => setStatus(null)} />}
+    </Page>
+  );
+}
+
+function Loader({ onCap, onError }: { onCap: (c: LiveCapability) => void; onError: (m: string) => void }) {
+  useEffect(() => { api.liveCapability().then(onCap, (e: Error) => onError(e.message)); }, [onCap, onError]);
+  return null;
+}
+
+// -- choosing the camera and the board ---------------------------------------------------
+function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveStatus) => void }) {
+  const [devices, setDevices] = useState<LiveDevice[] | null>(null);
+  const [schema, setSchema] = useState<ConfigSchema | null>(null);
+  const [device, setDevice] = useState<string | null>(null);
+  const [mode, setMode] = useState<string>("");
+  const [order, setOrder] = useState("auto");
+  const [color, setColor] = useState(false);
+  const [model, setModel] = useState("kb");
+  const [name, setName] = useState(defaultName);
+  const [values, setValues] = useState<Values>({});
+  const [probes, setProbes] = useState<Record<string, LiveProbe | "busy">>({});
+  const [starting, setStarting] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const load = () => api.liveDevices().then((d) => {
+    setDevices(d);
+    setDevice((old) => old ?? d.find((x) => x.capture !== false && !x.busy.length)?.id ?? null);
+  }, (e: Error) => setProblem(e.message));
+  useEffect(() => { void load(); api.schema().then(setSchema, () => undefined); }, []);
+
+  const set = (k: string, v: unknown) => setValues((old) => { const n = { ...old }; if (v === "" || v == null) delete n[k]; else n[k] = v; return n; });
+  const chosen = devices?.find((d) => d.id === device) ?? null;
+  const props = schema?.properties;
+  const shown = (devices ?? []).filter((d) => d.capture !== false);
+  const hidden = (devices ?? []).length - shown.length;
+
+  function probe(d: LiveDevice) {
+    setProbes((o) => ({ ...o, [d.id]: "busy" }));
+    api.liveProbe(d.id).then((p) => setProbes((o) => ({ ...o, [d.id]: p })),
+      (e: Error) => setProbes((o) => ({ ...o, [d.id]: { ok: false, frames: 0, fps: null, mode: null, order: null, error: e.message } })));
+  }
+
+  function start() {
+    if (!chosen) return;
+    setStarting(true);
+    setProblem(null);
+    const m = chosen.modes.find((x) => modeKey(x) === mode);
+    api.liveStart({ device: chosen.id, name, values, model, pixel_order: order, color, mode: m ?? null, auto: true }).then(
+      (s) => { setStarting(false); onStarted(s); },
+      (e: Error) => { setStarting(false); setProblem(e.message); },
+    );
+  }
+
+  const sized = values.square_size != null;
+  return (
+    <div className="grid gap-6">
+      <Step n={1} of={3} title="Camera" lead="On the computer running Studio." state={chosen ? "done" : "todo"}>
+        {!devices && <Loading what="cameras" />}
+        {devices && shown.length === 0 && <Explain>No camera that captures video is connected to this computer.</Explain>}
+        <div className="grid gap-3" role="radiogroup" aria-label="Camera">
+          {shown.map((d) => {
+            const busy = d.busy.length > 0 || !!d.in_session;
+            const p = probes[d.id] ?? d.probe ?? null;
+            return (
+              <div key={d.id} className={`p-4 grid gap-1.5 ${choiceCard(device === d.id)} ${busy ? "opacity-60 cursor-not-allowed" : ""}`}
+                role="radio" aria-checked={device === d.id} aria-disabled={busy} tabIndex={busy ? -1 : 0}
+                onClick={() => { if (!busy) { setDevice(d.id); setMode(""); } }}
+                onKeyDown={(e) => { if (!busy && (e.key === " " || e.key === "Enter")) { e.preventDefault(); setDevice(d.id); } }}>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-base font-semibold">{d.name}</span>
+                  {d.path && <Mono>{d.path}</Mono>}
+                  {d.kind === "replay" && <span className="text-[14px] text-s-muted">a folder of {d.images} images played as a camera</span>}
+                  {busy && <span className="text-[14px] font-medium text-s-warn">in use{d.busy.length ? ` by process ${d.busy.join(", ")}` : " by this session"}</span>}
+                </div>
+                {d.current && <div className="text-[14px] text-s-muted">Now set to {modeText(d.current)}</div>}
+                {d.profile?.pixel_order && <div className="text-[14px] text-s-muted">Local profile: pixel order {d.profile.pixel_order}{d.profile.note ? ` (${d.profile.note})` : ""}</div>}
+                {d.kind === "v4l2" && !busy && (
+                  <div className="flex flex-wrap items-center gap-3 text-[14px]">
+                    <Button kind="quiet" className="!min-h-8 !px-0" busy={p === "busy"} onClick={(e) => { e.stopPropagation(); probe(d); }}>Test for frames</Button>
+                    {p && p !== "busy" && (p.ok
+                      ? <span className="text-s-ok">{p.frames} frames{p.fps ? `, ${num(p.fps, 1)} fps` : ""}{p.mode ? `, ${modeText(p.mode)}` : ""}{p.order?.order ? `, pixel order ${p.order.order} (${p.order.how}${p.order.confidence ? `, margin ${num(p.order.confidence, 1)}` : ""})` : ""}{p.suspect?.suspect ? " — the image looks like the wrong pixel order" : ""}</span>
+                      : <span className="text-s-bad">No frames{p.error ? `: ${p.error}` : ""}</span>)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {hidden > 0 && <Explain>{hidden} other video node{hidden === 1 ? " does" : "s do"} not capture video (metadata or output) and {hidden === 1 ? "is" : "are"} not listed.</Explain>}
+        {chosen?.kind === "v4l2" && (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="grid gap-1.5 text-base font-semibold">Mode
+              <select className={INPUT} value={mode} onChange={(e) => setMode(e.target.value)}>
+                <option value="">As it is now{chosen.current ? ` (${modeText(chosen.current)})` : ""}</option>
+                {chosen.modes.map((m) => <option key={modeKey(m)} value={modeKey(m)}>{modeText(m)}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-base font-semibold">Pixel order (YUYV / UYVY frames)
+              <select className={INPUT} value={order} onChange={(e) => setOrder(e.target.value)}>
+                {ORDERS.map((o) => <option key={o.id} value={o.id}>{o.text}</option>)}
+              </select>
+              <span className="text-[14px] font-normal text-s-muted">Some capture drivers report one byte order and send the other. Detection reads it from the picture; choose one only if it is wrong.</span>
+            </label>
+            <div className="grid gap-1.5 content-start">
+              <span className="text-base font-semibold">Saved photos</span>
+              <Toggle id="live-color" on={color} onChange={setColor}>In colour</Toggle>
+              <span className="text-[14px] text-s-muted">Off: the brightness the board is found in, as 8-bit grey.</span>
+            </div>
+          </div>
+        )}
+        <div className="text-[14px] text-s-muted">
+          {cap.profiles?.error ? <span className="text-s-bad">Capture profiles: {cap.profiles.error}</span>
+            : `Capture profiles: ${cap.profiles?.count ?? 0} in ${cap.profiles?.file ?? "capture_profiles.json"}`}
+          {" "}<Button kind="quiet" className="!min-h-8 !px-2" onClick={() => void load()}>Look again for cameras</Button>
+        </div>
+      </Step>
+
+      <Step n={2} of={3} title="Board" lead="The printed ChArUco board, as for any calibration." state={sized ? "done" : "todo"}>
+        <div className="flex flex-wrap gap-x-8 gap-y-4">
+          <label className="grid gap-1.5 text-base font-semibold">Squares across
+            <NumberBox id="live-nx" value={values.number_x_square} fallback={Number(props?.number_x_square.default ?? 5)} decimal={false} width="w-28" onChange={(v) => set("number_x_square", v)} />
+          </label>
+          <label className="grid gap-1.5 text-base font-semibold">Squares down
+            <NumberBox id="live-ny" value={values.number_y_square} fallback={Number(props?.number_y_square.default ?? 5)} decimal={false} width="w-28" onChange={(v) => set("number_y_square", v)} />
+          </label>
+          <label className="grid gap-1.5 text-base font-semibold">Size of one square
+            <NumberBox id="live-size" value={values.square_size} fallback={null} onChange={(v) => set("square_size", v)} />
+          </label>
+          <label className="grid gap-1.5 text-base font-semibold">Marker width / square width
+            <NumberBox id="live-ratio" value={values.length_marker != null && values.length_square != null ? Number(values.length_marker) / Number(values.length_square) : undefined}
+              fallback={Number(props?.length_marker.default ?? 0.03) / Number(props?.length_square.default ?? 0.04)} width="w-28"
+              onChange={(v) => { if (v === "") { set("length_square", ""); set("length_marker", ""); } else { set("length_square", 1); set("length_marker", v); } }} />
+          </label>
+        </div>
+        {props?.charuco_detector && <DetectorChoice value={String(values.charuco_detector ?? props.charuco_detector.default ?? "refined")} onChange={(v) => set("charuco_detector", v)} cameras={1} problem={null} />}
+        {props?.charuco_legacy && (
+          <Toggle id="live-legacy" on={values.charuco_legacy != null ? values.charuco_legacy === true : props.charuco_legacy.default === true}
+            onChange={(v) => set("charuco_legacy", v)}>Board made with OpenCV before 4.7</Toggle>
+        )}
+      </Step>
+
+      <Step n={3} of={3} title="Name and start" lead="Photos are saved in a folder with this name, under Intrinsics." state={name ? "done" : "todo"}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="grid gap-1.5 text-base font-semibold">Session name
+            <input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} list="live-sessions" />
+            <datalist id="live-sessions">{cap.sessions.map((s) => <option key={s.name} value={s.name}>{s.frames} photos</option>)}</datalist>
+            <span className="text-[14px] font-normal text-s-muted">An earlier session's name continues it ({cap.sessions.length} saved).</span>
+          </label>
+          <label className="grid gap-1.5 text-base font-semibold">Lens type
+            <select className={INPUT} value={model} onChange={(e) => setModel(e.target.value)}>
+              {MODELS.map((m) => <option key={m.id} value={m.id}>{m.text}</option>)}
+            </select>
+            <span className="text-[14px] font-normal text-s-muted">The guidance fits a quick fisheye lens either way.</span>
+          </label>
+        </div>
+        {problem && <Callout tone="bad" title="Not started">{problem}</Callout>}
+        {!sized && <div className="text-[15px] font-medium text-s-accent">Enter the size of one square.</div>}
+        <Button kind="primary" className="min-h-14 !text-lg justify-self-start" disabled={!chosen || !sized || !name.trim()} busy={starting} onClick={start}>Start the camera</Button>
+      </Step>
+    </div>
+  );
+}
+
+// -- the running session -----------------------------------------------------------------
+function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void }) {
+  const [st, setSt] = useState<LiveStatus>(first);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [calName, setCalName] = useState(`${first.name}_calib`);
+  const [calModel, setCalModel] = useState(first.model);
+  const live = st.state === "running" || st.state === "starting";
+  const seq = useRef(0);
+  seq.current = st.stats.preview_seq;
+
+  useEffect(() => {
+    if (!live) return;
+    let on = true;
+    const t = window.setInterval(() => {
+      api.liveStatus(st.id).then((s) => on && setSt(s), () => undefined);
+    }, 500);
+    return () => { on = false; window.clearInterval(t); };
+  }, [st.id, live]);
+
+  const act = (what: string, p: Promise<LiveStatus>) => {
+    setBusy(what);
+    setNote(null);
+    p.then((s) => { setSt(s); setBusy(null); }, (e: Error) => { setBusy(null); setNote(e.message); });
+  };
+
+  function calibrate() {
+    setBusy("calibrate");
+    setNote(null);
+    api.liveCalibrate(st.id, calName, calModel).then(
+      (job) => { window.location.hash = href({ page: "job", id: job.id }); },
+      (e: Error) => { setBusy(null); setNote(e instanceof ApiError && e.problems.length ? `${e.message} ${e.problems.map((p) => `${p.key} ${p.message}`).join("; ")}` : e.message); },
+    );
+  }
+
+  const g = st.guidance;
+  const cur = st.current;
+  const order = st.pixel_order;
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] items-start">
+      <div className="grid gap-4 min-w-0">
+        <div className="relative rounded-xl overflow-hidden border border-s-rule bg-black">
+          {st.stats.preview_seq > 0
+            ? <img src={api.livePreviewUrl(st.id, st.stats.preview_seq)} alt="Live view with the corners found" className="w-full h-auto block" />
+            : <div className="aspect-[4/3] grid place-items-center text-white/70">Waiting for the first frame…</div>}
+          {g && st.size && <TargetBox g={g} />}
+          <div className="absolute left-2 top-2 flex flex-wrap gap-2 text-[13px] font-medium">
+            <Chip tone={cur && cur.corners >= st.min_capture ? "ok" : "warn"}>{cur ? `${cur.corners} corners` : "no frame"}</Chip>
+            {cur && cur.corners > 0 && <Chip tone={cur.steady ? "ok" : "warn"}>{cur.steady ? "still" : "moving"}</Chip>}
+            {cur?.sharp === false && <Chip tone="warn">blurred</Chip>}
+            {cur?.why_not && <Chip tone="plain">{cur.why_not}</Chip>}
+            {cur?.adds?.length ? <Chip tone="ok">adds: {cur.adds.join(", ")}</Chip> : null}
+          </div>
+        </div>
+        {g && <Callout tone={g.ready ? "ok" : "info"} title={g.ready ? "Enough views by every measure here" : "Next view"}>{g.next.text}</Callout>}
+        {g && <Coverage g={g} />}
+        <Part>
+          <div className="flex flex-wrap items-baseline gap-3">
+            <div className="text-base font-semibold mr-auto">Saved photos ({st.frames.length})</div>
+            <span className="text-[14px] text-s-muted">in <Mono>Intrinsics/{st.name}/frames</Mono></span>
+          </div>
+          {st.frames.length === 0 && <Explain>Hold the board still where the hint says. A view that adds something is saved by itself.</Explain>}
+          <ul className="flex gap-3 overflow-x-auto pb-2" aria-label="Saved photos">
+            {[...st.frames].reverse().map((f) => (
+              <li key={f.name} className="shrink-0 grid gap-1 w-36">
+                <img src={api.liveFrameUrl(st.id, f.name)} alt={f.name} className="rounded-md border border-s-rule w-36 h-auto" loading="lazy" />
+                <div className="flex items-center gap-1 text-[13px]">
+                  <span className="font-studio-mono">{f.name}</span>
+                  <span className="text-s-muted">{f.corners}{f.auto ? "" : " · by hand"}</span>
+                  <button type="button" aria-label={`Delete ${f.name}`} className="ml-auto size-7 rounded-full text-s-bad hover:bg-s-bad-soft cursor-pointer"
+                    onClick={() => act(`delete:${f.name}`, api.liveDelete(st.id, f.name))}>×</button>
+                </div>
+                {f.geometry && <div className="text-[12px] text-s-muted">tilt {num(f.geometry.tilt_deg, 0)}°{f.geometry.nearer ? `, ${f.geometry.nearer} nearer` : ""}</div>}
+              </li>
+            ))}
+          </ul>
+        </Part>
+      </div>
+
+      <aside className="grid gap-4 lg:sticky lg:top-4 min-w-0">
+        <Part>
+          <div className="flex items-center gap-3">
+            <span className={`size-3 rounded-full ${live ? "bg-s-ok animate-pulse" : "bg-s-faint"}`} aria-hidden="true" />
+            <span className="text-base font-semibold">{live ? "Camera running" : "Camera stopped"}</span>
+          </div>
+          {st.error && <Callout tone={live ? "warn" : "info"}>{st.error}</Callout>}
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[14px]">
+            <span className="text-s-muted">Frame rate</span><span className="tnum">{st.stats.fps ? `${num(st.stats.fps, 1)} fps` : "—"}</span>
+            <span className="text-s-muted">Dropped</span><span className="tnum">{st.stats.dropped}</span>
+            <span className="text-s-muted">Preview delay</span><span className="tnum">{st.stats.latency_ms != null ? `${num(st.stats.latency_ms, 0)} ms` : "—"}</span>
+            <span className="text-s-muted">Image</span><span className="tnum">{st.size ? `${st.size[0]} × ${st.size[1]}` : "—"}</span>
+            <span className="text-s-muted">Detector</span><span>{st.detector}</span>
+            {order?.order && <><span className="text-s-muted">Pixel order</span><span>{order.order} <span className="text-s-muted">({order.pending ? "checking…" : order.how}{order.confidence ? `, margin ${num(order.confidence, 1)}` : ""})</span></span></>}
+          </div>
+          {st.pixel_check?.suspect && <Callout tone="warn" title="The picture looks like the wrong pixel order">Its columns alternate the way colour bytes read as brightness do. Stop, and start again with the other pixel order.</Callout>}
+          {order && live && <Button kind="quiet" className="justify-self-start !px-0" busy={busy === "recheck"} onClick={() => act("recheck", api.liveRecheck(st.id))}>Detect the pixel order again</Button>}
+          {live && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Toggle id="live-auto" on={st.auto} onChange={(v) => act("auto", api.liveAuto(st.id, v))}>Save useful views by itself</Toggle>
+              <Button kind="primary" busy={busy === "capture"} onClick={() => act("capture", api.liveCapture(st.id).then((r) => r.status))}>Save this view</Button>
+              <Button kind="danger" busy={busy === "stop"} onClick={() => act("stop", api.liveStop(st.id))}>Stop the camera</Button>
+            </div>
+          )}
+          {!live && <Button onClick={onClosed} className="justify-self-start">Start another session</Button>}
+          {note && <Callout tone="bad">{note}</Callout>}
+        </Part>
+        {g && <Checks g={g} lens={st.lens} />}
+        <Part>
+          <div className="text-base font-semibold">Calibrate</div>
+          <Explain>Stops the camera and runs the usual one-camera calibration on the saved photos, with the same board and detector. The result opens like any other.</Explain>
+          <label className="grid gap-1.5 text-[15px] font-semibold">Result name
+            <input className={INPUT} value={calName} onChange={(e) => setCalName(e.target.value)} />
+          </label>
+          <label className="grid gap-1.5 text-[15px] font-semibold">Lens type
+            <select className={INPUT} value={calModel} onChange={(e) => setCalModel(e.target.value)}>
+              {MODELS.map((m) => <option key={m.id} value={m.id}>{m.text}</option>)}
+            </select>
+          </label>
+          <Button kind={g?.ready ? "primary" : "secondary"} disabled={st.frames.length < 3 || !calName.trim()} busy={busy === "calibrate"} onClick={calibrate}>
+            Calibrate {st.frames.length} photos
+          </Button>
+          {!g?.ready && st.frames.length >= 3 && <Explain>The checks above are not all met yet; the result will say what is weak.</Explain>}
+        </Part>
+      </aside>
+    </div>
+  );
+}
+
+function Chip({ tone, children }: { tone: "ok" | "warn" | "plain"; children: React.ReactNode }) {
+  const c = { ok: "bg-s-ok text-white", warn: "bg-s-warn text-white", plain: "bg-black/60 text-white" }[tone];
+  return <span className={`rounded-full px-2.5 py-1 shadow ${c}`}>{children}</span>;
+}
+
+const REGION_BOX: Record<string, [number, number]> = {
+  "top left": [0, 0], top: [1, 0], "top right": [2, 0], left: [0, 1], middle: [1, 1], right: [2, 1],
+  "bottom left": [0, 2], bottom: [1, 2], "bottom right": [2, 2],
+};
+
+/** The image region the hint points at, drawn over the live view. */
+function TargetBox({ g }: { g: LiveGuidance }) {
+  const r = g.next.target.region;
+  if (!r || !(r in REGION_BOX)) return null;
+  const [cx, cy] = REGION_BOX[r];
+  return <div className="absolute border-[3px] border-dashed border-s-accent rounded-lg pointer-events-none"
+    style={{ left: `${(cx * 100) / 3}%`, top: `${(cy * 100) / 3}%`, width: `${100 / 3}%`, height: `${100 / 3}%` }} aria-hidden="true" />;
+}
+
+function Coverage({ g }: { g: LiveGuidance }) {
+  const { rows, cols, counts, visible, min_corners } = g.grid;
+  const max = Math.max(1, ...counts.flat());
+  const cells = useMemo(() => counts.flatMap((row, r) => row.map((n, c) => ({ r, c, n, vis: visible ? visible[r][c] : true }))), [counts, visible]);
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Part>
+        <div className="text-base font-semibold">Where corners were seen <span className="font-normal text-s-muted">({Math.round(g.grid.covered_frac * 100)}% of the image)</span></div>
+        <svg viewBox={`0 0 ${cols} ${rows}`} className="w-full rounded-md border border-s-rule" role="img" aria-label="Image coverage grid">
+          {cells.map((x) => (
+            <rect key={`${x.r}-${x.c}`} x={x.c + 0.04} y={x.r + 0.04} width={0.92} height={0.92} rx={0.08}
+              className={!x.vis ? "fill-s-sunken" : x.n >= min_corners ? "fill-s-accent" : "fill-s-warn-soft"}
+              fillOpacity={!x.vis ? 1 : x.n >= min_corners ? 0.25 + 0.75 * (x.n / max) : 1} />
+          ))}
+        </svg>
+        <Explain>Darker: more corners. Pale: none yet. Grey: outside what the lens sees.</Explain>
+      </Part>
+      <Part>
+        <div className="text-base font-semibold">Angle from the lens centre</div>
+        {g.angle ? (
+          <>
+            <div className="grid gap-1.5" aria-label="Corners per angle band">
+              {g.angle.occupancy.map((v, k) => (
+                <div key={k} className="grid grid-cols-[5.5rem_minmax(0,1fr)_3rem] items-center gap-2 text-[13px]">
+                  <span className="text-s-muted">{k === g.angle!.occupancy.length - 1 ? "outer band" : `band ${k + 1}`}</span>
+                  <span className="h-3 rounded bg-s-sunken overflow-hidden"><span className="block h-full bg-s-accent" style={{ width: `${Math.min(100, v * 250)}%` }} /></span>
+                  <span className="tnum">{Math.round(v * 100)}%</span>
+                </div>
+              ))}
+            </div>
+            <Explain>Corners reach {g.angle.max_deg != null ? `${num(g.angle.max_deg, 0)}°` : "—"} of about {g.angle.reference_deg != null ? `${num(g.angle.reference_deg, 0)}°` : "—"}; {num(g.angle.periphery_frac * 100, 1)}% lie beyond 0.8 of it.</Explain>
+          </>
+        ) : <Explain>Measured once a first lens is fitted (after four views).</Explain>}
+        <div className="text-[14px]">Edge nearer the camera: {Object.entries(g.poses.nearer).map(([k, n]) => <span key={k} className={`mr-3 ${n ? "text-s-ok" : "text-s-muted"}`}>{k} {n}</span>)}</div>
+        {g.poses.distance_ratio != null && <div className="text-[14px] text-s-muted">Distances {num(g.poses.distance_min, 3)} to {num(g.poses.distance_max, 3)} (× {num(g.poses.distance_ratio, 1)})</div>}
+      </Part>
+    </div>
+  );
+}
+
+function Checks({ g, lens }: { g: LiveGuidance; lens: LiveStatus["lens"] }) {
+  return (
+    <Part>
+      <div className="text-base font-semibold">Is the capture enough?</div>
+      <ul className="grid gap-1.5">
+        {g.checks.map((c) => (
+          <li key={c.id} className="flex items-start gap-2 text-[14px]">
+            <span className={`mt-0.5 size-4 shrink-0 rounded-full grid place-items-center text-[10px] font-bold text-white ${c.ok ? "bg-s-ok" : "bg-s-faint"}`} aria-hidden="true">{c.ok ? "✓" : ""}</span>
+            <span className="mr-auto">{c.label}</span>
+            {c.value && <span className="tnum text-s-muted">{c.value}</span>}
+          </li>
+        ))}
+      </ul>
+      {g.audit && g.audit.findings.length > 0 && <Callout tone="warn" title="The audit names a weak direction">{g.audit.findings[0].message}</Callout>}
+      {lens && <Explain>Quick {lens.model} lens from {lens.views} views: typical error {num(lens.median_px)} px, focal {num(lens.params.fx, 1)} px. It guides the capture; Calibrate computes the real one.</Explain>}
+    </Part>
+  );
+}
+
+function Page({ children }: { children: React.ReactNode }) {
+  return <main className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-8 grid gap-7 text-base">{children}</main>;
+}

@@ -4,6 +4,7 @@
 //   #/job/<id>    a calibration started from Studio, while it runs and after
 //   #/repeat/<id> a result's fingerprint, and repeating it exactly
 //   #/export      LDC meshes and Isaac LUTs for cameras you have (#/export/from/<id>: a result's)
+//   #/live        capture one camera's intrinsics photos from a live camera
 import { useEffect, useState } from "react";
 
 export type Route =
@@ -13,6 +14,7 @@ export type Route =
   | { page: "job"; id: string }
   | { page: "repeat"; id: string }
   | { page: "export"; from?: string }
+  | { page: "live" }
   | { page: "learn" };
 
 export function parseHash(hash: string): Route {
@@ -26,6 +28,7 @@ export function parseHash(hash: string): Route {
     const from = h.startsWith("export/from/") ? decodeURIComponent(h.slice(12)) : undefined;
     return { page: "export", from };
   }
+  if (h.startsWith("live")) return { page: "live" };
   if (h.startsWith("job/")) return { page: "job", id: decodeURIComponent(h.slice(4)) };
   if (h.startsWith("repeat/")) return { page: "repeat", id: decodeURIComponent(h.slice(7)) };
   if (h.startsWith("run/")) {
@@ -39,6 +42,7 @@ export function href(r: Route): string {
   if (r.page === "learn") return "#/learn";
   if (r.page === "new") return r.from ? `#/new/from/${encodeURIComponent(r.from)}` : "#/new";
   if (r.page === "export") return r.from ? `#/export/from/${encodeURIComponent(r.from)}` : "#/export";
+  if (r.page === "live") return "#/live";
   if (r.page === "job") return `#/job/${encodeURIComponent(r.id)}`;
   if (r.page === "repeat") return `#/repeat/${encodeURIComponent(r.id)}`;
   if (r.page === "run")
