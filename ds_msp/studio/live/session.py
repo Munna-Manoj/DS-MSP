@@ -32,6 +32,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from . import guidance as G
+from . import live_error as LE
 from .sources import Frame, FrameSource, SourceError, packed_order_suspect
 
 MANIFEST = "manifest.json"
@@ -47,6 +48,14 @@ STEADY_FOR_S = 0.4
 FIT_EVERY = 3
 #: Preview width (px), at most.
 PREVIEW_W = 960
+#: Reprojection error (px) below which a corner is drawn green, and above which red (amber
+#: between the two).
+RES_OK_PX = 1.0
+RES_BAD_PX = 3.0
+#: The residual lines on the preview are this many times their length in the image.
+RES_GAIN = 25.0
+#: Board axes drawn on the preview, in squares.
+AXIS_SQUARES = 2.0
 #: Board form keys a session takes (the rest of a calibration's settings are not needed here).
 BOARD_KEYS = ("number_x_square", "number_y_square", "length_square", "length_marker",
               "square_size", "charuco_detector", "charuco_legacy")
@@ -54,6 +63,20 @@ BOARD_KEYS = ("number_x_square", "number_y_square", "length_square", "length_mar
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def residual_colour(r_px: float) -> tuple:
+    """BGR colour of a reprojection error: green below :data:`RES_OK_PX`, red above
+    :data:`RES_BAD_PX`, amber between."""
+    if r_px < RES_OK_PX:
+        return (60, 220, 60)
+    if r_px <= RES_BAD_PX:
+        return (0, 185, 255)
+    return (50, 50, 235)
+
+
+def _px(p) -> tuple:
+    return int(round(float(p[0]))), int(round(float(p[1])))
 
 
 def board_values(values: Dict[str, Any]) -> Dict[str, Any]:
@@ -113,6 +136,10 @@ class LiveSession:
         self.summary: Optional[Dict[str, Any]] = None
         self.fitted_on = 0
         self.fitting = False
+        #: Provisional-fit version: 0 before the first fit, one more at every fit.
+        self.fit_id = 0
+        self.live_error = LE.LiveErrorTracker()
+        self._frame_error: Optional[Dict[str, Any]] = None
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._fit_wanted = threading.Event()
@@ -121,12 +148,19 @@ class LiveSession:
         self._analysed: Optional[Dict[str, Any]] = None
         self._preview: Optional[bytes] = None
         self._preview_seq = 0
+        self._preview_frame = -1
+        self._error_frame = -1
+        #: Pose and error scoring runs on its own thread once the session is started (inline
+        #: before, so a test can call :meth:`_analyse` directly).
+        self._pose_async = False
+        self._pose_cv = threading.Condition()
+        self._pose_job: Optional[Dict[str, Any]] = None
         self._last_poll = time.monotonic()
         self._last_capture_t = 0.0
         self._steady_since: Optional[float] = None
         self._prev_det: Optional[Dict[str, Any]] = None
         self._stats = {"frames": 0, "analysed": 0, "dropped": 0, "fps": None, "latency_ms": None,
-                       "analysis_ms": None, "started": time.monotonic()}
+                       "analysis_ms": None, "pose_ms": None, "started": time.monotonic()}
         self._last_frame_t: Optional[float] = None
         self._sharp: List[float] = []
         self._order_check: Optional[Dict[str, Any]] = None
@@ -165,8 +199,10 @@ class LiveSession:
         (self.folder / FRAMES_DIR).mkdir(parents=True, exist_ok=True)
         self._write_manifest()
         self.state = "running"
+        self._pose_async = True
         for target, label in ((self._read_loop, "read"), (self._analyse_loop, "analyse"),
-                              (self._fit_loop, "fit"), (self._lease_loop, "lease")):
+                              (self._pose_loop, "pose"), (self._fit_loop, "fit"),
+                              (self._lease_loop, "lease")):
             t = threading.Thread(target=target, name=f"dsmsp-live-{label}", daemon=True)
             t.start()
             self._threads.append(t)
@@ -187,6 +223,8 @@ class LiveSession:
         self._fit_wanted.set()
         with self._new_frame:
             self._new_frame.notify_all()
+        with self._pose_cv:
+            self._pose_cv.notify_all()
         for t in self._threads:
             if t is not threading.current_thread():
                 t.join(timeout=5.0)
@@ -286,6 +324,10 @@ class LiveSession:
                                "sharp": None, "adds": [], "duplicate_of": None, "geometry": None,
                                "capturable": False, "why_not": None}
         ids = uv = None
+        prov, fit_id = self.prov, self.fit_id
+        views: List[G.View] = []
+        geometry: Dict[str, Dict[str, Any]] = {}
+        T = None
         if det is not None:
             ids, uv = det
             cur["corners"] = int(len(ids))
@@ -305,8 +347,9 @@ class LiveSession:
             cur["steady"] = bool(still and frame.t - (self._steady_since or frame.t) >= STEADY_FOR_S)
             with self._lock:
                 views = list(self.views)
+                geometry = dict(self.geometry)
                 ref = float(np.median(self._sharp)) if len(self._sharp) >= 3 else None
-                prov = self.prov
+                prov, fit_id = self.prov, self.fit_id
             cur["sharp"] = bool(ref is None or (cur["sharpness"] or 0) >= 0.5 * ref)
             self._prev_det = {"ids": ids, "uv": uv, "t": frame.t}
             if self._order().get("pending"):
@@ -337,17 +380,91 @@ class LiveSession:
             cur["why_not"] = "no board found"
         with self._lock:
             self._analysed = {"frame": frame, "ids": ids, "uv": uv, "cur": cur}
-        self._preview = self._draw(frame, ids, uv)
-        self._preview_seq += 1
+        if prov is not None and ids is not None and len(ids) >= LE.MIN_POSE_CORNERS:
+            job = {"frame": frame, "ids": ids, "uv": uv, "prov": prov, "fit": fit_id, "T": T,
+                   "duplicate_of": cur["duplicate_of"], "views": views, "geometry": geometry}
+            if self._pose_async:
+                with self._pose_cv:                 # newest job only, like the frames
+                    self._pose_job = job
+                    self._pose_cv.notify_all()
+            else:
+                self._score(job)
+        else:
+            self._set_frame_error(frame, None)
+            overlay = None
+            if prov is not None:
+                overlay = {"fit": fit_id, "views": prov.views,
+                           "why": f"a pose needs {LE.MIN_POSE_CORNERS} corners"}
+            self._publish(frame, self._draw(frame, ids, uv, overlay))
         s = self._stats
         s["analysed"] += 1
         s["analysis_ms"] = 1000.0 * (time.monotonic() - t0)
-        s["latency_ms"] = 1000.0 * (time.monotonic() - frame.t)
         if (self.auto and cur["capturable"] and cur["adds"] and not cur["duplicate_of"]
                 and frame.t - self._last_capture_t >= AUTO_COOLDOWN_S):
             self._save(frame, ids, uv, cur, auto=True)
 
-    def _draw(self, frame: Frame, ids, uv) -> bytes:
+    def _set_frame_error(self, frame: Frame, value: Optional[Dict[str, Any]]) -> None:
+        with self._lock:
+            if frame.index >= self._error_frame:      # never replace a newer frame's numbers
+                self._error_frame = frame.index
+                self._frame_error = value
+
+    def _publish(self, frame: Frame, jpg: bytes) -> None:
+        with self._lock:
+            if frame.index < self._preview_frame:     # a newer frame is shown already
+                return
+            self._preview_frame = frame.index
+            self._preview = jpg
+            self._preview_seq += 1
+        self._stats["latency_ms"] = 1000.0 * (time.monotonic() - frame.t)
+
+    def _pose_loop(self) -> None:
+        while not self._stop.is_set():
+            with self._pose_cv:
+                if self._pose_job is None:
+                    self._pose_cv.wait(timeout=0.5)
+                job, self._pose_job = self._pose_job, None
+            if job is None or self._stop.is_set():
+                continue
+            try:
+                self._score(job)
+            except Exception as exc:                    # keep the camera loop alive
+                self.error = f"Scoring a frame failed: {exc}"
+
+    def _score(self, job: Dict[str, Any]) -> None:
+        """Pose one detection with the provisional lens, measure its reprojection error, count
+        it as held out unless it is saved or repeats a saved view, and draw the preview."""
+        t0 = time.monotonic()
+        frame, ids, uv, prov = job["frame"], job["ids"], job["uv"], job["prov"]
+        h, w = frame.gray.shape[:2]
+        T = job["T"]
+        if T is None:
+            T = G.pose_of(prov.model, self.board_points, ids, uv)
+        overlay: Dict[str, Any] = {"fit": job["fit"], "views": prov.views}
+        if T is None:
+            self._set_frame_error(frame, None)
+            overlay["why"] = "no pose"
+        else:
+            fe = LE.frame_error(prov.model, self.board_points, ids, uv, T, (w, h))
+            geo = G.view_geometry(T, self.board_points[ids])
+            repeat = job["duplicate_of"] is not None or G.near_duplicate(
+                ids, uv, job["views"], w, h, geo=geo, geometry=job["geometry"]) is not None
+            counted = self.live_error.add(frame.index, frame.t, job["fit"], fe["residual"],
+                                          repeat=repeat)
+            self._set_frame_error(frame, {
+                "frame": int(frame.index), "fit": job["fit"], **fe["all"], "centre": fe["centre"],
+                "edge": fe["edge"], "reference_deg": fe["reference_deg"], "repeat": bool(repeat),
+                "held_out": bool(counted),
+                "pose": {"distance_m": geo["distance"], "tilt_deg": geo["tilt_deg"],
+                         "nearer": geo["nearer"]}})
+            overlay.update(T=T, model=prov.model, fe=fe, geo=geo)
+        self._publish(frame, self._draw(frame, ids, uv, overlay))
+        self._stats["pose_ms"] = 1000.0 * (time.monotonic() - t0)
+
+    def _draw(self, frame: Frame, ids, uv, overlay: Optional[Dict[str, Any]] = None) -> bytes:
+        """The preview JPEG: the corners found and their hull; with a provisional lens and a pose,
+        the board corners projected through them, each detected corner's error as a line
+        :data:`RES_GAIN` times its length coloured by size, the board axes and a text strip."""
         import cv2
 
         img = frame.color if frame.color is not None else cv2.cvtColor(frame.gray, cv2.COLOR_GRAY2BGR)
@@ -355,15 +472,80 @@ class LiveSession:
         scale = min(1.0, PREVIEW_W / float(w))
         small = cv2.resize(img, (int(round(w * scale)), int(round(h * scale))),
                            interpolation=cv2.INTER_AREA) if scale < 1.0 else img.copy()
+        fe = (overlay or {}).get("fe")
         if uv is not None:
             pts = np.asarray(uv, float) * scale
             hull = cv2.convexHull(pts.astype(np.float32)).astype(np.int32)
-            cv2.polylines(small, [hull], True, (80, 200, 255), 2, cv2.LINE_AA)
-            for p in pts:
-                cv2.circle(small, (int(round(p[0])), int(round(p[1]))), 3, (60, 220, 60), -1,
-                           cv2.LINE_AA)
+            if fe is None:
+                cv2.polylines(small, [hull], True, (80, 200, 255), 2, cv2.LINE_AA)
+            else:                                   # amber is a residual colour here
+                cv2.polylines(small, [hull], True, (230, 200, 120), 1, cv2.LINE_AA)
+            if fe is None:
+                for p in pts:
+                    cv2.circle(small, _px(p), 3, (60, 220, 60), -1, cv2.LINE_AA)
+        if fe is not None:
+            self._draw_fit(small, scale, np.asarray(uv, float), overlay)
+        self._draw_strip(small, self._strip_text(overlay))
         ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])
         return jpg.tobytes() if ok else b""
+
+    def _draw_fit(self, small: np.ndarray, scale: float, uv: np.ndarray,
+                  overlay: Dict[str, Any]) -> None:
+        import cv2
+
+        fe = overlay["fe"]
+        for p, q, r in zip(uv, fe["projected"][fe["ids"]], fe["residual"]):
+            if not np.isfinite(r):
+                continue
+            col = residual_colour(float(r))
+            end = p + RES_GAIN * (q - p)
+            cv2.circle(small, _px(p * scale), 2, col, -1, cv2.LINE_AA)
+            cv2.line(small, _px(p * scale), _px(end * scale), col, 2, cv2.LINE_AA)
+        for q in fe["projected"]:                   # every board corner, seen or not
+            if np.all(np.isfinite(q)):
+                cv2.drawMarker(small, _px(q * scale), (255, 255, 255), cv2.MARKER_CROSS, 7, 1,
+                               cv2.LINE_AA)
+        sq = float(np.linalg.norm(self.board_points[1] - self.board_points[0])) \
+            if len(self.board_points) > 1 else 1.0
+        L = AXIS_SQUARES * sq
+        axes = LE.project_board(overlay["model"], np.array([[0, 0, 0], [L, 0, 0], [0, L, 0],
+                                                            [0, 0, L]], float), overlay["T"])
+        if np.all(np.isfinite(axes[0])):
+            for k, col in ((1, (40, 40, 235)), (2, (40, 200, 40)), (3, (235, 120, 30))):
+                if np.all(np.isfinite(axes[k])):
+                    cv2.arrowedLine(small, _px(axes[0] * scale), _px(axes[k] * scale), col, 2,
+                                    cv2.LINE_AA, tipLength=0.15)
+
+    def _strip_text(self, overlay: Optional[Dict[str, Any]]) -> List[str]:
+        if overlay is None:
+            n = len(self.views)
+            if self.fitting:
+                return [f"fitting the lens estimate on {n} views"]
+            return [f"lens estimate after {G.MIN_FIT_VIEWS} views ({n} saved)"]
+        head = f"lens fit #{overlay['fit']} on {overlay['views']} views"
+        fe = overlay.get("fe")
+        if fe is None:
+            return [f"{head} | {overlay.get('why')}"]
+        a, geo = fe["all"], overlay["geo"]
+        return [f"{head} | this frame: median {a['median_px']:.2f} px, p95 {a['p95_px']:.2f} px",
+                f"{geo['distance']:.2f} m, tilt {geo['tilt_deg']:.0f} deg | error lines x"
+                f"{RES_GAIN:g} (green < {RES_OK_PX:g} px, red > {RES_BAD_PX:g} px)"]
+
+    @staticmethod
+    def _draw_strip(small: np.ndarray, lines: List[str]) -> None:
+        import cv2
+
+        if not lines:
+            return
+        h, w = small.shape[:2]
+        fs = max(0.4, min(0.6, w / 1600.0))
+        lh = int(round(24 * fs / 0.5))
+        top = h - lh * len(lines) - 8
+        band = small[max(0, top):h]
+        band[:] = (band * 0.35).astype(small.dtype)
+        for k, text in enumerate(lines):
+            cv2.putText(small, text, (8, top + lh * (k + 1) - 4), cv2.FONT_HERSHEY_SIMPLEX, fs,
+                        (255, 255, 255), 1, cv2.LINE_AA)
 
     # -- saving ----------------------------------------------------------------------------
     def capture(self) -> Dict[str, Any]:
@@ -406,6 +588,7 @@ class LiveSession:
                     "source_frame": int(frame.index), "t_utc": _now(),
                     "pixel_order": self._order().get("order")}
             self.meta[name] = meta
+            self.live_error.mark_saved(frame.index)
             if cur.get("sharpness"):
                 self._sharp.append(float(cur["sharpness"]))
             if cur.get("geometry"):
@@ -538,6 +721,9 @@ class LiveSession:
                 self.audit = audit
                 self.geometry = {k: g for k, g in geometry.items() if k in names}
                 self.fitted_on = len(views)
+                if prov is not None:
+                    self.fit_id += 1
+                    self.live_error.new_fit(self.fit_id, prov.views, len(views), prov.median_px)
         finally:
             self.fitting = False
         self._refresh_summary()
@@ -580,6 +766,17 @@ class LiveSession:
                        "sharpness": self.meta[v.name].get("sharpness"),
                        "geometry": self.geometry.get(v.name)} for v in self.views]
             summary = self.summary
+            fit_id = self.fit_id if prov is not None else None
+            fe = self._frame_error
+        if fe is not None:
+            fe = dict(fe, in_sample=self.live_error.is_saved(fe["frame"]))
+            if fe["in_sample"]:
+                fe["held_out"] = False
+        live_error = {"fit": fit_id, "fit_views": None if prov is None else prov.views,
+                      "this_frame": fe, "held_out": self.live_error.window(time.monotonic()),
+                      "history": self.live_error.history(),
+                      "gain": RES_GAIN, "ok_px": RES_OK_PX, "bad_px": RES_BAD_PX,
+                      "min_fit_views": G.MIN_FIT_VIEWS}
         s = self._stats
         elapsed = max(time.monotonic() - s["started"], 1e-6)
         return {"id": self.id, "name": self.name, "state": self.state, "error": self.error,
@@ -592,11 +789,12 @@ class LiveSession:
                           "dropped": s["dropped"], "fps": s["fps"],
                           "mean_fps": s["frames"] / elapsed,
                           "latency_ms": s["latency_ms"], "analysis_ms": s["analysis_ms"],
+                          "pose_ms": s["pose_ms"],
                           "preview_seq": self._preview_seq},
                 "pixel_check": self._order_check,
                 "pixel_order": dict(getattr(self.source, "order", {}) or {}) or None,
                 "current": cur, "frames": frames, "lens": lens, "fitting": self.fitting,
-                "guidance": summary, "min_capture": self.min_capture}
+                "guidance": summary, "min_capture": self.min_capture, "live_error": live_error}
 
 
 def new_session_id() -> str:

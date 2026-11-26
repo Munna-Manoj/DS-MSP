@@ -67,6 +67,52 @@ def _column_labels(rig: RigState, *, fix_intrinsics: bool) -> List[Tuple]:
     return labels
 
 
+#: Share of the reference field angle beyond which a corner lies in the periphery band (the
+#: ``0.8 R`` of :func:`ds_msp.core.observability.radial_occupancy`, taken over angle).
+PERIPHERY_RHO = 0.8
+
+
+def field_angles(model, uv: np.ndarray, wh) -> Tuple[np.ndarray, Optional[float]]:
+    """Incidence angle (rad) of each corner ``uv`` and the reference field angle (rad).
+
+    The angle comes from unprojecting the corner with ``model`` (``NaN`` where it does not
+    unproject). The reference angle is the smallest incidence reached at the four points where
+    the axes through the principal point meet the border of the ``wh`` image; ``None`` when the
+    model cannot unproject the border there or the angle is not positive."""
+    uv = np.asarray(uv, float).reshape(-1, 2)
+    K = model.K
+    cx, cy = float(K[0, 2]), float(K[1, 2])
+    w, h = (float(v) for v in wh)
+    border = np.array([[cx, 0.0], [cx, h], [0.0, cy], [w, cy]])
+
+    def _theta(r):
+        r = np.asarray(r, float).reshape(-1, 3)
+        return np.arctan2(np.linalg.norm(r[:, :2], axis=1), r[:, 2])
+
+    rays_b, ok_b = model.unproject(border)
+    ok_b = np.asarray(ok_b, bool).ravel()
+    theta = np.full(len(uv), np.nan)
+    if len(uv):
+        rays, ok = model.unproject(uv)
+        ok = np.asarray(ok, bool).ravel()
+        theta[ok] = _theta(np.asarray(rays, float).reshape(-1, 3)[ok])
+    theta_ref = float(np.min(_theta(np.asarray(rays_b, float).reshape(-1, 3)[ok_b]))) \
+        if ok_b.any() else 0.0
+    return theta, (theta_ref if theta_ref > 0.0 else None)
+
+
+def periphery_mask(model, uv: np.ndarray, wh) -> Tuple[Optional[np.ndarray], Optional[float]]:
+    """Which corners ``uv`` lie in the periphery band of :func:`_field_coverage` (incidence
+    beyond :data:`PERIPHERY_RHO` of the reference angle), and the reference angle (deg).
+    ``(None, None)`` when the reference angle cannot be measured."""
+    theta, theta_ref = field_angles(model, uv, wh)
+    if theta_ref is None:
+        return None, None
+    with np.errstate(invalid="ignore"):
+        edge = theta / theta_ref > PERIPHERY_RHO
+    return edge, float(np.degrees(theta_ref))
+
+
 def _field_coverage(model, uv: np.ndarray, wh) -> Tuple[np.ndarray, float, Optional[float]]:
     """Radial occupancy and periphery fraction of the corners ``uv`` in *viewing angle*.
 
@@ -83,21 +129,13 @@ def _field_coverage(model, uv: np.ndarray, wh) -> Tuple[np.ndarray, float, Optio
     center = np.array([K[0, 2], K[1, 2]])
     if wh is not None:
         w, h = (float(v) for v in wh)
-        border = np.array([[center[0], 0.0], [center[0], h], [0.0, center[1]], [w, center[1]]])
-        rays_b, ok_b = model.unproject(border)
-        rays, ok = model.unproject(np.asarray(uv, float))
-        ok_b = np.asarray(ok_b, bool).ravel()
-        ok = np.asarray(ok, bool).ravel()
-        if ok_b.any() and ok.any():
-            def _theta(r):
-                r = np.asarray(r, float)
-                return np.arctan2(np.linalg.norm(r[:, :2], axis=1), r[:, 2])
-            theta_ref = float(np.min(_theta(rays_b[ok_b])))
-            if theta_ref > 0.0:
-                rho = _theta(rays[ok]) / theta_ref
-                occ, periphery_frac = radial_occupancy(np.c_[rho, np.zeros_like(rho)],
-                                                       np.zeros(2), R=1.0)
-                return occ, periphery_frac, float(np.degrees(theta_ref))
+        theta, theta_ref = field_angles(model, uv, wh)
+        ok = np.isfinite(theta)
+        if theta_ref is not None and ok.any():
+            rho = theta[ok] / theta_ref
+            occ, periphery_frac = radial_occupancy(np.c_[rho, np.zeros_like(rho)],
+                                                   np.zeros(2), R=1.0)
+            return occ, periphery_frac, float(np.degrees(theta_ref))
         corners = np.array([[0, 0], [w, 0], [0, h], [w, h]], float)
         R = float(np.max(np.linalg.norm(corners - center[None, :], axis=1)))
     else:
