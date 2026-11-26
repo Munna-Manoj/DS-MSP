@@ -435,6 +435,31 @@ def list_devices(profiles: Sequence[Dict[str, Any]] = ()) -> List[Dict[str, Any]
     return out
 
 
+#: udev's links named after the port a camera is plugged into.
+BY_PATH = Path("/dev/v4l/by-path")
+
+
+def by_path(device: str, base: Optional[Path] = None) -> Optional[str]:
+    """The ``/dev/v4l/by-path`` link that points at ``device``, or ``None`` when there is none.
+
+    The link names the port (bus and connector) the camera is on, which stays the same across
+    reboots, unlike ``/dev/videoN``. It does not name the camera itself: another camera put on
+    the same port gets the same link."""
+    folder = BY_PATH if base is None else Path(base)
+    try:
+        target = os.path.realpath(device)
+        links = sorted(folder.iterdir())
+    except OSError:
+        return None
+    for link in links:
+        try:
+            if os.path.realpath(link) == target:
+                return str(link)
+        except OSError:
+            continue
+    return None
+
+
 def _fourcc_text(code: float) -> str:
     c = int(code)
     return "".join(chr((c >> (8 * k)) & 0xFF) for k in range(4)).strip("\x00 ")

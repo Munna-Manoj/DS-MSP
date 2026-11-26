@@ -17,7 +17,7 @@ import hmac
 import importlib.resources
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..rig.config_schema import config_schema
 from . import configio
@@ -853,10 +853,23 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             raise HTTPException(409, str(exc)) from None
         return s.status()
 
+    def _save_in(value: Any) -> Optional[str]:
+        """A chosen folder to save in, checked like any path the page gives; ``None``: default."""
+        if value in (None, ""):
+            return None
+        return str(_inside(str(value)))
+
     @app.post("/api/live/start")
     def live_start(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
-        session = _live_call(_live().start, dict(body))
+        req = dict(body)
+        req["save_in"] = _save_in(req.get("save_in"))
+        session = _live_call(_live().start, req)
         return session.status()
+
+    @app.get("/api/live/existing")
+    def live_existing(name: str = Query(...), save_in: Optional[str] = Query(None)) -> Dict[str, Any]:
+        """Whether a capture ``name`` already exists in ``save_in``, and its frames and camera."""
+        return _live_call(_live().existing, _save_in(save_in), name)
 
     def _session(sid: str):
         return _live_call(_live().get, sid)
@@ -917,13 +930,41 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             raise HTTPException(422, str(exc)) from None
         return Response(data, media_type="image/jpeg", headers={"cache-control": "private, max-age=600"})
 
+    def _result_place(save_in: Path) -> Tuple[int, str]:
+        """The root and subfolder results are written under for the folder ``save_in``, adding
+        it as a root when it lies under none (a Studio that may use any folder)."""
+        for k, root in enumerate(rs.paths):
+            if save_in == root or root in save_in.parents:
+                return k, save_in.relative_to(root).as_posix()
+        if not anywhere:
+            raise HTTPException(400, "that folder is outside the folders Studio was started with")
+        if save_in == Path(save_in.anchor):
+            raise HTTPException(400, "choose a folder inside the disk, not the whole disk")
+        k = rs.add(save_in)
+        if jobs is not None and save_in not in jobs.roots:
+            jobs.roots.append(save_in)
+        return k, ""
+
     @app.post("/api/live/calibrate")
     def live_calibrate(body: Dict[str, Any] = Body(...)) -> Any:
-        """Stop the session and calibrate its frames with the normal one-camera rig job."""
+        """Stop the session and calibrate its frames with the normal one-camera rig job, the
+        result in ``save_in`` (default: the folder the capture is saved in) or, given ``root``,
+        in that served folder."""
+        live_ = _live()
         try:
-            job = _live_call(_live().calibrate, str(body.get("id")), _manager(),
-                             int(body.get("root", 0)), str(body.get("name") or ""),
-                             body.get("model"))
+            if body.get("save_in") not in (None, "") or "root" not in body:
+                chosen = _save_in(body.get("save_in"))
+                if chosen is None:
+                    folder = _session(str(body.get("id"))).folder.parent.resolve()
+                else:
+                    folder = Path(chosen)
+                if not folder.is_dir():
+                    raise HTTPException(404, "no such folder")
+                root, parent = _result_place(folder)
+            else:
+                root, parent = int(body.get("root", 0)), ""
+            job = _live_call(live_.calibrate, str(body.get("id")), _manager(), root,
+                             str(body.get("name") or ""), body.get("model"), parent)
         except JobError as exc:
             return JSONResponse({"detail": str(exc), "problems": exc.problems}, status_code=400)
         except (TypeError, ValueError):

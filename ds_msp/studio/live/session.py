@@ -6,11 +6,14 @@ and refits the provisional lens on a third after new views are saved. Detection 
 board description and ChArUco detector setting as the calibration
 (:func:`ds_msp.studio.photos.board_specs`, :func:`~ds_msp.studio.photos.board_detectors`).
 
-Saved frames go to ``<work root>/Intrinsics/<session>/frames/NNNN.png`` (8-bit luma unless
-colour was asked for, exactly the image the board was detected on) and are listed in
-``manifest.json`` next to that folder (schema :data:`MANIFEST_SCHEMA`): the source and its mode,
-the detector setting, the board, the lens model chosen, and per frame its file, SHA-256, corners
-and quality. A session started again under the same name continues from its manifest.
+Saved frames go to ``<save in>/<session>/frames/NNNN.png`` (8-bit luma unless colour was
+asked for, exactly the image the board was detected on); ``<save in>`` is the folder the user
+chose, ``<work root>/Intrinsics`` by default. They are listed in ``manifest.json`` next to that
+folder (schema :data:`MANIFEST_SCHEMA`): the source and its mode, the camera label the user gave,
+the device path and its ``/dev/v4l/by-path`` port link, the detector setting, the board, the lens
+model chosen, one entry per start or continue, and per frame its file, SHA-256, corners and
+quality. A session continues from its manifest only when the caller asks for it
+(:class:`~.manager.LiveManager` checks the camera first) and only in the same mode and size.
 
 A session that nobody has asked about for :data:`LEASE_S` seconds stops and releases the
 camera, so a closed browser tab never leaves a stream running.
@@ -73,7 +76,8 @@ class LiveSession:
 
     def __init__(self, sid: str, name: str, source: FrameSource, folder: Path,
                  values: Dict[str, Any], *, model: str = "kb", auto: bool = True,
-                 source_info: Optional[Dict[str, Any]] = None, lease_s: Optional[float] = None):
+                 source_info: Optional[Dict[str, Any]] = None, lease_s: Optional[float] = None,
+                 camera: Optional[Dict[str, Any]] = None, moved: bool = False):
         from ..photos import board_detectors, board_specs
         from ...detect.charuco import DEFAULT_DETECTOR, board_object_points
 
@@ -89,6 +93,13 @@ class LiveSession:
         self.model = model
         self.auto = bool(auto)
         self.source_info = dict(source_info or {})
+        #: The camera as the user named it and where it was found: ``label``, ``device``, ``by_path``.
+        self.camera: Dict[str, Any] = {"label": None, "device": None, "by_path": None,
+                                       **dict(camera or {})}
+        self.moved = bool(moved)
+        #: One entry per start or continue of this session.
+        self.history: List[Dict[str, Any]] = []
+        self.prior_mode: Optional[Dict[str, Any]] = None
         self.lease_s = LEASE_S if lease_s is None else float(lease_s)
         self.state = "starting"
         self.error: Optional[str] = None
@@ -131,13 +142,26 @@ class LiveSession:
             self.state, self.error = "failed", str(exc)
             raise
         m = self.source.mode
+        before = self.prior_mode or {}
+        why = None
         if self.size is not None and tuple(self.size) != (m.width, m.height):
+            why = (f"This session's frames are {self.size[0]} x {self.size[1]}; the source "
+                   f"gives {m.width} x {m.height}.")
+        elif before.get("fourcc") and before.get("fourcc") != m.fourcc:
+            why = (f"This session was captured in {before.get('fourcc')} frames; the source gives "
+                   f"{m.fourcc}.")
+        if why:
             self.source.close()
-            self.state = "failed"
-            self.error = (f"This session's frames are {self.size[0]} x {self.size[1]}; the source "
-                          f"gives {m.width} x {m.height}. Start a new session.")
+            self.state, self.error = "failed", f"{why} Start a new session."
             raise SourceError(self.error)
+        resumed = bool(self.views) or self.prior_mode is not None
         self.size = (m.width, m.height)
+        self.history.append({"t_utc": _now(), "action": "continue" if resumed else "start",
+                             "label": self.camera.get("label"), "device": self.camera.get("device"),
+                             "by_path": self.camera.get("by_path"),
+                             "mode": {"fourcc": m.fourcc, "width": m.width, "height": m.height,
+                                      "fps": m.fps},
+                             "frames_before": len(self.views), "moved": self.moved})
         (self.folder / FRAMES_DIR).mkdir(parents=True, exist_ok=True)
         self._write_manifest()
         self.state = "running"
@@ -423,9 +447,12 @@ class LiveSession:
         return {"schema": MANIFEST_SCHEMA, "name": self.name, "created_utc": self.created_utc,
                 "updated_utc": _now(), "camera_folder": FRAMES_DIR,
                 "image_size": list(self.size) if self.size else None,
+                "camera_label": self.camera.get("label"), "camera": dict(self.camera),
+                "pixel_order": self.source_info.get("order") or self.source_info.get("pixel_order"),
                 "source": self.source_info, "detector": self.detector,
                 "board": {k: v for k, v in self.values.items() if k not in ("charuco_detector",)},
                 "model": self.model,
+                "sessions": list(self.history),
                 "frames": [self.meta[v.name] for v in self.views]}
 
     def _order(self) -> Dict[str, Any]:
@@ -440,24 +467,20 @@ class LiveSession:
         os.replace(tmp, self.folder / MANIFEST)
 
     def _resume(self) -> None:
-        path = self.folder / MANIFEST
-        if not path.is_file():
+        doc = read_manifest(self.folder)
+        if doc is None:
             if (self.folder / FRAMES_DIR).exists():
                 raise ValueError(f"{self.folder.name} already holds frames that are not from a "
                                  f"live session. Choose another name.")
             return
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            raise ValueError(f"The manifest of {self.folder.name} cannot be read: {exc}") from None
-        if doc.get("schema") != MANIFEST_SCHEMA:
-            raise ValueError(f"{self.folder.name} holds another kind of manifest.")
         board = {k: v for k, v in (doc.get("board") or {}).items()}
         mine = {k: v for k, v in self.values.items() if k != "charuco_detector"}
         if board != mine or doc.get("detector") != self.detector:
             raise ValueError(f"Session {self.folder.name} was captured with another board or "
                              f"detector setting. Choose another name.")
         self.created_utc = doc.get("created_utc") or self.created_utc
+        self.history = [h for h in doc.get("sessions") or [] if isinstance(h, dict)]
+        self.prior_mode = dict((doc.get("source") or {}).get("mode") or {})
         size = doc.get("image_size")
         self.size = tuple(size) if size else None
         top = -1
@@ -560,6 +583,8 @@ class LiveSession:
         s = self._stats
         elapsed = max(time.monotonic() - s["started"], 1e-6)
         return {"id": self.id, "name": self.name, "state": self.state, "error": self.error,
+                "folder": str(self.folder), "save_in": str(self.folder.parent),
+                "camera": dict(self.camera), "sessions": len(self.history),
                 "source": self.source_info, "size": list(self.size) if self.size else None,
                 "detector": self.detector, "model": self.model, "auto": self.auto,
                 "board": {k: v for k, v in self.values.items()},
@@ -578,16 +603,48 @@ def new_session_id() -> str:
     return hashlib.sha256(f"{time.time_ns()}-{os.getpid()}".encode()).hexdigest()[:12]
 
 
-def session_folder(work_root: Path, name: str) -> Path:
-    """``<work root>/Intrinsics/<name>``, with ``name`` checked as a folder name."""
+def default_save_in(work_root: Path) -> Path:
+    """Where sessions are saved when the user chose no folder: ``<work root>/Intrinsics``."""
+    return Path(work_root) / "Intrinsics"
+
+
+def session_folder(save_in: Path, name: str) -> Path:
+    """``<save in>/<name>``, with ``name`` checked as a folder name."""
     from ..jobs import folder_name
 
-    return Path(work_root) / "Intrinsics" / folder_name(name)
+    return Path(save_in) / folder_name(name)
 
 
-def manifests(work_root: Path) -> List[Dict[str, Any]]:
-    """The live sessions saved under ``work_root``: name, frames and when last changed."""
-    base = Path(work_root) / "Intrinsics"
+def read_manifest(folder: Path) -> Optional[Dict[str, Any]]:
+    """The live-session manifest in ``folder``, ``None`` when there is none.
+    Raises ``ValueError`` for one that cannot be read or is of another kind."""
+    path = Path(folder) / MANIFEST
+    if not path.is_file():
+        return None
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"The manifest of {Path(folder).name} cannot be read: {exc}") from None
+    if not isinstance(doc, dict) or doc.get("schema") != MANIFEST_SCHEMA:
+        raise ValueError(f"{Path(folder).name} holds another kind of manifest.")
+    return doc
+
+
+def describe(folder: Path, doc: Dict[str, Any]) -> Dict[str, Any]:
+    """What a page shows of a saved session: where it is, its frames and its camera."""
+    cam = doc.get("camera") or {}
+    src = doc.get("source") or {}
+    return {"name": Path(folder).name, "folder": str(folder), "save_in": str(Path(folder).parent),
+            "frames": len(doc.get("frames") or []), "updated_utc": doc.get("updated_utc"),
+            "image_size": doc.get("image_size"), "model": doc.get("model"),
+            "camera_label": cam.get("label", doc.get("camera_label")),
+            "device": cam.get("device") or src.get("id"), "by_path": cam.get("by_path"),
+            "mode": src.get("mode"), "sessions": len(doc.get("sessions") or [])}
+
+
+def manifests(save_in: Path) -> List[Dict[str, Any]]:
+    """The live sessions saved directly in ``save_in`` (see :func:`describe`)."""
+    base = Path(save_in)
     out = []
     try:
         entries = sorted(base.iterdir())
@@ -595,12 +652,9 @@ def manifests(work_root: Path) -> List[Dict[str, Any]]:
         return []
     for d in entries:
         try:
-            doc = json.loads((d / MANIFEST).read_text(encoding="utf-8"))
+            doc = read_manifest(d)
         except (OSError, ValueError):
             continue
-        if doc.get("schema") == MANIFEST_SCHEMA:
-            out.append({"name": d.name, "frames": len(doc.get("frames") or []),
-                        "updated_utc": doc.get("updated_utc"), "image_size": doc.get("image_size"),
-                        "model": doc.get("model")})
+        if doc is not None:
+            out.append(describe(d, doc))
     return out
-

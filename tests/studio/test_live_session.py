@@ -38,7 +38,7 @@ def quick(monkeypatch):
 
 
 def _start(c, name="s1", **extra):
-    body = {"device": "replay:0", "name": name, "hold_s": 0.7, "fps": 20,
+    body = {"device": "replay:0", "name": name, "camera_label": "cam-A", "hold_s": 0.7, "fps": 20,
             "values": dict(syn.BOARD), "model": "kb", **extra}
     return c.post("/api/live/start", headers=SEND, json=body)
 
@@ -143,15 +143,16 @@ def test_a_session_captures_into_its_folder_with_a_manifest(tmp_path, frames, qu
     assert stopped["state"] == "stopped"
     assert c.post("/api/live/capture", headers=SEND, json={"id": sid}).status_code == 409
 
-    # the same name continues the session; a new frame never reuses a saved file's name
-    r = _start(c, "s1", auto=False)
+    # the same name continues the session when asked; a new frame never reuses a saved file's name
+    r = _start(c, "s1", auto=False, resume=True)
     assert r.status_code == 200, r.text
     again = r.json()
     assert len(again["frames"]) == n + 1
     c.post("/api/live/stop", headers=SEND, json={"id": again["id"]})
     other = dict(syn.BOARD, number_x_square=9)
     r = c.post("/api/live/start", headers=SEND,
-               json={"device": "replay:0", "name": "s1", "values": other})
+               json={"device": "replay:0", "name": "s1", "values": other,
+                     "camera_label": "cam-A", "resume": True})
     assert r.status_code == 400 and "another board" in r.json()["detail"]
     app.state.live.shutdown()
 
@@ -202,7 +203,7 @@ def test_probe_and_start_check_the_listed_devices(tmp_path):
         with pytest.raises(M.LiveError) as err:
             live.probe(device)
         assert err.value.status == status
-    body = {"name": "x", "values": dict(syn.BOARD)}
+    body = {"name": "x", "values": dict(syn.BOARD), "camera_label": "cam-A"}
     for device, mode, status in (("/dev/video4", None, 409), ("/dev/video3", None, 400),
                                  ("/dev/video2", {"fourcc": "YUYV", "width": 320, "height": 240}, 400)):
         with pytest.raises(M.LiveError) as err:

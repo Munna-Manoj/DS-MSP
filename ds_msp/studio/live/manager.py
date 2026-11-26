@@ -6,16 +6,26 @@ only take frames from the first. Sources are named, never given as free paths: a
 its ``/dev/videoN`` path (checked against the pattern and against the devices this computer
 lists), a replay folder by ``replay:<k>``, the k-th folder Studio was started with
 (``ds-msp studio --live-replay DIR``).
+
+A session is saved in ``<save_in>/<name>``: ``save_in`` is a folder the user chose (it must
+exist), ``<work root>/Intrinsics`` when none is given. A device path is not a camera: after a
+restart or a replug another camera can get the same ``/dev/videoN``. So a session records the
+label the user gave the camera and the ``/dev/v4l/by-path`` port it was on, an existing folder is
+never added to unless ``resume`` is asked for, and a continued session must be the same camera
+label, mode and size; a different device or port also needs ``confirm_moved``.
 """
 from __future__ import annotations
 
+import json
+import os
 import threading
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from . import sources as S
-from .session import FRAMES_DIR, LiveSession, manifests, new_session_id, session_folder
+from .session import (FRAMES_DIR, LiveSession, default_save_in, describe, manifests,
+                      new_session_id, read_manifest, session_folder)
 
 
 class LiveError(ValueError):
@@ -28,6 +38,21 @@ class LiveError(ValueError):
 
 #: Lens models a live session may name for its calibration.
 MODELS = ("kb", "eucm", "ds", "ucm", "radtan")
+#: Characters a camera label may have, at most.
+LABEL_MAX = 80
+#: The file written next to a calibration result of a live session: which camera and capture.
+CAPTURE_SOURCE = "capture_source.json"
+
+
+def camera_label(value: Any) -> str:
+    """The camera label the user typed, checked: required, printable, at most :data:`LABEL_MAX`."""
+    text = " ".join(str(value or "").split())
+    if not text:
+        raise LiveError("Give the camera a label, such as the name written on it: the device "
+                        "path does not say which camera it is.")
+    if len(text) > LABEL_MAX or not text.isprintable():
+        raise LiveError(f"A camera label is printable text of up to {LABEL_MAX} characters.")
+    return text
 
 
 class LiveManager:
@@ -37,8 +62,13 @@ class LiveManager:
                  profiles: Optional[str] = None,
                  v4l2: Optional[Callable[[], bool]] = None,
                  devices: Optional[Callable[[Sequence[Dict[str, Any]]], List[Dict[str, Any]]]] = None,
-                 probe: Optional[Callable[..., Dict[str, Any]]] = None):
+                 probe: Optional[Callable[..., Dict[str, Any]]] = None,
+                 by_path: Optional[Callable[[str], Optional[str]]] = None):
         self.work_root = Path(work_root)
+        self.default_save_in = default_save_in(self.work_root)
+        #: Folders sessions were saved in during this Studio run, the default first.
+        self.save_dirs: List[Path] = [self.default_save_in]
+        self._by_path = by_path or S.by_path
         self.replay = [Path(p).expanduser().resolve() for p in replay]
         self.profiles_file = profiles
         self._v4l2 = v4l2 or S.v4l2_available
@@ -63,7 +93,51 @@ class LiveManager:
                             "images": len(S.folder_images(p))} for k, p in enumerate(self.replay)],
                 "profiles": {"file": S.profiles_path(self.profiles_file).name,
                              "count": len(profiles), "error": error},
-                "sessions": manifests(self.work_root)}
+                "default_save_in": str(self.default_save_in),
+                "sessions": self.sessions()}
+
+    def sessions(self) -> List[Dict[str, Any]]:
+        """The saved sessions in every folder used during this run, and in the default one."""
+        out: List[Dict[str, Any]] = []
+        for d in self.save_dirs:
+            out += manifests(d)
+        return out
+
+    def save_in(self, value: Any) -> Path:
+        """The folder a session or result is saved in: an existing folder given by its full
+        path, or the default when ``value`` is empty."""
+        if value in (None, ""):
+            return self.default_save_in
+        text = str(value)
+        if not os.path.isabs(os.path.expanduser(text)):
+            raise LiveError("Give the folder to save in as a full path.")
+        folder = Path(text).expanduser().resolve()
+        if folder == self.default_save_in.resolve():
+            return self.default_save_in                 # made on the first start
+        if not folder.is_dir():
+            raise LiveError(f"There is no folder {folder}. Choose an existing folder.", 404)
+        return folder
+
+    def existing(self, save_in: Any, name: Any) -> Dict[str, Any]:
+        """Whether ``<save_in>/<name>`` exists, and what it holds when it is a live session."""
+        base = self.save_in(save_in)
+        try:
+            folder = session_folder(base, str(name or ""))
+        except ValueError as exc:
+            raise LiveError(str(exc)) from None
+        out: Dict[str, Any] = {"folder": str(folder), "save_in": str(base),
+                               "exists": folder.exists(), "session": None, "problem": None}
+        if folder.exists():
+            try:
+                doc = read_manifest(folder)
+            except ValueError as exc:
+                out["problem"] = str(exc)
+            else:
+                if doc is None:
+                    out["problem"] = f"{folder.name} is not a live capture session."
+                else:
+                    out["session"] = describe(folder, doc)
+        return out
 
     def devices(self) -> List[Dict[str, Any]]:
         profiles, _ = self._profiles()
@@ -74,11 +148,12 @@ class LiveManager:
             for d in self._devices(profiles):
                 tried = self._probed.get(d["path"])
                 out.append({**d, "id": d["path"], "kind": "v4l2", "in_session": d["path"] == held,
-                            "probe": tried})
+                            "probe": tried, "by_path": self._by_path(d["path"])})
         for k, p in enumerate(self.replay):
             out.append({"id": f"replay:{k}", "kind": "replay", "name": p.name,
                         "path": None, "modes": [], "current": None, "capture": True,
-                        "busy": [], "profile": None, "images": len(S.folder_images(p))})
+                        "busy": [], "profile": None, "images": len(S.folder_images(p)),
+                        "by_path": None})
         return out
 
     def probe(self, device: str) -> Dict[str, Any]:
@@ -176,23 +251,33 @@ class LiveManager:
         return src, info
 
     def start(self, body: Dict[str, Any]) -> LiveSession:
-        """Start a session: ``device``, ``name``, board ``values``, and optionally ``mode``,
-        ``pixel_order``, ``color``, ``model`` and ``auto``."""
+        """Start a session: ``device``, ``name``, ``camera_label``, board ``values``, and
+        optionally ``save_in``, ``resume``, ``confirm_moved``, ``mode``, ``pixel_order``,
+        ``color``, ``model`` and ``auto``."""
         with self._lock:
             if self.running() is not None:
                 raise LiveError("A live session is already running. Stop it first.", 409)
             model = str(body.get("model") or "kb").lower()
             if model not in MODELS:
                 raise LiveError(f"lens model must be one of {', '.join(MODELS)}")
+            base = self.save_in(body.get("save_in"))
             try:
-                folder = session_folder(self.work_root, str(body.get("name") or ""))
+                folder = session_folder(base, str(body.get("name") or ""))
             except ValueError as exc:
                 raise LiveError(str(exc)) from None
             src, info = self._source(body)
+            label = camera_label(body.get("camera_label"))
+            device = str(info["id"])
+            port = self._by_path(device) if info.get("kind") == "v4l2" else None
+            resume = body.get("resume") is True
+            moved = self._check_folder(folder, base, resume, label, device, port,
+                                       body.get("confirm_moved") is True)
             try:
                 session = LiveSession(new_session_id(), folder.name, src, folder,
                                       dict(body.get("values") or {}), model=model,
-                                      auto=bool(body.get("auto", True)), source_info=info)
+                                      auto=bool(body.get("auto", True)), source_info=info,
+                                      camera={"label": label, "device": device, "by_path": port},
+                                      moved=moved)
             except ValueError as exc:
                 raise LiveError(str(exc)) from None
             try:
@@ -206,7 +291,44 @@ class LiveManager:
                 session.source_info["mode"] = asdict(src.mode)
             session._write_manifest()
             self._sessions[session.id] = session
+            if base not in self.save_dirs:
+                self.save_dirs.append(base)
             return session
+
+    @staticmethod
+    def _check_folder(folder: Path, base: Path, resume: bool, label: str, device: str,
+                      port: Optional[str], confirm_moved: bool) -> bool:
+        """Refuse to add to an existing folder unless asked, and to continue another camera's
+        session. Returns whether the camera is on another device or port than before."""
+        name = folder.name
+        if not folder.exists():
+            if resume:
+                raise LiveError(f"There is no capture named {name} in {base} to continue.", 404)
+            return False
+        if not resume:
+            raise LiveError(f"A capture named {name} already exists in {base}. Pick another "
+                            f"name, or choose Continue this session to add to it.", 409)
+        try:
+            doc = read_manifest(folder)
+        except ValueError as exc:
+            raise LiveError(str(exc)) from None
+        if doc is None:
+            return False                    # the session itself says what the folder holds
+        cam = doc.get("camera") or {}
+        before = cam.get("label", doc.get("camera_label"))
+        if before is not None and before != label:
+            raise LiveError(f"{name} was captured from the camera labelled \"{before}\", not "
+                            f"\"{label}\". Continue it only with the same camera, or start a "
+                            f"new capture.", 409)
+        old_device = cam.get("device") or (doc.get("source") or {}).get("id")
+        moved = bool(old_device and old_device != device) or \
+            ("by_path" in cam and cam.get("by_path") != port)
+        if moved and not confirm_moved:
+            raise LiveError(f"{name} was captured from {old_device or 'an unknown device'} "
+                            f"(port {cam.get('by_path') or 'unknown'}); the camera chosen now is "
+                            f"{device} (port {port or 'unknown'}). If it is the same camera on "
+                            f"another port, confirm that it moved to continue.", 409)
+        return moved
 
     def stop(self, sid: str) -> LiveSession:
         s = self.get(sid)
@@ -217,8 +339,11 @@ class LiveManager:
         for s in list(self._sessions.values()):
             s.stop()
 
-    def calibrate(self, sid: str, jobs, root: int, name: str, model: Optional[str] = None):
-        """Stop the session and start the normal one-camera rig job on its frames folder."""
+    def calibrate(self, sid: str, jobs, root: int, name: str, model: Optional[str] = None,
+                  parent: str = ""):
+        """Stop the session and start the normal one-camera rig job on its frames folder, the
+        result in ``<roots[root]>/<parent>/<name>``. The result folder gets
+        :data:`CAPTURE_SOURCE`: the camera and the capture folder it was made from."""
         from .. import lineup
 
         s = self.get(sid)
@@ -234,4 +359,12 @@ class LiveManager:
             raise LiveError(str(exc)) from None
         values = {**s.values, "root_path": str(staged), "number_camera": 1,
                   "camera_models": [model]}
-        return jobs.submit(root, name, values)
+        job = jobs.submit(root, name, values, parent)
+        doc = {"schema": "ds_msp.live_capture_source.v1", "camera_label": s.camera.get("label"),
+               "camera": dict(s.camera), "capture_folder": str(s.folder),
+               "capture_name": s.name, "frames": len(s.views),
+               "image_size": list(s.size) if s.size else None,
+               "mode": s.source_info.get("mode"), "source": s.source_info.get("kind"),
+               "sessions": list(s.history), "model": model}
+        (Path(job.folder) / CAPTURE_SOURCE).write_text(json.dumps(doc, indent=1), encoding="utf-8")
+        return job

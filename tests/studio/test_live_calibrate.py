@@ -15,7 +15,7 @@ from ds_msp.studio.live import session as LS  # noqa: E402
 from ds_msp.studio.server import WRITE_HEADER, create_app  # noqa: E402
 from tests.studio import _live_synth as syn  # noqa: E402
 
-pytestmark = pytest.mark.req("FR-UI-032", "FR-UI-027")
+pytestmark = pytest.mark.req("FR-UI-032", "FR-UI-027", "FR-UI-033")
 SEND = {WRITE_HEADER: "1"}
 
 
@@ -40,7 +40,7 @@ def test_a_captured_session_calibrates_as_a_one_camera_rig_job(tmp_path, monkeyp
     root.mkdir()
     c = TestClient(create_app([str(root)], live_replay=[str(replay)], live_cameras=False))
     sid = c.post("/api/live/start", headers=SEND, json={
-        "device": "replay:0", "name": "lens-a", "hold_s": 0.7, "fps": 20,
+        "device": "replay:0", "name": "lens-a", "camera_label": "cam-A", "hold_s": 0.7, "fps": 20,
         "values": dict(syn.BOARD), "model": "kb"}).json()["id"]
     _wait(lambda: c.get("/api/live/status", params={"id": sid}).json(),
           lambda d: len(d["frames"]) >= 10, timeout=60)
@@ -61,7 +61,8 @@ def test_a_captured_session_calibrates_as_a_one_camera_rig_job(tmp_path, monkeyp
     assert run["median_px"] < 0.5
     doc = c.get("/api/run", params={"id": run["id"]}).json()
     assert doc["summary"]["n_cameras"] == 1
-    result = root / "lens-a-calib"
+    result = root / "Intrinsics" / "lens-a-calib"            # next to the capture by default
+    assert json.loads((result / "capture_source.json").read_text())["camera_label"] == "cam-A"
     lineup = json.loads((result / "camera_lineup.json").read_text())
     assert lineup["root"] == str((root / "Intrinsics" / "lens-a").resolve())
     assert lineup["cameras"] == [{"camera": "Cam_001", "folder": "frames"}]
