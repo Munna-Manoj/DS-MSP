@@ -494,6 +494,19 @@ class V4L2Source:
         busy = holders(self.path)
         if busy:
             raise SourceError(f"{self.path} is in use by process {', '.join(map(str, busy))}.")
+        if self.requested is None:
+            # Ask for the mode the device is in now. Opening with no size lets OpenCV fall back
+            # to its own default (640 x 480): a device that cannot switch modes then keeps
+            # streaming its native frames into buffers sized for the default, and every frame
+            # arrives truncated -- a plausible-looking but wrong image instead of an error.
+            text = _v4l2_ctl(self.path, "--get-fmt-video")
+            current = parse_current(text) if text else None
+            if current is None:
+                raise SourceError(f"Could not read the current mode of {self.path} "
+                                  "(is v4l2-ctl installed?); choose a mode explicitly.")
+            self.requested = current
+            if self.stride is None:
+                self.stride = current.stride
         params: List[int] = []
         if self.requested is not None:
             params += [cv2.CAP_PROP_FRAME_WIDTH, int(self.requested.width),
@@ -522,6 +535,11 @@ class V4L2Source:
             self.order = {"order": None, "how": "decoded by OpenCV", "confidence": None}
         w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         fps = float(cap.get(cv2.CAP_PROP_FPS)) or None
+        want = self.requested
+        if want is not None and (w, h) != (int(want.width), int(want.height)):
+            cap.release()
+            raise SourceError(f"{self.path} delivers {w} x {h}, not the {want.width} x "
+                              f"{want.height} mode it was opened in; choose a mode it supports.")
         self._cap = cap
         self._mode = Mode(fourcc or "?", w, h, fps, self.stride)
 
@@ -569,6 +587,16 @@ class V4L2Source:
             if not ok or buf is None:
                 return None
             m = self.mode
+            if self._packed:
+                expect = {2 * m.width * m.height}
+                if m.stride:
+                    expect.add(m.stride * m.height)
+                if int(buf.size) not in expect:
+                    # Never decode a frame whose size does not match its mode: the result is a
+                    # wrong image, not an error, and calibration would silently use it.
+                    raise SourceError(f"{self.path} sent a frame of {int(buf.size)} bytes; "
+                                      f"{m.width} x {m.height} packed needs "
+                                      f"{' or '.join(str(e) for e in sorted(expect))}.")
             if self._packed and self.pixel_order == "auto" and len(self._votes) < ORDER_FRAMES:
                 self._votes.append(detect_packed_order(buf, m.width, m.height, stride=m.stride))
                 self._decide(self.order.get("reported") or m.fourcc)

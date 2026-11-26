@@ -172,3 +172,79 @@ def test_v4l2_is_absent_off_linux(monkeypatch):
     monkeypatch.setattr(S.sys, "platform", "darwin")
     assert S.v4l2_available() is False
     assert S.list_devices() == []
+
+
+class _FakeCap:
+    """A V4L2 capture that, like a fixed-mode capture device, keeps its native frame size whatever
+    size it is asked for, and hands back ``nbytes`` raw bytes per frame."""
+
+    def __init__(self, native, nbytes):
+        self.native, self.nbytes, self.asked = native, nbytes, None
+
+    def isOpened(self):
+        return True
+
+    def set(self, *_a):
+        return True
+
+    def get(self, prop):
+        if prop == cv2.CAP_PROP_FOURCC:
+            return float(cv2.VideoWriter_fourcc(*"YUYV"))
+        if prop == cv2.CAP_PROP_FRAME_WIDTH:
+            return float(self.asked[0] if self.asked else 640)
+        if prop == cv2.CAP_PROP_FRAME_HEIGHT:
+            return float(self.asked[1] if self.asked else 480)
+        if prop == cv2.CAP_PROP_FPS:
+            return 30.0
+        return 0.0
+
+    def read(self):
+        return True, np.zeros(self.nbytes, np.uint8)
+
+    def release(self):
+        pass
+
+
+def _patch_capture(monkeypatch, fake, current_text):
+    def open_capture(_path, _api, params):
+        p = dict(zip(params[0::2], params[1::2]))
+        if cv2.CAP_PROP_FRAME_WIDTH in p:
+            fake.asked = (p[cv2.CAP_PROP_FRAME_WIDTH], p[cv2.CAP_PROP_FRAME_HEIGHT])
+        return fake
+    monkeypatch.setattr(S, "v4l2_available", lambda: True)
+    monkeypatch.setattr(S, "holders", lambda _p: [])
+    monkeypatch.setattr(S, "_v4l2_ctl", lambda _p, *_a: current_text)
+    monkeypatch.setattr(cv2, "VideoCapture", open_capture)
+
+
+_CURRENT = ("Format Video Capture:\n\tWidth/Height      : 1600/1200\n"
+            "\tPixel Format      : 'YUYV' (YUYV 4:2:2)\n\tBytes per Line    : 3200\n")
+
+
+def test_unrequested_open_uses_the_device_current_mode(monkeypatch):
+    # Opening with no mode used to let OpenCV fall back to 640 x 480 while a fixed-mode device
+    # kept streaming its native frames: every frame arrived truncated and decoded to stripes.
+    fake = _FakeCap((1600, 1200), 1600 * 1200 * 2)
+    _patch_capture(monkeypatch, fake, _CURRENT)
+    src = S.V4L2Source("/dev/video0", None, pixel_order="YUYV")
+    src.open()
+    assert fake.asked == (1600, 1200)
+    assert (src.mode.width, src.mode.height, src.mode.stride) == (1600, 1200, 3200)
+    assert src.read().gray.shape == (1200, 1600)
+    src.close()
+
+
+def test_a_frame_whose_size_does_not_match_its_mode_is_an_error(monkeypatch):
+    fake = _FakeCap((1600, 1200), 640 * 480 * 2)       # buffers sized for another mode
+    _patch_capture(monkeypatch, fake, _CURRENT)
+    src = S.V4L2Source("/dev/video0", None, pixel_order="YUYV")
+    src.open()
+    with pytest.raises(S.SourceError, match="bytes"):
+        src.read()
+    src.close()
+
+
+def test_open_without_a_readable_current_mode_is_refused(monkeypatch):
+    _patch_capture(monkeypatch, _FakeCap((1600, 1200), 0), None)
+    with pytest.raises(S.SourceError, match="current mode"):
+        S.V4L2Source("/dev/video0", None).open()
