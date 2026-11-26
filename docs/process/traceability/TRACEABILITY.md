@@ -105,8 +105,12 @@ CI fails if this file is out of sync with the registry and the test suite.
 | FR-UI-024 | FR | UI | ARC-UI | `web/src/studio/setup/BoardStep.tsx;web/src/studio/ui.tsx;web/src/App.tsx` | `tests/studio/test_setup_page.py` | implemented | no | tests/studio/test_setup_page.py::test_a_single_board_can_be_given_its_printed_number<br>tests/studio/test_setup_page.py::test_a_view_that_fails_to_draw_does_not_blank_the_page |
 | FR-UI-025 | FR | UI | ARC-UI | `ds_msp/studio/exporting.py;ds_msp/studio/jobs.py;ds_msp/studio/server.py;web/src/studio/ExportPage.tsx;web/src/studio/ExportsPanel.tsx` | `tests/studio/test_export_page.py` | implemented | no | tests/studio/test_export_page.py (module) |
 | FR-UI-026 | FR | UI | ARC-UI | `ds_msp/studio/lensview.py;ds_msp/studio/exporting.py;ds_msp/studio/server.py;web/src/studio/LensViewer.tsx` | `tests/studio/test_lens_view.py` | implemented | no | tests/studio/test_lens_view.py (module) |
-| FR-UI-027 | FR | UI | ARC-UI | `ds_msp/studio` | `tests/studio` | planned | no | tests/studio/test_single_camera.py (module) |
+| FR-UI-027 | FR | UI | ARC-UI | `ds_msp/studio` | `tests/studio` | planned | no | tests/studio/test_live_calibrate.py (module)<br>tests/studio/test_single_camera.py (module) |
 | FR-UI-028 | FR | UI | ARC-UI | `ds_msp/studio` | `tests/studio` | planned | no | tests/studio/test_lens_sources.py (module) |
+| FR-UI-029 | FR | UI | ARC-UI | `ds_msp/studio/live/sources.py;ds_msp/studio/live/manager.py` | `tests/studio/test_live_sources.py;tests/studio/test_live_session.py` | implemented | no | tests/studio/test_live_sources.py (module) |
+| FR-UI-030 | FR | UI | ARC-UI | `ds_msp/studio/live/session.py;ds_msp/studio/live/manager.py;ds_msp/studio/server.py;web/src/studio/LivePage.tsx` | `tests/studio/test_live_session.py` | implemented | no | tests/studio/test_live_session.py (module) |
+| FR-UI-031 | FR | UI | ARC-UI | `ds_msp/studio/live/guidance.py` | `tests/studio/test_live_guidance.py` | implemented | no | tests/studio/test_live_guidance.py (module) |
+| FR-UI-032 | FR | UI | ARC-UI | `ds_msp/studio/live/manager.py;ds_msp/studio/server.py` | `tests/studio/test_live_calibrate.py` | implemented | no | tests/studio/test_live_calibrate.py (module) |
 | FR-VO-001 | FR | VO | ARC-VO | `ds_msp/vo/odometry.py` | `tests/vo/test_odometry.py` | implemented | no | tests/vo/test_odometry.py (module) |
 | FR-VO-002 | FR | VO | ARC-VO | `ds_msp/vo/metrics.py` | `tests/vo/test_metrics.py` | implemented | no | tests/vo/test_metrics.py (module) |
 | NFR-ARCH-001 | NFR | ARCH | ARC-CORE | `ds_msp` | `tests/contract/test_independence.py` | implemented | no | tests/contract/test_independence.py (module) |

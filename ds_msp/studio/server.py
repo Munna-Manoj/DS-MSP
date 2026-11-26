@@ -94,12 +94,16 @@ def _host_name(host: str) -> str:
 
 def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: int = 6,
                read_only: bool = False, allowed_hosts: Optional[Sequence[str]] = None,
-               anywhere: bool = False):
+               anywhere: bool = False, live_replay: Sequence[str] = (),
+               capture_profiles: Optional[str] = None, live_cameras: bool = True):
     """The Studio ASGI app over result folders under ``roots``. ``token`` (when given) is
     required on every request. ``read_only`` leaves out everything that writes or starts a
     calibration. ``allowed_hosts`` (host names) refuses requests addressed to another name.
     ``anywhere`` lets the page browse and read any folder on this computer and add one as a root;
-    results are still only written under the roots."""
+    results are still only written under the roots. ``live_replay`` lists image folders offered
+    as replay cameras for live capture; ``capture_profiles`` names the local capture-profile
+    file (:mod:`ds_msp.studio.live.sources`). ``live_cameras=False`` offers no V4L2 camera
+    (replay folders only)."""
     from fastapi import Body, FastAPI, HTTPException, Query, Request
     from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
     from starlette.middleware.base import BaseHTTPMiddleware
@@ -113,6 +117,12 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     readable = None if anywhere else rs.paths          # None: no limit on what may be read
     jobs = None if read_only else JobManager(rs.paths, max_depth=max_depth, anywhere=anywhere)
     app.state.jobs = jobs
+    live = None
+    if not read_only and rs.paths:
+        from .live.manager import LiveManager
+        live = LiveManager(rs.paths[0], replay=live_replay, profiles=capture_profiles,
+                           v4l2=None if live_cameras else (lambda: False))
+    app.state.live = live
     hosts = None if allowed_hosts is None else {h.lower() for h in allowed_hosts}
 
     class _Guard(BaseHTTPMiddleware):
@@ -803,6 +813,122 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
         except KeyError:
             raise HTTPException(404, "unknown calibration") from None
         return {"id": job.id, "state": job.state, "active": job.state in ACTIVE}
+
+    # -- live capture (ADR-0038) -----------------------------------------------------------
+    def _live():
+        if live is None:
+            raise HTTPException(403, "live capture needs a Studio that can save results")
+        return live
+
+    def _live_call(fn, *args):
+        from .live.manager import LiveError
+        try:
+            return fn(*args)
+        except LiveError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+
+    @app.get("/api/live/capability")
+    def live_capability() -> Dict[str, Any]:
+        """Whether this Studio can capture live, from what, and the sessions saved so far."""
+        if live is None:
+            return {"available": False, "v4l2": False, "replay": [], "sessions": [],
+                    "profiles": None, "reason": "read-only"}
+        return live.capability()
+
+    @app.get("/api/live/devices")
+    def live_devices() -> List[Dict[str, Any]]:
+        return _live().devices()
+
+    @app.post("/api/live/probe")
+    def live_probe(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        """Open one idle camera for a few seconds and say whether it delivers frames."""
+        return _live_call(_live().probe, body.get("device"))
+
+    @app.post("/api/live/recheck")
+    def live_recheck(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        s = _session(str(body.get("id")))
+        try:
+            s.recheck_order()
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return s.status()
+
+    @app.post("/api/live/start")
+    def live_start(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        session = _live_call(_live().start, dict(body))
+        return session.status()
+
+    def _session(sid: str):
+        return _live_call(_live().get, sid)
+
+    @app.get("/api/live/status")
+    def live_status(id: str = Query(...)) -> Dict[str, Any]:  # noqa: A002
+        return _session(id).status()
+
+    @app.get("/api/live/preview")
+    def live_preview(id: str = Query(...)) -> Response:  # noqa: A002
+        data = _session(id).preview()
+        if not data:
+            raise HTTPException(404, "no frame yet")
+        return Response(data, media_type="image/jpeg", headers={"cache-control": "no-store"})
+
+    @app.post("/api/live/capture")
+    def live_capture(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        s = _session(str(body.get("id")))
+        if not s.running:
+            raise HTTPException(409, "this session is not running")
+        try:
+            saved = s.capture()
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return {"saved": saved, "status": s.status()}
+
+    @app.post("/api/live/delete")
+    def live_delete(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        s = _session(str(body.get("id")))
+        try:
+            s.delete(str(body.get("name")))
+        except KeyError:
+            raise HTTPException(404, "no such frame in this session") from None
+        return s.status()
+
+    @app.post("/api/live/auto")
+    def live_auto(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        s = _session(str(body.get("id")))
+        s.auto = bool(body.get("auto"))
+        return s.status()
+
+    @app.post("/api/live/stop")
+    def live_stop(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        return _live_call(_live().stop, str(body.get("id"))).status()
+
+    @app.get("/api/live/frame")
+    def live_frame(id: str = Query(...), name: str = Query(...),  # noqa: A002
+                   w: int = Query(320, ge=64, le=2000)) -> Response:
+        """One saved frame of a session, scaled down."""
+        from .scene import photo_jpeg
+        s = _session(id)
+        if name not in s.meta:
+            raise HTTPException(404, "no such frame in this session")
+        from .live.session import FRAMES_DIR
+        try:
+            data = photo_jpeg(s.folder / FRAMES_DIR / name, w)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return Response(data, media_type="image/jpeg", headers={"cache-control": "private, max-age=600"})
+
+    @app.post("/api/live/calibrate")
+    def live_calibrate(body: Dict[str, Any] = Body(...)) -> Any:
+        """Stop the session and calibrate its frames with the normal one-camera rig job."""
+        try:
+            job = _live_call(_live().calibrate, str(body.get("id")), _manager(),
+                             int(body.get("root", 0)), str(body.get("name") or ""),
+                             body.get("model"))
+        except JobError as exc:
+            return JSONResponse({"detail": str(exc), "problems": exc.problems}, status_code=400)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "bad request") from None
+        return _manager().snapshot(job.id, log_lines=0)
 
     @app.get("/api/{rest:path}", include_in_schema=False)
     def api_not_found(rest: str):
