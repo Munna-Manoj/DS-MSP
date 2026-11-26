@@ -94,7 +94,16 @@ class LiveManager:
                 "profiles": {"file": S.profiles_path(self.profiles_file).name,
                              "count": len(profiles), "error": error},
                 "default_save_in": str(self.default_save_in),
-                "sessions": self.sessions()}
+                "sessions": self.sessions(),
+                "current": self.current()}
+
+    def current(self) -> Optional[Dict[str, Any]]:
+        """The session a reopened Live page should show: the running one, else the one started
+        last in this run (stopped or failed), so a page reload never loses its session."""
+        s = self.running() or next(reversed(list(self._sessions.values())), None)
+        if s is None:
+            return None
+        return {"id": s.id, "name": s.name, "state": s.state, "running": s.running}
 
     def sessions(self) -> List[Dict[str, Any]]:
         """The saved sessions in every folder used during this run, and in the default one."""

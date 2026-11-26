@@ -213,3 +213,17 @@ def test_probe_and_start_check_the_listed_devices(tmp_path):
     assert off.capability()["available"] is False and off.devices() == []
     with pytest.raises(M.LiveError):
         off.start({**body, "device": "/dev/video2"})
+
+
+@pytest.mark.req("FR-UI-035")
+def test_a_reopened_page_finds_its_session(tmp_path, frames, quick):
+    c = TestClient(create_app([str(tmp_path)], live_replay=[str(frames)], live_cameras=False))
+    assert c.get("/api/live/capability").json()["current"] is None
+    sid = _start(c).json()["id"]
+    cur = c.get("/api/live/capability").json()["current"]
+    assert cur["id"] == sid and cur["running"] is True and cur["name"] == "s1"
+    # what the page does after a reload: read the status of that session
+    assert c.get("/api/live/status", params={"id": cur["id"]}).json()["id"] == sid
+    c.post("/api/live/stop", headers=SEND, json={"id": sid})
+    cur = c.get("/api/live/capability").json()["current"]
+    assert cur["id"] == sid and cur["running"] is False and cur["state"] == "stopped"

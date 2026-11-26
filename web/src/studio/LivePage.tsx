@@ -58,6 +58,17 @@ export function LivePage() {
   const [cap, setCap] = useState<LiveCapability | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<LiveStatus | null>(null);
+  // A reloaded page finds its session again: a running one is shown at once, a stopped one
+  // (not yet calibrated, say) is offered.
+  useEffect(() => {
+    const cur = cap?.current;
+    if (!cur || !cur.running || status) return;
+    api.liveStatus(cur.id).then(setStatus, () => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cap]);
+  const [dismissed, setDismissed] = useState(false);
+  const last = cap?.current && !cap.current.running && !dismissed ? cap.current : null;
+  const reopen = (id: string) => api.liveStatus(id).then(setStatus, (e: Error) => setError(e.message));
   if (error && !cap) return <Page><ErrorBox title="Live capture is not available" detail={error} /></Page>;
   return (
     <Page>
@@ -73,8 +84,18 @@ export function LivePage() {
           This Studio cannot read a camera: it needs Linux with OpenCV's V4L2 support, and a Studio that can save results.
         </Callout>
       )}
-      {cap?.available && !status && <Setup cap={cap} onStarted={setStatus} />}
-      {status && <Session first={status} onClosed={() => setStatus(null)} />}
+      {cap?.available && !status && last && (
+        <Callout tone="info" title={`Session ${last.name} is ${last.state}`}>
+          <div className="flex flex-wrap gap-3 items-center">
+            <span>It was started earlier in this Studio. Open it to see its photos or calibrate them.</span>
+            <Button onClick={() => void reopen(last.id)}>Open {last.name}</Button>
+            <Button kind="quiet" onClick={() => setDismissed(true)}>Start a new session instead</Button>
+          </div>
+        </Callout>
+      )}
+      {cap?.available && !status && !cap.current?.running && <Setup cap={cap} onStarted={setStatus} />}
+      {cap?.available && !status && cap.current?.running && <p className="text-s-muted">Reconnecting to session {cap.current.name}…</p>}
+      {status && <Session first={status} onClosed={() => { setDismissed(true); setStatus(null); }} />}
     </Page>
   );
 }

@@ -532,6 +532,7 @@ export interface LiveCapability {
   profiles: { file: string; count: number; error: string | null } | null;
   default_save_in?: string;
   sessions: LiveSaved[];
+  current?: { id: string; name: string; state: string; running: boolean } | null;
 }
 export interface LiveCheck { id: string; label: string; ok: boolean; value: string | null }
 export interface LiveGuidance {
