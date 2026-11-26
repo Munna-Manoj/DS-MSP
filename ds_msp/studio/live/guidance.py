@@ -132,6 +132,67 @@ def region_of(u: float, v: float, width: int, height: int) -> str:
     return _REGIONS[min(2, int(3 * v / height))][min(2, int(3 * u / width))]
 
 
+# -- the image circle ---------------------------------------------------------------------
+#: Downscale of the frames the image-circle mask is kept at.
+MASK_SCALE = 8
+#: Frames sampled for the mask (every :data:`MASK_EVERY`-th analysed frame), then one every
+#: :data:`MASK_LATER` frames, so a scene that was dark at first still opens up.
+MASK_FRAMES, MASK_EVERY, MASK_LATER = 10, 3, 30
+#: A pixel is inside the image when its brightest sample exceeds this luma, or this share of the
+#: 99th percentile of the brightest samples if that is higher. A fisheye's area outside its
+#: image circle reads sensor black in every frame; a dark scene still has noise and light.
+MASK_FLOOR, MASK_REL = 10.0, 0.08
+#: Share of a cell, or of a 3 x 3 region, that must be inside the image for it to count as
+#: visible, or to be suggested.
+CELL_VISIBLE_MIN, REGION_VISIBLE_MIN = 0.5, 0.35
+
+
+class ImageMask:
+    """Where the image is, from the frames themselves and without a lens: the per-pixel maximum
+    luma over sampled frames, at 1/:data:`MASK_SCALE` size."""
+
+    def __init__(self):
+        self.peak: Optional[np.ndarray] = None
+        self.samples = 0
+        self._seen = 0
+
+    def offer(self, gray: np.ndarray) -> None:
+        """Called for every analysed frame; samples some of them."""
+        import cv2
+
+        self._seen += 1
+        early = self.samples < MASK_FRAMES and self._seen % MASK_EVERY == 1
+        if not (early or self._seen % MASK_LATER == 0):
+            return
+        h, w = gray.shape[:2]
+        small = cv2.resize(gray, (max(1, w // MASK_SCALE), max(1, h // MASK_SCALE)),
+                           interpolation=cv2.INTER_AREA).astype(np.float32)
+        self.peak = small if self.peak is None else np.maximum(self.peak, small)
+        self.samples += 1
+
+    def valid(self) -> Optional[np.ndarray]:
+        """Pixels inside the image (boolean, 1/:data:`MASK_SCALE` size), ``None`` before three
+        samples."""
+        if self.peak is None or self.samples < 3:
+            return None
+        thr = max(MASK_FLOOR, MASK_REL * float(np.percentile(self.peak, 99)))
+        return self.peak > thr
+
+    def cell_fraction(self, shape: Tuple[int, int]) -> Optional[np.ndarray]:
+        """Share of each coverage-grid cell inside the image, ``None`` while unknown."""
+        ok = self.valid()
+        if ok is None:
+            return None
+        rows, cols = shape
+        h, w = ok.shape
+        out = np.zeros((rows, cols))
+        for r in range(rows):
+            for c in range(cols):
+                blk = ok[r * h // rows:(r + 1) * h // rows, c * w // cols:(c + 1) * w // cols]
+                out[r, c] = blk.mean() if blk.size else 0.0
+        return out
+
+
 # -- the provisional lens -----------------------------------------------------------------
 @dataclass
 class Provisional:
@@ -366,12 +427,13 @@ def audit_views(prov: Provisional, views: Sequence[View], spec, width: int, heig
 
 
 # -- the hint and the stop criterion ------------------------------------------------------
-def _emptiest_region(counts: np.ndarray, visible: Optional[np.ndarray], width: int,
-                     height: int, edge: bool = False) -> Optional[str]:
-    """The 3 x 3 image region with the fewest corners per visible cell (only border regions
-    with ``edge``)."""
+def _ranked_regions(counts: np.ndarray, visible: Optional[np.ndarray], edge: bool = False
+                    ) -> List[str]:
+    """The 3 x 3 image regions, fewest corners per visible cell first (only border regions with
+    ``edge``); a region with less than :data:`REGION_VISIBLE_MIN` of its cells visible is never
+    offered."""
     rows, cols = counts.shape
-    best, best_v = None, np.inf
+    ranked = []
     for ri in range(3):
         for ci in range(3):
             if edge and ri == 1 and ci == 1:
@@ -379,24 +441,35 @@ def _emptiest_region(counts: np.ndarray, visible: Optional[np.ndarray], width: i
             r0, r1 = ri * rows // 3, (ri + 1) * rows // 3
             c0, c1 = ci * cols // 3, (ci + 1) * cols // 3
             vis = np.ones((r1 - r0, c1 - c0), bool) if visible is None else visible[r0:r1, c0:c1]
-            if not vis.any():
+            if not vis.size or vis.mean() < REGION_VISIBLE_MIN:
                 continue
-            v = counts[r0:r1, c0:c1][vis].mean()
-            if v < best_v:
-                best, best_v = _REGIONS[ri][ci], v
-    return best
+            ranked.append((counts[r0:r1, c0:c1][vis].mean(), ri * 3 + ci, _REGIONS[ri][ci]))
+    return [name for _v, _k, name in sorted(ranked)]
+
+
+def target_key(target: Dict[str, Any]) -> str:
+    """A short key of a hint's target, for skipping one the user has not managed to reach."""
+    return f"{target.get('kind')}:{target.get('region') or target.get('nearer') or ''}"
 
 
 def summarize(views: Sequence[View], width: int, height: int, prov: Optional[Provisional],
-              geometry: Dict[str, Dict[str, Any]], audit: Optional[Dict[str, Any]]
+              geometry: Dict[str, Dict[str, Any]], audit: Optional[Dict[str, Any]],
+              image_cells: Optional[np.ndarray] = None, skip: Sequence[str] = ()
               ) -> Dict[str, Any]:
     """Coverage, the next-pose hint and the stop checks for the saved views.
 
     ``geometry`` maps a view name to its :func:`view_geometry`. Returns ``{"grid", "angle",
-    "poses", "audit", "next", "ready", "checks"}``."""
+    "poses", "audit", "next", "ready", "checks"}``.
+
+    ``image_cells`` is the share of each grid cell inside the image (:class:`ImageMask`):
+    cells mostly outside it are never asked for, before a lens and as a cap after one. Hints
+    whose :func:`target_key` is in ``skip`` (not reached for a while) give way to the next."""
     shape = grid_shape(width, height)
     counts = cell_counts([v.uv for v in views], width, height, shape)
     visible = visible_cells(prov.model, width, height, shape) if prov is not None else None
+    if image_cells is not None:
+        seen = np.asarray(image_cells) >= CELL_VISIBLE_MIN
+        visible = seen if visible is None else (visible & seen)
     covered = counts >= CELL_MIN_CORNERS
     vis = visible if visible is not None else np.ones_like(covered)
     grid_frac = float(covered[vis].mean()) if vis.any() else 0.0
@@ -435,45 +508,44 @@ def summarize(views: Sequence[View], width: int, height: int, prov: Optional[Pro
     ]
     ready = all(c["ok"] for c in checks)
 
-    region = None
+    hints: List[Tuple[str, Dict[str, Any]]] = []         # in order of need
     if not views:
-        text, target = "Hold the whole board in the middle of the image, flat to the camera.", \
-            {"kind": "region", "region": "middle"}
+        hints.append(("Hold the whole board in the middle of the image, flat to the camera.",
+                      {"kind": "region", "region": "middle"}))
     elif prov is None:
-        region = _emptiest_region(counts, None, width, height)
-        text = (f"Move the board to the {region} of the image and hold it still "
-                f"(a first lens is fitted from {MIN_FIT_VIEWS} views).")
-        target = {"kind": "region", "region": region}
-    elif periphery is not None and periphery < PERIPHERY_MIN:
-        region = _emptiest_region(counts, visible, width, height, edge=True)
-        reach = (angle or {}).get("max_deg")
-        ref = (angle or {}).get("reference_deg")
-        far = f" (corners reach {reach:.0f}° of about {ref:.0f}°)" if reach and ref else ""
-        text = f"Bring the board to the {region} edge of the image, so corners reach the edge of the view{far}."
-        target = {"kind": "edge", "region": region}
-    elif missing_dirs:
-        d = missing_dirs[0]
-        text = f"Tilt the board so its {d} edge is nearer the camera, by {TILT_MIN_DEG:.0f}° or more."
-        target = {"kind": "tilt", "nearer": d}
-    elif poses["distance_ratio"] is not None and poses["distance_ratio"] < DISTANCE_RATIO_MIN:
-        lo, hi = poses["distance_min"], poses["distance_max"]
-        text = (f"Hold the board at another distance: nearer than {0.7 * lo:.3g} or farther "
-                f"than {1.4 * hi:.3g} (board units; now {lo:.3g} to {hi:.3g}).")
-        target = {"kind": "distance", "nearer_than": 0.7 * lo, "farther_than": 1.4 * hi}
-    elif grid_frac < GRID_COMPLETE:
-        region = _emptiest_region(counts, visible, width, height)
-        text = f"Move the board to the {region} of the image, where few corners are yet."
-        target = {"kind": "region", "region": region}
-    elif audit is not None and audit["n_weak"] > 0:
-        f = audit["findings"][0] if audit["findings"] else {}
-        text = f.get("message") or "The audit finds a weak direction: add views with new tilts."
-        target = {"kind": "audit", "params": f.get("params") or []}
-    elif ready:
-        text = "Capture is complete by every measure here. Calibrate, or add views anywhere for a margin."
-        target = {"kind": "done"}
+        for region in _ranked_regions(counts, visible):
+            hints.append((f"Move the board to the {region} of the image and hold it still.",
+                          {"kind": "region", "region": region}))
     else:
-        text = "Keep adding views at new positions and tilts."
-        target = {"kind": "any"}
+        if periphery is not None and periphery < PERIPHERY_MIN:
+            reach = (angle or {}).get("max_deg")
+            ref = (angle or {}).get("reference_deg")
+            far = f" (corners reach {reach:.0f}° of about {ref:.0f}°)" if reach and ref else ""
+            for region in _ranked_regions(counts, visible, edge=True):
+                hints.append((f"Bring the board to the {region} edge of the image, so corners "
+                              f"reach the edge of the view{far}.", {"kind": "edge", "region": region}))
+        for d in missing_dirs:
+            hints.append((f"Tilt the board so its {d} edge is nearer the camera, by "
+                          f"{TILT_MIN_DEG:.0f}° or more.", {"kind": "tilt", "nearer": d}))
+        if poses["distance_ratio"] is not None and poses["distance_ratio"] < DISTANCE_RATIO_MIN:
+            lo, hi = poses["distance_min"], poses["distance_max"]
+            hints.append((f"Hold the board at another distance: nearer than {0.7 * lo:.3g} or "
+                          f"farther than {1.4 * hi:.3g} (board units; now {lo:.3g} to {hi:.3g}).",
+                          {"kind": "distance", "nearer_than": 0.7 * lo, "farther_than": 1.4 * hi}))
+        if grid_frac < GRID_COMPLETE:
+            for region in _ranked_regions(counts, visible):
+                hints.append((f"Move the board to the {region} of the image, where few corners "
+                              f"are yet.", {"kind": "region", "region": region}))
+        if audit is not None and audit["n_weak"] > 0:
+            f = audit["findings"][0] if audit["findings"] else {}
+            hints.append((f.get("message") or "The audit finds a weak direction: add views with "
+                          "new tilts.", {"kind": "audit", "params": f.get("params") or []}))
+    if ready:
+        hints.append(("Capture is complete by every measure here. Calibrate, or add views "
+                      "anywhere for a margin.", {"kind": "done"}))
+    hints.append(("Keep adding views at new positions and tilts.", {"kind": "any"}))
+    skipped = set(skip)
+    text, target = next(((t, g) for t, g in hints if target_key(g) not in skipped), hints[0])
     return {"grid": {"rows": shape[0], "cols": shape[1], "counts": counts.tolist(),
                      "visible": None if visible is None else visible.tolist(),
                      "covered_frac": grid_frac, "min_corners": CELL_MIN_CORNERS},

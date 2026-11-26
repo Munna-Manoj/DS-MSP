@@ -73,6 +73,9 @@ PREVIEW_FPS = 20.0
 WATCH_S = 3.0
 #: Analysis older than this (s) than the frame it is drawn on is drawn as stale.
 STALE_S = 0.3
+#: Seconds a suggested view may stay unreached (no view kept meanwhile) before the next-best
+#: suggestion is shown instead.
+HINT_ROTATE_S = 10.0
 #: OpenCV worker threads while a session runs, at most. OpenCV's pool is process-wide and sized
 #: to every core by default; on the replay of a wide camera at 30 fps, 8 threads analysed 27
 #: frames a second at 600 % CPU against 29 at 850 % with all 48 cores (4 threads: 21 at 455 %).
@@ -172,6 +175,12 @@ class LiveSession:
         #: Provisional-fit version: 0 before the first fit, one more at every fit.
         self.fit_id = 0
         self.live_error = LE.LiveErrorTracker()
+        #: Where the image is (a fisheye's image circle), from the frames, without a lens.
+        self.mask = G.ImageMask()
+        #: Suggestions skipped after :data:`HINT_ROTATE_S` seconds unreached; cleared on a save.
+        self._skip: List[str] = []
+        self._hint_key: Optional[str] = None
+        self._hint_since = time.monotonic()
         #: Where the live lens comes from: ``None``, ``"rough"`` (fit 0, before the first
         #: background calibration) or ``"calibration"`` (fit k = background run k).
         self.lens_source: Optional[str] = None
@@ -376,6 +385,10 @@ class LiveSession:
         if self._order_check is None or self._stats["analysed"] % 30 == 0:
             self._order_check = packed_order_suspect(gray)
         det = self._detect(gray)
+        before = self.mask.samples
+        self.mask.offer(gray)
+        if self.mask.samples != before and self.mask.samples <= G.MASK_FRAMES:
+            self._refresh_summary()                     # the image circle became known
         cur: Dict[str, Any] = {"frame": frame.index, "corners": 0, "sharpness": None,
                                "motion_px": None, "speed_px_s": None, "steady": False,
                                "sharp": None, "adds": [], "useful": False, "duplicate_of": None,
@@ -739,6 +752,7 @@ class LiveSession:
                 if T is not None:
                     self.geometry[name] = G.view_geometry(T, self.board_points[view.ids])
             self._last_capture_t = frame.t
+            self._skip = []
             self._write_manifest()
             n = len(self.views)
         self._fit_wanted.set()                  # the fit loop decides: rough lens or a run
@@ -919,7 +933,9 @@ class LiveSession:
             prov, audit, geometry = self.prov, self.audit, dict(self.geometry)
         if size is None:
             return
-        summary = G.summarize(views, size[0], size[1], prov, geometry, audit)
+        shape = G.grid_shape(size[0], size[1])
+        summary = G.summarize(views, size[0], size[1], prov, geometry, audit,
+                              image_cells=self.mask.cell_fraction(shape), skip=list(self._skip))
         with self._lock:
             source, last = self.lens_source, self.bg.last
         for c in summary["checks"]:                     # the rough lens does not count here
@@ -929,8 +945,30 @@ class LiveSession:
                 c["value"] = None if last is None or source != "calibration" else (
                     f"#{last.run}, {len(last.views)} views, median "
                     f"{float(last.stats.get('median_px') or 0):.2f} px")
+        key = G.target_key(summary["next"]["target"])
         with self._lock:
             self.summary = summary
+            if key != self._hint_key:
+                self._hint_key, self._hint_since = key, time.monotonic()
+
+    def _rotate_hint(self, now: float) -> None:
+        """Show the next-best suggestion when this one has not been reached for a while."""
+        with self._lock:
+            key, since = self._hint_key, self._hint_since
+        if key is None or now - since < HINT_ROTATE_S or key.startswith(("done", "any")):
+            return
+        with self._lock:
+            if key not in self._skip:
+                self._skip.append(key)
+            self._hint_since = now
+        self._refresh_summary()
+        with self._lock:
+            stuck = self.summary is not None and \
+                G.target_key(self.summary["next"]["target"]) in self._skip
+            if stuck:                                   # every suggestion was skipped: start over
+                self._skip = []
+        if stuck:
+            self._refresh_summary()
 
     def recheck_order(self) -> None:
         """Detect a packed byte order again on the next frames (V4L2 sources)."""
@@ -971,6 +1009,7 @@ class LiveSession:
 
     def status(self) -> Dict[str, Any]:
         self.touch()
+        self._rotate_hint(time.monotonic())
         with self._lock:
             a = self._analysed
             cur = dict(a["cur"]) if a else None

@@ -581,7 +581,7 @@ function Coverage({ g }: { g: LiveGuidance }) {
               fillOpacity={!x.vis ? 1 : x.n >= min_corners ? 0.25 + 0.75 * (x.n / max) : 1} />
           ))}
         </svg>
-        <Explain>Darker: more corners. Pale: none yet. Grey: outside what the lens sees.</Explain>
+        <Explain>Darker: more corners. Pale: none yet. Grey: outside the image (found from the frames, then from the lens). A suggestion not reached in 10 s gives way to the next one.</Explain>
       </Part>
       <Part>
         <div className="text-base font-semibold">Angle from the lens centre</div>
