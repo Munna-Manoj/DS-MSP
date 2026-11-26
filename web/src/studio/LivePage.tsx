@@ -76,7 +76,7 @@ export function LivePage() {
         <a href={href({ page: "new" })} className="text-[15px] font-medium text-s-accent hover:underline justify-self-start">← New calibration</a>
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Live camera</h1>
         <p className="text-lg text-s-muted max-w-[70ch]">Photos of the board for one camera's lens, taken now. Studio finds the board in every frame,
-          keeps the views that add something, and says where to hold the board next. Calibrate runs the usual calibration on the saved photos.</p>
+          keeps every view that differs from the ones kept, and suggests where to hold the board next. Calibrate runs the usual calibration on the saved photos.</p>
       </header>
       <Loader onCap={setCap} onError={setError} />
       {cap && !cap.available && (
@@ -360,19 +360,21 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
           <div className="absolute left-2 top-2 flex flex-wrap gap-2 text-[13px] font-medium">
             <Chip tone={cur && cur.corners >= st.min_capture ? "ok" : "warn"}>{cur ? `${cur.corners} corners` : "no frame"}</Chip>
             {cur && cur.corners > 0 && <Chip tone={cur.steady ? "ok" : "warn"}>{cur.steady ? "still" : "moving"}</Chip>}
-            {cur?.sharp === false && <Chip tone="warn">blurred</Chip>}
-            {cur?.why_not && <Chip tone="plain">{cur.why_not}</Chip>}
-            {cur?.adds?.length ? <Chip tone="ok">adds: {cur.adds.join(", ")}</Chip> : null}
+            {cur?.why_not && <Chip tone="plain">Not kept: {cur.why_not}</Chip>}
+            {cur?.adds?.length ? <Chip tone="ok">Would keep: {cur.adds.join(", ")}</Chip> : null}
           </div>
         </div>
-        {g && <Callout tone={g.ready ? "ok" : "info"} title={g.ready ? "Enough views by every measure here" : "Next view"}>{g.next.text}</Callout>}
+        {g && <Callout tone={g.ready ? "ok" : "info"} title={g.ready ? "Enough views by every measure here" : "Suggested next view"}>
+          {g.next.text} <span className="text-s-muted">Any view that adds something is kept; the suggestion is just the fastest way to finish.</span>
+        </Callout>}
         {g && <Coverage g={g} />}
         <Part>
           <div className="flex flex-wrap items-baseline gap-3">
-            <div className="text-base font-semibold mr-auto">Saved photos ({st.frames.length})</div>
+            <div className="text-base font-semibold mr-auto">Saved photos ({st.frames.length}{st.keep_rule ? ` of ${st.keep_rule.max_frames} kept by itself` : ""})</div>
             <span className="text-[14px] text-s-muted">in <Mono>{st.folder}/frames</Mono></span>
           </div>
-          {st.frames.length === 0 && <Explain>Hold the board still where the hint says. A view that adds something is saved by itself.</Explain>}
+          <Explain>Kept by itself: any view with {st.keep_rule?.min_corners ?? 10} or more corners that differs from every kept one in position, size, tilt or in-plane angle, or reaches new parts of the image, up to {st.keep_rule?.max_frames ?? 60} views (more by hand). The suggestion is just the fastest way to finish.</Explain>
+          {st.keep_rule && <div className="text-[14px] text-s-muted">Variety so far: {st.keep_rule.progress.checks.map((c) => <span key={c.label} className={`mr-3 ${c.complete ? "text-s-ok" : ""}`}>{c.complete ? "✓" : "·"} {c.label.toLowerCase()}</span>)}</div>}
           <ul className="flex gap-3 overflow-x-auto pb-2" aria-label="Saved photos">
             {[...st.frames].reverse().map((f) => (
               <li key={f.name} className="shrink-0 grid gap-1 w-36">
@@ -383,6 +385,7 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
                   <button type="button" aria-label={`Delete ${f.name}`} className="ml-auto size-7 rounded-full text-s-bad hover:bg-s-bad-soft cursor-pointer"
                     onClick={() => act(`delete:${f.name}`, api.liveDelete(st.id, f.name))}>×</button>
                 </div>
+                {f.reasons && f.reasons.length > 0 && <div className="text-[12px] text-s-ok" title={f.reasons.join("; ")}>{f.reasons.join("; ")}</div>}
                 {f.geometry && <div className="text-[12px] text-s-muted">tilt {num(f.geometry.tilt_deg, 0)}°{f.geometry.nearer ? `, ${f.geometry.nearer} nearer` : ""}</div>}
               </li>
             ))}
@@ -411,7 +414,7 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
           {order && live && <Button kind="quiet" className="justify-self-start !px-0" busy={busy === "recheck"} onClick={() => act("recheck", api.liveRecheck(st.id))}>Detect the pixel order again</Button>}
           {live && (
             <div className="flex flex-wrap items-center gap-3">
-              <Toggle id="live-auto" on={st.auto} onChange={(v) => act("auto", api.liveAuto(st.id, v))}>Save useful views by itself</Toggle>
+              <Toggle id="live-auto" on={st.auto} onChange={(v) => act("auto", api.liveAuto(st.id, v))}>Keep every new view by itself</Toggle>
               <Button kind="primary" busy={busy === "capture"} onClick={() => act("capture", api.liveCapture(st.id).then((r) => r.status))}>Save this view</Button>
               <Button kind="danger" busy={busy === "stop"} onClick={() => act("stop", api.liveStop(st.id))}>Stop the camera</Button>
             </div>

@@ -21,6 +21,9 @@ with the fewest corners. Capture is called complete from the audit and these cov
 (no weak direction, periphery and tilt above the audit's own thresholds, every tilt direction
 seen, most of the visible image covered), never from a frame count.
 
+All of this is advice. Which views are kept is decided by the lens-free rule of
+:mod:`.diversity`; nothing here can stop a view from being kept.
+
 Choosing views by what they add to the calibration follows the guided-capture literature:
 Peng and Sturm, "Calibration Wizard: A Guidance System for Camera Calibration Based on Modelling
 Geometric and Corner Uncertainty", ICCV 2019, pick the next pose that most reduces the expected
@@ -413,40 +416,11 @@ def summarize(views: Sequence[View], width: int, height: int, prov: Optional[Pro
             "next": {"text": text, "target": target}, "ready": ready, "checks": checks}
 
 
-def adds_coverage(current_uv: np.ndarray, current_geo: Optional[Dict[str, Any]],
-                  views: Sequence[View], geometry: Dict[str, Dict[str, Any]],
-                  width: int, height: int, prov: Optional[Provisional]) -> List[str]:
-    """Why the current view would add to the saved ones (empty when it would not): new grid
-    cells, a tilt direction not yet seen, a distance outside the range so far, or corners in
-    the outer angle band where there are few."""
-    reasons: List[str] = []
-    counts = cell_counts([v.uv for v in views], width, height)
-    n_new = new_cells(counts, current_uv, width, height)
-    if not views:
-        return ["first view"]
-    if n_new >= 2:
-        reasons.append(f"{n_new} new image cells")
-    geos = [geometry[v.name] for v in views if v.name in geometry]
-    if current_geo is not None and geos:
-        if current_geo["nearer"] and not any(g["nearer"] == current_geo["nearer"] for g in geos):
-            reasons.append(f"{current_geo['nearer']} edge nearer, not seen yet")
-        lo = min(g["distance"] for g in geos)
-        hi = max(g["distance"] for g in geos)
-        if current_geo["distance"] < 0.85 * lo or current_geo["distance"] > 1.15 * hi:
-            reasons.append("a new distance")
-    if prov is not None:
-        cov_all = angle_coverage(prov.model, [v.uv for v in views], width, height)
-        mine = angle_coverage(prov.model, [current_uv], width, height)
-        if (cov_all["periphery_frac"] < PERIPHERY_MIN and mine["periphery_frac"] > 0
-                and mine["periphery_frac"] > cov_all["periphery_frac"]):
-            reasons.append("corners in the outer field band")
-    return reasons
-
-
 def near_duplicate(ids: np.ndarray, uv: np.ndarray, views: Sequence[View], width: int,
                    height: int, tol: float = 0.01, geo: Optional[Dict[str, Any]] = None,
                    geometry: Optional[Dict[str, Dict[str, Any]]] = None) -> Optional[str]:
-    """The saved view this one nearly repeats, or ``None``: most corners in common and 90 % of
+    """The saved view this one nearly repeats, or ``None``. Used only to keep repeats out of the
+    live error statistics; which views are kept is decided by :mod:`.diversity`. Most corners in common and 90 % of
     the shared corners within ``tol`` of the image diagonal of where they were. The 90th
     percentile, not the median, so that a board tilted about its centre (whose middle corners
     barely move) is not taken for the untilted view. With poses (``geo`` for this view,

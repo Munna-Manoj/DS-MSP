@@ -134,15 +134,6 @@ def test_central_views_ask_for_the_image_edge():
         assert doc["next"]["target"]["kind"] in ("tilt", "distance", "region")
 
 
-def test_adds_coverage_and_duplicates(full):
-    views, prov = full
-    geo = {v.name: G.view_geometry(prov.poses[v.name], X) for v in views if v.name in prov.poses}
-    assert G.adds_coverage(views[0].uv, None, [], {}, W, H, None) == ["first view"]
-    again = G.adds_coverage(views[0].uv, geo[views[0].name], views, geo, W, H, prov)
-    assert again == []
+def test_near_duplicate_marks_repeats_for_the_live_error(full):
+    views, _prov = full
     assert G.near_duplicate(views[0].ids, views[0].uv + 0.5, views, W, H) == views[0].name
-    first_two = views[:2]
-    sub = {k: geo[k] for k in (v.name for v in first_two)}
-    tilted = next(v for v in views if geo[v.name]["nearer"] == "left")
-    why = G.adds_coverage(tilted.uv, geo[tilted.name], first_two, sub, W, H, prov)
-    assert any("left edge" in r for r in why)

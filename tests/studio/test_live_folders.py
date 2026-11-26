@@ -46,7 +46,6 @@ def small(tmp_path_factory, frames):
 
 @pytest.fixture()
 def quick(monkeypatch):
-    monkeypatch.setattr(LS, "STEADY_FOR_S", 0.15)
     monkeypatch.setattr(LS, "AUTO_COOLDOWN_S", 0.2)
 
 

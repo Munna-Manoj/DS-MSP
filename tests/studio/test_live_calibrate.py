@@ -31,7 +31,6 @@ def _wait(read, done, timeout=240.0):
 
 
 def test_a_captured_session_calibrates_as_a_one_camera_rig_job(tmp_path, monkeypatch):
-    monkeypatch.setattr(LS, "STEADY_FOR_S", 0.15)
     monkeypatch.setattr(LS, "AUTO_COOLDOWN_S", 0.2)
     replay = tmp_path / "replay"
     replay.mkdir()

@@ -15,6 +15,16 @@ model chosen, one entry per start or continue, and per frame its file, SHA-256, 
 quality. A session continues from its manifest only when the caller asks for it
 (:class:`~.manager.LiveManager` checks the camera first) and only in the same mode and size.
 
+Views are kept automatically by the lens-free view-diversity rule of :mod:`.diversity` (the
+same rule as the earlier Studio live capture): every view that differs from the kept ones in
+image position, apparent size, projective tilt or in-plane angle, or that reaches new image
+cells, is kept when it has :data:`AUTO_MIN_CORNERS` corners, fewer than :data:`MAX_FRAMES` views
+are kept, :data:`AUTO_COOLDOWN_S` seconds have passed since the last save, its corners are not
+visibly moving in this frame (:data:`MOVING_DIAG_PER_S`) and the image is not byte-identical to
+a kept one. The provisional lens, the pose overlay, the live error, the observability audit and
+the next-pose hint are information only: none of them ever stops a view from being kept.
+Sharpness is recorded per frame, not used to refuse one.
+
 A session that nobody has asked about for :data:`LEASE_S` seconds stops and releases the
 camera, so a closed browser tab never leaves a stream running.
 """
@@ -31,6 +41,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
+from . import diversity as D
 from . import guidance as G
 from . import live_error as LE
 from .sources import Frame, FrameSource, SourceError, packed_order_suspect
@@ -40,10 +51,15 @@ MANIFEST_SCHEMA = "ds_msp.live_capture.v1"
 FRAMES_DIR = "frames"
 #: Seconds without a status or preview request after which a session stops.
 LEASE_S = 20.0
-#: Seconds between two automatic captures, at least.
-AUTO_COOLDOWN_S = 1.2
-#: Seconds the board must stay still before an automatic capture.
-STEADY_FOR_S = 0.4
+#: Seconds between two automatic captures, at least (the earlier Studio live capture's value).
+AUTO_COOLDOWN_S = 0.75
+#: Corners a view needs to be kept automatically.
+AUTO_MIN_CORNERS = 10
+#: Views kept automatically, at most; a view can still be saved by hand after that.
+MAX_FRAMES = 60
+#: Corner speed (share of the image diagonal per second) above which a frame is not kept
+#: automatically, as it may be blurred by the motion. Lenient: a hand-held board drifts slower.
+MOVING_DIAG_PER_S = 0.05
 #: Saved views after which the provisional lens is fitted again.
 FIT_EVERY = 3
 #: Preview width (px), at most.
@@ -131,6 +147,8 @@ class LiveSession:
         self.views: List[G.View] = []
         self.meta: Dict[str, Dict[str, Any]] = {}
         self.geometry: Dict[str, Dict[str, Any]] = {}
+        #: The image-space description of every kept view (:func:`.diversity.describe`).
+        self.described: Dict[str, D.View] = {}
         self.prov: Optional[G.Provisional] = None
         self.audit: Optional[Dict[str, Any]] = None
         self.summary: Optional[Dict[str, Any]] = None
@@ -156,13 +174,11 @@ class LiveSession:
         self._pose_cv = threading.Condition()
         self._pose_job: Optional[Dict[str, Any]] = None
         self._last_poll = time.monotonic()
-        self._last_capture_t = 0.0
-        self._steady_since: Optional[float] = None
+        self._last_capture_t = float("-inf")
         self._prev_det: Optional[Dict[str, Any]] = None
         self._stats = {"frames": 0, "analysed": 0, "dropped": 0, "fps": None, "latency_ms": None,
                        "analysis_ms": None, "pose_ms": None, "started": time.monotonic()}
         self._last_frame_t: Optional[float] = None
-        self._sharp: List[float] = []
         self._order_check: Optional[Dict[str, Any]] = None
         self._threads: List[threading.Thread] = []
         self._next_number = 0
@@ -321,17 +337,18 @@ class LiveSession:
         det = self._detect(gray)
         cur: Dict[str, Any] = {"frame": frame.index, "corners": 0, "sharpness": None,
                                "motion_px": None, "speed_px_s": None, "steady": False,
-                               "sharp": None, "adds": [], "duplicate_of": None, "geometry": None,
-                               "capturable": False, "why_not": None}
+                               "sharp": None, "adds": [], "useful": False, "duplicate_of": None,
+                               "geometry": None, "capturable": False, "why_not": None}
         ids = uv = None
         prov, fit_id = self.prov, self.fit_id
         views: List[G.View] = []
         geometry: Dict[str, Dict[str, Any]] = {}
         T = None
+        view = None
         if det is not None:
             ids, uv = det
             cur["corners"] = int(len(ids))
-            cur["sharpness"] = G.sharpness(gray, uv)
+            cur["sharpness"] = G.sharpness(gray, uv)          # recorded only, never a gate
             prev = self._prev_det
             if prev is not None:
                 m = G.motion(prev["ids"], prev["uv"], ids, uv)
@@ -339,44 +356,44 @@ class LiveSession:
                 cur["motion_px"] = m
                 cur["speed_px_s"] = None if m is None else m / dt
             diag = float(np.hypot(w, h))
-            still = cur["speed_px_s"] is not None and cur["speed_px_s"] <= max(5.0, 0.004 * diag)
-            if still:
-                self._steady_since = self._steady_since or frame.t
-            else:
-                self._steady_since = None
-            cur["steady"] = bool(still and frame.t - (self._steady_since or frame.t) >= STEADY_FOR_S)
+            moving = cur["speed_px_s"] is not None and cur["speed_px_s"] > MOVING_DIAG_PER_S * diag
+            cur["steady"] = not moving
             with self._lock:
                 views = list(self.views)
                 geometry = dict(self.geometry)
-                ref = float(np.median(self._sharp)) if len(self._sharp) >= 3 else None
+                kept = [self.described[v.name] for v in views if v.name in self.described]
                 prov, fit_id = self.prov, self.fit_id
-            cur["sharp"] = bool(ref is None or (cur["sharpness"] or 0) >= 0.5 * ref)
             self._prev_det = {"ids": ids, "uv": uv, "t": frame.t}
-            if self._order().get("pending"):
-                cur["why_not"] = "checking the pixel order"
-            elif len(ids) < self.min_capture:
-                cur["why_not"] = f"needs {self.min_capture} corners"
-            elif not cur["steady"]:
-                cur["why_not"] = "hold the board still"
-            elif not cur["sharp"]:
-                cur["why_not"] = "blurred"
-            else:
-                geo = None
-                if prov is not None:
-                    T = G.pose_of(prov.model, self.board_points, ids, uv)
-                    geo = None if T is None else G.view_geometry(T, self.board_points[ids])
+            try:
+                view = D.describe(self.board_points[ids], uv, w, h)
+            except ValueError:
+                view = None
+            gain = D.view_gain(view, kept) if view is not None else None
+            if gain is not None and gain["useful"] and len(ids) < AUTO_MIN_CORNERS:
+                gain = {"useful": False, "reasons": ["Show more of the board for Auto-keep"],
+                        "new_cells": gain["new_cells"]}
+            cur["useful"] = bool(gain and gain["useful"])
+            cur["adds"] = list(gain["reasons"]) if cur["useful"] else []
+            if prov is not None:                              # information only
+                T = G.pose_of(prov.model, self.board_points, ids, uv)
+                geo = None if T is None else G.view_geometry(T, self.board_points[ids])
                 cur["geometry"] = geo
                 cur["duplicate_of"] = G.near_duplicate(ids, uv, views, w, h, geo=geo,
-                                                       geometry=self.geometry)
-                cur["adds"] = G.adds_coverage(uv, geo, views, self.geometry, w, h, prov)
+                                                       geometry=geometry)
+            if self._order().get("pending"):
+                cur["why_not"] = "checking the pixel order"
+            elif gain is None:
+                cur["why_not"] = "No reliable board detected"
+            elif not gain["useful"]:
+                cur["why_not"] = gain["reasons"][0]
+            elif len(views) >= MAX_FRAMES:
+                cur["why_not"] = f"{MAX_FRAMES} views kept, the most kept by itself; save more by hand"
+            elif moving:
+                cur["why_not"] = "the board is moving; hold it a moment"
+            else:
                 cur["capturable"] = True
-                if cur["duplicate_of"]:
-                    cur["why_not"] = f"repeats {cur['duplicate_of']}"
-                elif not cur["adds"]:
-                    cur["why_not"] = "adds nothing new"
         else:
             self._prev_det = None
-            self._steady_since = None
             cur["why_not"] = "no board found"
         with self._lock:
             self._analysed = {"frame": frame, "ids": ids, "uv": uv, "cur": cur}
@@ -399,9 +416,9 @@ class LiveSession:
         s = self._stats
         s["analysed"] += 1
         s["analysis_ms"] = 1000.0 * (time.monotonic() - t0)
-        if (self.auto and cur["capturable"] and cur["adds"] and not cur["duplicate_of"]
+        if (self.auto and cur["capturable"]
                 and frame.t - self._last_capture_t >= AUTO_COOLDOWN_S):
-            self._save(frame, ids, uv, cur, auto=True)
+            self._save(frame, ids, uv, cur, auto=True, view=view)
 
     def _set_frame_error(self, frame: Frame, value: Optional[Dict[str, Any]]) -> None:
         with self._lock:
@@ -560,7 +577,10 @@ class LiveSession:
             raise ValueError(f"Only {len(a['ids'])} corners are found; {self.min_capture} are needed.")
         return self._save(a["frame"], a["ids"], a["uv"], a["cur"], auto=False)
 
-    def _save(self, frame: Frame, ids, uv, cur: Dict[str, Any], *, auto: bool) -> Dict[str, Any]:
+    def _save(self, frame: Frame, ids, uv, cur: Dict[str, Any], *, auto: bool,
+              view: Optional[D.View] = None) -> Optional[Dict[str, Any]]:
+        """Save one frame. An automatic save of an image byte-identical to a kept one is
+        skipped (``None``); a saved-by-hand one raises ``ValueError``."""
         import cv2
 
         image = frame.color if frame.color is not None else frame.gray
@@ -568,6 +588,19 @@ class LiveSession:
         if not ok:
             raise ValueError("The frame could not be written as PNG.")
         data = png.tobytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if any(m.get("sha256") == digest for m in self.meta.values()):
+            if auto:
+                cur["why_not"] = "This exact frame is already kept"
+                return None
+            raise ValueError("This exact frame is already saved.")
+        described = view
+        if described is None:
+            try:
+                described = D.describe(self.board_points[np.asarray(ids, int)], uv,
+                                  int(image.shape[1]), int(image.shape[0]))
+            except ValueError:
+                described = None
         with self._lock:
             number = self._next_number
             self._next_number += 1
@@ -578,7 +611,7 @@ class LiveSession:
             os.replace(tmp, path)
             view = G.View(name, np.asarray(ids, int), np.asarray(uv, float))
             self.views.append(view)
-            meta = {"file": name, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
+            meta = {"file": name, "sha256": digest, "bytes": len(data),
                     "width": int(image.shape[1]), "height": int(image.shape[0]),
                     "channels": 1 if image.ndim == 2 else int(image.shape[2]),
                     "corners": int(len(ids)), "ids": [int(i) for i in ids],
@@ -589,8 +622,8 @@ class LiveSession:
                     "pixel_order": self._order().get("order")}
             self.meta[name] = meta
             self.live_error.mark_saved(frame.index)
-            if cur.get("sharpness"):
-                self._sharp.append(float(cur["sharpness"]))
+            if described is not None:
+                self.described[name] = described
             if cur.get("geometry"):
                 self.geometry[name] = cur["geometry"]
             elif self.prov is not None:
@@ -614,7 +647,7 @@ class LiveSession:
             self.views = [v for v in self.views if v.name != name]
             del self.meta[name]
             self.geometry.pop(name, None)
-            self._sharp = [m["sharpness"] for m in self.meta.values() if m.get("sharpness")]
+            self.described.pop(name, None)
             self._write_manifest()
             if self.prov is not None:
                 self.prov.poses.pop(name, None)
@@ -677,8 +710,11 @@ class LiveSession:
                 continue
             self.views.append(G.View(f.name, ids, uv))
             self.meta[f.name] = m
-            if m.get("sharpness"):
-                self._sharp.append(float(m["sharpness"]))
+            if self.size:
+                try:
+                    self.described[f.name] = D.describe(self.board_points[ids], uv, *self.size)
+                except (ValueError, IndexError):
+                    pass
             stem = f.stem
             top = max(top, int(stem)) if stem.isdigit() else top
         self._next_number = top + 1
@@ -764,10 +800,12 @@ class LiveSession:
                                                        np.asarray(prov.model.params, float))}}
             frames = [{"name": v.name, "corners": len(v.ids), "auto": self.meta[v.name].get("auto"),
                        "sharpness": self.meta[v.name].get("sharpness"),
+                       "reasons": list(self.meta[v.name].get("reasons") or []),
                        "geometry": self.geometry.get(v.name)} for v in self.views]
             summary = self.summary
             fit_id = self.fit_id if prov is not None else None
             fe = self._frame_error
+            kept = [self.described[v.name] for v in self.views if v.name in self.described]
         if fe is not None:
             fe = dict(fe, in_sample=self.live_error.is_saved(fe["frame"]))
             if fe["in_sample"]:
@@ -794,7 +832,10 @@ class LiveSession:
                 "pixel_check": self._order_check,
                 "pixel_order": dict(getattr(self.source, "order", {}) or {}) or None,
                 "current": cur, "frames": frames, "lens": lens, "fitting": self.fitting,
-                "guidance": summary, "min_capture": self.min_capture, "live_error": live_error}
+                "guidance": summary, "min_capture": self.min_capture, "live_error": live_error,
+                "keep_rule": {"max_frames": MAX_FRAMES, "min_corners": AUTO_MIN_CORNERS,
+                              "cooldown_s": AUTO_COOLDOWN_S,
+                              "progress": D.pose_progress(kept)}}
 
 
 def new_session_id() -> str:

@@ -570,11 +570,13 @@ export interface LiveStatus {
   pixel_check: { ratio: number | null; suspect: boolean } | null;
   pixel_order: PixelOrder | null;
   current: { corners: number; sharpness: number | null; speed_px_s: number | null; steady: boolean;
-    sharp: boolean | null; adds: string[]; duplicate_of: string | null; why_not: string | null } | null;
-  frames: { name: string; corners: number; auto: boolean; sharpness: number | null;
+    sharp: boolean | null; adds: string[]; useful?: boolean; duplicate_of: string | null; why_not: string | null } | null;
+  frames: { name: string; corners: number; auto: boolean; sharpness: number | null; reasons?: string[];
     geometry: { tilt_deg: number; nearer: string | null; distance: number } | null }[];
   lens: { model: string; median_px: number; views: number; fitted_on: number; params: Record<string, number> } | null;
   fitting: boolean; guidance: LiveGuidance | null; live_error?: LiveError | null;
+  keep_rule?: { max_frames: number; min_corners: number; cooldown_s: number;
+    progress: { completed: number; total: number; checks: { label: string; complete: boolean }[]; unmeasurable_tilt: number } };
 }
 
 async function parse<T>(res: Response): Promise<T> {
