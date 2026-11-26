@@ -186,6 +186,8 @@ class LiveSession:
         self._preview_cv = threading.Condition()
         self._watch_t = float("-inf")
         self._preview_thread = False
+        #: Passes of the preview loop (each one waits for a new frame or for its rate limit).
+        self._preview_loops = 0
         self._error_frame = -1
         #: Pose and error scoring runs on its own thread once the session is started (inline
         #: before, so a test can call :meth:`_analyse` directly).
@@ -500,10 +502,12 @@ class LiveSession:
                 if self._latest is None or self._latest.index == seen:
                     self._new_frame.wait(timeout=0.5)
                 frame = self._latest
+            self._preview_loops += 1
             if frame is None or frame.index == seen or self._stop.is_set():
                 continue
             now = time.monotonic()
-            if now - self._watch_t > WATCH_S:           # nobody watches: draw nothing
+            if now - self._watch_t > WATCH_S:           # nobody watches: draw nothing, and
+                seen = frame.index                      # wait for the next frame
                 continue
             wait = last + 1.0 / PREVIEW_FPS - now
             if wait > 0:
@@ -900,12 +904,12 @@ class LiveSession:
                     self._preview_cv.wait(timeout=0.5)
             with self._lock:
                 jpg, now_seq = self._preview, self._preview_seq
-            if jpg is None:
-                jpg, now_seq = self._render_preview(), seq
-            if jpg and now_seq != seq:
-                seq = now_seq
-                yield jpg
-                self._stop.wait(gap)
+            if not jpg or now_seq == seq:               # nothing new yet: wait, never spin
+                self._stop.wait(0.05)
+                continue
+            seq = now_seq
+            yield jpg
+            self._stop.wait(gap)
 
     def status(self) -> Dict[str, Any]:
         self.touch()
