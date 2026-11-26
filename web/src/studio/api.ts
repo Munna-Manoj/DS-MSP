@@ -544,13 +544,28 @@ export interface LiveGuidance {
   next: { text: string; target: { kind: string; region?: string; nearer?: string } };
   ready: boolean; checks: LiveCheck[];
 }
+export interface LiveErrorStats { n: number; median_px: number | null; p95_px: number | null; max_px: number | null }
+export interface LiveHeldOut { frames: number; corners: number; median_px: number | null; p95_px: number | null }
+/** The provisional lens's reprojection error on the newest frame and on frames that were not
+ * saved (held out from its fit): over the last few seconds and per fit version. */
+export interface LiveError {
+  fit: number | null; fit_views: number | null; gain: number; ok_px: number; bad_px: number; min_fit_views: number;
+  this_frame: (LiveErrorStats & {
+    frame: number; fit: number; centre: LiveErrorStats | null; edge: LiveErrorStats | null;
+    reference_deg: number | null; repeat: boolean; held_out: boolean; in_sample: boolean;
+    pose: { distance_m: number; tilt_deg: number; nearer: string | null };
+  }) | null;
+  held_out: LiveHeldOut & { window_s: number };
+  history: { fit: number; views: number; saved_views: number; fit_median_px: number | null;
+    samples: number; corners: number; held_out_median_px: number | null; held_out_p95_px: number | null }[];
+}
 export interface LiveStatus {
   id: string; name: string; state: string; error: string | null; size: [number, number] | null;
   folder: string; save_in: string; sessions: number;
   camera: { label: string | null; device: string | null; by_path: string | null };
   source: Record<string, unknown>; detector: string; model: string; auto: boolean; min_capture: number;
   stats: { frames: number; analysed: number; dropped: number; fps: number | null; mean_fps: number;
-    latency_ms: number | null; analysis_ms: number | null; preview_seq: number };
+    latency_ms: number | null; analysis_ms: number | null; pose_ms?: number | null; preview_seq: number };
   pixel_check: { ratio: number | null; suspect: boolean } | null;
   pixel_order: PixelOrder | null;
   current: { corners: number; sharpness: number | null; speed_px_s: number | null; steady: boolean;
@@ -558,7 +573,7 @@ export interface LiveStatus {
   frames: { name: string; corners: number; auto: boolean; sharpness: number | null;
     geometry: { tilt_deg: number; nearer: string | null; distance: number } | null }[];
   lens: { model: string; median_px: number; views: number; fitted_on: number; params: Record<string, number> } | null;
-  fitting: boolean; guidance: LiveGuidance | null;
+  fitting: boolean; guidance: LiveGuidance | null; live_error?: LiveError | null;
 }
 
 async function parse<T>(res: Response): Promise<T> {

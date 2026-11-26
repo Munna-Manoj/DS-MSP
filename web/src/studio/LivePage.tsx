@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { href } from "../router";
 import {
   api, ApiError, type ConfigSchema, type LiveCapability, type LiveDevice, type LiveExisting, type LiveGuidance,
-  type LiveMode, type LiveProbe, type LiveStatus, type Values,
+  type LiveError, type LiveMode, type LiveProbe, type LiveStatus, type Values,
 } from "./api";
 import { FolderPicker } from "./FolderPicker";
 import { num } from "./format";
@@ -398,6 +398,7 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
           {!live && <Button onClick={onClosed} className="justify-self-start">Start another session</Button>}
           {note && <Callout tone="bad">{note}</Callout>}
         </Part>
+        <LiveErrorPanel le={st.live_error ?? null} saved={st.frames.length} fitting={st.fitting} />
         {g && <Checks g={g} lens={st.lens} />}
         <Part>
           <div className="text-base font-semibold">Calibrate</div>
@@ -418,6 +419,89 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
           {!g?.ready && st.frames.length >= 3 && <Explain>The checks above are not all met yet; the result will say what is weak.</Explain>}
         </Part>
       </aside>
+    </div>
+  );
+}
+
+/** Colour of an error in px, with the thresholds the preview uses. */
+function errTone(v: number | null | undefined, le: LiveError): string {
+  if (v == null) return "";
+  return v < le.ok_px ? "text-s-ok" : v <= le.bad_px ? "text-s-warn" : "text-s-bad";
+}
+
+function Px({ v, le }: { v: number | null | undefined; le: LiveError }) {
+  return <span className={`tnum font-semibold ${errTone(v, le)}`}>{num(v)}</span>;
+}
+
+/** How well the provisional lens explains the newest frame and the frames that were not saved. */
+function LiveErrorPanel({ le, saved, fitting }: { le: LiveError | null; saved: number; fitting: boolean }) {
+  const f = le?.this_frame ?? null;
+  const w = le?.held_out;
+  return (
+    <Part>
+      <div className="flex items-baseline gap-2">
+        <div className="text-base font-semibold mr-auto">Lens check on new frames</div>
+        {le?.fit != null && <span className="text-[13px] text-s-muted">fit #{le.fit} on {le.fit_views} views</span>}
+      </div>
+      {!le || le.fit == null ? (
+        <Explain>{fitting ? "Fitting the first lens estimate…" : `A lens estimate comes after ${le?.min_fit_views ?? 4} saved views (${saved} so far); each new frame is then checked against it.`}</Explain>
+      ) : (
+        <>
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[14px] items-baseline">
+            <span className="text-s-muted">This frame</span>
+            {f ? (
+              <span className="grid gap-0.5">
+                <span><Px v={f.median_px} le={le} /> / <Px v={f.p95_px} le={le} /> px <span className="text-s-muted">median / p95, {f.n} corners</span></span>
+                <span className="text-[13px] text-s-muted">
+                  centre {f.centre && f.centre.n ? <><Px v={f.centre.median_px} le={le} /> / <Px v={f.centre.p95_px} le={le} /></> : "—"}
+                  {" · "}edge {f.edge && f.edge.n ? <><Px v={f.edge.median_px} le={le} /> / <Px v={f.edge.p95_px} le={le} /> ({f.edge.n})</> : "none"}
+                </span>
+                {f.in_sample && <span className="text-[13px] text-s-muted">saved: part of the next fit, not counted below</span>}
+                {!f.in_sample && f.repeat && <span className="text-[13px] text-s-muted">repeats a saved view, not counted below</span>}
+              </span>
+            ) : <span className="text-s-muted">needs 6 corners and a pose</span>}
+            <span className="text-s-muted">Unseen frames, last {num(w?.window_s ?? 3, 0)} s</span>
+            <span>{w && w.frames ? <><Px v={w.median_px} le={le} /> / <Px v={w.p95_px} le={le} /> px <span className="text-s-muted">{w.frames} frames</span></> : <span className="text-s-muted">none yet</span>}</span>
+            <span className="text-s-muted">Distance</span>
+            <span className="tnum">{f ? `${num(f.pose.distance_m, 2)} m` : "—"}</span>
+            <span className="text-s-muted">Tilt</span>
+            <span className="tnum">{f ? `${num(f.pose.tilt_deg, 0)}°${f.pose.nearer ? `, ${f.pose.nearer} edge nearer` : ""}` : "—"}</span>
+          </div>
+          <FitTrend le={le} />
+        </>
+      )}
+      <Explain className="!text-[14px]">Low error means the lens and pose agree with the board; on a near face-on board a small focal error hides in the distance, so tilted views are the real test.</Explain>
+    </Part>
+  );
+}
+
+/** Held-out median and p95 per lens-fit version: a sparkline and the last few fits. */
+function FitTrend({ le }: { le: LiveError }) {
+  const rows = le.history.filter((h) => h.samples > 0 && h.held_out_median_px != null);
+  if (!rows.length) return <Explain className="!text-[14px]">The trend per lens fit starts once unsaved frames are checked.</Explain>;
+  const top = Math.max(le.ok_px, ...rows.map((h) => h.held_out_p95_px ?? 0)) * 1.1;
+  const x = (i: number) => (rows.length === 1 ? 50 : 4 + (92 * i) / (rows.length - 1));
+  const y = (v: number) => 34 - (30 * v) / top;
+  const line = (k: "held_out_median_px" | "held_out_p95_px") => rows.map((h, i) => `${x(i)},${y(h[k] ?? 0)}`).join(" ");
+  return (
+    <div className="grid gap-2">
+      <div className="text-[14px] font-semibold">Unseen-frame error per lens fit</div>
+      <svg viewBox="0 0 100 38" className="w-full h-20 rounded-md border border-s-rule bg-s-sunken" role="img"
+        aria-label="Held-out median and 95th percentile error per lens fit">
+        <line x1="0" x2="100" y1={y(le.ok_px)} y2={y(le.ok_px)} className="text-s-ok" stroke="currentColor" strokeOpacity="0.5" strokeDasharray="2 2" strokeWidth="0.4" />
+        <polyline points={line("held_out_p95_px")} fill="none" className="text-s-muted" stroke="currentColor" strokeWidth="0.8" strokeDasharray="2 1.5" />
+        <polyline points={line("held_out_median_px")} fill="none" className="text-s-accent" stroke="currentColor" strokeWidth="1.2" />
+        {rows.map((h, i) => <circle key={h.fit} cx={x(i)} cy={y(h.held_out_median_px ?? 0)} r="1.3" className="text-s-accent" fill="currentColor" />)}
+      </svg>
+      <div className="text-[12px] text-s-muted">solid: median, dashed: p95, dotted: {num(le.ok_px, 0)} px</div>
+      <table className="w-full text-[13px] tnum">
+        <thead><tr className="text-s-muted text-left"><th className="font-normal">fit</th><th className="font-normal">views</th><th className="font-normal">median</th><th className="font-normal">p95</th><th className="font-normal">frames</th></tr></thead>
+        <tbody>
+          {rows.slice(-6).map((h) => (
+            <tr key={h.fit}><td>#{h.fit}</td><td>{h.views}</td><td><Px v={h.held_out_median_px} le={le} /></td><td><Px v={h.held_out_p95_px} le={le} /></td><td>{h.samples}</td></tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
