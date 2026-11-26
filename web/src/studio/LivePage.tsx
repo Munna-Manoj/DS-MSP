@@ -353,8 +353,10 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] items-start">
       <div className="grid gap-4 min-w-0">
         <div className="relative rounded-xl overflow-hidden border border-s-rule bg-black">
-          {st.stats.preview_seq > 0
-            ? <img src={api.livePreviewUrl(st.id, st.stats.preview_seq)} alt="Live view with the corners found" className="w-full h-auto block" />
+          {live && st.stats.frames > 0
+            ? <img src={api.liveStreamUrl(st.id)} alt="Live view with the corners found" className="w-full h-auto block" />
+            : !live && st.stats.preview_seq > 0
+            ? <img src={api.livePreviewUrl(st.id, st.stats.preview_seq)} alt="Last live view" className="w-full h-auto block" />
             : <div className="aspect-[4/3] grid place-items-center text-white/70">Waiting for the first frame…</div>}
           {g && st.size && <TargetBox g={g} />}
           <div className="absolute left-2 top-2 flex flex-wrap gap-2 text-[13px] font-medium">

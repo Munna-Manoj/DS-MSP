@@ -64,6 +64,20 @@ MOVING_DIAG_PER_S = 0.05
 FIT_EVERY = 3
 #: Preview width (px), at most.
 PREVIEW_W = 960
+#: Preview frames drawn and encoded per second, at most. The preview is drawn from the newest
+#: camera frame with the newest analysis on it, so it runs at this rate even when the analysis
+#: is slower; it is drawn only while a page watches it.
+PREVIEW_FPS = 20.0
+#: Seconds after the last preview or stream request during which a page counts as watching.
+WATCH_S = 3.0
+#: Analysis older than this (s) than the frame it is drawn on is drawn as stale.
+STALE_S = 0.3
+#: OpenCV worker threads while a session runs, at most. OpenCV's pool is process-wide and sized
+#: to every core by default; on the replay of a wide camera at 30 fps, 8 threads analysed 27
+#: frames a second at 600 % CPU against 29 at 850 % with all 48 cores (4 threads: 21 at 455 %).
+LIVE_CV_THREADS = 8
+#: Pose and error scorings per second, at most (the newest detection is scored, none queue).
+POSE_HZ = 15.0
 #: Reprojection error (px) below which a corner is drawn green, and above which red (amber
 #: between the two).
 RES_OK_PX = 1.0
@@ -167,6 +181,11 @@ class LiveSession:
         self._preview: Optional[bytes] = None
         self._preview_seq = 0
         self._preview_frame = -1
+        #: What the preview draws on the newest frame: the newest analysed detection and overlay.
+        self._shown: Optional[Dict[str, Any]] = None
+        self._preview_cv = threading.Condition()
+        self._watch_t = float("-inf")
+        self._preview_thread = False
         self._error_frame = -1
         #: Pose and error scoring runs on its own thread once the session is started (inline
         #: before, so a test can call :meth:`_analyse` directly).
@@ -216,9 +235,15 @@ class LiveSession:
         self._write_manifest()
         self.state = "running"
         self._pose_async = True
+        self._preview_thread = True
+        import cv2
+
+        self._cv_threads = cv2.getNumThreads()
+        if self._cv_threads > LIVE_CV_THREADS:
+            cv2.setNumThreads(LIVE_CV_THREADS)
         for target, label in ((self._read_loop, "read"), (self._analyse_loop, "analyse"),
                               (self._pose_loop, "pose"), (self._fit_loop, "fit"),
-                              (self._lease_loop, "lease")):
+                              (self._preview_loop, "preview"), (self._lease_loop, "lease")):
             t = threading.Thread(target=target, name=f"dsmsp-live-{label}", daemon=True)
             t.start()
             self._threads.append(t)
@@ -241,9 +266,16 @@ class LiveSession:
             self._new_frame.notify_all()
         with self._pose_cv:
             self._pose_cv.notify_all()
+        with self._preview_cv:
+            self._preview_cv.notify_all()
         for t in self._threads:
             if t is not threading.current_thread():
                 t.join(timeout=5.0)
+        prior = getattr(self, "_cv_threads", None)
+        if prior is not None:
+            import cv2
+
+            cv2.setNumThreads(prior)
         try:
             self.source.close()
         finally:
@@ -412,7 +444,7 @@ class LiveSession:
             if prov is not None:
                 overlay = {"fit": fit_id, "views": prov.views,
                            "why": f"a pose needs {LE.MIN_POSE_CORNERS} corners"}
-            self._publish(frame, self._draw(frame, ids, uv, overlay))
+            self._show(frame, ids, uv, overlay)
         s = self._stats
         s["analysed"] += 1
         s["analysis_ms"] = 1000.0 * (time.monotonic() - t0)
@@ -426,6 +458,13 @@ class LiveSession:
                 self._error_frame = frame.index
                 self._frame_error = value
 
+    def _show(self, frame: Frame, ids, uv, overlay: Optional[Dict[str, Any]]) -> None:
+        """Make this analysed frame's detection and overlay the one the preview draws."""
+        with self._lock:
+            if self._shown is not None and frame.index < self._shown["frame"].index:
+                return                                # a newer analysis is shown already
+            self._shown = {"frame": frame, "ids": ids, "uv": uv, "overlay": overlay}
+
     def _publish(self, frame: Frame, jpg: bytes) -> None:
         with self._lock:
             if frame.index < self._preview_frame:     # a newer frame is shown already
@@ -433,16 +472,65 @@ class LiveSession:
             self._preview_frame = frame.index
             self._preview = jpg
             self._preview_seq += 1
+        with self._preview_cv:
+            self._preview_cv.notify_all()
         self._stats["latency_ms"] = 1000.0 * (time.monotonic() - frame.t)
 
-    def _pose_loop(self) -> None:
+    def _render_preview(self, frame: Optional[Frame] = None) -> Optional[bytes]:
+        """Draw ``frame`` (default: the newest analysed one) with the newest analysis on it."""
+        with self._lock:
+            shown = self._shown
+        if frame is None:
+            if shown is None:
+                with self._new_frame:
+                    frame = self._latest
+                if frame is None:
+                    return None
+            else:
+                frame = shown["frame"]
+        if shown is None:
+            return self._draw(frame, None, None, None)
+        stale = frame.t - shown["frame"].t > STALE_S
+        return self._draw(frame, shown["ids"], shown["uv"], shown["overlay"], stale=stale)
+
+    def _preview_loop(self) -> None:
+        seen, last = -1, 0.0
         while not self._stop.is_set():
+            with self._new_frame:
+                if self._latest is None or self._latest.index == seen:
+                    self._new_frame.wait(timeout=0.5)
+                frame = self._latest
+            if frame is None or frame.index == seen or self._stop.is_set():
+                continue
+            now = time.monotonic()
+            if now - self._watch_t > WATCH_S:           # nobody watches: draw nothing
+                continue
+            wait = last + 1.0 / PREVIEW_FPS - now
+            if wait > 0:
+                self._stop.wait(wait)
+                continue                                # draw the frame newest by then
+            seen, last = frame.index, now
+            try:
+                jpg = self._render_preview(frame)
+            except Exception as exc:                    # keep the camera loop alive
+                self.error = f"Drawing the preview failed: {exc}"
+                continue
+            if jpg:
+                self._publish(frame, jpg)
+
+    def _pose_loop(self) -> None:
+        last = float("-inf")
+        while not self._stop.is_set():
+            wait = last + 1.0 / POSE_HZ - time.monotonic()
+            if wait > 0:                                # the newest job is taken after the wait
+                self._stop.wait(wait)
             with self._pose_cv:
                 if self._pose_job is None:
                     self._pose_cv.wait(timeout=0.5)
                 job, self._pose_job = self._pose_job, None
             if job is None or self._stop.is_set():
                 continue
+            last = time.monotonic()
             try:
                 self._score(job)
             except Exception as exc:                    # keep the camera loop alive
@@ -475,20 +563,27 @@ class LiveSession:
                 "pose": {"distance_m": geo["distance"], "tilt_deg": geo["tilt_deg"],
                          "nearer": geo["nearer"]}})
             overlay.update(T=T, model=prov.model, fe=fe, geo=geo)
-        self._publish(frame, self._draw(frame, ids, uv, overlay))
+        self._show(frame, ids, uv, overlay)
         self._stats["pose_ms"] = 1000.0 * (time.monotonic() - t0)
 
-    def _draw(self, frame: Frame, ids, uv, overlay: Optional[Dict[str, Any]] = None) -> bytes:
+    def _draw(self, frame: Frame, ids, uv, overlay: Optional[Dict[str, Any]] = None,
+              stale: bool = False) -> bytes:
         """The preview JPEG: the corners found and their hull; with a provisional lens and a pose,
         the board corners projected through them, each detected corner's error as a line
         :data:`RES_GAIN` times its length coloured by size, the board axes and a text strip."""
         import cv2
 
-        img = frame.color if frame.color is not None else cv2.cvtColor(frame.gray, cv2.COLOR_GRAY2BGR)
+        img = frame.color if frame.color is not None else frame.gray
         h, w = img.shape[:2]
         scale = min(1.0, PREVIEW_W / float(w))
         small = cv2.resize(img, (int(round(w * scale)), int(round(h * scale))),
                            interpolation=cv2.INTER_AREA) if scale < 1.0 else img.copy()
+        if small.ndim == 2:                             # colour after the downscale, once
+            small = cv2.cvtColor(small, cv2.COLOR_GRAY2BGR)
+        if stale:                                       # the board may have moved since
+            self._draw_strip(small, ["analysis behind the picture: hold the board still"])
+            ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            return jpg.tobytes() if ok else b""
         fe = (overlay or {}).get("fe")
         if uv is not None:
             pts = np.asarray(uv, float) * scale
@@ -784,8 +879,33 @@ class LiveSession:
 
     # -- reporting -------------------------------------------------------------------------
     def preview(self) -> Optional[bytes]:
+        """The newest preview JPEG. A running session draws it on its preview thread while a
+        page watches; before that, or without the thread, it is drawn here."""
         self.touch()
+        self._watch_t = time.monotonic()
+        if not self._preview_thread or self._preview is None:
+            return self._render_preview()
         return self._preview
+
+    def stream(self, max_fps: float = PREVIEW_FPS):
+        """Preview JPEGs as they are drawn, at most ``max_fps`` a second, until the session
+        stops. Each one counts as watching and as a lease touch, so a stream keeps the session
+        alive only while a client reads it."""
+        seq, gap = -1, 1.0 / max(float(max_fps), 1.0)
+        while not self._stop.is_set():
+            self.touch()
+            self._watch_t = time.monotonic()
+            with self._preview_cv:
+                if self._preview_seq == seq:
+                    self._preview_cv.wait(timeout=0.5)
+            with self._lock:
+                jpg, now_seq = self._preview, self._preview_seq
+            if jpg is None:
+                jpg, now_seq = self._render_preview(), seq
+            if jpg and now_seq != seq:
+                seq = now_seq
+                yield jpg
+                self._stop.wait(gap)
 
     def status(self) -> Dict[str, Any]:
         self.touch()

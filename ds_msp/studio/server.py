@@ -885,6 +885,24 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             raise HTTPException(404, "no frame yet")
         return Response(data, media_type="image/jpeg", headers={"cache-control": "no-store"})
 
+    @app.get("/api/live/stream")
+    def live_stream(id: str = Query(...), fps: float = Query(20.0)) -> Any:  # noqa: A002
+        """The preview as an MJPEG stream (``multipart/x-mixed-replace``): each new preview
+        JPEG as it is drawn, at most ``fps`` a second, until the session stops or the client
+        goes away. An ``<img>`` shows it without polling."""
+        from fastapi.responses import StreamingResponse
+
+        s = _session(id)
+        rate = min(max(float(fps), 1.0), 30.0)
+
+        def parts():
+            for jpg in s.stream(rate):
+                yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                       + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n")
+
+        return StreamingResponse(parts(), media_type="multipart/x-mixed-replace; boundary=frame",
+                                 headers={"cache-control": "no-store"})
+
     @app.post("/api/live/capture")
     def live_capture(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
         s = _session(str(body.get("id")))

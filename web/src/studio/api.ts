@@ -616,6 +616,8 @@ export const api = {
   liveStart: (body: Record<string, unknown>) => postJSON<LiveStatus>("api/live/start", body),
   liveStatus: (id: string) => getJSON<LiveStatus>(`api/live/status?id=${encodeURIComponent(id)}`),
   livePreviewUrl: (id: string, seq: number) => `api/live/preview?id=${encodeURIComponent(id)}&seq=${seq}`,
+  /** The preview as an MJPEG stream: an <img> pointed at it updates by itself. */
+  liveStreamUrl: (id: string, fps = 20) => `api/live/stream?id=${encodeURIComponent(id)}&fps=${fps}`,
   liveFrameUrl: (id: string, name: string, w = 240) =>
     `api/live/frame?id=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}&w=${w}`,
   liveCapture: (id: string) => postJSON<{ saved: { name: string }; status: LiveStatus }>("api/live/capture", { id }),
