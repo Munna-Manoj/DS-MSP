@@ -71,11 +71,11 @@ export function LivePage() {
   const reopen = (id: string) => api.liveStatus(id).then(setStatus, (e: Error) => setError(e.message));
   if (error && !cap) return <Page><ErrorBox title="Live capture is not available" detail={error} /></Page>;
   return (
-    <Page>
-      <header className="grid gap-2">
+    <Page wide={!!status}>
+      <header className={status ? "flex flex-wrap items-baseline gap-x-4 gap-y-1" : "grid gap-2"}>
         <a href={href({ page: "new" })} className="text-[15px] font-medium text-s-accent hover:underline justify-self-start">← New calibration</a>
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Live camera</h1>
-        <p className="text-lg text-s-muted max-w-[70ch]">Photos of the board for one camera's lens, taken now. Studio finds the board in every frame,
+        <h1 className={`${status ? "text-2xl" : "text-3xl sm:text-4xl"} font-bold tracking-tight`}>Live camera</h1>
+        <p className={`text-lg text-s-muted max-w-[70ch] ${status ? "hidden" : ""}`}>Photos of the board for one camera's lens, taken now. Studio finds the board in every frame,
           keeps every view that differs from the ones kept, and suggests where to hold the board next. Calibrate runs the usual calibration on the saved photos.</p>
       </header>
       <Loader onCap={setCap} onError={setError} />
@@ -352,12 +352,14 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] items-start">
       <div className="grid gap-4 min-w-0">
-        <div className="relative rounded-xl overflow-hidden border border-s-rule bg-black">
+        {/* The live view and where corners were seen, side by side on wide screens. */}
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem] items-start">
+        <div className="relative rounded-xl overflow-hidden border border-s-rule bg-black w-fit max-w-full justify-self-center">
           {live && st.stats.frames > 0
-            ? <img src={api.liveStreamUrl(st.id)} alt="Live view with the corners found" className="w-full h-auto block" />
+            ? <img src={api.liveStreamUrl(st.id)} alt="Live view with the corners found" className="block max-w-full max-h-[70vh] w-auto h-auto" />
             : !live && st.stats.preview_seq > 0
-            ? <img src={api.livePreviewUrl(st.id, st.stats.preview_seq)} alt="Last live view" className="w-full h-auto block" />
-            : <div className="aspect-[4/3] grid place-items-center text-white/70">Waiting for the first frame…</div>}
+            ? <img src={api.livePreviewUrl(st.id, st.stats.preview_seq)} alt="Last live view" className="block max-w-full max-h-[70vh] w-auto h-auto" />
+            : <div className="aspect-[4/3] w-[min(100%,48rem)] grid place-items-center text-white/70">Waiting for the first frame…</div>}
           {g && st.size && <TargetBox g={g} />}
           <div className="absolute left-2 top-2 flex flex-wrap gap-2 text-[13px] font-medium">
             <Chip tone={cur && cur.corners >= st.min_capture ? "ok" : "warn"}>{cur ? `${cur.corners} corners` : "no frame"}</Chip>
@@ -366,10 +368,13 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
             {cur?.adds?.length ? <Chip tone="ok">Would keep: {cur.adds.join(", ")}</Chip> : null}
           </div>
         </div>
-        {g && <Callout tone={g.ready ? "ok" : "info"} title={g.ready ? "Enough views by every measure here" : "Suggested next view"}>
-          {g.next.text} <span className="text-s-muted">Any view that adds something is kept; the suggestion is just the fastest way to finish.</span>
-        </Callout>}
-        {g && <Coverage g={g} />}
+        <div className="grid gap-4 min-w-0">
+          {g && <Callout tone={g.ready ? "ok" : "info"} title={g.ready ? "Enough views by every measure here" : "Suggested next view"}>
+            {g.next.text} <span className="text-s-muted">Any view that adds something is kept; the suggestion is just the fastest way to finish.</span>
+          </Callout>}
+          {g && <Coverage g={g} />}
+        </div>
+        </div>
         <Part>
           <div className="flex flex-wrap items-baseline gap-3">
             <div className="text-base font-semibold mr-auto">Saved photos ({st.frames.length}{st.keep_rule ? ` of ${st.keep_rule.max_frames} kept by itself` : ""})</div>
@@ -556,7 +561,7 @@ function Coverage({ g }: { g: LiveGuidance }) {
   const max = Math.max(1, ...counts.flat());
   const cells = useMemo(() => counts.flatMap((row, r) => row.map((n, c) => ({ r, c, n, vis: visible ? visible[r][c] : true }))), [counts, visible]);
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
       <Part>
         <div className="text-base font-semibold">Where corners were seen <span className="font-normal text-s-muted">({Math.round(g.grid.covered_frac * 100)}% of the image)</span></div>
         <svg viewBox={`0 0 ${cols} ${rows}`} className="w-full rounded-md border border-s-rule" role="img" aria-label="Image coverage grid">
@@ -610,6 +615,6 @@ function Checks({ g, lens }: { g: LiveGuidance; lens: LiveStatus["lens"] }) {
   );
 }
 
-function Page({ children }: { children: React.ReactNode }) {
-  return <main className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-8 grid gap-7 text-base">{children}</main>;
+function Page({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
+  return <main className={`mx-auto w-full ${wide ? "max-w-[120rem] py-4 gap-4" : "max-w-7xl py-8 gap-7"} px-4 sm:px-6 grid text-base`}>{children}</main>;
 }
