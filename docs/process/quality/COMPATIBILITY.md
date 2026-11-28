@@ -37,3 +37,23 @@ rely on the library behaving.
   483.53 px, DS 627.85 vs 628.01 px, fit RMS 0.0717 vs 0.0712 px and 0.0556 vs 0.0553 px.
 - **Defence:** a written file is the record; reading it never re-selects views, so a stored
   `lensinfo.dsl` is the same input to a conversion in every environment.
+
+## Live capture cameras (OpenCV `VideoCapture`)
+
+- **Feature:** FR-UI-029, ADR-0040. Studio's live capture reads a camera by number through the
+  platform's OpenCV backend, and on Linux through V4L2.
+- **Dependency:** OpenCV's video I/O backends, which differ by platform and build: AVFoundation
+  (macOS), Media Foundation (Windows), V4L2 (Linux). Which ones a build has is reported by
+  `cv2.videoio_registry.getCameraBackends()`.
+- **Measured (2026-11-28, OpenCV 5.0.0, Linux, a 2592 x 1800 packed-YUV capture device):**
+  - `cv2.VideoCapture(0, cv2.CAP_V4L2)` with no size delivered 640 x 480 frames of striped grey
+    noise, without an error or a warning.
+  - The same device read by `V4L2Source` gave YUYV 2592 x 1800 with the UYVY byte order
+    detected from the frames.
+- **Defence independent of OpenCV:**
+  - On Linux a camera number is never opened by number: it is read as `/dev/videoN` in its own
+    mode with byte-order detection.
+  - Off Linux, a size asked for must be the size delivered, and a frame whose size changes stops
+    the session.
+- **Not yet measured on hardware:** macOS AVFoundation and Windows Media Foundation. The code
+  paths are tested with a fake `VideoCapture`.

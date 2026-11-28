@@ -67,7 +67,8 @@ def test_capability_lists_the_replay_source(tmp_path, frames):
 
 @pytest.mark.parametrize("device", ["/dev/sda", "/dev/video0/../sda", "../../etc/passwd",
                                     "replay:1", "replay:-1", "replay:x", "", "/dev/video",
-                                    "/data/frames"])
+                                    "/data/frames", "folder", "index:x", "index:100",
+                                    "index:-1", "folder:/etc"])
 def test_only_listed_sources_are_accepted(tmp_path, frames, device):
     c = TestClient(create_app([str(tmp_path)], live_replay=[str(frames)], live_cameras=False))
     r = c.post("/api/live/start", headers=SEND,
@@ -209,7 +210,10 @@ def test_probe_and_start_check_the_listed_devices(tmp_path):
             live.start({**body, "device": device, "mode": mode})
         assert err.value.status == status, device
     off = M.LiveManager(tmp_path, v4l2=lambda: False, devices=fake.devices)
-    assert off.capability()["available"] is False and off.devices() == []
+    # a folder of images is offered on every computer; V4L2 cameras only where they can be read
+    cap = off.capability()
+    assert cap["available"] is True and cap["v4l2"] is False and cap["folders"] is True
+    assert off.devices() == []
     with pytest.raises(M.LiveError):
         off.start({**body, "device": "/dev/video2"})
 

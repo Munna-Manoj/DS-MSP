@@ -301,20 +301,26 @@ Setting up and running a calibration (FR-UI-007, FR-UI-008; absent under `--read
 when Studio is bound to a local address it answers only requests addressed to `127.0.0.1`,
 `localhost` or `::1`.
 
-### Live capture (ADR-0039)
+### Live capture (ADR-0039, ADR-0040)
 
 `ds-msp studio` takes `--live-replay DIR` (repeatable: a folder of images offered as a camera),
-`--no-live-cameras` (offer no V4L2 device) and `--capture-profiles FILE`. All routes need the
+`--no-live-cameras` (offer no camera, folders of images only) and `--capture-profiles FILE`. All routes need the
 token; POSTs need the write header; none exists in a read-only Studio.
 
-- `GET /api/live/capability`: `available`, `v4l2`, the replay sources, the profile file read and
-  the saved sessions under `Intrinsics/`.
+- `GET /api/live/capability`: `available` (true in any Studio that can save), `v4l2`, `index`
+  (cameras found by number), `folders`, `platform`, `v4l2_platform` (Linux), `scanned`, the
+  replay sources, the profile file read and the saved sessions under `Intrinsics/`.
 - `GET /api/live/devices`: each `/dev/videoN` with `name`, `modes`, `current`, `capture` (a
   capture node), `busy` (process ids holding it) and its matching `profile`, then the replay
   sources. `POST /api/live/probe` `{device}`: reads a listed, free capture device for up to 3 s
-  and returns the frames, frame rate, mode and detected byte order.
-- `POST /api/live/start` `{device, name, values, model, mode?, pixel_order?, color?, auto?}`:
-  starts the one session (409 when one runs). `pixel_order` is `auto`, `YUYV` or `UYVY`.
+  and returns the frames, frame rate, mode and detected byte order. `POST /api/live/scan` opens
+  cameras 0 to 5 one at a time through the platform's OpenCV backend (not on Linux) and returns
+  the devices with each camera that sent a frame as `index:N`.
+- `POST /api/live/start` `{device, name, values, model, mode?, pixel_order?, color?, auto?,
+  size?, folder?}`: starts the one session (409 when one runs). `device` is a listed
+  `/dev/videoN`, `index:N` (with optional `size` `[w, h]`; on Linux read as `/dev/videoN`),
+  `replay:K`, or `folder` with `folder` a full path under the roots. `pixel_order` is `auto`,
+  `YUYV` or `UYVY`.
   `POST /api/live/stop|auto|capture|delete|recheck` `{id, ...}` act on it.
 - `GET /api/live/status?id=`: state, frame statistics, the byte order and how it was decided,
   the current frame's quality, the saved views, the provisional lens and the guidance (grid,

@@ -46,7 +46,7 @@ def _parser(prog: str) -> argparse.ArgumentParser:
                     help="a folder of images to offer as a camera for live capture (repeatable; "
                          "for trying live capture without a camera)")
     ap.add_argument("--no-live-cameras", action="store_true",
-                    help="offer no camera for live capture (replay folders only)")
+                    help="offer no camera for live capture (folders of images only)")
     ap.add_argument("--capture-profiles", metavar="FILE", default=None,
                     help="local capture-profile file for live cameras (default: "
                          "$DSMSP_CAPTURE_PROFILES or ~/.config/ds-msp/capture_profiles.json)")

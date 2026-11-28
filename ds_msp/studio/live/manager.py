@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 from dataclasses import asdict
 from pathlib import Path
@@ -63,7 +64,10 @@ class LiveManager:
                  v4l2: Optional[Callable[[], bool]] = None,
                  devices: Optional[Callable[[Sequence[Dict[str, Any]]], List[Dict[str, Any]]]] = None,
                  probe: Optional[Callable[..., Dict[str, Any]]] = None,
-                 by_path: Optional[Callable[[str], Optional[str]]] = None):
+                 by_path: Optional[Callable[[str], Optional[str]]] = None,
+                 index: Optional[Callable[[], bool]] = None,
+                 scan: Optional[Callable[..., List[Dict[str, Any]]]] = None,
+                 opener: Optional[Callable[..., Any]] = None):
         self.work_root = Path(work_root)
         self.default_save_in = default_save_in(self.work_root)
         #: Folders sessions were saved in during this Studio run, the default first.
@@ -74,6 +78,12 @@ class LiveManager:
         self._v4l2 = v4l2 or S.v4l2_available
         self._devices = devices or S.list_devices
         self._probe = probe or S.probe
+        self._index = index or S.index_available
+        self._route = (lambda: "index") if index is not None else S.index_route
+        self._scan = scan or S.scan_indices
+        self._opener = opener                      # tests: a fake cv2.VideoCapture
+        #: Cameras found by number in the last scan (``None``: not scanned yet).
+        self._found: Optional[List[Dict[str, Any]]] = None
         self._probed: Dict[str, Dict[str, Any]] = {}
         self._sessions: Dict[str, LiveSession] = {}
         self._lock = threading.Lock()
@@ -87,8 +97,11 @@ class LiveManager:
 
     def capability(self) -> Dict[str, Any]:
         v4l2 = bool(self._v4l2())
+        index = bool(self._index())
         profiles, error = self._profiles()
-        return {"available": v4l2 or bool(self.replay), "v4l2": v4l2,
+        return {"available": True, "v4l2": v4l2, "index": index, "folders": True,
+                "platform": sys.platform, "v4l2_platform": sys.platform.startswith("linux"),
+                "scanned": self._found is not None,
                 "replay": [{"id": f"replay:{k}", "name": p.name,
                             "images": len(S.folder_images(p))} for k, p in enumerate(self.replay)],
                 "profiles": {"file": S.profiles_path(self.profiles_file).name,
@@ -158,6 +171,13 @@ class LiveManager:
                 tried = self._probed.get(d["path"])
                 out.append({**d, "id": d["path"], "kind": "v4l2", "in_session": d["path"] == held,
                             "probe": tried, "by_path": self._by_path(d["path"])})
+        for c in self._found or []:
+            cid = f"index:{c['index']}"
+            out.append({"id": cid, "kind": "index", "name": f"Camera {c['index']}", "path": None,
+                        "modes": [], "current": {"fourcc": "", "width": c["width"],
+                                                 "height": c["height"], "fps": c.get("fps")},
+                        "capture": True, "busy": [], "profile": None, "by_path": None,
+                        "in_session": cid == held, "backend": c.get("backend")})
         for k, p in enumerate(self.replay):
             out.append({"id": f"replay:{k}", "kind": "replay", "name": p.name,
                         "path": None, "modes": [], "current": None, "capture": True,
@@ -191,6 +211,20 @@ class LiveManager:
             self._probed[device] = result
             return result
 
+    def scan(self) -> List[Dict[str, Any]]:
+        """Find cameras by number: open 0..MAX_INDEX-1 briefly, one at a time. A number the
+        running session reads is not opened, and stays listed."""
+        if not self._index():
+            raise LiveError("This computer's OpenCV has no camera backend for this platform.", 409)
+        with self._lock:
+            mine = self.running()
+            held = mine.source_info.get("id") if mine is not None else None
+            skip = [int(held[6:])] if isinstance(held, str) and held.startswith("index:") else []
+            found = self._scan(S.MAX_INDEX, skip=skip, opener=self._opener)
+            kept = [c for c in (self._found or []) if c["index"] in skip]
+            self._found = sorted(found + kept, key=lambda c: c["index"])
+        return self.devices()
+
     # -- sessions --------------------------------------------------------------------------
     def get(self, sid: str) -> LiveSession:
         try:
@@ -206,6 +240,43 @@ class LiveManager:
         if not isinstance(device, str) or not device:
             raise LiveError("Choose a camera.")
         color = bool(body.get("color", False))
+        if device == "folder":
+            # ``_folder`` is set by the server after checking the path lies under a root.
+            checked = body.get("_folder")
+            if not isinstance(checked, str) or not checked:
+                raise LiveError("Choose a folder of images.")
+            folder = Path(checked)
+            if not folder.is_dir():
+                raise LiveError(f"There is no folder {folder}.", 404)
+            n = len(S.folder_images(folder))
+            if n == 0:
+                raise LiveError(f"{folder.name} holds no images (.png, .jpg, .bmp or .tif).")
+            hold = float(body.get("hold_s", 1.5))
+            src = S.ReplaySource(folder, fps=float(body.get("fps", 10.0)),
+                                 hold_s=min(max(hold, 0.2), 10.0), color=color)
+            return src, {"kind": "replay", "id": f"folder:{folder}", "name": folder.name,
+                         "hold_s": src.hold_s, "images": n}
+        m = S.INDEX_ID.fullmatch(device)
+        if m and self._route() == "v4l2":
+            # Linux: camera N is /dev/videoN, checked and read like any listed V4L2 device.
+            device = f"/dev/video{m.group(1)}"
+            body = {**body, "device": device}
+            m = None
+        if m:
+            if not self._index():
+                raise LiveError("This computer's OpenCV has no camera backend for this platform.", 409)
+            size = None
+            want = body.get("size")
+            if want:
+                try:
+                    size = (int(want[0]), int(want[1]))
+                except (TypeError, ValueError, IndexError):
+                    raise LiveError("bad camera size") from None
+                if not (16 <= size[0] <= 16384 and 16 <= size[1] <= 16384):
+                    raise LiveError("bad camera size")
+            src = S.IndexSource(int(m.group(1)), size, color=color, opener=self._opener)
+            return src, {"kind": "index", "id": device, "name": f"Camera {m.group(1)}",
+                         "size": None if size is None else list(size)}
         if device.startswith("replay:"):
             k = device[len("replay:"):]
             if not k.isdigit() or int(k) >= len(self.replay):
@@ -216,9 +287,10 @@ class LiveManager:
                                  hold_s=min(max(hold, 0.2), 10.0), color=color)
             return src, {"kind": "replay", "id": device, "name": folder.name, "hold_s": src.hold_s}
         if not S.DEVICE_PATH.fullmatch(device):
-            raise LiveError("A camera is chosen by its /dev/videoN path.")
+            raise LiveError("Choose a listed camera, a camera by number or a folder of images.")
         if not self._v4l2():
-            raise LiveError("This computer cannot read V4L2 cameras.", 409)
+            raise LiveError("This computer cannot read V4L2 cameras (they are read on Linux "
+                            "only); choose a camera by number.", 409)
         profiles, _ = self._profiles()
         listed = {d["path"]: d for d in self._devices(profiles)}
         dev = listed.get(device)
@@ -296,8 +368,10 @@ class LiveManager:
             if isinstance(src, S.V4L2Source):
                 session.source_info["decode"] = src.decode
                 session.source_info["mode"] = asdict(src.mode)
-            elif isinstance(src, S.ReplaySource):
+            elif isinstance(src, (S.ReplaySource, S.IndexSource)):
                 session.source_info["mode"] = asdict(src.mode)
+                if isinstance(src, S.IndexSource):
+                    session.source_info["backend"] = src.backend
             session._write_manifest()
             self._sessions[session.id] = session
             if base not in self.save_dirs:

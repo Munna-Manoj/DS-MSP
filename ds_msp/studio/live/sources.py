@@ -1,4 +1,5 @@
-"""Frame sources for live capture: a V4L2 camera, or a folder of images played as a camera.
+"""Frame sources for live capture: a V4L2 camera (Linux), a camera by its number (every
+platform), or a folder of images played as a camera (every platform).
 
 Every source follows :class:`FrameSource`: ``open()``, ``read(timeout)`` returning a
 :class:`Frame` (8-bit luma, optionally a BGR colour image) or ``None`` when no frame arrived in
@@ -14,6 +15,19 @@ default decode turns into a wrong but plausible image. The order comes from, in 
 user's choice, a matching local capture profile, and what the driver reports.
 :func:`packed_order_suspect` flags a luma image whose columns alternate the way chroma bytes
 read as luma do, so a wrong order is reported instead of silently saved.
+
+**A camera by number** (:class:`IndexSource`) is read through ``cv2.VideoCapture(index,
+backend)`` with the platform's own camera backend (:func:`index_backend`: AVFoundation on
+macOS, Media Foundation on Windows, V4L2 on Linux). OpenCV cannot list cameras, and opening one
+can ask the user for camera permission, so cameras are found only on request
+(:func:`scan_indices`), by opening each number briefly. A frame whose size is not the size the
+camera was opened at stops the session instead of being decoded.
+
+On Linux, camera N is ``/dev/videoN`` and is read as a V4L2 device (:class:`V4L2Source`), never
+through ``VideoCapture(N)``: measured on a 2592 x 1800 packed-YUV capture device, opening by
+number gave 640 x 480 frames of striped noise with no error (OpenCV's default size and fixed
+YUV conversion), while the V4L2 path read the device's own mode and detected its byte order.
+:func:`index_route` says which path a platform takes.
 
 **Local capture profiles.** Device-specific quirks are kept out of the code, in a JSON file on
 the computer that runs Studio (default ``~/.config/ds-msp/capture_profiles.json``; the
@@ -47,7 +61,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Protocol, Sequence
+from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence, Tuple
 
 import numpy as np
 
@@ -691,6 +705,182 @@ def probe(path: str, *, seconds: float = 3.0, stride: Optional[int] = None,
     finally:
         src.close()
     return out
+
+
+# -- a camera by number (every platform) ----------------------------------------------------
+#: Camera numbers tried by :func:`scan_indices`.
+MAX_INDEX = 6
+INDEX_ID = re.compile(r"index:([0-9]{1,2})\Z")
+
+
+def index_backend() -> Optional[Tuple[str, int]]:
+    """The OpenCV camera backend for this platform, as (name, id), when OpenCV has it."""
+    try:
+        import cv2
+        from cv2 import videoio_registry
+    except ImportError:
+        return None
+    if sys.platform == "darwin":
+        name = "AVFOUNDATION"
+    elif sys.platform.startswith("win"):
+        name = "MSMF"
+    elif sys.platform.startswith("linux"):
+        name = "V4L2"
+    else:
+        return None
+    code = getattr(cv2, f"CAP_{name}", None)
+    try:
+        ok = code is not None and bool(videoio_registry.hasBackend(code))
+    except (AttributeError, cv2.error):
+        ok = False
+    return (name, int(code)) if ok else None
+
+
+def index_available() -> bool:
+    """True when cameras are found by number here: OpenCV has the platform's camera backend and
+    the platform is not Linux, where every camera is listed by its device path instead."""
+    return index_route() == "index"
+
+
+def index_route() -> Optional[str]:
+    """How a camera number is read here: ``"index"`` (``VideoCapture(N, backend)``),
+    ``"v4l2"`` (Linux: as ``/dev/videoN``) or ``None`` (no camera backend)."""
+    if sys.platform.startswith("linux"):
+        return "v4l2" if v4l2_available() else None
+    return "index" if index_backend() is not None else None
+
+
+class IndexSource:
+    """Camera number ``index`` through the platform backend (:func:`index_backend`). ``size``
+    (width, height) asks for that size; ``None`` takes what the camera gives. The first frame
+    fixes the mode; a later frame of another size raises :class:`SourceError`."""
+
+    kind = "index"
+
+    def __init__(self, index: int, size: Optional[Tuple[int, int]] = None, *,
+                 color: bool = False, opener: Optional[Callable[..., Any]] = None):
+        if not isinstance(index, int) or not 0 <= index < 100:
+            raise SourceError("A camera number is between 0 and 99.")
+        self.index = index
+        self.size = None if size is None else (int(size[0]), int(size[1]))
+        self.color = bool(color)
+        self._opener = opener
+        self._cap = None
+        self._mode: Optional[Mode] = None
+        self._first: Optional[np.ndarray] = None
+        self._count = 0
+        self.backend: Optional[str] = None
+        self._lock = threading.Lock()
+
+    @property
+    def mode(self) -> Mode:
+        if self._mode is None:
+            raise SourceError("the camera is not open")
+        return self._mode
+
+    def open(self) -> None:
+        import cv2
+
+        if sys.platform.startswith("linux") and self._opener is None:
+            raise SourceError(f"On Linux, camera {self.index} is read as /dev/video{self.index}.")
+        be = index_backend()
+        if be is None and self._opener is None:
+            raise SourceError("This computer's OpenCV has no camera backend for this platform.")
+        self.backend = be[0] if be else "test"
+        params: List[int] = []
+        if self.size is not None:
+            params = [cv2.CAP_PROP_FRAME_WIDTH, self.size[0], cv2.CAP_PROP_FRAME_HEIGHT, self.size[1]]
+        open_ = self._opener or cv2.VideoCapture
+        cap = open_(self.index, be[1] if be else 0, params) if params else \
+            open_(self.index, be[1] if be else 0)
+        if not cap.isOpened():
+            cap.release()
+            raise SourceError(f"Camera {self.index} could not be opened. It may not exist, be in "
+                              "use, or this program may not have camera permission.")
+        # Cameras often send a few empty frames while they start; wait up to 3 s for one.
+        t0, buf = time.monotonic(), None
+        while time.monotonic() - t0 < 3.0:
+            ok, b = cap.read()
+            if ok and b is not None and b.size:
+                buf = b
+                break
+            time.sleep(0.05)
+        if buf is None:
+            cap.release()
+            raise SourceError(f"Camera {self.index} opened but sent no frame. Check the camera "
+                              "permission for the program running Studio.")
+        h, w = buf.shape[:2]
+        if self.size is not None and (w, h) != self.size:
+            cap.release()
+            raise SourceError(f"Camera {self.index} sends {w} x {h}, not the {self.size[0]} x "
+                              f"{self.size[1]} asked for; choose another size.")
+        fps = float(cap.get(cv2.CAP_PROP_FPS)) or None
+        self._cap, self._first = cap, buf
+        self._mode = Mode("BGR" if buf.ndim == 3 else "GREY", int(w), int(h),
+                          fps if fps and fps < 1000 else None)
+
+    def read(self, timeout: float = 1.0) -> Optional[Frame]:
+        import cv2
+
+        with self._lock:
+            cap = self._cap
+            if cap is None:
+                return None
+            if self._first is not None:
+                buf, self._first = self._first, None
+            else:
+                ok, buf = cap.read()
+                if not ok or buf is None:
+                    return None
+            t = time.monotonic()
+            m = self.mode
+            if buf.shape[:2] != (m.height, m.width):
+                # Never use a frame of another size than the session's: a backend that changes
+                # size would mix two images into one calibration.
+                raise SourceError(f"Camera {self.index} changed its frame size from {m.width} x "
+                                  f"{m.height} to {buf.shape[1]} x {buf.shape[0]}.")
+        if buf.ndim == 2:
+            gray, bgr = buf, (cv2.cvtColor(buf, cv2.COLOR_GRAY2BGR) if self.color else None)
+        else:
+            bgr3 = buf[..., :3]
+            gray = cv2.cvtColor(bgr3, cv2.COLOR_BGR2GRAY)
+            bgr = bgr3 if self.color else None
+        self._count += 1
+        return Frame(gray=gray, t=t, index=self._count, color=bgr)
+
+    def close(self) -> None:
+        with self._lock:
+            if self._cap is not None:
+                self._cap.release()
+                self._cap = None
+
+    def describe(self) -> Dict[str, Any]:
+        return {"kind": self.kind, "index": self.index, "backend": self.backend,
+                "mode": asdict(self._mode) if self._mode else None, "color": self.color}
+
+
+def scan_indices(n: int = MAX_INDEX, *, skip: Sequence[int] = (),
+                 opener: Optional[Callable[..., Any]] = None) -> List[Dict[str, Any]]:
+    """Open cameras 0..n-1 one at a time (except ``skip``), read one frame and release each.
+    Returns, for every number that delivered a frame, its size and the backend."""
+    found = []
+    for i in range(n):
+        if i in skip:
+            continue
+        src = IndexSource(i, opener=opener)
+        try:
+            src.open()
+        except SourceError:
+            continue
+        try:
+            m = src.mode
+            frame = src.read()
+            found.append({"index": i, "width": m.width, "height": m.height, "fps": m.fps,
+                          "backend": src.backend,
+                          "mean": None if frame is None else round(float(frame.gray.mean()), 1)})
+        finally:
+            src.close()
+    return found
 
 
 # -- replay -------------------------------------------------------------------------------

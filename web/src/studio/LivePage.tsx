@@ -51,6 +51,14 @@ function SaveIn({ id, label, value, onChange, help }: {
   );
 }
 
+/** Sizes a camera by number can be asked for (OpenCV cannot list a camera's sizes). */
+const SIZES: [number, number][] = [[640, 480], [1280, 720], [1280, 960], [1920, 1080], [2592, 1944], [3840, 2160]];
+/** The folder choice, shown as one more camera. */
+const FOLDER: LiveDevice = { id: "folder", kind: "replay", name: "A folder of images", path: null, modes: [],
+  current: null, capture: true, busy: [], profile: null };
+const PLATFORM: Record<string, string> = { darwin: "macOS", win32: "Windows", cygwin: "Windows" };
+const BACKEND: Record<string, string> = { AVFOUNDATION: "AVFoundation", MSMF: "Media Foundation", V4L2: "V4L2" };
+
 const modeKey = (m: LiveMode) => `${m.fourcc} ${m.width}x${m.height}${m.fps ? ` ${m.fps}` : ""}`;
 const modeText = (m: LiveMode) => `${m.fourcc} ${m.width} × ${m.height}${m.fps ? ` at ${num(m.fps, 1)} fps` : ""}`;
 
@@ -81,7 +89,7 @@ export function LivePage() {
       <Loader onCap={setCap} onError={setError} />
       {cap && !cap.available && (
         <Callout tone="info" title="No live camera here">
-          This Studio cannot read a camera: it needs Linux with OpenCV's V4L2 support, and a Studio that can save results.
+          This Studio cannot capture: live capture needs a Studio that can save results.
         </Callout>
       )}
       {cap?.available && !status && last && (
@@ -117,6 +125,10 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
   const [name, setName] = useState(defaultName);
   const [label, setLabel] = useState("");
   const [saveIn, setSaveIn] = useState(cap.default_save_in ?? "");
+  const [folder, setFolder] = useState("");
+  const [size, setSize] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState(!!cap.scanned);
   const [existing, setExisting] = useState<LiveExisting | null>(null);
   const [resume, setResume] = useState(false);
   const [moved, setMoved] = useState(false);
@@ -132,9 +144,19 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
   useEffect(() => { void load(); api.schema().then(setSchema, () => undefined); }, []);
 
   const set = (k: string, v: unknown) => setValues((old) => { const n = { ...old }; if (v === "" || v == null) delete n[k]; else n[k] = v; return n; });
-  const chosen = devices?.find((d) => d.id === device) ?? null;
+  function scan() {
+    setScanning(true);
+    setProblem(null);
+    api.liveScan().then((d) => {
+      setScanning(false); setScanned(true); setDevices(d);
+      setDevice((old) => old ?? d.find((x) => x.kind === "index")?.id ?? null);
+    }, (e: Error) => { setScanning(false); setProblem(e.message); });
+  }
+  const chosen = device === "folder" ? FOLDER : devices?.find((d) => d.id === device) ?? null;
+  const chosenId = device === "folder" ? (folder.trim() ? `folder:${folder.trim()}` : null) : chosen?.id ?? null;
+  const found = (devices ?? []).filter((d) => d.kind === "index").length;
   const props = schema?.properties;
-  const shown = (devices ?? []).filter((d) => d.capture !== false);
+  const shown = [...(devices ?? []).filter((d) => d.capture !== false), FOLDER];
   const hidden = (devices ?? []).length - shown.length;
 
   function probe(d: LiveDevice) {
@@ -157,7 +179,7 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
   }, [name, saveIn]);
 
   const prior = existing?.session ?? null;
-  const elsewhere = !!(prior && chosen && (prior.device !== chosen.id || (prior.by_path ?? null) !== (chosen.by_path ?? null)));
+  const elsewhere = !!(prior && chosenId && (prior.device !== chosenId || (prior.by_path ?? null) !== (chosen?.by_path ?? null)));
   const otherLabel = !!(prior && prior.camera_label && label.trim() && prior.camera_label !== label.trim().replace(/\s+/g, " "));
   const blocked = !!existing?.exists && (!resume || !prior || otherLabel || (elsewhere && !moved));
   const target = existing?.folder ?? (saveIn.trim() && name.trim() ? joinPath(saveIn.trim(), name) : null);
@@ -167,7 +189,9 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
     setStarting(true);
     setProblem(null);
     const m = chosen.modes.find((x) => modeKey(x) === mode);
-    api.liveStart({ device: chosen.id, name, camera_label: label, save_in: saveIn.trim() || null,
+    const extra = chosen.kind === "index" ? { size: size ? size.split("x").map(Number) : null }
+      : device === "folder" ? { folder: folder.trim() } : {};
+    api.liveStart({ ...extra, device: chosen.id, name, camera_label: label, save_in: saveIn.trim() || null,
       resume: !!existing?.exists && resume, confirm_moved: moved,
       values, model, pixel_order: order, color, mode: m ?? null, auto: true }).then(
       (s) => { setStarting(false); onStarted(s); },
@@ -180,7 +204,10 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
     <div className="grid gap-6">
       <Step n={1} of={3} title="Camera" lead="On the computer running Studio." state={chosen ? "done" : "todo"}>
         {!devices && <Loading what="cameras" />}
-        {devices && shown.length === 0 && <Explain>No camera that captures video is connected to this computer.</Explain>}
+        {cap.v4l2_platform === false && (
+          <Explain>Cameras by device path (<Mono>/dev/videoN</Mono>, V4L2) are listed on Linux only; this Studio runs on {PLATFORM[cap.platform ?? ""] ?? cap.platform}. Find cameras by number instead.</Explain>
+        )}
+        {cap.v4l2_platform && !cap.v4l2 && <Explain>This computer's OpenCV has no V4L2 support, so cameras are not listed by device path. Find cameras by number instead.</Explain>}
         <div className="grid gap-3" role="radiogroup" aria-label="Camera">
           {shown.map((d) => {
             const busy = d.busy.length > 0 || !!d.in_session;
@@ -193,10 +220,12 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <span className="text-base font-semibold">{d.name}</span>
                   {d.path && <Mono>{d.path}</Mono>}
-                  {d.kind === "replay" && <span className="text-[14px] text-s-muted">a folder of {d.images} images played as a camera</span>}
+                  {d.kind === "replay" && d.id !== "folder" && <span className="text-[14px] text-s-muted">a folder of {d.images} images played as a camera</span>}
+                  {d.id === "folder" && <span className="text-[14px] text-s-muted">played as a camera, each image held for a moment</span>}
+                  {d.kind === "index" && d.current && <span className="text-[14px] text-s-muted">{d.current.width} × {d.current.height} when found{d.backend ? `, through ${BACKEND[d.backend] ?? d.backend}` : ""}</span>}
                   {busy && <span className="text-[14px] font-medium text-s-warn">in use{d.busy.length ? ` by process ${d.busy.join(", ")}` : " by this session"}</span>}
                 </div>
-                {d.current && <div className="text-[14px] text-s-muted">Now set to {modeText(d.current)}</div>}
+                {d.current && d.kind === "v4l2" && <div className="text-[14px] text-s-muted">Now set to {modeText(d.current)}</div>}
                 {d.profile?.pixel_order && <div className="text-[14px] text-s-muted">Local profile: pixel order {d.profile.pixel_order}{d.profile.note ? ` (${d.profile.note})` : ""}</div>}
                 {d.kind === "v4l2" && !busy && (
                   <div className="flex flex-wrap items-center gap-3 text-[14px]">
@@ -210,6 +239,34 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
             );
           })}
         </div>
+        {cap.index && (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button busy={scanning} onClick={scan}>{scanned ? "Find cameras by number again" : "Find cameras by number"}</Button>
+            <span className="text-[14px] text-s-muted max-w-[60ch]">
+              {scanned && !scanning && found === 0 ? "No camera numbered 0 to 5 sent a frame. Check it is connected and that the program running Studio may use the camera. "
+                : ""}Opens cameras 0 to 5 one at a time for a moment. The system may ask for camera permission.
+            </span>
+          </div>
+        )}
+        {device === "folder" && (
+          <SaveIn id="live-folder" label="Folder of images" value={folder} onChange={setFolder}
+            help="A folder under the folders Studio was started with. Its images are played in name order." />
+        )}
+        {chosen?.kind === "index" && (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="grid gap-1.5 text-base font-semibold">Size
+              <select className={INPUT} value={size} onChange={(e) => setSize(e.target.value)}>
+                <option value="">As the camera gives it{chosen.current ? ` (${chosen.current.width} × ${chosen.current.height})` : ""}</option>
+                {SIZES.map(([w, h]) => <option key={`${w}x${h}`} value={`${w}x${h}`}>{w} × {h}</option>)}
+              </select>
+              <span className="text-[14px] font-normal text-s-muted">A size the camera does not send stops with a message; the camera's largest size calibrates best.</span>
+            </label>
+            <div className="grid gap-1.5 content-start">
+              <span className="text-base font-semibold">Saved photos</span>
+              <Toggle id="live-color-index" on={color} onChange={setColor}>In colour</Toggle>
+            </div>
+          </div>
+        )}
         {hidden > 0 && <Explain>{hidden} other video node{hidden === 1 ? " does" : "s do"} not capture video (metadata or output) and {hidden === 1 ? "is" : "are"} not listed.</Explain>}
         {chosen?.kind === "v4l2" && (
           <div className="grid gap-4 sm:grid-cols-3">
@@ -232,11 +289,11 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
             </div>
           </div>
         )}
-        <div className="text-[14px] text-s-muted">
+        {cap.v4l2 && <div className="text-[14px] text-s-muted">
           {cap.profiles?.error ? <span className="text-s-bad">Capture profiles: {cap.profiles.error}</span>
             : `Capture profiles: ${cap.profiles?.count ?? 0} in ${cap.profiles?.file ?? "capture_profiles.json"}`}
           {" "}<Button kind="quiet" className="!min-h-8 !px-2" onClick={() => void load()}>Look again for cameras</Button>
-        </div>
+        </div>}
       </Step>
 
       <Step n={2} of={3} title="Board" lead="The printed ChArUco board, as for any calibration." state={sized ? "done" : "todo"}>
@@ -304,7 +361,7 @@ function Setup({ cap, onStarted }: { cap: LiveCapability; onStarted: (s: LiveSta
         )}
         {problem && <Callout tone="bad" title="Not started">{problem}</Callout>}
         {!sized && <div className="text-[15px] font-medium text-s-accent">Enter the size of one square.</div>}
-        <Button kind="primary" className="min-h-14 !text-lg justify-self-start" disabled={!chosen || !sized || !name.trim() || !label.trim() || !saveIn.trim() || blocked} busy={starting} onClick={start}>{existing?.exists && resume ? "Continue the session" : "Start the camera"}</Button>
+        <Button kind="primary" className="min-h-14 !text-lg justify-self-start" disabled={!chosen || (device === "folder" && !folder.trim()) || !sized || !name.trim() || !label.trim() || !saveIn.trim() || blocked} busy={starting} onClick={start}>{existing?.exists && resume ? "Continue the session" : "Start the camera"}</Button>
       </Step>
     </div>
   );

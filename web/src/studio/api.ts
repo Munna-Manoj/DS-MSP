@@ -515,10 +515,12 @@ export interface PixelOrder { order: string | null; how: string; confidence: num
 export interface LiveProbe { ok: boolean; frames: number; fps: number | null; mode: LiveMode | null;
   order: PixelOrder | null; error: string | null; suspect?: { ratio: number | null; suspect: boolean } | null }
 export interface LiveDevice {
-  id: string; kind: "v4l2" | "replay"; name: string; path: string | null; modes: LiveMode[];
+  id: string; kind: "v4l2" | "replay" | "index"; name: string; path: string | null; modes: LiveMode[];
   current: LiveMode | null; capture: boolean | null; busy: number[]; in_session?: boolean;
   profile: { pixel_order: string | null; color: boolean | null; note: string | null } | null;
   probe?: LiveProbe | null; images?: number; by_path?: string | null;
+  /** A camera by number: the OpenCV backend it was found with. */
+  backend?: string | null;
 }
 /** A saved live session: where it is, its photos and the camera it was taken with. */
 export interface LiveSaved {
@@ -529,6 +531,10 @@ export interface LiveSaved {
 export interface LiveExisting { folder: string; save_in: string; exists: boolean; session: LiveSaved | null; problem: string | null }
 export interface LiveCapability {
   available: boolean; v4l2: boolean; replay: { id: string; name: string; images: number }[];
+  /** Cameras by number through OpenCV (every platform), found on request. */
+  index?: boolean; scanned?: boolean; folders?: boolean;
+  /** The server's platform, and whether V4L2 devices can be listed there (Linux only). */
+  platform?: string; v4l2_platform?: boolean;
   profiles: { file: string; count: number; error: string | null } | null;
   default_save_in?: string;
   sessions: LiveSaved[];
@@ -649,6 +655,8 @@ export const api = {
   liveCapability: () => getJSON<LiveCapability>("api/live/capability"),
   liveDevices: () => getJSON<LiveDevice[]>("api/live/devices"),
   liveProbe: (device: string) => postJSON<LiveProbe>("api/live/probe", { device }),
+  /** Open cameras 0..5 briefly to find which numbers deliver frames. */
+  liveScan: () => postJSON<LiveDevice[]>("api/live/scan", {}),
   liveStart: (body: Record<string, unknown>) => postJSON<LiveStatus>("api/live/start", body),
   liveStatus: (id: string) => getJSON<LiveStatus>(`api/live/status?id=${encodeURIComponent(id)}`),
   livePreviewUrl: (id: string, seq: number) => `api/live/preview?id=${encodeURIComponent(id)}&seq=${seq}`,

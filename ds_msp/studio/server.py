@@ -102,8 +102,8 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     ``anywhere`` lets the page browse and read any folder on this computer and add one as a root;
     results are still only written under the roots. ``live_replay`` lists image folders offered
     as replay cameras for live capture; ``capture_profiles`` names the local capture-profile
-    file (:mod:`ds_msp.studio.live.sources`). ``live_cameras=False`` offers no V4L2 camera
-    (replay folders only)."""
+    file (:mod:`ds_msp.studio.live.sources`). ``live_cameras=False`` offers no camera
+    (folders of images only)."""
     from fastapi import Body, FastAPI, HTTPException, Query, Request
     from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
     from starlette.middleware.base import BaseHTTPMiddleware
@@ -121,7 +121,8 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     if not read_only and rs.paths:
         from .live.manager import LiveManager
         live = LiveManager(rs.paths[0], replay=live_replay, profiles=capture_profiles,
-                           v4l2=None if live_cameras else (lambda: False))
+                           v4l2=None if live_cameras else (lambda: False),
+                           index=None if live_cameras else (lambda: False))
     app.state.live = live
     hosts = None if allowed_hosts is None else {h.lower() for h in allowed_hosts}
 
@@ -939,6 +940,11 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
         """Open one idle camera for a few seconds and say whether it delivers frames."""
         return _live_call(_live().probe, body.get("device"))
 
+    @app.post("/api/live/scan")
+    def live_scan() -> List[Dict[str, Any]]:
+        """Find cameras by number (opens each briefly; may ask for camera permission)."""
+        return _live_call(_live().scan)
+
     @app.post("/api/live/recheck")
     def live_recheck(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
         s = _session(str(body.get("id")))
@@ -958,6 +964,11 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     def live_start(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
         req = dict(body)
         req["save_in"] = _save_in(req.get("save_in"))
+        req.pop("_folder", None)                 # set only here, after the root check
+        if req.get("device") == "folder":
+            if not req.get("folder"):
+                raise HTTPException(400, "Choose a folder of images.")
+            req["_folder"] = str(_inside(str(req["folder"])))
         session = _live_call(_live().start, req)
         return session.status()
 
