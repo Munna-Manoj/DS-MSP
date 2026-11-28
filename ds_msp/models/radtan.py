@@ -17,7 +17,10 @@ class RadTanModel:
     rays with ``z > 0``.
     """
 
+
     name: ClassVar[str] = "radtan"
+    #: Divides by depth: a ray at or beyond 90 deg off the optical axis has no image.
+    perspective: ClassVar[bool] = True
     param_names: ClassVar[Tuple[str, ...]] = (
         "fx", "fy", "cx", "cy", "k1", "k2", "p1", "p2", "k3")
 

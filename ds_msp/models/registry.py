@@ -30,6 +30,10 @@ _BY_NAME: Dict[str, Type[CameraModel]] = {
     "kb": KannalaBrandtModel,
 }
 
+#: Registered models that divide by depth (a class attribute ``perspective = True``): a ray at
+#: or beyond 90 deg off the optical axis has no image in them.
+PERSPECTIVE_MODELS = frozenset(n for n, c in _BY_NAME.items() if getattr(c, "perspective", False))
+
 #: Accepted aliases (MC-Calib strings + legacy ints) -> canonical DS-MSP name.
 _ALIAS: Dict[str, str] = {
     "double_sphere": "ds", "doublesphere": "ds",

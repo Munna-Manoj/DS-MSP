@@ -36,14 +36,14 @@ with the poses free.
 
 ```console
 $ python -m docs_src.how_to.convert_with_lensinfo.write_and_convert
-lensinfo: 473 bytes, 40 views, source=kb
+lensinfo: 474 bytes, 40 views, source=kb
 target=eucm views_used=40
 fit_rms_px=0.09
 ```
 
 </div>
 
-With 40 views every view fits, so the file is 473 bytes. With a real calibration of a few
+With 40 views every view fits, so the file is 474 bytes. With a real calibration of a few
 hundred images the writer keeps the most representative views up to 1024 bytes.
 
 ## From the command line
@@ -105,6 +105,28 @@ downloads as JSON or a Kalibr camchain. Nothing is written into the result folde
 
 The **Convert** tab opens a lens you were sent: drop, choose or paste a `lensinfo.dsl`, a
 `lens.png`, or a screenshot of a picture written to share.
+
+## Save a converted lens, and convert it again
+
+`--dsl` and `--png` write the converted lens as a lensinfo file and picture:
+
+```console
+$ ds-msp convert --lensinfo lensinfo.dsl --to ds --dsl ds.dsl --png ds.png
+```
+
+That file holds the original calibration, unchanged, next to the converted lens and how well
+it fitted. Converting it again always starts from the original calibration:
+
+```console
+$ ds-msp convert --lensinfo ds.png --to kb
+note: this file holds ds, converted from a kb calibration; converting from the original kb calibration
+```
+
+So a chain such as KB → DS → EUCM → UCM → KB gives, at every step, exactly what converting the
+original KB calibration straight to that model gives. Without this, the error locks in at the
+worst model in the chain. On a 140° benchmark camera, KB converted back from an EUCM step scored
+3.25 px on the original photos, against 0.35 px converted straight from the original. A
+converted file is about 30–50 bytes larger than the calibration it came from.
 
 ## Fisheye to pinhole: what RadTan can cover
 

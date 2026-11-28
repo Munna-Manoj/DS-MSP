@@ -68,9 +68,8 @@ def key_of(blob: bytes) -> str:
 def targets() -> List[Dict[str, Any]]:
     """Every model a lensinfo can be converted to, with its parameter names and whether it is
     a pinhole (perspective) model, which has no image at or beyond 90 deg off axis."""
-    from ..adapt.convert import PERSPECTIVE_MODELS
-
-    return [{"name": n, "params": list(c.param_names), "perspective": n in PERSPECTIVE_MODELS}
+    return [{"name": n, "params": list(c.param_names),
+             "perspective": bool(getattr(c, "perspective", False))}
             for n, c in sorted(_BY_NAME.items())]
 
 

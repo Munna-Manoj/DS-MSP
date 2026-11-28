@@ -39,9 +39,6 @@ from .sampling import incidence_deg, sample_image_grid, sample_incidence_rings
 # dispersed across restarts.
 _INTRINSIC_NAMES = frozenset({"fx", "fy", "cx", "cy"})
 
-#: Models that divide by depth (pinhole / perspective): a ray at or beyond 90 deg off the
-#: optical axis has no image in them.
-PERSPECTIVE_MODELS = frozenset({"radtan"})
 #: A fit whose RMS exceeds this fraction of the image diagonal is not a fit.
 SANE_FIT_FRACTION = 0.25
 
@@ -203,7 +200,7 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
         keep = np.asarray(valid, bool) & np.all(np.isfinite(rays), axis=1)
     else:
         raise ValueError(f"sampling must be 'pixel' or 'incidence', got {sampling!r}")
-    if domain == "forward" or getattr(target_cls, "name", "") in PERSPECTIVE_MODELS:
+    if domain == "forward" or getattr(target_cls, "perspective", False):
         keep &= rays[:, 2] > 1e-6                   # a pinhole target has no image here
     if max_fov_deg is not None:
         keep &= incidence_deg(rays) <= (max_fov_deg / 2.0)
