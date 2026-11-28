@@ -91,7 +91,7 @@ def _edge(a, b, same):
                fit_max_error=np.max(fit_e, axis=0).tolist(),
                validation_max_error=np.max(hold_e, axis=0).tolist(),
                rotation_limit_rad=_limits(scale)[0], translation_limit=_limits(scale)[1])
-    if any(p > l for p, l in zip(np.max(fit_e + hold_e, axis=0), _limits(scale))):
+    if any(p > lim for p, lim in zip(np.max(fit_e + hold_e, axis=0), _limits(scale))):
         return None, rec | {"reason": "inconsistent_target_motion"}
     rec["accepted"] = True
     return (X, scale, len(hold)), rec

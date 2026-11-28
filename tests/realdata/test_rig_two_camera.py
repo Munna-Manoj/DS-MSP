@@ -99,3 +99,35 @@ def test_non_overlapping_two_camera_rig_calibrates_both_cameras(tmp_path):
     for camera in rig.cameras:
         np.testing.assert_array_equal(recovered.cameras[camera].params, rig.cameras[camera].params)
         np.testing.assert_array_equal(recovered.T_c_g[camera], rig.T_c_g[camera])
+
+
+@pytest.mark.req("FR-RIG-037")
+def test_strict_bridge_refuses_this_rig_with_named_frames(tmp_path):
+    """Records a known limit of the strict bridge (FR-RIG-037, ADR-0041).
+
+    The default mode calibrates this rig to the reference above. The strict mode refuses it:
+    the distinct-target link passes the excitation check, but the per-frame translation
+    residuals (median 2.5 mm, max 8.2 mm, measured 2026-11-29) exceed the fixed limit of 0.5%
+    of the target range (3.2 mm here). The refusal must name the boards, the split and a worst
+    frame, and write nothing. When the limit is made noise-aware this test is expected to
+    change to an acceptance.
+    """
+    from ds_msp.rig.bridge_refusal import StrictBridgeRefusal
+
+    root = _root()
+    if root is None or not os.path.exists(os.path.join(root, "calib_param_gaze.yml")):
+        pytest.skip("Two-camera rig imagery not present (set DSMSP_TWO_CAMERA_DIR)")
+    out = tmp_path / "new"
+    with pytest.raises(StrictBridgeRefusal) as refused:
+        calibrate_from_config(os.path.join(root, "calib_param_gaze.yml"), overrides={
+            "root_path": root,
+            "cam_params_path": os.path.join(root, "calibrated_cameras_data_initial_params.yml"),
+            "save_path": str(out),
+            "webviewer": False,
+        }, bridge_graph="strict")
+    d = refused.value.diagnostic
+    assert "inconsistent_target_motion" in d["codes"]
+    pair = d["edges"][0]["refused_pairs"][0]
+    assert sorted(pair["target_ids"]) == [0, 1]
+    assert {v["metric"] for v in pair["violations"]} == {"translation_capture_units"}
+    assert not any(out.iterdir())
