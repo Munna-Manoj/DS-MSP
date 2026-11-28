@@ -1,8 +1,9 @@
 """``lens.png``: a ``lensinfo`` payload drawn as a picture of where the calibration saw the board.
 
 The picture is the stored board views rendered through the source lens, over rings of constant
-incidence angle, coloured by each view's weight. It is computed from the payload alone, so it
-shows exactly what a conversion (:func:`ds_msp.adapt.convert_from_lensinfo`) will use.
+incidence angle, coloured by how far off the optical axis each view sits and brightened by its
+weight. It is computed from the payload alone, so it shows exactly what a conversion
+(:func:`ds_msp.adapt.convert_from_lensinfo`) will use.
 
 The payload (:mod:`ds_msp.io.lensinfo`, CRC-protected) is carried in one of two ways:
 
@@ -193,7 +194,8 @@ def _turbo() -> np.ndarray:
 
 def _draw_art(info: dict, src_m, size: int) -> np.ndarray:
     """The square art: incidence rings and azimuth spokes through the lens, the sensor outline,
-    and every stored board view (grid lines + detected corners), coloured by weight, with a soft
+    and every stored board view (grid lines + detected corners), coloured by its mean incidence
+    angle (turbo, normalised to the widest view) and brightened by its weight, with a soft
     glow. Drawn with 4-bit sub-pixel coordinates and anti-aliasing."""
     W, H = info["W"], info["H"]
     img = np.zeros((size, size, 3), np.uint8)
@@ -232,17 +234,27 @@ def _draw_art(info: dict, src_m, size: int) -> np.ndarray:
     cv2.rectangle(img, tuple(int(v) for v in corners[0]), tuple(int(v) for v in corners[1]),
                   (150, 130, 110), 1, cv2.LINE_AA)
 
-    # board views from the payload, light ones first so the heavy ones sit on top
+    # board views from the payload: colour is how far off the optical axis the view's detected
+    # corners sit (turbo, centre blue -> widest view red), brightness is its weight; light views
+    # first so the heavy ones sit on top
     views = info["views"]
     ws = np.array([v[1] for v in views])
+    inc = []
+    for p, _w, m in views:
+        Xc = info["board"][m] @ rodrigues(np.asarray(p[:3], float)).T + np.asarray(p[3:], float)
+        cz = Xc[:, 2] / np.maximum(np.linalg.norm(Xc, axis=1), 1e-12)
+        inc.append(float(np.degrees(np.arccos(np.clip(cz, -1, 1))).mean()) if len(Xc) else 0.0)
+    inc = np.asarray(inc)
+    span = max(float(inc.max()), 1e-9) if len(inc) else 1.0
     cmap = _turbo()
     xs, ys = info["xs"], info["ys"]
     t = np.linspace(0, 1, 40)
     lines = ([np.c_[np.full(40, a), ys[0] + t * (ys[-1] - ys[0]), np.zeros(40)] for a in xs]
              + [np.c_[xs[0] + t * (xs[-1] - xs[0]), np.full(40, a), np.zeros(40)] for a in ys])
     over = np.zeros_like(img)
-    for (p, _w, m), wi in sorted(zip(views, ws), key=lambda a: a[1]):
-        col = tuple(int(c) for c in cmap[int(np.clip(wi / ws.max(), 0, 1) * 255)])
+    for (p, _w, m), wi, ai in sorted(zip(views, ws, inc), key=lambda a: a[1]):
+        lit = 0.45 + 0.55 * float(np.clip(wi / ws.max(), 0, 1))
+        col = tuple(int(c * lit) for c in cmap[int(np.clip(ai / span, 0, 1) * 255)])
         Rm = rodrigues(np.asarray(p[:3], float))
         tv = np.asarray(p[3:], float)
         for Xl in lines:
