@@ -1,7 +1,7 @@
-# ADR-0038 — Studio captures one camera's intrinsics photos from a live camera
+# ADR-0039 — Studio captures one camera's intrinsics photos from a live camera
 
 - **Status:** Accepted (recorded 2026-11-26)
-- **Relates to:** ARC-UI, ADR-0034, ADR-0035, ADR-0037, FR-UI-027, FR-UI-029, FR-UI-030,
+- **Relates to:** ARC-UI, ADR-0034, ADR-0035, ADR-0038, FR-UI-027, FR-UI-029, FR-UI-030,
   FR-UI-031, FR-UI-032
 
 ## Context
@@ -50,7 +50,7 @@ wrong picture rather than an error.
    the observability audit (`rig.audit.audit_rig`). Capture is complete when the audit finds no
    weak direction and the coverage, tilt, direction and grid checks pass. A view is saved
    automatically only when the board is still, sharp, not a repeat and adds to one of them.
-7. **Calibrate runs the normal one-camera rig job** (ADR-0035, ADR-0037). The session folder
+7. **Calibrate runs the normal one-camera rig job** (ADR-0035, ADR-0038). The session folder
    `Intrinsics/<name>/frames/` is linked as `Cam_001` and submitted with the board values and
    the chosen model; the result page is that of any result. The folder holds a manifest
    (`ds_msp.live_capture.v1`) with each photo's SHA-256 and corners, and can be set up again

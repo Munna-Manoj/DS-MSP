@@ -68,6 +68,31 @@ def _write_record(cfg: CalibConfig, result, files, w: int, h: int) -> str:
     return str(write_intrinsics_record(record, os.path.join(cfg.save_path, FILE_NAME)))
 
 
+def _write_lensinfo(cfg: CalibConfig, result, w: int, h: int) -> None:
+    """Write ``lensinfo.dsl`` (and ``lens.png``): the 1 KB export from which
+    ``ds-msp convert --lensinfo`` re-derives this camera as another model, within about 1% of
+    calibrating that model directly on the tested cameras (see :mod:`ds_msp.io.lensinfo`).
+    The calibration's robust corner noise is recorded with it."""
+    from ..io.lensinfo import build_lensinfo, residual_scale, write_lensinfo
+
+    X, V, P = result["X_world_list"], result["visibility_list"], result["poses"]
+    U = result.get("keypoints_list")
+    scale = residual_scale(result["model"], X, U, V, P) if U is not None else 0.0
+    try:
+        blob = build_lensinfo(result["model"], X, V, P, w, h, robust_scale=scale)
+    except ValueError as exc:                    # e.g. a non-planar or non-lattice target
+        print(f"note: lensinfo not written ({exc})")
+        return
+    path = write_lensinfo(os.path.join(cfg.save_path, "lensinfo.dsl"), blob)
+    print(f"wrote {path} ({len(blob)} B)")
+    if cfg.lensinfo_png:
+        from ..io.lens_png import encode_png
+
+        png = os.path.join(cfg.save_path, "lens.png")
+        encode_png(blob, png, qr=cfg.lensinfo_png_qr)
+        print(f"wrote {png}")
+
+
 def _run(cfg: CalibConfig, *, pass_px: float, warn_px: float) -> int:
     """Shared tail for both entry points: find images, detect + calibrate (live progress,
     one enclosing Stage banner), report, save. Returns the process exit code (0 PASS/WARN,
@@ -104,6 +129,8 @@ def _run(cfg: CalibConfig, *, pass_px: float, warn_px: float) -> int:
             print(f"\nwrote {out_path}")
             record_path = _write_record(cfg, result, files, w, h)
             print(f"wrote {record_path}")
+            if cfg.lensinfo:
+                _write_lensinfo(cfg, result, w, h)
         else:
             raise SystemExit(f"unknown output_format {cfg.output_format!r} (only 'kalibr' "
                              f"is supported today)")
@@ -213,6 +240,8 @@ def main() -> None:
                     help="Isaac LUT texture size (default: calibrated image size)")
     ap.add_argument("--lut-overwrite", action="store_true",
                     help="replace an existing content-matched Isaac LUT bundle")
+    ap.add_argument("--no-lensinfo", action="store_true", dest="no_lensinfo",
+                    help="do not write lensinfo.dsl / lens.png (the conversion-ready export)")
     ap.add_argument("--ldc", action="store_true",
                     help="also export a TI LDC mesh (default folder: <save-dir>/ldc)")
     ap.add_argument("--ldc-output-dir", dest="ldc_output_dir",
@@ -246,6 +275,8 @@ def main() -> None:
             cfg.ldc.enabled = True
         if args.ldc_output_dir:
             cfg.ldc.output_dir = args.ldc_output_dir
+        if args.no_lensinfo:
+            cfg.lensinfo = False
         raise SystemExit(_run(cfg, pass_px=args.pass_px, warn_px=args.warn_px))
 
     if not args.images_dir:
@@ -262,7 +293,8 @@ def main() -> None:
                           texture_height=args.lut_texture_size[1] if args.lut_texture_size else 0,
                           overwrite=args.lut_overwrite,
                       ),
-                      ldc=LdcConfig(enabled=args.ldc, output_dir=args.ldc_output_dir))
+                      ldc=LdcConfig(enabled=args.ldc, output_dir=args.ldc_output_dir),
+                      lensinfo=not args.no_lensinfo)
     raise SystemExit(_run(cfg, pass_px=args.pass_px, warn_px=args.warn_px))
 
 

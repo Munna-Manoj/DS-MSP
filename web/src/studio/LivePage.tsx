@@ -1,4 +1,4 @@
-// Live capture of one camera's photos for its intrinsics (ADR-0038). The camera is read on the
+// Live capture of one camera's photos for its intrinsics (ADR-0039). The camera is read on the
 // computer running Studio; the board is found in every frame with the calibration's own detector;
 // the guidance comes from a provisional lens and the observability audit; Calibrate starts the
 // normal one-camera rig job on the saved folder, so the result page is the same as for any photos.

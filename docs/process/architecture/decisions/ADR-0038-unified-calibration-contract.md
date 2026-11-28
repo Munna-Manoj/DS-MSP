@@ -1,4 +1,4 @@
-# ADR-0037 — One calibration contract for intrinsics, stereo, camera rigs and robot rigs in Studio
+# ADR-0038 — One calibration contract for intrinsics, stereo, camera rigs and robot rigs in Studio
 
 - **Status:** Accepted (recorded 2026-11-26)
 - **Relates to:** ARC-CALIB, ARC-RIG, ARC-UI, ADR-0034, ADR-0035, ADR-0036, FR-CALIB-006, FR-CALIB-007, FR-RIG-003, FR-IO-005

@@ -1,5 +1,5 @@
-"""A captured live session calibrates through the normal one-camera rig job (ADR-0037,
-ADR-0038): the same CLI, the same result files and result page, and the session folder can be
+"""A captured live session calibrates through the normal one-camera rig job (ADR-0038,
+ADR-0039): the same CLI, the same result files and result page, and the session folder can be
 set up again like any photo folder."""
 import json
 import time

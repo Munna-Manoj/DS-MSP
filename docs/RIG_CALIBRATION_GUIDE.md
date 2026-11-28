@@ -66,6 +66,7 @@ The run writes MC-Calib's exact result set into `save_path/`:
 | `calibration_acceptance.json` | every check and gate the run applied; `diagnostics` holds per-camera outlier shares and per-board flatness |
 | `diagnostics/residuals.npz` | one row per observed corner: where it was detected and its signed residual (px) |
 | `diagnostics/lens_sigma.npz` | each camera's lens 1-sigma over a 24 x 18 pixel grid (free intrinsics only) |
+| `lensinfo/Cam_NNN.dsl`, `lensinfo/Cam_NNN.png` | each camera's 1 KB conversion-ready export: `ds-msp convert --lensinfo lensinfo/Cam_000.dsl --to eucm` gives another model, within ~1% of calibrating it directly on the tested cameras (see [Convert from a calibration lensinfo](how-to/convert_with_lensinfo.md)) |
 | `Detection/`, `Reprojection/` | (optional) overlay images per camera/frame |
 
 The two `diagnostics/` files are the evidence behind the verdicts, for plotting and inspection

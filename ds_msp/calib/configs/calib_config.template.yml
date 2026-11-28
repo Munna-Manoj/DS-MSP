@@ -92,6 +92,15 @@ ldc:
   balance: 0.5                   # 0 keeps the widest view, 1 crops tightest
   overwrite: false
 
+# Conversion-ready export (1 KB): about 95 representative board views (pose + detected
+# corners) and the lens. `ds-msp convert --lensinfo lensinfo.dsl --to eucm` then gives any other
+# model within ~1% of calibrating that model directly on these images, without the images.
+# lens.png draws where the board was seen and holds the same bytes in a PNG chunk (exact copy).
+# lensinfo_png_qr adds QR codes so a screenshot or resized copy of lens.png still decodes.
+lensinfo: true
+lensinfo_png: true
+lensinfo_png_qr: false
+
 ######################################## Bundle-adjustment tuning ################################
 # These map 1:1 onto ds_msp.calib.bundle.calibrate's own keyword arguments.
 robust: cauchy               # robust loss kernel

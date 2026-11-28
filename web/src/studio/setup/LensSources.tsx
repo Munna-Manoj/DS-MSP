@@ -1,4 +1,4 @@
-// Where each camera's starting lens comes from (ADR-0037): worked out in this calibration, a
+// Where each camera's starting lens comes from (ADR-0038): worked out in this calibration, a
 // camera of an earlier result, or a camera in a calibration file. Studio never changes the
 // "keep fixed" choice by itself: it is only offered when every camera has a starting lens.
 import { useEffect, useState } from "react";

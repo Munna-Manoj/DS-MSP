@@ -22,7 +22,7 @@ model and a quality report. Pass the source *instance* and the target *class*:
 
 ```console
 $ python -m docs_src.how_to.convert_between_models.convert_in_one_call
-rms_px=0.00021
+rms_px=0.00273
 converged=True
 ```
 
@@ -33,13 +33,33 @@ Double Sphere camera.
 
 `report["rms_px"]` is the
 <abbr title="Root Mean Square">RMS</abbr> pixel disagreement between the two
-models, sampled across the image. Here it reads **0.00021 px**, far below one
+models, sampled over the fitted region. Here it reads **0.0027 px**, far below one
 pixel, so the conversion is effectively lossless.
 
 /// tip
 You pass `KannalaBrandtModel` (the class), not an instance. The converter
 constructs and fits the target itself.
 ///
+
+## Choose a profile
+
+`convert()` uses only the source lens parameters and the image resolution. The
+`profile` argument decides what the fit aims at:
+
+| `profile` | Fits | Use it when |
+| :--- | :--- | :--- |
+| `"calibration"` (default) | every source ray including those beyond 90° (FOV > 180°), only within `max(width, height)/2` of the principal point, with a Cauchy loss (scale `sqrt((1.4826·MAD)² + 0.5²)` px) | you want the model a direct calibration of the target would give from the same images |
+| `"fca"` | the forward hemisphere (z > 0) over the whole image, plain least squares (the original Fisheye-Calib-Adapter behaviour) | you want the tightest ray-map agreement over the whole image, e.g. between two analytic models |
+
+Why the default fits only the disk: a calibration board reaches the image edges along the
+long side but almost never the image corners, so the source model is extrapolated there.
+Fitting that extrapolation pulls the target away from the real lens. On four real fisheye
+cameras (130–190°), the default profile came within +1% of a direct DS-MSP calibration of
+the target in 21 of 24 fair cases, and within +1.7% in all of them (the worst was EUCM → DS
+on a 190° camera). On the 140° camera, KB4 → DS is +41% with `"fca"` and −6% with
+`"calibration"`. Individual settings (`domain`, `region`, `loss`, `loss_floor_px`,
+`weighting`) can be overridden explicitly. To stay within 1% on every tested case, convert
+from the calibration's [lensinfo](convert_with_lensinfo.md) instead.
 
 ## Read the quality report
 
@@ -53,9 +73,9 @@ that — a conversion never fails silently.
 
 ```console
 $ python -m docs_src.how_to.convert_between_models.quality_report
-median_px=0.00018
-max_px=0.00099
-fov_covered_deg=179.9
+median_px=0.00184
+max_px=0.03454
+fov_covered_deg=222.7
 source_model='ds'
 target_model='kb'
 ```
@@ -67,7 +87,8 @@ target_model='kb'
 | `rms_px` | RMS pixel disagreement between source and target across the image. Your headline accuracy number. |
 | `max_px` | Worst single-sample error — catches edge-of-image blow-ups. |
 | `median_px` | Median pixel error. |
-| `fov_covered_deg` | Full-angle <abbr title="Field of View">FOV</abbr> the fit covered. A narrow target shrinks this. |
+| `fov_covered_deg` | Full-angle <abbr title="Field of View">FOV</abbr> the fit covered, beyond 180° for wide lenses with the default profile. A narrow target shrinks this. |
+| `n_dropped_beyond_90deg` | Valid source rays the `"forward"` domain skipped (0 with the default profile). |
 | `converged` | `True` if the nonlinear least-squares refine (trust-region reflective) converged. |
 | `source_model` / `target_model` | The two models' names. |
 
@@ -78,14 +99,16 @@ relative to a pixel over the `fov_covered_deg` you care about.
 
 Any model in the library is a valid target. How well it reproduces the source
 depends on how expressive the target is. These numbers are from converting the
-bundled Double Sphere calibration (1920×1080):
+bundled Double Sphere calibration (1920×1080) with the default profile. With
+`profile="fca"` the lossy rows read lower (UCM 0.334, RadTan 0.768): that profile minimises
+ray-map RMS over the whole image, while the default down-weights what the target cannot represent:
 
 | Target model | Class | `rms_px` | Verdict |
 | :--- | :--- | :--- | :--- |
-| Kannala-Brandt | `KannalaBrandtModel` | 0.00021 | near-exact; OpenCV `cv2.fisheye`-ready |
-| EUCM | `EUCMModel` | 0.014 | near-exact |
-| UCM | `UCMModel` | 0.334 | lossy — UCM has 1 shape parameter (`alpha`) vs. DS/EUCM's 2 |
-| RadTan @ 120° | `RadTanModel` | 0.768 | lossy — pinhole cannot hold a wide FOV |
+| Kannala-Brandt | `KannalaBrandtModel` | 0.0027 | near-exact; OpenCV `cv2.fisheye`-ready |
+| EUCM | `EUCMModel` | 0.044 | near-exact |
+| UCM | `UCMModel` | 1.071 | lossy — UCM has 1 shape parameter (`alpha`) vs. DS/EUCM's 2 |
+| RadTan @ 120° | `RadTanModel` | 1.220 | lossy — pinhole cannot hold a wide FOV |
 
 Supported models: **UCM, EUCM, Kannala-Brandt, RadTan, Double Sphere**.
 All implement the same contract, so any can be a source *or* a target.
@@ -96,7 +119,7 @@ All implement the same contract, so any can be a source *or* a target.
 
 ```console
 $ python -m docs_src.how_to.convert_between_models.pick_target_model
-rms_px=0.014
+rms_px=0.044
 ```
 
 </div>
@@ -113,7 +136,7 @@ Pass `max_fov_deg` to fit and report only the representable region:
 
 ```console
 $ python -m docs_src.how_to.convert_between_models.restrict_fov
-rms_px=0.768
+rms_px=1.220
 fov_covered_deg=119.9
 ```
 

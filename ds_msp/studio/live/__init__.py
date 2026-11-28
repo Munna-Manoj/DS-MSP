@@ -1,4 +1,4 @@
-"""Live camera capture for Studio's intrinsics setup (ADR-0038).
+"""Live camera capture for Studio's intrinsics setup (ADR-0039).
 
 A frame source (:mod:`.sources`) delivers images: a V4L2 camera on Linux, or a folder of images
 played as a camera. A session (:mod:`.session`) detects the board on each frame, measures the

@@ -11,7 +11,7 @@ at once only slow each other down. Cancelling stops the process; what it had wri
 the folder.
 
 One camera folder is a single-camera (intrinsics) calibration, two a stereo pair, more a
-multi-camera rig: the same job, the same CLI (ADR-0037). Each camera's starting lens can come
+multi-camera rig: the same job, the same CLI (ADR-0038). Each camera's starting lens can come
 from an earlier result or a calibration file (``lens_sources``); the library resolves those into
 the one lens file the CLI reads.
 
@@ -569,7 +569,7 @@ def _rig_detector(values: Dict[str, Any]) -> tuple:
 
 
 def check_lens_sources(sources: Any, values: Dict[str, Any]) -> tuple:
-    """Check the per-camera lens sources of a rig (ADR-0037). Returns ``(sources, problems)``;
+    """Check the per-camera lens sources of a rig (ADR-0038). Returns ``(sources, problems)``;
     ``sources`` is ``None`` when every camera is estimated (nothing to resolve)."""
     if not sources:
         return None, []

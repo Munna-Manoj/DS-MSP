@@ -1,4 +1,4 @@
-"""The saved lens record ``intrinsics.json`` (schema ``ds_msp.intrinsics.v1``, ADR-0037).
+"""The saved lens record ``intrinsics.json`` (schema ``ds_msp.intrinsics.v1``, ADR-0038).
 
 One record holds one calibrated lens: the model and its parameters in the model class's
 ``param_names`` order, the image size, the board and detector settings that produced it, the

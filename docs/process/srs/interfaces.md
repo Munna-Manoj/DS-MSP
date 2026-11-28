@@ -301,7 +301,7 @@ Setting up and running a calibration (FR-UI-007, FR-UI-008; absent under `--read
 when Studio is bound to a local address it answers only requests addressed to `127.0.0.1`,
 `localhost` or `::1`.
 
-### Live capture (ADR-0038)
+### Live capture (ADR-0039)
 
 `ds-msp studio` takes `--live-replay DIR` (repeatable: a folder of images offered as a camera),
 `--no-live-cameras` (offer no V4L2 device) and `--capture-profiles FILE`. All routes need the

@@ -1,5 +1,5 @@
 """One camera's intrinsics through the same rig job as every other calibration (FR-UI-027,
-ADR-0037): a plain folder of photos becomes camera 1, the rig CLI calibrates it, and the result
+ADR-0038): a plain folder of photos becomes camera 1, the rig CLI calibrates it, and the result
 is listed, previewed undistorted and offered as a starting lens for a later calibration."""
 import time
 

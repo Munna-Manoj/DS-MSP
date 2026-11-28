@@ -209,7 +209,7 @@ RadTan — their distortion convention is exactly OpenCV's:
 ```console
 $ python -m docs_src.guides.multi_model.opencv_interop
 (1080, 1920, 3)
-[[610.26, 480.33], [719.27, 469.54], [598.67, 589.42], [716.93, 580.87]]
+[[610.42, 480.34], [719.18, 469.51], [598.87, 589.38], [716.85, 580.9]]
 ```
 
 </div>

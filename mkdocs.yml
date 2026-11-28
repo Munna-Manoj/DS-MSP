@@ -146,6 +146,7 @@ nav:
       - how-to/README.md
       - Calibrate any model: how-to/calibrate_any_model.md
       - Convert between models: how-to/convert_between_models.md
+      - Convert from a calibration lensinfo: how-to/convert_with_lensinfo.md
       - Read/write Kalibr YAML: how-to/read_write_kalibr.md
       - Solve PnP on a fisheye: how-to/solve_pnp_on_fisheye.md
       - Undistort images: how-to/undistort_images.md

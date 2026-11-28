@@ -1,4 +1,4 @@
-"""Live-capture guidance math on synthetic views with a known lens (ADR-0038): image coverage,
+"""Live-capture guidance math on synthetic views with a known lens (ADR-0039): image coverage,
 the provisional lens, board tilt and distance, angle coverage, the audit-based stop criterion
 and the next-pose hint."""
 import numpy as np

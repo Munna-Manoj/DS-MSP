@@ -1,4 +1,4 @@
-"""Live-capture frame sources (ADR-0038): packed 4:2:2 decoding and byte-order detection,
+"""Live-capture frame sources (ADR-0039): packed 4:2:2 decoding and byte-order detection,
 device-path validation, local capture profiles, mode parsing and the replay source."""
 import json
 

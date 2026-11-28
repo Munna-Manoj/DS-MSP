@@ -1,4 +1,4 @@
-"""Per-camera starting lenses for a rig (FR-RIG-036, ADR-0037).
+"""Per-camera starting lenses for a rig (FR-RIG-036, ADR-0038).
 
 Each camera's starting lens comes from one of three sources:
 

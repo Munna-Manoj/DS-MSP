@@ -33,7 +33,7 @@ export function camName(id: string | number): string {
   return `cam${String(id).padStart(2, "0")}`;
 }
 
-/** What a calibration of ``n`` cameras is called (ADR-0037: one job for every count). */
+/** What a calibration of ``n`` cameras is called (ADR-0038: one job for every count). */
 export function kindOf(n: number | null | undefined): { label: string; short: string } {
   if (n === 1) return { label: "Intrinsics (one camera)", short: "Intrinsics" };
   if (n === 2) return { label: "Stereo (two cameras)", short: "Stereo" };

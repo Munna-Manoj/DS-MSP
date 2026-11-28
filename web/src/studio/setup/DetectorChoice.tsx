@@ -1,4 +1,4 @@
-// Which ChArUco corner detector the calibration uses (ADR-0037: one setting for every kind).
+// Which ChArUco corner detector the calibration uses (ADR-0038: one setting for every kind).
 import { Callout } from "../ui";
 import { choiceCard, Explain } from "./kit";
 

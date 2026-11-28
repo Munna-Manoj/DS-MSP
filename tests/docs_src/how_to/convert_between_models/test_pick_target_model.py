@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[4]
 def test_main_prints_expected_values(capsys):
     pick_target_model.main()
     out = capsys.readouterr().out
-    assert "rms_px=0.014" in out
+    assert "rms_px=0.044" in out
 
 
 def test_module_runs_as_script():
@@ -25,7 +25,7 @@ def test_module_runs_as_script():
         [sys.executable, "-m", "docs_src.how_to.convert_between_models.pick_target_model"],
         cwd=ROOT, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    assert "rms_px=0.014" in result.stdout
+    assert "rms_px=0.044" in result.stdout
 
 
 # Traceability: links this suite to the requirement it verifies.

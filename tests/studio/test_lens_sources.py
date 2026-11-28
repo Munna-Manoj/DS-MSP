@@ -1,4 +1,4 @@
-"""A rig's starting lens, camera by camera (FR-UI-028, ADR-0037): Studio checks the per-camera
+"""A rig's starting lens, camera by camera (FR-UI-028, ADR-0038): Studio checks the per-camera
 lens sources, has the library resolve them into the one file the rig CLI reads, and never
 changes the user's choice to keep lenses fixed on its own."""
 import os

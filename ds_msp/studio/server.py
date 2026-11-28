@@ -814,7 +814,7 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             raise HTTPException(404, "unknown calibration") from None
         return {"id": job.id, "state": job.state, "active": job.state in ACTIVE}
 
-    # -- live capture (ADR-0038) -----------------------------------------------------------
+    # -- live capture (ADR-0039) -----------------------------------------------------------
     def _live():
         if live is None:
             raise HTTPException(403, "live capture needs a Studio that can save results")

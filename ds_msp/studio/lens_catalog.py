@@ -1,4 +1,4 @@
-"""Lenses from earlier results that a new calibration can start from (ADR-0037, FR-UI-028).
+"""Lenses from earlier results that a new calibration can start from (ADR-0038, FR-UI-028).
 
 Every camera of every finished result under the served folders is a saved lens. A camera is
 offered from the result's ``intrinsics.json`` record (``ds_msp.intrinsics.v1``) when the result

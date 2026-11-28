@@ -291,7 +291,7 @@ export interface LensCatalogRun {
   id: string; name: string; path: string; created_utc: string | null; median_px: number | null;
   fit_level: string | null; cameras: SavedLens[];
 }
-/** Where one camera's starting lens comes from (ADR-0037). */
+/** Where one camera's starting lens comes from (ADR-0038). */
 export interface LensSource {
   camera: number; kind: "estimate" | "saved" | "file"; path?: string; index?: number;
   /** Page only: how it was chosen (an earlier result can also be read as a file). */
@@ -509,7 +509,7 @@ export class ApiError extends Error {
 }
 
 
-// -- live capture (ADR-0038) ------------------------------------------------------------
+// -- live capture (ADR-0039) ------------------------------------------------------------
 export interface LiveMode { fourcc: string; width: number; height: number; fps: number | null; stride?: number | null }
 export interface PixelOrder { order: string | null; how: string; confidence: number | null; reported?: string; pending?: boolean }
 export interface LiveProbe { ok: boolean; frames: number; fps: number | null; mode: LiveMode | null;

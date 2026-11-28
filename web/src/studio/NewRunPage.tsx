@@ -70,7 +70,7 @@ export function NewRunPage({ from }: { from?: string }) {
   const [schema, setSchema] = useState<ConfigSchema | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [canRun, setCanRun] = useState(true);
-  // live capture of one camera's photos, offered only where this Studio can do it (ADR-0038)
+  // live capture of one camera's photos, offered only where this Studio can do it (ADR-0039)
   const [live, setLive] = useState(false);
   const [values, setValues] = useState<Values>({});
   const [models, setModels] = useState<string[]>([]);
@@ -92,7 +92,7 @@ export function NewRunPage({ from }: { from?: string }) {
   const [lens, setLens] = useState<IntrinsicsScan | null>(null);
   const [lensMode, setLensMode] = useState<LensMode>("auto");
   const [typed, setTyped] = useState<Typed>({});
-  // each camera's starting lens, when the lens values are worked out here (ADR-0037)
+  // each camera's starting lens, when the lens values are worked out here (ADR-0038)
   const [sources, setSources] = useState<Sources>({});
   const [sourceFiles, setSourceFiles] = useState<Record<string, IntrinsicsScan>>({});
   const [lineupBusy, setLineupBusy] = useState(false);

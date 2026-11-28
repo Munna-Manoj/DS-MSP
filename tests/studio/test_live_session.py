@@ -1,4 +1,4 @@
-"""A live capture session through the Studio API, on a replay source (ADR-0038): start and
+"""A live capture session through the Studio API, on a replay source (ADR-0039): start and
 stop, automatic and manual capture, the session folder and its manifest, deleting a frame,
 resuming, the lease, auth and the refusal of anything but a listed /dev/videoN or replay
 source."""
