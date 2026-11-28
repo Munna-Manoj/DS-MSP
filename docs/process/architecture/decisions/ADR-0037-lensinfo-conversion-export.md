@@ -38,13 +38,22 @@ detected-corner mask of each — and re-fitting the target with the poses free m
    `ds-msp convert --png PATH --qr`), for a picture that must survive a screenshot.
 5. **Pixels are never trusted without the CRC.** Reading tries the chunk, then the QR codes,
    and returns bytes only when the CRC matches; otherwise it raises with the reason.
+6. **A pinhole target is fitted over a field of view it can represent.** RadTan divides by
+   depth, so corners at or beyond 90 deg off axis are never fitted. Unless a field of view is
+   given, the widest one (10 deg steps) that RadTan fits within 1 px RMS is chosen, and the
+   report lists the sweep and the corners left out. A fit with an RMS of a quarter of the image
+   diagonal or more is not converged (the rule `convert()` already used), and the command
+   writes nothing. On a 190 deg benchmark camera, fitting every corner gave 150,000 px RMS; the
+   chosen 130 deg field of view gives 0.62 px.
 
 ## Consequences
 
 - Another model can be had later within about 1% of calibrating it directly: 0 of 174 fair
   real-camera runs above +1% (worst +0.52%, median −1.75%) at 1024 B, over 7 model pairs on 4
   cameras (78 of 252 runs excluded as unfair; see the how-to). Models added later use the same
-  fit; the 1% result is measured on the tested pairs only.
+  fit; the 1% result is measured on the tested pairs only, all with fisheye targets.
+- A RadTan model converted from a wide fisheye is valid only inside the field of view in its
+  report; using it outside that range is the user's call, and the report says so.
 - The export is not an input to `convert()`, whose contract stays lens + resolution only.
 - The QR path depends on OpenCV's QR encoder and detector. The tested range and the measured
   behaviour of OpenCV 4.7 and 5.0 are recorded in `docs/process/quality/COMPATIBILITY.md`.

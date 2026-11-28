@@ -6,8 +6,13 @@
     ds-msp convert --lensinfo out/lensinfo.dsl --png lens_share.png --qr
 
 ``lensinfo.dsl`` / ``lens.png`` are written by ``ds-msp-calibrate`` (see :mod:`ds_msp.io.lensinfo`).
-A screenshot decodes only from a picture written with ``--qr``. The 1 KB file gives a result
-within ~1% RMSE of calibrating the target model directly on the original images.
+A screenshot decodes only from a picture written with ``--qr``.
+
+A pinhole target (``radtan``) has no image for rays at or beyond 90 deg off the optical axis, so
+from a wide fisheye it is fitted over a central field of view only: by default the widest one
+it fits within ``--fov-tol`` px, or the one given with ``--max-fov``. What was left out is
+printed. A fit that is not plausible (RMS over a quarter of the image diagonal) is not written
+and the command exits with status 1.
 """
 
 from __future__ import annotations
@@ -29,6 +34,12 @@ def build_parser(prog: str = "ds-msp convert") -> argparse.ArgumentParser:
     ap.add_argument("--output", type=Path,
                     help="write the result: .json (model, params, size, report) or "
                          ".yaml/.yml (Kalibr camchain)")
+    ap.add_argument("--max-fov", type=float, dest="max_fov_deg", metavar="DEG",
+                    help="fit only the corners within this full field of view (degrees); by "
+                         "default a pinhole target gets the widest one it fits within --fov-tol")
+    ap.add_argument("--fov-tol", type=float, default=1.0, dest="fov_tol_px", metavar="PX",
+                    help="fit RMS the automatic field of view of a pinhole target must reach "
+                         "(default 1.0 px)")
     ap.add_argument("--max-nfev", type=int, default=100, dest="max_nfev",
                     help="bundle-adjustment evaluation cap (default 100)")
     ap.add_argument("--png", type=Path,
@@ -67,9 +78,20 @@ def run(argv: Sequence[str] | None = None, prog: str = "ds-msp convert") -> int:
         return 0
     from .adapt.lensinfo import convert_from_lensinfo
 
-    model, report = convert_from_lensinfo(info, args.target, max_nfev=args.max_nfev)
+    model, report = convert_from_lensinfo(info, args.target, max_nfev=args.max_nfev,
+                                          max_fov_deg=args.max_fov_deg,
+                                          fov_tol_px=args.fov_tol_px)
     print(f"{info.model} -> {model.name}  ({info.width}x{info.height}, {report['n_views']} views, "
           f"{report['n_corners']} corners, {report['seconds']:.2f} s)")
+    print(f"fit: {report['fit_rms_px']:.3f} px RMS, median {report['median_px']:.3f}, "
+          f"95% under {report['p95_px']:.3f} px; up to {report['fit_reach_deg']:.1f} deg off axis")
+    for row in report.get("fov_sweep", []):
+        fov = "all" if row["max_fov_deg"] is None else f"{row['max_fov_deg']:g} deg"
+        print(f"  field of view {fov:>8}: {row['fit_rms_px']:.4g} px RMS over {row['n_corners']} corners")
+    if report["warning"]:
+        print(("error: " if not report["converged"] else "note: ") + report["warning"])
+    if not report["converged"]:
+        return 1
     print("params: " + ", ".join(f"{float(v):.6g}" for v in model.params))
     if args.output:
         _write_result(args.output, model, info, report)
