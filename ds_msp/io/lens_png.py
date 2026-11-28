@@ -118,8 +118,11 @@ class _Parts:
 
     def __init__(self):
         self.parts: Dict[int, Tuple[int, int, bytes]] = {}
+        self.seen = False                               # any lensinfo code, readable or not
 
     def take(self, t: str) -> None:
+        if t and t.startswith("DSL"):
+            self.seen = True
         if t and t.startswith("DSL") and len(t) > 7 and t[3].isdigit() and t[4].isdigit():
             try:
                 self.parts[int(t[3])] = (int(t[4]), int(t[5:7], 16), _b32(t[7:]))
@@ -162,10 +165,10 @@ def _scan_tiles(det, im: np.ndarray, found: _Parts) -> None:
                 return
 
 
-def _from_qr(img: np.ndarray) -> Optional[bytes]:
+def _from_qr(img: np.ndarray, found: Optional[_Parts] = None) -> Optional[bytes]:
     g = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     det = cv2.QRCodeDetector()
-    found = _Parts()
+    found = _Parts() if found is None else found
     h0, w0 = g.shape
     base = 5.0 * 61 / (0.17 * w0)                     # ~5 px per module (codes span ~17% of width)
     for scale in (1.0, base, base * 1.3, base * 0.8, 2.0, 1.5, 0.5):
@@ -187,6 +190,11 @@ def _from_qr(img: np.ndarray) -> Optional[bytes]:
 
 
 # ------------------------------------------------------------------ art
+# The part of the turbo colour map the views are drawn in: indigo-blue to yellow-green. The red
+# end is left out; it turned a wide-reaching calibration into a wall of orange.
+ART_RANGE = (0.06, 0.55)
+
+
 def _turbo() -> np.ndarray:
     ramp = np.uint8(np.linspace(0, 255, 256))[:, None]
     return cv2.applyColorMap(ramp, cv2.COLORMAP_TURBO)[:, 0]
@@ -195,7 +203,7 @@ def _turbo() -> np.ndarray:
 def _draw_art(info: dict, src_m, size: int) -> np.ndarray:
     """The square art: incidence rings and azimuth spokes through the lens, the sensor outline,
     and every stored board view (grid lines + detected corners), coloured by its mean incidence
-    angle (turbo, normalised to the widest view) and brightened by its weight, with a soft
+    angle (blue to yellow, normalised to the widest view) and brightened by its weight, with a soft
     glow. Drawn with 4-bit sub-pixel coordinates and anti-aliasing."""
     W, H = info["W"], info["H"]
     img = np.zeros((size, size, 3), np.uint8)
@@ -235,7 +243,8 @@ def _draw_art(info: dict, src_m, size: int) -> np.ndarray:
                   (150, 130, 110), 1, cv2.LINE_AA)
 
     # board views from the payload: colour is how far off the optical axis the view's detected
-    # corners sit (turbo, centre blue -> widest view red), brightness is its weight; light views
+    # corners sit (the cool part of turbo, ART_RANGE: blue at the centre to yellow at the widest
+    # view), brightness is its weight; light views
     # first so the heavy ones sit on top
     views = info["views"]
     ws = np.array([v[1] for v in views])
@@ -254,16 +263,17 @@ def _draw_art(info: dict, src_m, size: int) -> np.ndarray:
     over = np.zeros_like(img)
     for (p, _w, m), wi, ai in sorted(zip(views, ws, inc), key=lambda a: a[1]):
         lit = 0.45 + 0.55 * float(np.clip(wi / ws.max(), 0, 1))
-        col = tuple(int(c * lit) for c in cmap[int(np.clip(ai / span, 0, 1) * 255)])
+        lo, hi = ART_RANGE
+        col = tuple(int(c * lit) for c in cmap[int((lo + (hi - lo) * np.clip(ai / span, 0, 1)) * 255)])
         Rm = rodrigues(np.asarray(p[:3], float))
         tv = np.asarray(p[3:], float)
         for Xl in lines:
             poly(over, through(Xl @ Rm.T + tv), col)
         uv = through(info["board"][m] @ Rm.T + tv)
         for u in uv[np.all(np.isfinite(uv), 1)]:
-            cv2.circle(over, tuple(int(v) for v in to(u[None])[0]), 2 * 16, col, -1, cv2.LINE_AA, 4)
+            cv2.circle(over, tuple(int(v) for v in to(u[None])[0]), 24, col, -1, cv2.LINE_AA, 4)
     glow = cv2.GaussianBlur(over, (0, 0), sigmaX=size / 300)
-    img = cv2.addWeighted(img, 1.0, glow, 0.55, 0)
+    img = cv2.addWeighted(img, 1.0, glow, 0.2, 0)
     return cv2.addWeighted(img, 1.0, over, 0.85, 0)
 
 
@@ -368,7 +378,12 @@ def decode_png(data) -> bytes:
 
 def decode_image(img: np.ndarray) -> bytes:
     """Payload bytes from an already-loaded image (e.g. a screenshot), via its QR codes."""
-    b = _from_qr(img)
+    found = _Parts()
+    b = _from_qr(img, found)
     if b is not None and is_lensinfo(b):
         return b
+    if found.seen:
+        raise ValueError("this picture has lensinfo QR codes, but they do not make up a payload this "
+                         "version can read: they are from an older lensinfo format, or too few of "
+                         "them could be read. Open the original lensinfo.dsl or lens.png instead")
     raise ValueError(f"no valid lensinfo payload in this image: {NO_QR_HINT}")
