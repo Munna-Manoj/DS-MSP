@@ -215,3 +215,55 @@ def test_cli_states_the_field_of_view_and_refuses_a_failed_fit(fisheye_200, tmp_
     assert "field of view" in text and "note:" in text
     doc = json.loads(out.read_text())
     assert doc["report"]["fov_mode"] == "auto"
+
+
+# -- converting a converted file starts from the original calibration ----------------------------
+def test_five_generations_give_what_one_conversion_gives(fisheye_200):
+    """original -> ds -> eucm -> ucm -> kb -> eucm: each generation's lens equals converting the
+    original straight to that model, so no conversion's loss is carried into the next."""
+    from ds_msp.adapt import converted_lensinfo
+    from ds_msp.io.lensinfo import decode
+
+    *_, blob0, _ = fisheye_200
+    blob = blob0
+    for gen, target in enumerate(["ds", "eucm", "ucm", "kb", "eucm"], 1):
+        model, report = convert_from_lensinfo(blob, target)
+        direct, _ = convert_from_lensinfo(blob0, target)
+        np.testing.assert_array_equal(model.params, direct.params, err_msg=f"generation {gen}")
+        assert report["source"] == "kb"
+        assert report["input_converted_to"] == (None if gen == 1 else ["ds", "eucm", "ucm", "kb"][gen - 2])
+        blob = converted_lensinfo(blob, model, report)
+        assert decode(blob).converted.model == target
+    assert len(blob) - len(blob0) < 64
+
+
+def test_a_pinhole_generation_does_not_narrow_later_ones(fisheye_200):
+    """RadTan from the wide lens is valid over a narrow field of view only; converting that
+    file on to KB still covers the whole original lens."""
+    from ds_msp.adapt import converted_lensinfo
+    from ds_msp.io.lensinfo import decode
+
+    *_, blob0, _ = fisheye_200
+    rt, r = convert_from_lensinfo(blob0, "radtan")
+    blob = converted_lensinfo(blob0, rt, r)
+    c = decode(blob).converted
+    assert c.model == "radtan" and c.max_fov_deg == r["max_fov_deg"] < 180
+    kb, r2 = convert_from_lensinfo(blob, "kb")
+    assert r2["n_left_out"] == 0 and r2["fit_reach_deg"] == r2["reach_deg"] > 90
+
+
+def test_cli_writes_the_converted_lens_and_converts_it_again(fisheye_200, tmp_path, capsys):
+    from ds_msp.cli import run
+    from ds_msp.io.lens_png import decode_png
+    from ds_msp.io.lensinfo import decode
+
+    *_, blob0, _ = fisheye_200
+    src = tmp_path / "lens.dsl"
+    src.write_bytes(blob0)
+    dsl, png = tmp_path / "ds.dsl", tmp_path / "ds.png"
+    assert run(["convert", "--lensinfo", str(src), "--to", "ds", "--dsl", str(dsl), "--png", str(png)]) == 0
+    assert decode(dsl.read_bytes()).converted.model == "ds"
+    assert decode_png(png.read_bytes()) == dsl.read_bytes()
+    capsys.readouterr()
+    assert run(["convert", "--lensinfo", str(png), "--to", "eucm"]) == 0
+    assert "converting from the original kb calibration" in capsys.readouterr().out

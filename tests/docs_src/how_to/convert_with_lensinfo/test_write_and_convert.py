@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[4]
 def test_main_prints_expected_values(capsys):
     write_and_convert.main()
     out = capsys.readouterr().out
-    assert "lensinfo: 473 bytes, 40 views, source=kb" in out
+    assert "lensinfo: 474 bytes, 40 views, source=kb" in out
     assert "target=eucm views_used=40" in out
     assert "fit_rms_px=0.09" in out
 

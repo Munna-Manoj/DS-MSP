@@ -108,3 +108,15 @@ def test_codes_that_do_not_form_a_payload_are_not_called_missing(monkeypatch):
     with pytest.raises(ValueError, match="older lensinfo format") as e:
         lp.decode_image(np.zeros((64, 64, 3), np.uint8))
     assert "no QR codes" not in str(e.value)
+
+
+def test_a_converted_pinhole_lens_is_drawn_only_where_it_is_valid():
+    """The picture of a converted RadTan lens is drawn through RadTan, within its field of view,
+    and still carries the whole payload."""
+    from ds_msp.io.lens_png import _valid_angle
+    from ds_msp.io.lensinfo import Conversion
+
+    assert _valid_angle(None) == 180.0
+    assert _valid_angle(Conversion("radtan", np.zeros(9), 0.6, 130.0, 65.0)) == 65.0
+    assert _valid_angle(Conversion("radtan", np.zeros(9), 0.6, None, 70.0)) == 89.0
+    assert _valid_angle(Conversion("ds", np.zeros(6), 0.3, None, 100.0)) == 180.0

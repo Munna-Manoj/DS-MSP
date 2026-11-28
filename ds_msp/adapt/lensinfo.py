@@ -28,9 +28,9 @@ from scipy.optimize import least_squares
 from scipy.sparse import lil_matrix
 
 from ..core.contracts import CameraModel
-from ..io.lensinfo import LensInfo, decode, read_lensinfo, rodrigues
+from ..io.lensinfo import LensInfo, decode, read_lensinfo, rodrigues, with_conversion
 from ..models.registry import model_class
-from .convert import PERSPECTIVE_MODELS, SANE_FIT_FRACTION, convert
+from .convert import SANE_FIT_FRACTION, convert
 
 #: Default tolerance for the field of view a pinhole target is fitted over (px RMS).
 DEFAULT_FOV_TOL_PX = 1.0
@@ -49,7 +49,7 @@ def _as_info(lensinfo) -> LensInfo:
 
 
 def _is_perspective(target_cls) -> bool:
-    return getattr(target_cls, "name", "") in PERSPECTIVE_MODELS
+    return bool(getattr(target_cls, "perspective", False))
 
 
 class _Views:
@@ -254,7 +254,11 @@ def convert_from_lensinfo(
         corners used and left out; how far off axis the source data and the fit reach;
         ``max_fov_deg`` and ``fov_mode`` (``"all"``, ``"auto"`` or ``"given"``); for a pinhole
         target the sweep tried (``fov_sweep``); ``converged`` and, when false or when corners
-        were left out, ``warning``; and the wall time.
+        were left out, ``warning``; ``input_converted_to`` (the lens a converted input
+        held, which is not used); and the wall time.
+
+    The fit always starts from the original calibration in ``lensinfo``, also when the file
+    was itself written by a conversion (:func:`converted_lensinfo`).
     """
     t_start = time.perf_counter()
     info = _as_info(lensinfo)
@@ -281,6 +285,7 @@ def convert_from_lensinfo(
     name = getattr(target_cls, "name", target_cls.__name__)
     report = {
         "source": info.model,
+        "input_converted_to": info.converted.model if info.converted else None,
         "target": name,
         "perspective": perspective,
         **st,
@@ -299,6 +304,17 @@ def convert_from_lensinfo(
         report["fov_sweep"] = sweep
     report["warning"] = _warning(report, diag)
     return model, report
+
+
+def converted_lensinfo(lensinfo: Union[LensInfo, bytes, str], model: CameraModel,
+                       report: dict) -> bytes:
+    """The ``lensinfo`` payload for a conversion's result: the original calibration, unchanged,
+    plus ``model`` with the fit and the field of view from ``report``. Converting that payload
+    again starts from the original calibration, so a chain of conversions gives what one
+    conversion of the original gives."""
+    return with_conversion(_as_info(lensinfo), model, fit_rms_px=report["fit_rms_px"],
+                           max_fov_deg=report["max_fov_deg"],
+                           fit_reach_deg=report["fit_reach_deg"])
 
 
 def _warning(r: dict, diag: float) -> Optional[str]:

@@ -4,6 +4,7 @@
     ds-msp convert --lensinfo out/lens.png --to ds --output ds.json
     ds-msp convert --lensinfo screenshot.png --to kb --output camchain_kb.yaml
     ds-msp convert --lensinfo out/lensinfo.dsl --png lens_share.png --qr
+    ds-msp convert --lensinfo out/lensinfo.dsl --to ds --dsl ds.dsl --png ds.png
 
 ``lensinfo.dsl`` / ``lens.png`` are written by ``ds-msp-calibrate`` (see :mod:`ds_msp.io.lensinfo`).
 A screenshot decodes only from a picture written with ``--qr``.
@@ -13,6 +14,10 @@ from a wide fisheye it is fitted over a central field of view only: by default t
 it fits within ``--fov-tol`` px, or the one given with ``--max-fov``. What was left out is
 printed. A fit that is not plausible (RMS over a quarter of the image diagonal) is not written
 and the command exits with status 1.
+
+With ``--to``, ``--dsl``/``--png`` write the converted lens as a lensinfo file and picture. That
+file keeps the original calibration unchanged next to the converted lens, so converting it again
+starts from the original: a chain of conversions gives what one conversion of the original gives.
 """
 
 from __future__ import annotations
@@ -43,7 +48,11 @@ def build_parser(prog: str = "ds-msp convert") -> argparse.ArgumentParser:
     ap.add_argument("--max-nfev", type=int, default=100, dest="max_nfev",
                     help="bundle-adjustment evaluation cap (default 100)")
     ap.add_argument("--png", type=Path,
-                    help="also write the lens.png picture of this lensinfo to this path")
+                    help="write a lens.png picture: of the converted lens with --to, else of the "
+                         "input lensinfo")
+    ap.add_argument("--dsl", type=Path,
+                    help="with --to: write the converted lens as a lensinfo file (the original "
+                         "calibration is kept in it, so it converts again from the original)")
     ap.add_argument("--qr", action="store_true",
                     help="with --png: add QR codes so a screenshot of the picture still decodes")
     return ap
@@ -67,16 +76,22 @@ def run(argv: Sequence[str] | None = None, prog: str = "ds-msp convert") -> int:
         ap.error("give --to MODEL, --png PATH, or both")
     if args.qr and args.png is None:
         ap.error("--qr needs --png PATH")
+    if args.dsl is not None and args.target is None:
+        ap.error("--dsl needs --to MODEL")
     from .io.lensinfo import encode, read_lensinfo
 
+    from .io.lens_png import encode_png
+
     info = read_lensinfo(args.lensinfo)
-    if args.png is not None:
-        from .io.lens_png import encode_png
+    if args.target is None:
         encode_png(encode(info), args.png, qr=args.qr)
         print(f"wrote {args.png}" + (" (with QR codes)" if args.qr else ""))
-    if args.target is None:
         return 0
-    from .adapt.lensinfo import convert_from_lensinfo
+    from .adapt.lensinfo import convert_from_lensinfo, converted_lensinfo
+
+    if info.converted is not None:
+        print(f"note: this file holds {info.converted.model}, converted from a {info.model} "
+              f"calibration; converting from the original {info.model} calibration")
 
     model, report = convert_from_lensinfo(info, args.target, max_nfev=args.max_nfev,
                                           max_fov_deg=args.max_fov_deg,
@@ -93,6 +108,14 @@ def run(argv: Sequence[str] | None = None, prog: str = "ds-msp convert") -> int:
     if not report["converged"]:
         return 1
     print("params: " + ", ".join(f"{float(v):.6g}" for v in model.params))
+    if args.dsl is not None or args.png is not None:
+        blob = converted_lensinfo(info, model, report)
+        if args.dsl is not None:
+            args.dsl.write_bytes(blob)
+            print(f"wrote {args.dsl} ({len(blob)} B)")
+        if args.png is not None:
+            encode_png(blob, args.png, qr=args.qr)
+            print(f"wrote {args.png}" + (" (with QR codes)" if args.qr else ""))
     if args.output:
         _write_result(args.output, model, info, report)
         print(f"wrote {args.output}")
