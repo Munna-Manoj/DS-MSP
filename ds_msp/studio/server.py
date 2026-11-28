@@ -851,8 +851,13 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
         if read_only:
             raise HTTPException(403, "this Studio is read-only")
         blob = _payload(str(body.get("key") or ""))
+        fov = body.get("max_fov_deg")
         try:
-            doc = lp.convert(blob, str(body.get("target") or ""))
+            fov = None if fov in (None, "") else float(fov)
+        except (TypeError, ValueError):
+            return JSONResponse({"detail": "max_fov_deg must be a number"}, status_code=422)
+        try:
+            doc = lp.convert(blob, str(body.get("target") or ""), max_fov_deg=fov)
         except lp.LensprintError as exc:
             return JSONResponse({"detail": str(exc)}, status_code=422)
         doc["result"] = conversions.put(lp.key_of(blob + doc["model"].encode()), doc)

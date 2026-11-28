@@ -593,11 +593,19 @@ export interface LensPrint {
 export interface LensPrintRow extends Partial<LensPrint> {
   camera: string; dsl: string; png: string | null; problem?: string;
 }
-export interface LensTarget { name: string; params: string[] }
+export interface LensTarget { name: string; params: string[]; perspective: boolean }
+/** One field of view the converter tried for a pinhole target (``null``: everything it can image). */
+export interface FovRow { max_fov_deg: number | null; fit_rms_px: number; p95_px: number; n_corners: number; fit_reach_deg: number }
+export interface ConvertReport {
+  fit_rms_px: number; median_px: number; p95_px: number;
+  n_views: number; n_corners: number; n_corners_total: number; n_left_out: number; n_beyond_90deg: number;
+  reach_deg: number; fit_reach_deg: number; max_fov_deg: number | null;
+  fov_mode: "all" | "auto" | "given"; fov_tol_px: number; perspective: boolean;
+  fov_sweep?: FovRow[]; converged: boolean; warning: string | null; seconds: number;
+}
 export interface Converted {
   model: string; source_model: string; params: number[]; param_names: string[];
-  width: number; height: number; result: string; command: string[];
-  report: { fit_rms_px?: number; n_views?: number; n_corners?: number; seconds?: number; [k: string]: unknown };
+  width: number; height: number; result: string; command: string[]; report: ConvertReport;
 }
 
 async function parse<T>(res: Response): Promise<T> {
@@ -739,6 +747,7 @@ export const api = {
     method: "POST", credentials: "same-origin",
     headers: { "content-type": "application/octet-stream", "x-dsmsp-studio": "1" }, body: file,
   })),
-  convertLens: (key: string, target: string) => postJSON<Converted>("api/lensinfo/convert", { key, target }),
+  convertLens: (key: string, target: string, maxFov?: number | null) =>
+    postJSON<Converted>("api/lensinfo/convert", { key, target, max_fov_deg: maxFov ?? null }),
   convertedUrl: (result: string, format: "json" | "yaml") => `api/lensinfo/converted?result=${result}&format=${format}`,
 };

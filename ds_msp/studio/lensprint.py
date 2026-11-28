@@ -66,8 +66,12 @@ def key_of(blob: bytes) -> str:
 
 
 def targets() -> List[Dict[str, Any]]:
-    """Every model a lensinfo can be converted to, with its parameter names."""
-    return [{"name": n, "params": list(c.param_names)} for n, c in sorted(_BY_NAME.items())]
+    """Every model a lensinfo can be converted to, with its parameter names and whether it is
+    a pinhole (perspective) model, which has no image at or beyond 90 deg off axis."""
+    from ..adapt.convert import PERSPECTIVE_MODELS
+
+    return [{"name": n, "params": list(c.param_names), "perspective": n in PERSPECTIVE_MODELS}
+            for n, c in sorted(_BY_NAME.items())]
 
 
 def summary(blob: bytes) -> Dict[str, Any]:
@@ -174,10 +178,15 @@ def picture(blob: bytes, *, qr: bool = False) -> bytes:
     return encode_png(blob, qr=qr)
 
 
-def convert(blob: bytes, target: str, *, python: Optional[str] = None,
-            timeout: float = CONVERT_TIMEOUT_S) -> Dict[str, Any]:
+def convert(blob: bytes, target: str, *, max_fov_deg: Optional[float] = None,
+            python: Optional[str] = None, timeout: float = CONVERT_TIMEOUT_S) -> Dict[str, Any]:
     """Run ``ds-msp convert`` on ``blob`` to ``target`` in its own process; return the model
-    name, its parameters with their names, the image size and the conversion report."""
+    name, its parameters with their names, the image size and the conversion report.
+    ``max_fov_deg`` fits only the corners within that full field of view; by default a pinhole
+    target gets the widest one it fits within 1 px. A fit the converter does not stand behind
+    raises :class:`LensprintError` with the converter's own reason."""
+    if max_fov_deg is not None and not (10.0 <= float(max_fov_deg) <= 360.0):
+        raise LensprintError("The field of view must be between 10 and 360 degrees.")
     try:
         name = canonical_name(target)
         cls = model_class(name)
@@ -188,17 +197,22 @@ def convert(blob: bytes, target: str, *, python: Optional[str] = None,
         src.write_bytes(blob)
         cmd = [python or sys.executable, "-m", "ds_msp.cli", "convert", "--lensinfo", str(src),
                "--to", name, "--output", str(out)]
+        fov = [] if max_fov_deg is None else ["--max-fov", f"{float(max_fov_deg):g}"]
+        cmd += fov
         try:
             done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             raise LensprintError(f"The conversion took longer than {timeout:.0f} s.") from None
         if done.returncode != 0 or not out.is_file():
+            said = [ln[len("error: "):] for ln in done.stdout.splitlines() if ln.startswith("error: ")]
+            if said:
+                raise LensprintError(said[-1])
             tail = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["no output"]
             raise LensprintError(f"ds-msp convert failed: {tail[0]}")
         doc = json.loads(out.read_text())
     doc["param_names"] = list(cls.param_names)
     doc["command"] = ["ds-msp", "convert", "--lensinfo", "lensinfo.dsl", "--to", name,
-                      "--output", f"{name}.json"]
+                      *fov, "--output", f"{name}.json"]
     return doc
 
 

@@ -149,3 +149,40 @@ def test_writes_need_the_studio_page_header(studio):
     _run, blob, c = studio
     assert c.post("/api/lensinfo/open", content=blob,
                   headers={"content-type": "application/octet-stream"}).status_code == 403
+
+
+def test_targets_say_which_models_are_pinhole(studio):
+    _run, _blob, c = studio
+    rows = {t["name"]: t for t in c.get("/api/lensinfo/targets").json()["targets"]}
+    assert rows["radtan"]["perspective"] is True
+    assert not any(rows[n]["perspective"] for n in ("ds", "eucm", "ucm", "kb"))
+
+
+def test_fisheye_to_pinhole_reports_the_field_of_view(studio):
+    """The wide test lens converted to RadTan: the report says what field of view was fitted
+    and what was left out, and a field of view the user picks is passed to the command."""
+    _run, blob, c = studio
+    key = c.post("/api/lensinfo/open", content=blob, headers=RAW).json()["key"]
+    doc = c.post("/api/lensinfo/convert", json={"key": key, "target": "radtan"}, headers=SEND).json()
+    r = doc["report"]
+    assert r["perspective"] and r["converged"] and r["fov_mode"] in ("all", "auto")
+    assert r["fit_rms_px"] <= 1.0 or r["fov_mode"] == "auto"
+    given = c.post("/api/lensinfo/convert", json={"key": key, "target": "radtan", "max_fov_deg": 100},
+                   headers=SEND).json()
+    assert given["report"]["fov_mode"] == "given" and given["report"]["max_fov_deg"] == 100
+    assert "--max-fov" in given["command"] and given["report"]["fit_reach_deg"] <= 50
+    bad = c.post("/api/lensinfo/convert", json={"key": key, "target": "radtan", "max_fov_deg": "wide"},
+                 headers=SEND)
+    assert bad.status_code == 422
+
+
+def test_a_fit_the_converter_refuses_is_an_error_with_its_reason(tmp_path):
+    """When ds-msp convert refuses a fit (exit 1, "error: ..."), Studio shows that reason."""
+    fake = tmp_path / "fake-python"
+    fake.write_text("#!/bin/sh\necho 'kb -> radtan'\necho 'error: radtan did not fit this lens'\nexit 1\n")
+    fake.chmod(0o755)
+    from ds_msp.studio import lensprint as lp
+
+    blob = _lens_blob(n_views=12)
+    with pytest.raises(lp.LensprintError, match="^radtan did not fit this lens$"):
+        lp.convert(blob, "radtan", python=str(fake))
