@@ -106,10 +106,52 @@ downloads as JSON or a Kalibr camchain. Nothing is written into the result folde
 The **Convert** tab opens a lens you were sent: drop, choose or paste a `lensinfo.dsl`, a
 `lens.png`, or a screenshot of a picture written to share.
 
+## Fisheye to pinhole: what RadTan can cover
+
+RadTan is a pinhole model: it maps a ray at angle θ off the optical axis to a radius of
+`f·tan θ`, bent by its distortion polynomial. A ray at 90° or more has no pinhole image, and
+near 90° the radius grows without bound. A wide fisheye converted to RadTan therefore only
+fits a central field of view. The converter handles this for you:
+
+- Corners at 90° or more off axis are always left out.
+- If RadTan cannot fit the rest within 1 px RMS (`--fov-tol`), the converter fits narrower
+  fields of view in 10° steps and keeps the widest one that is within the tolerance.
+- It prints every field of view it tried and what it left out. Use the model only inside
+  that field of view.
+
+On a 190° fisheye from the benchmark (its data reaches 100° off axis):
+
+| Field of view | RadTan fit RMS | Corners used |
+|---|---|---|
+| all below 90° off axis | 150,000 px | 2372 |
+| 170° | 11.5 px | 2286 |
+| 150° | 2.93 px | 1965 |
+| 140° | 1.52 px | 1739 |
+| **130° (chosen)** | **0.62 px** | 1534 |
+
+```console
+$ ds-msp convert --lensinfo lensinfo.dsl --to radtan
+fit: 0.621 px RMS, median 0.496, 95% under 1.081 px; up to 65.0 deg off axis
+...
+note: radtan is fitted only up to 65.0 deg off axis; this lens has data up to 100.1 deg. ...
+```
+
+To choose the field of view yourself, pass `--max-fov 150` (or `max_fov_deg=150`). The 140°
+fisheyes in the benchmark reach about 70° off axis, and RadTan fits all of their data
+(0.7–0.9 px), so nothing is left out for them.
+
+The other direction needs no limit. A pinhole calibration converted to a fisheye model is
+fitted on exactly the corners that calibration saw, so the result covers the same field of
+view. Outside it, both models are extrapolating.
+
+A fit whose RMS is a quarter of the image diagonal or more is not a fit: the command prints
+an error, writes nothing and exits with status 1.
+
 ## How close is it?
 
 These results compare against a direct DS-MSP calibration of the target model on the same
-images, measured on the same corners with poses re-solved:
+images, measured on the same corners with poses re-solved. They cover fisheye targets (DS,
+EUCM, UCM, KB); RadTan is covered in the section above.
 
 - **Real cameras:** 4 fisheye cameras (130–190°), 7 model pairs, in-sample and held-out
   splits, 3 different view selections. Of the 252 runs, 174 were fair (the source model fits
