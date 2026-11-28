@@ -96,6 +96,16 @@ and 5.0 (the range DS-MSP supports). A rotated photo of a screen does not decode
 itself when you can.
 ///
 
+## In DS-MSP Studio
+
+A Studio result shows each camera's **lens fingerprint**: its `lens.png`, what its lensinfo file
+holds, and buttons to download the file, the picture, or a picture to share with QR codes.
+Pick a model under **Convert to another model** to run `ds-msp convert` on it; the result
+downloads as JSON or a Kalibr camchain. Nothing is written into the result folder.
+
+The **Convert** tab opens a lens you were sent: drop, choose or paste a `lensinfo.dsl`, a
+`lens.png`, or a screenshot of a picture written to share.
+
 ## How close is it?
 
 These results compare against a direct DS-MSP calibration of the target model on the same

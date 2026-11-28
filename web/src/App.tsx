@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { href, useRoute, type Route } from "./router";
+import { ConvertPage } from "./studio/ConvertPage";
 import { ExportPage } from "./studio/ExportPage";
 import { JobPage } from "./studio/JobPage";
 import { LivePage } from "./studio/LivePage";
@@ -31,6 +32,7 @@ export function App() {
         {route.page === "job" && (__HAS_SERVER__ ? <JobPage id={route.id} /> : <NoServer />)}
         {route.page === "repeat" && (__HAS_SERVER__ ? <RepeatPage id={route.id} /> : <NoServer />)}
         {route.page === "export" && (__HAS_SERVER__ ? <ExportPage key={route.from ?? ""} from={route.from} /> : <NoServer />)}
+        {route.page === "convert" && (__HAS_SERVER__ ? <ConvertPage /> : <NoServer />)}
        </Guard>
       </div>
     </div>
@@ -65,6 +67,7 @@ function Header({ route }: { route: Route }) {
           {tab({ page: "runs" }, "Results", route.page === "runs" || route.page === "run" || route.page === "repeat")}
           {__HAS_SERVER__ && tab({ page: "new" }, "New calibration", route.page === "new" || route.page === "job" || route.page === "live")}
           {__HAS_SERVER__ && tab({ page: "export" }, "Export", route.page === "export")}
+          {__HAS_SERVER__ && tab({ page: "convert" }, "Convert", route.page === "convert")}
           {tab({ page: "learn" }, "Learn", learn)}
         </nav>
         <a

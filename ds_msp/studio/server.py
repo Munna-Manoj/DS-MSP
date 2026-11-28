@@ -781,6 +781,93 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             raise HTTPException(404, "unknown file")
         return FileResponse(target, filename=target.name)
 
+    # -- lens fingerprint (lensinfo, lens.png, convert) ------------------------------------
+    from . import lensprint as lp
+
+    payloads, conversions = lp._Store(), lp._Store()
+
+    def _payload(key: str) -> bytes:
+        try:
+            return payloads.get(key)
+        except KeyError:
+            raise HTTPException(404, "unknown lens; open it again") from None
+
+    @app.get("/api/lensinfo/targets")
+    def lensinfo_targets() -> Dict[str, Any]:
+        return {"targets": lp.targets(), "convert": not read_only}
+
+    @app.get("/api/run/lensinfo")
+    def run_lensinfo(id: str = Query(...)) -> Dict[str, Any]:  # noqa: A002
+        """Each camera's lensinfo export in a result folder, with what it holds."""
+        rows = []
+        for row in lp.camera_files(_folder(id)):
+            blob = row.pop("_blob", None)
+            if blob is not None:
+                payloads.put(row["key"], blob)
+            rows.append(row)
+        return {"cameras": rows}
+
+    @app.get("/api/run/lensinfo-file")
+    def run_lensinfo_file(id: str = Query(...), path: str = Query(...)) -> Response:  # noqa: A002
+        """A lensinfo.dsl or lens.png the calibration wrote, for download."""
+        try:
+            target = lp.lens_file(_folder(id), path)
+        except KeyError:
+            raise HTTPException(404, "unknown file") from None
+        return FileResponse(target, filename=target.name)
+
+    @app.post("/api/lensinfo/open")
+    def lensinfo_open(data: bytes = Body(..., media_type="application/octet-stream")) -> Any:
+        """Read an uploaded .dsl, lens.png or screenshot: the raw file as the request body, sent
+        as ``application/octet-stream``."""
+        try:
+            blob = lp.read_payload(data)
+            doc = lp.summary(blob)
+        except (lp.LensprintError, ValueError) as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=422)
+        payloads.put(doc["key"], blob)
+        return doc
+
+    @app.get("/api/lensinfo/picture")
+    def lensinfo_picture(key: str = Query(...), qr: bool = Query(False),
+                         download: bool = Query(False)) -> Response:
+        """The lens.png for a lens (with QR codes when ``qr``, for sharing as a screenshot)."""
+        png = lp.picture(_payload(key), qr=qr)
+        headers = {"Cache-Control": "private, max-age=3600"}
+        if download:
+            name = "lens_share.png" if qr else "lens.png"
+            headers["Content-Disposition"] = f'attachment; filename="{name}"'
+        return Response(png, media_type="image/png", headers=headers)
+
+    @app.get("/api/lensinfo/file")
+    def lensinfo_file(key: str = Query(...)) -> Response:
+        """The lensinfo.dsl bytes of a lens."""
+        return Response(_payload(key), media_type="application/octet-stream",
+                        headers={"Content-Disposition": 'attachment; filename="lensinfo.dsl"'})
+
+    @app.post("/api/lensinfo/convert")
+    def lensinfo_convert(body: Dict[str, Any] = Body(...)) -> Any:
+        """Convert a lens to another model with ``ds-msp convert``; the result is kept for download."""
+        if read_only:
+            raise HTTPException(403, "this Studio is read-only")
+        blob = _payload(str(body.get("key") or ""))
+        try:
+            doc = lp.convert(blob, str(body.get("target") or ""))
+        except lp.LensprintError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=422)
+        doc["result"] = conversions.put(lp.key_of(blob + doc["model"].encode()), doc)
+        return doc
+
+    @app.get("/api/lensinfo/converted")
+    def lensinfo_converted(result: str = Query(...), format: str = Query("json")) -> Response:  # noqa: A002
+        """A conversion result as JSON or a Kalibr camchain."""
+        try:
+            body, name, media = lp.converted_file(conversions.get(result), format)
+        except KeyError:
+            raise HTTPException(404, "unknown result; convert again") from None
+        return Response(body, media_type=media,
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
     # -- running ---------------------------------------------------------------------------
     @app.get("/api/jobs")
     def list_jobs() -> List[Dict[str, Any]]:

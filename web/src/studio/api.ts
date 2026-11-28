@@ -583,6 +583,23 @@ export interface LiveStatus {
     progress: { completed: number; total: number; checks: { label: string; complete: boolean }[]; unmeasurable_tilt: number } };
 }
 
+/** A lens fingerprint: what a lensinfo export holds (ds_msp.studio.lensprint.summary). */
+export interface LensPrint {
+  key: string; bytes: number; model: string; param_names: string[]; params: number[];
+  width: number; height: number; n_views: number; n_corners: number; board: [number, number];
+  noise_px: number | null; reach_deg: number;
+}
+/** One camera's export in a result folder. */
+export interface LensPrintRow extends Partial<LensPrint> {
+  camera: string; dsl: string; png: string | null; problem?: string;
+}
+export interface LensTarget { name: string; params: string[] }
+export interface Converted {
+  model: string; source_model: string; params: number[]; param_names: string[];
+  width: number; height: number; result: string; command: string[];
+  report: { fit_rms_px?: number; n_views?: number; n_corners?: number; seconds?: number; [k: string]: unknown };
+}
+
 async function parse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = res.statusText;
@@ -710,4 +727,18 @@ export const api = {
     `api/run/export-file?id=${encodeURIComponent(id)}&path=${encodeURIComponent(path)}`,
   fileUrl: (id: string, name: string) =>
     `api/run/file?id=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}`,
+  lensTargets: () => getJSON<{ targets: LensTarget[]; convert: boolean }>("api/lensinfo/targets"),
+  runLensPrints: (id: string) => getJSON<{ cameras: LensPrintRow[] }>(`api/run/lensinfo?id=${encodeURIComponent(id)}`),
+  runLensFileUrl: (id: string, path: string) =>
+    `api/run/lensinfo-file?id=${encodeURIComponent(id)}&path=${encodeURIComponent(path)}`,
+  lensPictureUrl: (key: string, qr = false, download = false) =>
+    `api/lensinfo/picture?key=${key}${qr ? "&qr=1" : ""}${download ? "&download=1" : ""}`,
+  lensFileUrl: (key: string) => `api/lensinfo/file?key=${key}`,
+  /** Open a .dsl, lens.png or screenshot: the file itself is the request body. */
+  openLens: async (file: Blob) => parse<LensPrint>(await fetch("api/lensinfo/open", {
+    method: "POST", credentials: "same-origin",
+    headers: { "content-type": "application/octet-stream", "x-dsmsp-studio": "1" }, body: file,
+  })),
+  convertLens: (key: string, target: string) => postJSON<Converted>("api/lensinfo/convert", { key, target }),
+  convertedUrl: (result: string, format: "json" | "yaml") => `api/lensinfo/converted?result=${result}&format=${format}`,
 };

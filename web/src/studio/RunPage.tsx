@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { href } from "../router";
 import { api, type ExportSummary, type RunDoc } from "./api";
 import { ExportsPanel } from "./ExportsPanel";
+import { RunLensPrints } from "./LensPrints";
 import { CameraDetail } from "./CameraDetail";
 import { int, kindOf, px, when } from "./format";
 import { LinksTable } from "./LinksTable";
@@ -54,6 +55,7 @@ export function RunPage({ id, cam }: { id: string; cam?: string }) {
       <CameraDetail doc={doc} cam={selected} status={statuses.find((s) => s.id === selected)} />
       <Undistorted runId={id} cam={selected} />
       <RunExports id={id} />
+      <RunLensPrints id={id} />
       <details className="rounded-lg border border-s-rule bg-s-surface group">
         <summary className="cursor-pointer px-4 py-3.5 flex flex-wrap items-baseline gap-3">
           <h2 className="text-[15px] font-semibold">All the numbers</h2>
