@@ -138,3 +138,132 @@ def test_calibrate_cli_writes_lensinfo_and_png(fisheye_200, tmp_path):
     assert decode_png((tmp_path / "lens.png").read_bytes()) == dsl
     # the calibration's robust corner noise is recorded: the synthetic views carry 0.3 px
     assert 0.24 < read_lensinfo(tmp_path / "lensinfo.dsl").robust_scale < 0.33
+
+
+# -- fisheye -> pinhole: a perspective target has no image at or beyond 90 deg off axis --------
+def test_fisheye_to_radtan_picks_a_field_of_view_it_can_fit(fisheye_200):
+    """Regression: converting a >180 deg lens to RadTan fitted every corner and reported an RMS
+    of ~1e5 px as a result. Now the corners at or beyond 90 deg are left out, the widest field
+    of view within the tolerance is chosen, and the report says so."""
+    *_, blob, _ = fisheye_200
+    model, r = convert_from_lensinfo(blob, "radtan")
+    assert r["perspective"] and r["converged"]
+    assert r["fov_mode"] == "auto" and r["max_fov_deg"] < 180
+    assert r["fit_rms_px"] <= r["fov_tol_px"]
+    assert r["n_beyond_90deg"] > 0 and r["n_left_out"] >= r["n_beyond_90deg"]
+    assert r["fit_reach_deg"] <= r["max_fov_deg"] / 2 < r["reach_deg"]
+    assert "pinhole model has no image" in r["warning"]
+    rows = r["fov_sweep"]
+    assert rows[0]["max_fov_deg"] is None and rows[-1]["max_fov_deg"] == r["max_fov_deg"]
+    assert all(a["max_fov_deg"] is None or a["max_fov_deg"] > b["max_fov_deg"]
+               for a, b in zip(rows, rows[1:]))
+
+
+def test_given_field_of_view_is_kept_and_reported(fisheye_200):
+    *_, blob, _ = fisheye_200
+    _, r = convert_from_lensinfo(blob, "radtan", max_fov_deg=120)
+    assert r["fov_mode"] == "given" and r["max_fov_deg"] == 120
+    assert r["fit_reach_deg"] <= 60.0 and "as asked" in r["warning"]
+
+
+def test_fisheye_targets_use_every_corner(fisheye_200):
+    *_, blob, _ = fisheye_200
+    _, r = convert_from_lensinfo(blob, "eucm")
+    assert not r["perspective"] and r["fov_mode"] == "all"
+    assert r["n_left_out"] == 0 and r["warning"] is None and r["converged"]
+
+
+def test_converged_means_a_plausible_fit(fisheye_200):
+    """``converged`` follows the same rule as ``convert``: an RMS of a quarter of the image
+    diagonal or more is not a fit, and the warning says so."""
+    *_, blob, _ = fisheye_200
+    _, r = convert_from_lensinfo(blob, "radtan", max_fov_deg=179.9)
+    assert r["converged"] == (r["fit_rms_px"] < 0.25 * np.hypot(W, H))
+    if not r["converged"]:
+        assert "did not fit" in r["warning"]
+
+
+def test_pinhole_to_fisheye_needs_no_limit():
+    """A pinhole calibration converts to a fisheye model over exactly the corners it saw."""
+    rt = model_class("radtan")
+    src = rt.from_params(np.r_[640.0, 640.0, 640.0, 480.0, -0.05, 0.01, 0.0, 0.0, 0.0][:len(rt.param_names)])
+    XS = _synthetic(100.0, n_views=30, seed=4, noise=0.0)[0]
+    # board views in front of the camera, so every corner has a pinhole image
+    rng = np.random.default_rng(5)
+    poses = [(rng.normal(size=3) * 0.25, np.r_[rng.uniform(-0.25, 0.0, 2), rng.uniform(0.5, 0.8)])
+             for _ in XS]
+    VS = []
+    for X, (r_, t_) in zip(XS, poses):
+        uv, v = src.project(X @ rodrigues(r_).T + t_)
+        VS.append(np.asarray(v, bool) & (uv[:, 0] >= 0) & (uv[:, 0] < W) & (uv[:, 1] >= 0) & (uv[:, 1] < H))
+    keep = [i for i, v in enumerate(VS) if v.sum() >= 10]
+    blob = build_lensinfo(src, [XS[i] for i in keep], [VS[i] for i in keep], [poses[i] for i in keep], W, H)
+    _, r = convert_from_lensinfo(blob, "kb")
+    assert not r["perspective"] and r["n_left_out"] == 0 and r["converged"]
+    assert r["fit_rms_px"] < 1.0
+
+
+def test_cli_states_the_field_of_view_and_refuses_a_failed_fit(fisheye_200, tmp_path, capsys):
+    from ds_msp.cli import run
+
+    *_, blob, _ = fisheye_200
+    src = tmp_path / "lens.dsl"
+    src.write_bytes(blob)
+    out = tmp_path / "rt.json"
+    assert run(["convert", "--lensinfo", str(src), "--to", "radtan", "--output", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "field of view" in text and "note:" in text
+    doc = json.loads(out.read_text())
+    assert doc["report"]["fov_mode"] == "auto"
+
+
+# -- converting a converted file starts from the original calibration ----------------------------
+def test_five_generations_give_what_one_conversion_gives(fisheye_200):
+    """original -> ds -> eucm -> ucm -> kb -> eucm: each generation's lens equals converting the
+    original straight to that model, so no conversion's loss is carried into the next."""
+    from ds_msp.adapt import converted_lensinfo
+    from ds_msp.io.lensinfo import decode
+
+    *_, blob0, _ = fisheye_200
+    blob = blob0
+    for gen, target in enumerate(["ds", "eucm", "ucm", "kb", "eucm"], 1):
+        model, report = convert_from_lensinfo(blob, target)
+        direct, _ = convert_from_lensinfo(blob0, target)
+        np.testing.assert_array_equal(model.params, direct.params, err_msg=f"generation {gen}")
+        assert report["source"] == "kb"
+        assert report["input_converted_to"] == (None if gen == 1 else ["ds", "eucm", "ucm", "kb"][gen - 2])
+        blob = converted_lensinfo(blob, model, report)
+        assert decode(blob).converted.model == target
+    assert len(blob) - len(blob0) < 64
+
+
+def test_a_pinhole_generation_does_not_narrow_later_ones(fisheye_200):
+    """RadTan from the wide lens is valid over a narrow field of view only; converting that
+    file on to KB still covers the whole original lens."""
+    from ds_msp.adapt import converted_lensinfo
+    from ds_msp.io.lensinfo import decode
+
+    *_, blob0, _ = fisheye_200
+    rt, r = convert_from_lensinfo(blob0, "radtan")
+    blob = converted_lensinfo(blob0, rt, r)
+    c = decode(blob).converted
+    assert c.model == "radtan" and c.max_fov_deg == r["max_fov_deg"] < 180
+    kb, r2 = convert_from_lensinfo(blob, "kb")
+    assert r2["n_left_out"] == 0 and r2["fit_reach_deg"] == r2["reach_deg"] > 90
+
+
+def test_cli_writes_the_converted_lens_and_converts_it_again(fisheye_200, tmp_path, capsys):
+    from ds_msp.cli import run
+    from ds_msp.io.lens_png import decode_png
+    from ds_msp.io.lensinfo import decode
+
+    *_, blob0, _ = fisheye_200
+    src = tmp_path / "lens.dsl"
+    src.write_bytes(blob0)
+    dsl, png = tmp_path / "ds.dsl", tmp_path / "ds.png"
+    assert run(["convert", "--lensinfo", str(src), "--to", "ds", "--dsl", str(dsl), "--png", str(png)]) == 0
+    assert decode(dsl.read_bytes()).converted.model == "ds"
+    assert decode_png(png.read_bytes()) == dsl.read_bytes()
+    capsys.readouterr()
+    assert run(["convert", "--lensinfo", str(png), "--to", "eucm"]) == 0
+    assert "converting from the original kb calibration" in capsys.readouterr().out

@@ -11,11 +11,22 @@ and in-sample / held-out splits (3 view selections, 174 runs), the result is wit
 +0.52%, median about -1.7%) of a direct DS-MSP calibration of the target, at 1024 bytes. No
 images, corner lists or logs.
 
-Binary layout (little-endian), version 1::
+Binary layout (little-endian), version 2::
 
     "DSLI" | version u8 | name_len u8 | model name (ascii) | n_params u8 | params f32[n]
     | width u16 | height u16 | nx u8 | ny u8 | board x coords f16[nx] | board y coords f16[ny]
-    | robust_scale f16 | K u16 | pose lo f16[6] | pose hi f16[6] | bit-packed views | CRC32
+    | robust_scale f16 | K u16 | pose lo f16[6] | pose hi f16[6]
+    | origin u8 [ | converted block ] | bit-packed views | CRC32
+
+``origin`` is 0 for a calibration and 1 for a conversion. A conversion keeps the calibration
+it came from unchanged (model, parameters, views, noise) and adds the converted lens::
+
+    converted block = name_len u8 | model name | n_params u8 | params f32[n]
+                      | fit RMS px f16 | valid field of view deg f16 (0 = all) | fit reach deg f16
+
+so converting a converted file again always starts from the original calibration: any number
+of generations gives what one conversion of the original gives. Version 1 (no ``origin``) is
+still read, as a calibration.
 
 Board corners are the planar lattice ``(x_i, y_j, 0)`` (checkerboard, ChArUco and AprilGrid
 corners all lie on one). Each view, bit-packed LSB first: pose (rvec, tvec) 6 x 8 bits in
@@ -43,7 +54,8 @@ from ..core.robust import mad_scale
 from ..models.registry import canonical_name, model_class
 
 MAGIC = b"DSLI"
-VERSION = 1
+VERSION = 2
+READABLE_VERSIONS = (1, 2)
 DEFAULT_LIMIT = 1024  #: bytes; met +1% on every measured case (1280 B: worst +0.34%)
 POSE_BITS = 8
 WEIGHT_BITS = 4
@@ -102,8 +114,25 @@ def transform(X: np.ndarray, pose: np.ndarray) -> np.ndarray:
 
 # ---------------------------------------------------------------------------- container
 @dataclass
+class Conversion:
+    """The converted lens a conversion's ``lensinfo`` carries next to the original calibration."""
+
+    model: str
+    params: np.ndarray
+    fit_rms_px: float  #: RMS of the converted lens on the original's rendered corners
+    max_fov_deg: Optional[float]  #: full field of view it is valid for; ``None`` = all the data
+    fit_reach_deg: float  #: how far off axis the fitted corners reach
+
+    def camera_model(self) -> CameraModel:
+        return model_class(self.model).from_params(np.asarray(self.params, float))
+
+
+@dataclass
 class LensInfo:
-    """Decoded ``lensinfo``: the source lens and its representative board views."""
+    """Decoded ``lensinfo``: the source lens and its representative board views.
+
+    ``model``/``params`` are always the original calibration's, and so is every view; a file
+    written by a conversion also holds ``converted``, the lens it was converted to."""
 
     model: str
     params: np.ndarray
@@ -117,9 +146,15 @@ class LensInfo:
     robust_scale: float = 0.0  #: inlier corner noise sigma, px (:func:`residual_scale`); 0 = unknown
     n_bytes: int = 0
     extra: dict = field(default_factory=dict)
+    converted: Optional[Conversion] = None
 
     def source_model(self) -> CameraModel:
+        """The original calibration's lens (also for a converted file)."""
         return model_class(self.model).from_params(np.asarray(self.params, float))
+
+    def lens_model(self) -> CameraModel:
+        """The lens this file presents: the converted one when there is one, else the original."""
+        return self.converted.camera_model() if self.converted else self.source_model()
 
     def board_points(self) -> np.ndarray:
         """Lattice corners (nx*ny, 3), index ``i*ny + j`` for ``(xs[i], ys[j])``."""
@@ -328,9 +363,48 @@ def encode(info: LensInfo) -> bytes:
     b += struct.pack("<B", len(pr)) + pr.tobytes() + struct.pack("<HHBB", W, H, nx, ny)
     b += np.asarray(info.xs, "<f2").tobytes() + np.asarray(info.ys, "<f2").tobytes()
     b += struct.pack("<eH", float(info.robust_scale), len(A))
-    b += np.r_[lo16, hi16].astype("<f2").tobytes() + bw.bytes()
+    b += np.r_[lo16, hi16].astype("<f2").tobytes() + _origin_block(info.converted) + bw.bytes()
     b += struct.pack("<I", zlib.crc32(bytes(b)))
     return bytes(b)
+
+
+def _origin_block(c: Optional[Conversion]) -> bytes:
+    if c is None:
+        return b"\x00"
+    name = canonical_name(c.model).encode("ascii")
+    pr = np.asarray(c.params, np.float32)
+    fov = 0.0 if c.max_fov_deg is None else float(c.max_fov_deg)
+    return (b"\x01" + struct.pack("<B", len(name)) + name + struct.pack("<B", len(pr)) + pr.tobytes()
+            + struct.pack("<eee", float(c.fit_rms_px), fov, float(c.fit_reach_deg)))
+
+
+def _read_origin(b: bytes, o: int) -> Tuple[Optional[Conversion], int]:
+    (origin,) = struct.unpack_from("<B", b, o)
+    o += 1
+    if origin == 0:
+        return None, o
+    if origin != 1:
+        raise ValueError(f"unknown lensinfo origin {origin}")
+    (nl,) = struct.unpack_from("<B", b, o)
+    name = b[o + 1 : o + 1 + nl].decode("ascii")
+    o += 1 + nl
+    (npar,) = struct.unpack_from("<B", b, o)
+    pr = np.frombuffer(b, "<f4", npar, o + 1).astype(float)
+    o += 1 + 4 * npar
+    rms, fov, reach = struct.unpack_from("<eee", b, o)
+    return Conversion(name, pr, float(rms), None if fov == 0 else float(fov), float(reach)), o + 6
+
+
+def with_conversion(info: LensInfo, model: CameraModel, *, fit_rms_px: float,
+                    max_fov_deg: Optional[float], fit_reach_deg: float) -> bytes:
+    """The payload of ``info``'s original calibration plus ``model`` as the converted lens.
+    Any conversion ``info`` already held is replaced: the original is all a later conversion
+    needs, so only the latest is kept."""
+    out = LensInfo(info.model, info.params, info.width, info.height, info.xs, info.ys, info.poses,
+                   info.weights, info.masks, info.robust_scale, extra=dict(info.extra),
+                   converted=Conversion(canonical_name(model.name), np.asarray(model.params, float),
+                                        fit_rms_px, max_fov_deg, fit_reach_deg))
+    return encode(out)
 
 
 def is_lensinfo(b: bytes) -> bool:
@@ -346,7 +420,7 @@ def decode(b: bytes) -> LensInfo:
         raise ValueError("lensinfo payload is corrupt (CRC32 mismatch)")
     ver, nl = struct.unpack_from("<BB", b, 4)
     o = 6
-    if ver != VERSION:
+    if ver not in READABLE_VERSIONS:
         raise ValueError(f"unsupported lensinfo version {ver}")
     name = b[o : o + nl].decode("ascii")
     o += nl
@@ -364,6 +438,9 @@ def decode(b: bytes) -> LensInfo:
     o += 4
     r = np.frombuffer(b, "<f2", 12, o).astype(float)
     o += 24
+    converted = None
+    if ver >= 2:
+        converted, o = _read_origin(b, o)
     lo, hi = r[:6], r[6:]
     span = np.maximum(hi - lo, 1e-6)
     top = (1 << POSE_BITS) - 1
@@ -398,6 +475,7 @@ def decode(b: bytes) -> LensInfo:
         M.append(m)
     info.poses, info.weights, info.masks = np.asarray(P), np.asarray(Wt), np.asarray(M, bool)
     info.extra = {"pose_lo": r[:6].astype(np.float16), "pose_hi": r[6:].astype(np.float16)}
+    info.converted = converted
     return info
 
 

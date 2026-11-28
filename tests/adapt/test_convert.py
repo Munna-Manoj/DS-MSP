@@ -109,3 +109,13 @@ def test_converter_is_decoupled_from_concrete_models():
 
 # Traceability: links this suite to the requirement(s) it verifies.
 pytestmark = pytest.mark.req("FR-ADAPT-001")
+
+
+@pytest.mark.req("FR-ADAPT-003")
+def test_pinhole_target_never_fits_rays_it_cannot_image():
+    """Regression: the default profile fitted rays beyond 90 deg into RadTan."""
+    from ds_msp.models.kb import KannalaBrandtModel
+    f = 640 / np.radians(100)                       # the default disk (radius 640) reaches 100 deg
+    src = KannalaBrandtModel(f, f, 640, 480, 0.02, -0.01, 0.003, -0.0005)
+    _, rep = convert(src, RadTanModel, width=1280, height=960)
+    assert rep["n_fit_beyond_90deg"] == 0

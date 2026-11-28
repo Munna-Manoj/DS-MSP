@@ -39,6 +39,9 @@ from .sampling import incidence_deg, sample_image_grid, sample_incidence_rings
 # dispersed across restarts.
 _INTRINSIC_NAMES = frozenset({"fx", "fy", "cx", "cy"})
 
+#: A fit whose RMS exceeds this fraction of the image diagonal is not a fit.
+SANE_FIT_FRACTION = 0.25
+
 
 # Fractions of each finite bound span used for the deterministic shape sweep.
 _SWEEP_FRACS = (0.2, 0.5, 0.8)
@@ -197,8 +200,8 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
         keep = np.asarray(valid, bool) & np.all(np.isfinite(rays), axis=1)
     else:
         raise ValueError(f"sampling must be 'pixel' or 'incidence', got {sampling!r}")
-    if domain == "forward":
-        keep &= rays[:, 2] > 1e-6
+    if domain == "forward" or getattr(target_cls, "perspective", False):
+        keep &= rays[:, 2] > 1e-6                   # a pinhole target has no image here
     if max_fov_deg is not None:
         keep &= incidence_deg(rays) <= (max_fov_deg / 2.0)
     if region == "disk":
@@ -295,12 +298,12 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
     # fit by construction, regardless of what the optimizer reports.
     diag = float(np.hypot(width, height))
     rms = report["rms_px"]
-    sane_fit = np.isfinite(rms) and rms < 0.25 * diag
+    sane_fit = np.isfinite(rms) and rms < SANE_FIT_FRACTION * diag
     report["converged"] = bool(best_success) and sane_fit
     if best_success and not sane_fit:
         report["convergence_warning"] = (
             f"optimizer reported success but rms_px={rms:.3g} is not a physically "
-            f"plausible fit (>{0.25 * diag:.0f}px, 25% of the {diag:.0f}px image diagonal) "
+            f"plausible fit (>{SANE_FIT_FRACTION * diag:.0f}px, 25% of the {diag:.0f}px image diagonal) "
             f"-- {target_cls.name} likely cannot represent {source.name}'s FOV over this "
             f"image region. Set max_fov_deg to restrict the fit to a representable range."
         )

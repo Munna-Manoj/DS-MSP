@@ -1,8 +1,9 @@
 """``lens.png``: a ``lensinfo`` payload drawn as a picture of where the calibration saw the board.
 
 The picture is the stored board views rendered through the source lens, over rings of constant
-incidence angle, coloured by each view's weight. It is computed from the payload alone, so it
-shows exactly what a conversion (:func:`ds_msp.adapt.convert_from_lensinfo`) will use.
+incidence angle, coloured by how far off the optical axis each view sits and brightened by its
+weight. It is computed from the payload alone, so it shows exactly what a conversion
+(:func:`ds_msp.adapt.convert_from_lensinfo`) will use.
 
 The payload (:mod:`ds_msp.io.lensinfo`, CRC-protected) is carried in one of two ways:
 
@@ -30,6 +31,7 @@ from typing import Dict, Optional, Tuple
 import cv2
 import numpy as np
 
+from ..models.registry import PERSPECTIVE_MODELS
 from .lensinfo import decode, is_lensinfo, rodrigues
 
 CHUNK = b"dsLi"      # ancillary, private, safe-to-copy
@@ -117,8 +119,11 @@ class _Parts:
 
     def __init__(self):
         self.parts: Dict[int, Tuple[int, int, bytes]] = {}
+        self.seen = False                               # any lensinfo code, readable or not
 
     def take(self, t: str) -> None:
+        if t and t.startswith("DSL"):
+            self.seen = True
         if t and t.startswith("DSL") and len(t) > 7 and t[3].isdigit() and t[4].isdigit():
             try:
                 self.parts[int(t[3])] = (int(t[4]), int(t[5:7], 16), _b32(t[7:]))
@@ -161,10 +166,10 @@ def _scan_tiles(det, im: np.ndarray, found: _Parts) -> None:
                 return
 
 
-def _from_qr(img: np.ndarray) -> Optional[bytes]:
+def _from_qr(img: np.ndarray, found: Optional[_Parts] = None) -> Optional[bytes]:
     g = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     det = cv2.QRCodeDetector()
-    found = _Parts()
+    found = _Parts() if found is None else found
     h0, w0 = g.shape
     base = 5.0 * 61 / (0.17 * w0)                     # ~5 px per module (codes span ~17% of width)
     for scale in (1.0, base, base * 1.3, base * 0.8, 2.0, 1.5, 0.5):
@@ -186,15 +191,22 @@ def _from_qr(img: np.ndarray) -> Optional[bytes]:
 
 
 # ------------------------------------------------------------------ art
+# The part of the turbo colour map the views are drawn in: indigo-blue to yellow-green. The red
+# end is left out; it turned a wide-reaching calibration into a wall of orange.
+ART_RANGE = (0.06, 0.55)
+
+
 def _turbo() -> np.ndarray:
     ramp = np.uint8(np.linspace(0, 255, 256))[:, None]
     return cv2.applyColorMap(ramp, cv2.COLORMAP_TURBO)[:, 0]
 
 
-def _draw_art(info: dict, src_m, size: int) -> np.ndarray:
+def _draw_art(info: dict, src_m, size: int, max_angle_deg: float = 180.0) -> np.ndarray:
     """The square art: incidence rings and azimuth spokes through the lens, the sensor outline,
-    and every stored board view (grid lines + detected corners), coloured by weight, with a soft
-    glow. Drawn with 4-bit sub-pixel coordinates and anti-aliasing."""
+    and every stored board view (grid lines + detected corners), coloured by its mean incidence
+    angle (blue to yellow, normalised to the widest view) and brightened by its weight, with a soft
+    glow. Drawn with 4-bit sub-pixel coordinates and anti-aliasing. ``max_angle_deg`` limits the
+    rings and corners to the angle off axis the lens is valid for (a converted pinhole lens)."""
     W, H = info["W"], info["H"]
     img = np.zeros((size, size, 3), np.uint8)
     img[:] = INK
@@ -215,52 +227,85 @@ def _draw_art(info: dict, src_m, size: int) -> np.ndarray:
         th, ph = np.broadcast_arrays(np.asarray(th, float), np.asarray(ph, float))
         return np.c_[np.sin(th) * np.cos(ph), np.sin(th) * np.sin(ph), np.cos(th)]
 
+    cos_lim = np.cos(np.radians(min(max_angle_deg, 180.0)))
+
     def through(X):
+        """Project, leaving out rays beyond ``max_angle_deg`` (a polyline breaks there)."""
         uv, v = src_m.project(X)
-        return np.where(np.asarray(v, bool)[:, None], uv, np.nan)
+        cz = X[:, 2] / np.maximum(np.linalg.norm(X, axis=1), 1e-12)
+        keep = np.asarray(v, bool) & (cz >= cos_lim - 1e-12)
+        return np.where(keep[:, None], uv, np.nan)
 
     # incidence rings every 15 deg (brighter every 90 deg), azimuth spokes every 30 deg
     ph = np.linspace(0, 2 * np.pi, 721)
     for deg in range(15, 181, 15):
+        if deg > max_angle_deg:
+            break
         major = deg % 90 == 0
         poly(img, through(rays(np.radians(deg), ph)), (190, 160, 110) if major else (120, 96, 70),
              2 if major else 1)
-    th = np.linspace(0, np.pi, 361)
+    th = np.linspace(0, np.radians(min(max_angle_deg, 180.0)), 361)
     for deg in range(0, 360, 30):
         poly(img, through(rays(th, np.radians(deg))), (70, 56, 44))
     corners = to(np.array([[0.0, 0.0], [W, H]])) // 16
     cv2.rectangle(img, tuple(int(v) for v in corners[0]), tuple(int(v) for v in corners[1]),
                   (150, 130, 110), 1, cv2.LINE_AA)
 
-    # board views from the payload, light ones first so the heavy ones sit on top
-    views = info["views"]
+    # board views from the payload: colour is how far off the optical axis the view's detected
+    # corners sit (the cool part of turbo, ART_RANGE: blue at the centre to yellow at the widest
+    # view), brightness is its weight; light views
+    # first so the heavy ones sit on top
+    def within(p, m):
+        """The view's corners within ``max_angle_deg`` of the optical axis."""
+        Xc = info["board"] @ rodrigues(np.asarray(p[:3], float)).T + np.asarray(p[3:], float)
+        cz = Xc[:, 2] / np.maximum(np.linalg.norm(Xc, axis=1), 1e-12)
+        return np.asarray(m, bool) & (np.degrees(np.arccos(np.clip(cz, -1, 1))) <= max_angle_deg)
+
+    views = [(p, w, within(p, m)) for p, w, m in info["views"]]
+    views = [v for v in views if v[2].sum() >= 2] or info["views"]
     ws = np.array([v[1] for v in views])
+    inc = []
+    for p, _w, m in views:
+        Xc = info["board"][m] @ rodrigues(np.asarray(p[:3], float)).T + np.asarray(p[3:], float)
+        cz = Xc[:, 2] / np.maximum(np.linalg.norm(Xc, axis=1), 1e-12)
+        inc.append(float(np.degrees(np.arccos(np.clip(cz, -1, 1))).mean()) if len(Xc) else 0.0)
+    inc = np.asarray(inc)
+    span = max(float(inc.max()), 1e-9) if len(inc) else 1.0
     cmap = _turbo()
     xs, ys = info["xs"], info["ys"]
-    t = np.linspace(0, 1, 40)
-    lines = ([np.c_[np.full(40, a), ys[0] + t * (ys[-1] - ys[0]), np.zeros(40)] for a in xs]
-             + [np.c_[xs[0] + t * (xs[-1] - xs[0]), np.full(40, a), np.zeros(40)] for a in ys])
+    t = np.linspace(0, 1, 120)
+    lines = ([np.c_[np.full(len(t), a), ys[0] + t * (ys[-1] - ys[0]), np.zeros(len(t))] for a in xs]
+             + [np.c_[xs[0] + t * (xs[-1] - xs[0]), np.full(len(t), a), np.zeros(len(t))] for a in ys])
     over = np.zeros_like(img)
-    for (p, _w, m), wi in sorted(zip(views, ws), key=lambda a: a[1]):
-        col = tuple(int(c) for c in cmap[int(np.clip(wi / ws.max(), 0, 1) * 255)])
+    for (p, _w, m), wi, ai in sorted(zip(views, ws, inc), key=lambda a: a[1]):
+        lit = 0.45 + 0.55 * float(np.clip(wi / ws.max(), 0, 1))
+        lo, hi = ART_RANGE
+        col = tuple(int(c * lit) for c in cmap[int((lo + (hi - lo) * np.clip(ai / span, 0, 1)) * 255)])
         Rm = rodrigues(np.asarray(p[:3], float))
         tv = np.asarray(p[3:], float)
         for Xl in lines:
             poly(over, through(Xl @ Rm.T + tv), col)
         uv = through(info["board"][m] @ Rm.T + tv)
         for u in uv[np.all(np.isfinite(uv), 1)]:
-            cv2.circle(over, tuple(int(v) for v in to(u[None])[0]), 2 * 16, col, -1, cv2.LINE_AA, 4)
+            cv2.circle(over, tuple(int(v) for v in to(u[None])[0]), 24, col, -1, cv2.LINE_AA, 4)
     glow = cv2.GaussianBlur(over, (0, 0), sigmaX=size / 300)
-    img = cv2.addWeighted(img, 1.0, glow, 0.55, 0)
+    img = cv2.addWeighted(img, 1.0, glow, 0.2, 0)
     return cv2.addWeighted(img, 1.0, over, 0.85, 0)
 
 
 def _caption(img: np.ndarray, info: dict, y: int) -> None:
     W, H = info["W"], info["H"]
-    pr = ", ".join(f"{v:.4g}" for v in info["params"])
-    head = (f"DS-MSP lensinfo  {info['model'].upper()}  {W}x{H}  {len(info['views'])} views  "
+    c = info.get("converted")
+    model = (c.model if c else info["model"]).upper()
+    pr = ", ".join(f"{v:.4g}" for v in (c.params if c else info["params"]))
+    head = (f"DS-MSP lensinfo  {model}  {W}x{H}  {len(info['views'])} views  "
             f"{len(info['_blob'])} B")
-    for i, txt in enumerate((head, f"[{pr}]")):
+    lines = [head, f"[{pr}]"]
+    if c:
+        fov = "all its data" if c.max_fov_deg is None else f"{c.max_fov_deg:g} deg field of view"
+        lines.append(f"converted from {info['model'].upper()}: {c.fit_rms_px:.3g} px over {fov}")
+        y -= 24
+    for i, txt in enumerate(lines):
         cv2.putText(img, txt, (24, y + i * 24), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (200, 185, 165),
                     1, cv2.LINE_AA)
 
@@ -305,8 +350,18 @@ def _add_qr_bands(art: np.ndarray, blob: bytes) -> np.ndarray:
 def _info_dict(blob: bytes):
     li = decode(blob)
     info = {"W": li.width, "H": li.height, "views": li.views(), "board": li.board_points(),
-            "xs": li.xs, "ys": li.ys, "params": li.params, "model": li.model, "_blob": blob}
-    return info, li.source_model()
+            "xs": li.xs, "ys": li.ys, "params": li.params, "model": li.model, "_blob": blob,
+            "converted": li.converted}
+    return info, li.lens_model()
+
+
+def _valid_angle(c) -> float:
+    """How far off axis (deg) a file's lens may be drawn: all of it for a calibration; for a
+    conversion, half its valid field of view, and below 90 deg for a pinhole model."""
+    if c is None:
+        return 180.0
+    limit = 180.0 if c.max_fov_deg is None else c.max_fov_deg / 2.0
+    return min(limit, 89.0) if c.model in PERSPECTIVE_MODELS else limit
 
 
 def render(blob: bytes, *, size: int = 1200, qr: bool = False) -> np.ndarray:
@@ -317,7 +372,7 @@ def render(blob: bytes, *, size: int = 1200, qr: bool = False) -> np.ndarray:
     info, src_m = _info_dict(blob)
     if qr:
         size = max(size, 1800)
-    art = _draw_art(info, src_m, size)
+    art = _draw_art(info, src_m, size, _valid_angle(info["converted"]))
     _caption(art, info, size - 40)
     return _add_qr_bands(art, blob) if qr else art
 
@@ -356,7 +411,12 @@ def decode_png(data) -> bytes:
 
 def decode_image(img: np.ndarray) -> bytes:
     """Payload bytes from an already-loaded image (e.g. a screenshot), via its QR codes."""
-    b = _from_qr(img)
+    found = _Parts()
+    b = _from_qr(img, found)
     if b is not None and is_lensinfo(b):
         return b
+    if found.seen:
+        raise ValueError("this picture has lensinfo QR codes, but they do not make up a payload this "
+                         "version can read: they are from an older lensinfo format, or too few of "
+                         "them could be read. Open the original lensinfo.dsl or lens.png instead")
     raise ValueError(f"no valid lensinfo payload in this image: {NO_QR_HINT}")
