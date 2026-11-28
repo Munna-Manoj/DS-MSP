@@ -186,3 +186,29 @@ def test_a_fit_the_converter_refuses_is_an_error_with_its_reason(tmp_path):
     blob = _lens_blob(n_views=12)
     with pytest.raises(lp.LensprintError, match="^radtan did not fit this lens$"):
         lp.convert(blob, "radtan", python=str(fake))
+
+
+def test_a_converted_lens_downloads_opens_and_converts_from_the_original(studio):
+    """Converting returns the converted lens as a lensinfo. Opened again it presents the
+    converted lens and names the calibration it came from, and converting it again gives what
+    converting the original gives."""
+    _run, blob, c = studio
+    key = c.post("/api/lensinfo/open", content=blob, headers=RAW).json()["key"]
+    doc = c.post("/api/lensinfo/convert", json={"key": key, "target": "eucm"}, headers=SEND).json()
+    lens = doc["lens"]
+    assert lens["model"] == "eucm" and lens["source_model"] == "kb" and lens["converted"]
+    assert lens["params"] == pytest.approx(doc["params"], rel=1e-6)
+    made = c.get("/api/lensinfo/file", params={"key": lens["key"]}).content
+    assert decode(made).converted.model == "eucm" and decode(made).model == "kb"
+    png = c.get("/api/lensinfo/picture", params={"key": lens["key"]})
+    assert png.status_code == 200 and png.content[:8] == b"\x89PNG\r\n\x1a\n"
+    again = c.post("/api/lensinfo/open", content=made, headers=RAW).json()
+    assert again["model"] == "eucm" and again["source_model"] == "kb"
+    via_converted = c.post("/api/lensinfo/convert", json={"key": again["key"], "target": "ds"},
+                           headers=SEND).json()
+    via_original = c.post("/api/lensinfo/convert", json={"key": key, "target": "ds"},
+                          headers=SEND).json()
+    assert via_converted["params"] == via_original["params"]
+    assert via_converted["report"]["input_converted_to"] == "eucm"
+    js = c.get("/api/lensinfo/converted", params={"result": doc["result"], "format": "json"})
+    assert "lens" not in json.loads(js.content)

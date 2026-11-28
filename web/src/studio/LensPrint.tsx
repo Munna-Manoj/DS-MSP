@@ -61,13 +61,24 @@ export function Print({ src, alt }: { src: string; alt: string }) {
 /** What the file holds, said in one breath. */
 function Facts({ p }: { p: LensPrint }) {
   const corners = p.n_corners.toLocaleString();
+  const c = p.converted;
   return (
+    <>
+    {c && (
+      <p className="text-[15px] leading-relaxed max-w-[60ch]">
+        Converted from a {modelName(p.source_model)} calibration: it fits that calibration's views to{" "}
+        <span className="font-semibold tnum">{c.fit_rms_px.toFixed(2)} px</span>
+        {c.max_fov_deg != null ? <> over a {c.max_fov_deg}° field of view</> : <> over all of them</>}.
+        Converting this file again starts from the original {modelName(p.source_model)} calibration.
+      </p>
+    )}
     <p className="text-[15px] leading-relaxed text-s-muted max-w-[60ch]">
       {p.n_views} board views and {corners} detected corners, reaching {p.reach_deg}° off the optical axis
       on a {p.width} × {p.height} image.
       {p.noise_px != null && <> The calibration's corner noise was {p.noise_px.toFixed(2)} px.</>}
       {" "}The whole file is {p.bytes.toLocaleString()} bytes.
     </p>
+    </>
   );
 }
 
@@ -77,8 +88,10 @@ const LINK = "inline-flex items-center rounded-lg px-3.5 min-h-10 text-[15px] fo
 
 /** A lens fingerprint in full: print, identity, downloads and conversion. ``pictureSrc`` is the
  * calibration's own lens.png when there is one; otherwise the picture is drawn from the bytes. */
-export function LensPrintView({ print, pictureSrc, dslHref, title }: {
+export function LensPrintView({ print, pictureSrc, dslHref, title, onOpen }: {
   print: LensPrint; pictureSrc?: string | null; dslHref?: string; title?: string;
+  /** Show a converted lens in place of this one (the Convert page). */
+  onOpen?: (p: LensPrint) => void;
 }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-start min-w-0">
@@ -103,7 +116,7 @@ export function LensPrintView({ print, pictureSrc, dslHref, title }: {
             opens here. The plain lens.png keeps its data only in the file itself.
           </Note>
         </div>
-        <ConvertPanel print={print} />
+        <ConvertPanel print={print} onOpen={onOpen} />
       </div>
     </div>
   );
@@ -115,7 +128,7 @@ const fovLabel = (v: number | null) => (v == null ? "All it can image" : `${v}°
 /** What to know before converting: a pinhole model cannot image the edge of a fisheye, and a
  * fisheye model fitted from a pinhole calibration only covers what that calibration saw. */
 function BeforeConvert({ print, target }: { print: LensPrint; target: LensTarget }) {
-  const fromPinhole = print.model === "radtan";
+  const fromPinhole = print.source_model === "radtan";
   if (target.perspective && !fromPinhole) {
     return (
       <Callout tone={print.reach_deg >= 60 ? "warn" : "info"} title={`${SHORT[target.name] ?? target.name} is a pinhole model`}>
@@ -182,8 +195,9 @@ function FovTable({ rows, used, busy, diag, onUse }: {
 
 /** The result of a conversion: how well it fits and, when corners were left out, where the
  * model stops being valid. */
-function Result({ done, sweep, busy, onUse }: {
+function Result({ done, sweep, busy, onUse, onOpen }: {
   done: Converted; sweep: FovRow[] | null; busy: boolean; onUse: (fov: number) => void;
+  onOpen?: (p: LensPrint) => void;
 }) {
   const r = done.report;
   const limited = r.n_left_out > 0;
@@ -213,12 +227,27 @@ function Result({ done, sweep, busy, onUse }: {
         <a className={LINK} href={api.convertedUrl(done.result, "yaml")} download>Download Kalibr camchain</a>
         <a className={LINK} href={api.convertedUrl(done.result, "json")} download>Download JSON</a>
       </div>
+      <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 items-center rounded-lg border border-s-rule bg-s-surface p-3">
+        <img src={api.lensPictureUrl(done.lens.key)} alt={`The converted ${modelName(done.model)} lens`}
+          className="size-[6.5rem] rounded-md bg-[var(--s-viewport)] object-contain" />
+        <div className="grid gap-2 min-w-0">
+          <div className="text-[14px] text-s-muted">
+            The converted lens as its own lensinfo file ({done.lens.bytes.toLocaleString()} bytes). It keeps the
+            original {modelName(done.source_model)} calibration, so converting it again starts from that.
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a className={LINK} href={api.lensFileUrl(done.lens.key)} download>Download lensinfo.dsl</a>
+            <a className={LINK} href={api.lensPictureUrl(done.lens.key, false, true)} download>Download lens.png</a>
+            {onOpen && <Button onClick={() => onOpen(done.lens)}>Open this lens</Button>}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
 /** Convert this lens to another model with `ds-msp convert`, and download the result. */
-export function ConvertPanel({ print }: { print: LensPrint }) {
+export function ConvertPanel({ print, onOpen }: { print: LensPrint; onOpen?: (p: LensPrint) => void }) {
   const [targets, setTargets] = useState<LensTarget[] | null>(null);
   const [allowed, setAllowed] = useState(true);
   const [target, setTarget] = useState("");
@@ -265,7 +294,7 @@ export function ConvertPanel({ print }: { print: LensPrint }) {
         ? <div><Button kind="primary" busy={busy} disabled={!target} onClick={() => run()}>Convert to {modelName(target)}</Button></div>
         : <Note>This Studio is read-only, so it does not run conversions. Run the command below instead.</Note>}
       {error && <Callout tone="bad" title={`${modelName(target)} did not fit this lens`}>{error}</Callout>}
-      {done && <Result done={done} sweep={sweep} busy={busy} onUse={(f) => run(f)} />}
+      {done && <Result done={done} sweep={sweep} busy={busy} onUse={(f) => run(f)} onOpen={onOpen} />}
       <div className="grid gap-1">
         <div className="text-[14px] text-s-muted">The same conversion from a terminal</div>
         <code className="block overflow-x-auto whitespace-nowrap rounded-md bg-s-surface border border-s-rule px-3 py-2 text-[13px] font-studio-mono">

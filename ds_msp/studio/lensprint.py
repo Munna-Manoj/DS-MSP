@@ -85,12 +85,23 @@ def summary(blob: bytes) -> Dict[str, Any]:
             c = Xc[:, 2] / np.linalg.norm(Xc, axis=1)
             reach = max(reach, float(np.degrees(np.arccos(np.clip(c, -1.0, 1.0))).max()))
     name = canonical_name(info.model)
+    lens = info.lens_model()
+    c = info.converted
     return {
         "key": key_of(blob),
         "bytes": len(blob),
-        "model": name,
-        "param_names": list(model_class(name).param_names),
-        "params": [float(v) for v in src.params],
+        # the lens the file presents (the converted one, for a conversion)
+        "model": canonical_name(lens.name),
+        "param_names": list(type(lens).param_names),
+        "params": [float(v) for v in lens.params],
+        # the calibration every conversion starts from
+        "source_model": name,
+        "source_params": [float(v) for v in src.params],
+        "converted": None if c is None else {
+            "fit_rms_px": float(c.fit_rms_px),
+            "max_fov_deg": c.max_fov_deg,
+            "fit_reach_deg": float(c.fit_reach_deg),
+        },
         "width": int(info.width),
         "height": int(info.height),
         "n_views": int(len(info.poses)),
@@ -183,7 +194,9 @@ def convert(blob: bytes, target: str, *, max_fov_deg: Optional[float] = None,
     name, its parameters with their names, the image size and the conversion report.
     ``max_fov_deg`` fits only the corners within that full field of view; by default a pinhole
     target gets the widest one it fits within 1 px. A fit the converter does not stand behind
-    raises :class:`LensprintError` with the converter's own reason."""
+    raises :class:`LensprintError` with the converter's own reason. ``_lensinfo`` is the converted
+    lens as a lensinfo payload (the original calibration plus the converted lens).
+    """
     if max_fov_deg is not None and not (10.0 <= float(max_fov_deg) <= 360.0):
         raise LensprintError("The field of view must be between 10 and 360 degrees.")
     try:
@@ -197,7 +210,8 @@ def convert(blob: bytes, target: str, *, max_fov_deg: Optional[float] = None,
         cmd = [python or sys.executable, "-m", "ds_msp.cli", "convert", "--lensinfo", str(src),
                "--to", name, "--output", str(out)]
         fov = [] if max_fov_deg is None else ["--max-fov", f"{float(max_fov_deg):g}"]
-        cmd += fov
+        dsl = Path(tmp) / "converted.dsl"
+        cmd += fov + ["--dsl", str(dsl)]
         try:
             done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -209,6 +223,7 @@ def convert(blob: bytes, target: str, *, max_fov_deg: Optional[float] = None,
             tail = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["no output"]
             raise LensprintError(f"ds-msp convert failed: {tail[0]}")
         doc = json.loads(out.read_text())
+        doc["_lensinfo"] = dsl.read_bytes()
     doc["param_names"] = list(cls.param_names)
     doc["command"] = ["ds-msp", "convert", "--lensinfo", "lensinfo.dsl", "--to", name,
                       *fov, "--output", f"{name}.json"]
@@ -219,7 +234,7 @@ def converted_file(doc: Dict[str, Any], fmt: str) -> tuple:
     """``(bytes, file name, media type)`` of a conversion result as JSON or a Kalibr camchain."""
     name = doc["model"]
     if fmt == "json":
-        body = {k: v for k, v in doc.items() if k != "command"}
+        body = {k: v for k, v in doc.items() if k not in ("command", "lens") and not k.startswith("_")}
         return json.dumps(body, indent=2).encode(), f"{name}.json", "application/json"
     if fmt == "yaml":
         from ..io.kalibr import save_kalibr

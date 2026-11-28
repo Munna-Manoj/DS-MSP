@@ -585,7 +585,12 @@ export interface LiveStatus {
 
 /** A lens fingerprint: what a lensinfo export holds (ds_msp.studio.lensprint.summary). */
 export interface LensPrint {
-  key: string; bytes: number; model: string; param_names: string[]; params: number[];
+  key: string; bytes: number;
+  /** The lens the file presents: the converted one, for a file a conversion wrote. */
+  model: string; param_names: string[]; params: number[];
+  /** The calibration every conversion starts from. */
+  source_model: string; source_params: number[];
+  converted: { fit_rms_px: number; max_fov_deg: number | null; fit_reach_deg: number } | null;
   width: number; height: number; n_views: number; n_corners: number; board: [number, number];
   noise_px: number | null; reach_deg: number;
 }
@@ -606,6 +611,8 @@ export interface ConvertReport {
 export interface Converted {
   model: string; source_model: string; params: number[]; param_names: string[];
   width: number; height: number; result: string; command: string[]; report: ConvertReport;
+  /** The converted lens as a lensinfo (the original calibration plus the converted lens). */
+  lens: LensPrint;
 }
 
 async function parse<T>(res: Response): Promise<T> {

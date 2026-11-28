@@ -48,7 +48,8 @@ export function ConvertPage() {
 
       {print ? (
         <div className="grid gap-4">
-          <LensPrintView print={print} title={name} />
+          <LensPrintView print={print} title={name}
+            onOpen={(p) => { setPrint(p); setName(`Converted to ${p.model}`); window.scrollTo({ top: 0 }); }} />
           <div><Button onClick={() => { setPrint(null); setError(null); }}>Open another lens</Button></div>
         </div>
       ) : (

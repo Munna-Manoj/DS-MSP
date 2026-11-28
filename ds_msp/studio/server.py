@@ -860,6 +860,9 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             doc = lp.convert(blob, str(body.get("target") or ""), max_fov_deg=fov)
         except lp.LensprintError as exc:
             return JSONResponse({"detail": str(exc)}, status_code=422)
+        made = doc.pop("_lensinfo")
+        doc["lens"] = lp.summary(made)
+        payloads.put(doc["lens"]["key"], made)
         doc["result"] = conversions.put(lp.key_of(blob + doc["model"].encode()), doc)
         return doc
 
