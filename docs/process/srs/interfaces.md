@@ -19,7 +19,7 @@
 | IFC-10 | Isaac Sim camera LUT export | File I/O + CLI | `OmniLensDistortionLutAPI` EXRs, manifest, Camera USDA | `ds_msp/isaac_sim`, `ds-msp lut`, `ds-msp export` | FR-INTEROP-003, FR-INTEROP-005 |
 | IFC-11 | Rig run manifest | File I/O + CLI | strict-JSON `calibration_manifest.json`; immutable-input verification and replay into a new output directory | `ds_msp/rig/provenance.py`, `tools/replay_rig_manifest.py` | NFR-REPRO-002 |
 | IFC-12 | Rig accuracy profile and report | File I/O + Python API + CLI | strict versioned profile JSON; schema-versioned all-pair SE(3), exact ROI displacement, and explicit evaluation status in `calibration_report.json` | `ds_msp/rig/accuracy.py`, `ds_msp/rig/report.py`, `ds-msp-calibrate-rig --init-accuracy-profile` | FR-RIG-024 |
-| IFC-13 | DS-MSP Studio | CLI + HTTP JSON API | `ds-msp studio --root DIR` / `--open DIR`, `ds-msp-calibrate-rig --studio`; `GET /api/runs`, `/api/run?id=`, `/api/run/diagnostics?id=&cam=`, `/api/run/file?id=&name=`, `/api/schema/rig-config`; run document schema `ds-msp-studio-run` v1 | `ds_msp/studio`, `ds_msp/rig/config_schema.py`, `ds_msp/rig/cli.py`, `web/` | FR-UI-001..006 |
+| IFC-13 | DS-MSP Studio | CLI + HTTP JSON API | `ds-msp studio --root DIR` / `--open DIR`, `ds-msp-calibrate-rig --studio`; `GET /api/runs`, `/api/run?id=`, `/api/run/diagnostics?id=&cam=`, `/api/run/file?id=&name=`, `/api/schema/rig-config`; run document schema `ds-msp-studio-run` v1 | `ds_msp/studio`, `ds_msp/rig/config_schema.py`, `ds_msp/rig/cli.py`, `web/` | FR-UI-001..006, FR-UI-029..032 |
 
 ## Stability & conventions
 
@@ -300,3 +300,45 @@ Setting up and running a calibration (FR-UI-007, FR-UI-008; absent under `--read
 `x-dsmsp-studio: 1` and, when the browser sends `Origin`, come from the server's own address;
 when Studio is bound to a local address it answers only requests addressed to `127.0.0.1`,
 `localhost` or `::1`.
+
+### Live capture (ADR-0039, ADR-0040)
+
+`ds-msp studio` takes `--live-replay DIR` (repeatable: a folder of images offered as a camera),
+`--no-live-cameras` (offer no camera, folders of images only) and `--capture-profiles FILE`. All routes need the
+token; POSTs need the write header; none exists in a read-only Studio.
+
+- `GET /api/live/capability`: `available` (true in any Studio that can save), `v4l2`, `index`
+  (cameras found by number), `folders`, `platform`, `v4l2_platform` (Linux), `scanned`, the
+  replay sources, the profile file read and the saved sessions under `Intrinsics/`.
+- `GET /api/live/devices`: each `/dev/videoN` with `name`, `modes`, `current`, `capture` (a
+  capture node), `busy` (process ids holding it) and its matching `profile`, then the replay
+  sources. `POST /api/live/probe` `{device}`: reads a listed, free capture device for up to 3 s
+  and returns the frames, frame rate, mode and detected byte order. `POST /api/live/scan` opens
+  cameras 0 to 5 one at a time through the platform's OpenCV backend (not on Linux) and returns
+  the devices with each camera that sent a frame as `index:N`.
+- `POST /api/live/start` `{device, name, values, model, mode?, pixel_order?, color?, auto?,
+  size?, folder?}`: starts the one session (409 when one runs). `device` is a listed
+  `/dev/videoN`, `index:N` (with optional `size` `[w, h]`; on Linux read as `/dev/videoN`),
+  `replay:K`, or `folder` with `folder` a full path under the roots. `pixel_order` is `auto`,
+  `YUYV` or `UYVY`.
+  `POST /api/live/stop|auto|capture|delete|recheck` `{id, ...}` act on it.
+- `GET /api/live/status?id=`: state, frame statistics, the byte order and how it was decided,
+  the current frame's quality, the saved views, the provisional lens and the guidance (grid,
+  angle, poses, audit, next view, `ready`, checks). `GET /api/live/preview?id=` is the latest
+  frame as a JPEG with the corners drawn; `GET /api/live/frame?id=&name=` a saved view.
+- `POST /api/live/calibrate` `{id, name, model?}`: stops the session and submits the
+  one-camera rig job on `Intrinsics/<name>/frames/`; returns the job as `GET /api/job` does.
+
+A session folder holds `frames/` and `manifest.json` (schema `ds_msp.live_capture.v1`: board,
+detector, image size, source, model, and per photo the file, SHA-256, corner ids and pixels).
+
+The capture profile file is local and untracked (`--capture-profiles`, else
+`DSMSP_CAPTURE_PROFILES`, else `capture_profiles.json` in the user configuration folder). A
+profile matches a device by `name` (glob), `path`, `fourcc` or size, and may set `pixel_order`,
+`color` and `note`. Example, with made-up values:
+
+```json
+{"schema": "ds_msp.capture_profiles.v1",
+ "profiles": [{"match": {"name": "Example Grabber*", "fourcc": "YUYV"},
+               "pixel_order": "UYVY", "note": "driver reports YUYV, sends UYVY"}]}
+```

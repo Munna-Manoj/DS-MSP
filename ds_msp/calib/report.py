@@ -145,9 +145,14 @@ def verdict(overall: ErrorStats, pass_px: float = DEFAULT_PASS_PX,
     if overall.median <= pass_px and overall.p95 <= 3 * pass_px:
         return "PASS", (f"median {overall.median:.3f}px, p95 {overall.p95:.3f}px "
                         f"<= {pass_px:.2f}/{3 * pass_px:.2f}px")
-    if overall.median <= warn_px:
+    if overall.median <= warn_px and overall.p95 <= 3 * warn_px:
         return "WARN", (f"median {overall.median:.3f}px is above the {pass_px:.2f}px bar "
                         f"but under {warn_px:.2f}px — check detection yield and board geometry")
+    if overall.median <= warn_px:
+        # a small median does not validate a large systematic tail (see ds_msp.rig.report)
+        return "FAIL", (f"p95 {overall.p95:.3f}px exceeds {3 * warn_px:.2f}px although the median "
+                        f"is {overall.median:.3f}px — a systematic tail (bad views or a lens model "
+                        "that does not fit the image periphery)")
     return "FAIL", (f"median {overall.median:.3f}px exceeds the {warn_px:.2f}px bar — "
                     "likely a wrong model, bad init, or outlier-contaminated detections")
 

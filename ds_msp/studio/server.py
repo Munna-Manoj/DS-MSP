@@ -17,7 +17,7 @@ import hmac
 import importlib.resources
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..rig.config_schema import config_schema
 from . import configio
@@ -94,12 +94,16 @@ def _host_name(host: str) -> str:
 
 def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: int = 6,
                read_only: bool = False, allowed_hosts: Optional[Sequence[str]] = None,
-               anywhere: bool = False):
+               anywhere: bool = False, live_replay: Sequence[str] = (),
+               capture_profiles: Optional[str] = None, live_cameras: bool = True):
     """The Studio ASGI app over result folders under ``roots``. ``token`` (when given) is
     required on every request. ``read_only`` leaves out everything that writes or starts a
     calibration. ``allowed_hosts`` (host names) refuses requests addressed to another name.
     ``anywhere`` lets the page browse and read any folder on this computer and add one as a root;
-    results are still only written under the roots."""
+    results are still only written under the roots. ``live_replay`` lists image folders offered
+    as replay cameras for live capture; ``capture_profiles`` names the local capture-profile
+    file (:mod:`ds_msp.studio.live.sources`). ``live_cameras=False`` offers no camera
+    (folders of images only)."""
     from fastapi import Body, FastAPI, HTTPException, Query, Request
     from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
     from starlette.middleware.base import BaseHTTPMiddleware
@@ -113,6 +117,13 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     readable = None if anywhere else rs.paths          # None: no limit on what may be read
     jobs = None if read_only else JobManager(rs.paths, max_depth=max_depth, anywhere=anywhere)
     app.state.jobs = jobs
+    live = None
+    if not read_only and rs.paths:
+        from .live.manager import LiveManager
+        live = LiveManager(rs.paths[0], replay=live_replay, profiles=capture_profiles,
+                           v4l2=None if live_cameras else (lambda: False),
+                           index=None if live_cameras else (lambda: False))
+    app.state.live = live
     hosts = None if allowed_hosts is None else {h.lower() for h in allowed_hosts}
 
     class _Guard(BaseHTTPMiddleware):
@@ -305,6 +316,30 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             raise HTTPException(422, str(exc)) from None
         return Response(data, media_type="image/jpeg",
                         headers={"cache-control": "private, max-age=3600"})
+
+    @app.get("/api/run/undistorted")
+    def get_run_undistorted(id: str = Query(...), cam: int = Query(..., ge=0),  # noqa: A002
+                            frame: int = Query(..., ge=0), balance: float = Query(0.5, ge=0, le=1),
+                            zoom: float = Query(1.0, ge=0.25, le=4)):
+        """A photo as a pinhole camera with the fitted lens would see it."""
+        from .undistortion import undistorted_jpeg
+        try:
+            data = undistorted_jpeg(_folder(id), cam, frame, readable, balance, zoom)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from None
+        except BlockingIOError:
+            raise HTTPException(503, "busy drawing another preview; try again",
+                                headers={"Retry-After": "1"}) from None
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(422, str(exc)) from None
+        return Response(data, media_type="image/jpeg",
+                        headers={"cache-control": "private, max-age=3600"})
+
+    @app.get("/api/lens/catalog")
+    def lens_catalog() -> Dict[str, Any]:
+        """Every earlier result's cameras, as starting lenses for a new calibration."""
+        from .lens_catalog import catalog
+        return {"results": catalog(rs.paths, max_depth=max_depth)}
 
     @app.get("/api/run/pair")
     def get_run_pair(id: str = Query(...), a: int = Query(..., ge=0),  # noqa: A002
@@ -747,6 +782,101 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             raise HTTPException(404, "unknown file")
         return FileResponse(target, filename=target.name)
 
+    # -- lens fingerprint (lensinfo, lens.png, convert) ------------------------------------
+    from . import lensprint as lp
+
+    payloads, conversions = lp._Store(), lp._Store()
+
+    def _payload(key: str) -> bytes:
+        try:
+            return payloads.get(key)
+        except KeyError:
+            raise HTTPException(404, "unknown lens; open it again") from None
+
+    @app.get("/api/lensinfo/targets")
+    def lensinfo_targets() -> Dict[str, Any]:
+        return {"targets": lp.targets(), "convert": not read_only}
+
+    @app.get("/api/run/lensinfo")
+    def run_lensinfo(id: str = Query(...)) -> Dict[str, Any]:  # noqa: A002
+        """Each camera's lensinfo export in a result folder, with what it holds."""
+        rows = []
+        for row in lp.camera_files(_folder(id)):
+            blob = row.pop("_blob", None)
+            if blob is not None:
+                payloads.put(row["key"], blob)
+            rows.append(row)
+        return {"cameras": rows}
+
+    @app.get("/api/run/lensinfo-file")
+    def run_lensinfo_file(id: str = Query(...), path: str = Query(...)) -> Response:  # noqa: A002
+        """A lensinfo.dsl or lens.png the calibration wrote, for download."""
+        try:
+            target = lp.lens_file(_folder(id), path)
+        except KeyError:
+            raise HTTPException(404, "unknown file") from None
+        return FileResponse(target, filename=target.name)
+
+    @app.post("/api/lensinfo/open")
+    def lensinfo_open(data: bytes = Body(..., media_type="application/octet-stream")) -> Any:
+        """Read an uploaded .dsl, lens.png or screenshot: the raw file as the request body, sent
+        as ``application/octet-stream``."""
+        try:
+            blob = lp.read_payload(data)
+            doc = lp.summary(blob)
+        except (lp.LensprintError, ValueError) as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=422)
+        payloads.put(doc["key"], blob)
+        return doc
+
+    @app.get("/api/lensinfo/picture")
+    def lensinfo_picture(key: str = Query(...), qr: bool = Query(False),
+                         download: bool = Query(False)) -> Response:
+        """The lens.png for a lens (with QR codes when ``qr``, for sharing as a screenshot)."""
+        png = lp.picture(_payload(key), qr=qr)
+        headers = {"Cache-Control": "private, max-age=3600"}
+        if download:
+            name = "lens_share.png" if qr else "lens.png"
+            headers["Content-Disposition"] = f'attachment; filename="{name}"'
+        return Response(png, media_type="image/png", headers=headers)
+
+    @app.get("/api/lensinfo/file")
+    def lensinfo_file(key: str = Query(...)) -> Response:
+        """The lensinfo.dsl bytes of a lens."""
+        return Response(_payload(key), media_type="application/octet-stream",
+                        headers={"Content-Disposition": 'attachment; filename="lensinfo.dsl"'})
+
+    @app.post("/api/lensinfo/convert")
+    def lensinfo_convert(body: Dict[str, Any] = Body(...)) -> Any:
+        """Convert a lens to another model with ``ds-msp convert``; the result is kept for download."""
+        if read_only:
+            raise HTTPException(403, "this Studio is read-only")
+        blob = _payload(str(body.get("key") or ""))
+        fov = body.get("max_fov_deg")
+        try:
+            fov = None if fov in (None, "") else float(fov)
+        except (TypeError, ValueError):
+            return JSONResponse({"detail": "max_fov_deg must be a number"}, status_code=422)
+        try:
+            doc = lp.convert(blob, str(body.get("target") or ""), max_fov_deg=fov)
+        except lp.LensprintError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=422)
+        made = doc.pop("_lensinfo")
+        doc["lens"] = lp.summary(made)
+        payloads.put(doc["lens"]["key"], made)
+        doc["result"] = conversions.put(lp.key_of(blob + doc["model"].encode()), doc)
+        return doc
+
+    @app.get("/api/lensinfo/converted")
+    def lensinfo_converted(result: str = Query(...), format: str = Query("json")) -> Response:  # noqa: A002
+        """A conversion result as JSON or a Kalibr camchain."""
+        try:
+            body, name, media = lp.converted_file(conversions.get(result), format)
+        except KeyError:
+            raise HTTPException(404, "unknown result; convert again") from None
+        return Response(body, media_type=media,
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
     # -- running ---------------------------------------------------------------------------
     @app.get("/api/jobs")
     def list_jobs() -> List[Dict[str, Any]]:
@@ -779,6 +909,191 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
         except KeyError:
             raise HTTPException(404, "unknown calibration") from None
         return {"id": job.id, "state": job.state, "active": job.state in ACTIVE}
+
+    # -- live capture (ADR-0039) -----------------------------------------------------------
+    def _live():
+        if live is None:
+            raise HTTPException(403, "live capture needs a Studio that can save results")
+        return live
+
+    def _live_call(fn, *args):
+        from .live.manager import LiveError
+        try:
+            return fn(*args)
+        except LiveError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
+
+    @app.get("/api/live/capability")
+    def live_capability() -> Dict[str, Any]:
+        """Whether this Studio can capture live, from what, and the sessions saved so far."""
+        if live is None:
+            return {"available": False, "v4l2": False, "replay": [], "sessions": [],
+                    "profiles": None, "reason": "read-only"}
+        return live.capability()
+
+    @app.get("/api/live/devices")
+    def live_devices() -> List[Dict[str, Any]]:
+        return _live().devices()
+
+    @app.post("/api/live/probe")
+    def live_probe(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        """Open one idle camera for a few seconds and say whether it delivers frames."""
+        return _live_call(_live().probe, body.get("device"))
+
+    @app.post("/api/live/scan")
+    def live_scan() -> List[Dict[str, Any]]:
+        """Find cameras by number (opens each briefly; may ask for camera permission)."""
+        return _live_call(_live().scan)
+
+    @app.post("/api/live/recheck")
+    def live_recheck(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        s = _session(str(body.get("id")))
+        try:
+            s.recheck_order()
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return s.status()
+
+    def _save_in(value: Any) -> Optional[str]:
+        """A chosen folder to save in, checked like any path the page gives; ``None``: default."""
+        if value in (None, ""):
+            return None
+        return str(_inside(str(value)))
+
+    @app.post("/api/live/start")
+    def live_start(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        req = dict(body)
+        req["save_in"] = _save_in(req.get("save_in"))
+        req.pop("_folder", None)                 # set only here, after the root check
+        if req.get("device") == "folder":
+            if not req.get("folder"):
+                raise HTTPException(400, "Choose a folder of images.")
+            req["_folder"] = str(_inside(str(req["folder"])))
+        session = _live_call(_live().start, req)
+        return session.status()
+
+    @app.get("/api/live/existing")
+    def live_existing(name: str = Query(...), save_in: Optional[str] = Query(None)) -> Dict[str, Any]:
+        """Whether a capture ``name`` already exists in ``save_in``, and its frames and camera."""
+        return _live_call(_live().existing, _save_in(save_in), name)
+
+    def _session(sid: str):
+        return _live_call(_live().get, sid)
+
+    @app.get("/api/live/status")
+    def live_status(id: str = Query(...)) -> Dict[str, Any]:  # noqa: A002
+        return _session(id).status()
+
+    @app.get("/api/live/preview")
+    def live_preview(id: str = Query(...)) -> Response:  # noqa: A002
+        data = _session(id).preview()
+        if not data:
+            raise HTTPException(404, "no frame yet")
+        return Response(data, media_type="image/jpeg", headers={"cache-control": "no-store"})
+
+    @app.get("/api/live/stream")
+    def live_stream(id: str = Query(...), fps: float = Query(20.0)) -> Any:  # noqa: A002
+        """The preview as an MJPEG stream (``multipart/x-mixed-replace``): each new preview
+        JPEG as it is drawn, at most ``fps`` a second, until the session stops or the client
+        goes away. An ``<img>`` shows it without polling."""
+        from fastapi.responses import StreamingResponse
+
+        s = _session(id)
+        rate = min(max(float(fps), 1.0), 30.0)
+
+        def parts():
+            for jpg in s.stream(rate):
+                yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                       + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n")
+
+        return StreamingResponse(parts(), media_type="multipart/x-mixed-replace; boundary=frame",
+                                 headers={"cache-control": "no-store"})
+
+    @app.post("/api/live/capture")
+    def live_capture(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        s = _session(str(body.get("id")))
+        if not s.running:
+            raise HTTPException(409, "this session is not running")
+        try:
+            saved = s.capture()
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return {"saved": saved, "status": s.status()}
+
+    @app.post("/api/live/delete")
+    def live_delete(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        s = _session(str(body.get("id")))
+        try:
+            s.delete(str(body.get("name")))
+        except KeyError:
+            raise HTTPException(404, "no such frame in this session") from None
+        return s.status()
+
+    @app.post("/api/live/auto")
+    def live_auto(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        s = _session(str(body.get("id")))
+        s.auto = bool(body.get("auto"))
+        return s.status()
+
+    @app.post("/api/live/stop")
+    def live_stop(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        return _live_call(_live().stop, str(body.get("id"))).status()
+
+    @app.get("/api/live/frame")
+    def live_frame(id: str = Query(...), name: str = Query(...),  # noqa: A002
+                   w: int = Query(320, ge=64, le=2000)) -> Response:
+        """One saved frame of a session, scaled down."""
+        from .scene import photo_jpeg
+        s = _session(id)
+        if name not in s.meta:
+            raise HTTPException(404, "no such frame in this session")
+        from .live.session import FRAMES_DIR
+        try:
+            data = photo_jpeg(s.folder / FRAMES_DIR / name, w)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return Response(data, media_type="image/jpeg", headers={"cache-control": "private, max-age=600"})
+
+    def _result_place(save_in: Path) -> Tuple[int, str]:
+        """The root and subfolder results are written under for the folder ``save_in``, adding
+        it as a root when it lies under none (a Studio that may use any folder)."""
+        for k, root in enumerate(rs.paths):
+            if save_in == root or root in save_in.parents:
+                return k, save_in.relative_to(root).as_posix()
+        if not anywhere:
+            raise HTTPException(400, "that folder is outside the folders Studio was started with")
+        if save_in == Path(save_in.anchor):
+            raise HTTPException(400, "choose a folder inside the disk, not the whole disk")
+        k = rs.add(save_in)
+        if jobs is not None and save_in not in jobs.roots:
+            jobs.roots.append(save_in)
+        return k, ""
+
+    @app.post("/api/live/calibrate")
+    def live_calibrate(body: Dict[str, Any] = Body(...)) -> Any:
+        """Stop the session and calibrate its frames with the normal one-camera rig job, the
+        result in ``save_in`` (default: the folder the capture is saved in) or, given ``root``,
+        in that served folder."""
+        live_ = _live()
+        try:
+            if body.get("save_in") not in (None, "") or "root" not in body:
+                chosen = _save_in(body.get("save_in"))
+                if chosen is None:
+                    folder = _session(str(body.get("id"))).folder.parent.resolve()
+                else:
+                    folder = Path(chosen)
+                if not folder.is_dir():
+                    raise HTTPException(404, "no such folder")
+                root, parent = _result_place(folder)
+            else:
+                root, parent = int(body.get("root", 0)), ""
+            job = _live_call(live_.calibrate, str(body.get("id")), _manager(), root,
+                             str(body.get("name") or ""), body.get("model"), parent)
+        except JobError as exc:
+            return JSONResponse({"detail": str(exc), "problems": exc.problems}, status_code=400)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "bad request") from None
+        return _manager().snapshot(job.id, log_lines=0)
 
     @app.get("/api/{rest:path}", include_in_schema=False)
     def api_not_found(rest: str):

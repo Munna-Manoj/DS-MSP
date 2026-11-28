@@ -44,6 +44,8 @@ const ONE_BOARD: { id: ShapeMode; title: string; text: string }[] = [
     text: "A board on glass, metal or a thick rigid plate. Studio trusts the printed shape." },
   { id: "bend", title: "It may be slightly bowed",
     text: "A board on paper, foam or thin plastic. Studio also measures how much it bows and twists, and the result shows it." },
+  { id: "free", title: "Every corner may sit a little off",
+    text: "A print whose corners are uneven one by one, not in a smooth bow. Three corners hold the scale. It can hide a lens error inside the board, so set a limit below." },
 ];
 
 const US = [-1, -0.5, 0, 0.5, 1];
@@ -53,8 +55,11 @@ const VS = [-1, 0, 1];
 function corner(mode: ShapeMode | "printed", b: number, u: number, v: number, t: number, single = false): [number, number] {
   if (single) {
     // one board, drawn larger and seen more from the side, so a bow is plain to see
-    const w = mode === "bend" ? 13 * Math.sin(t * 1.6) * (u * u - 1 / 3) + 4 * Math.sin(t * 0.9) * u * v : 0;
-    return [84 + 44 * u + 12 * v, 41 + 15 * v - w];
+    const i = (u + 1) * 2 + (v + 1) * 5;
+    const w = mode === "bend" ? 13 * Math.sin(t * 1.6) * (u * u - 1 / 3) + 4 * Math.sin(t * 0.9) * u * v
+      : mode === "free" ? 4 * Math.sin(t * 2.3 + 2.4 * i) : 0;
+    const dx = mode === "free" ? 2 * Math.sin(t * 1.9 + 1.1 * i) : 0;
+    return [84 + 44 * u + 12 * v + dx, 41 + 15 * v - w];
   }
   const cx = b === 0 ? 44 : 124;
   let w = 0;
@@ -112,8 +117,8 @@ export function TargetShape({ value, fallback, boards, onChange }: {
   const t = usePhase();
   const [hover, setHover] = useState<string | null>(null);
   const single = boards <= 1;
-  // for one board only "bend" changes anything; every other value means flat
-  const current = (single ? (value === "bend" ? "bend" : "rigid") : value ?? fallback) as ShapeMode;
+  // for one board "rigid" and "off" are the same (nothing to place), so both show as flat
+  const current = (single ? (value === "bend" || value === "free" ? value : "rigid") : value ?? fallback) as ShapeMode;
   return (
     <div className="grid gap-3">
       <div role="radiogroup" aria-label="What may move in the target" className="grid gap-3 sm:grid-cols-2">

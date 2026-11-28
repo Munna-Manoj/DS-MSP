@@ -116,14 +116,14 @@ def sample_views(root_path: str, cam: int, values: Dict[str, Any], *, per_camera
     ``(object_points, pixels, (width, height), photos_tried)``."""
     import cv2
 
-    from ..detect.charuco import board_object_points, detect_image, make_detectors
-    from .photos import _images, board_specs, guess_prefix
+    from ..detect.charuco import board_object_points, detect_image
+    from .photos import _images, board_detectors, board_specs, guess_prefix
 
     root = Path(root_path)
     prefix = values.get("cam_prefix") or guess_prefix(root) or "Cam_"
     files = _images(root / f"{prefix}{cam + 1:03d}")
     specs = board_specs(values)
-    detectors = make_detectors(specs)
+    detectors = board_detectors(values, specs)
     boards = [np.asarray(board_object_points(s), float) for s in specs]
     step = max(1, len(files) // per_camera)
     picks = files[step // 2::step][:per_camera]

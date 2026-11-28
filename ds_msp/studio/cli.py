@@ -42,6 +42,14 @@ def _parser(prog: str) -> argparse.ArgumentParser:
                     help="read only under --root, instead of anywhere on this computer")
     ap.add_argument("--max-depth", type=int, default=6,
                     help="folder levels to search below each root (default 6)")
+    ap.add_argument("--live-replay", action="append", metavar="DIR", default=[],
+                    help="a folder of images to offer as a camera for live capture (repeatable; "
+                         "for trying live capture without a camera)")
+    ap.add_argument("--no-live-cameras", action="store_true",
+                    help="offer no camera for live capture (folders of images only)")
+    ap.add_argument("--capture-profiles", metavar="FILE", default=None,
+                    help="local capture-profile file for live cameras (default: "
+                         "$DSMSP_CAPTURE_PROFILES or ~/.config/ds-msp/capture_profiles.json)")
     return ap
 
 
@@ -66,7 +74,9 @@ def _result_target(open_dir: str) -> Tuple[str, str]:
 
 def serve(roots: Sequence[str], *, host: str = "127.0.0.1", port: int = 8765,
           token: Optional[str] = None, open_browser: bool = True, run_id: Optional[str] = None,
-          max_depth: int = 6, read_only: bool = False, only_roots: bool = False) -> int:
+          max_depth: int = 6, read_only: bool = False, only_roots: bool = False,
+          live_replay: Sequence[str] = (), capture_profiles: Optional[str] = None,
+          live_cameras: bool = True) -> int:
     """Serve Studio until Ctrl+C. Prints the link (to ``run_id``'s page when given). A
     calibration still running when Studio stops is stopped with it."""
     try:
@@ -87,7 +97,8 @@ def serve(roots: Sequence[str], *, host: str = "127.0.0.1", port: int = 8765,
         # on another site cannot reach Studio through a host name it controls.
         allowed = sorted(_LOCAL_HOSTS) if host in _LOCAL_HOSTS else None
         app = create_app(roots, token=token, max_depth=max_depth, read_only=read_only,
-                         allowed_hosts=allowed, anywhere=anywhere)
+                         allowed_hosts=allowed, anywhere=anywhere, live_replay=live_replay,
+                         capture_profiles=capture_profiles, live_cameras=live_cameras)
     except NotADirectoryError as exc:
         print(f"not a folder: {exc}", file=sys.stderr)
         return 2
@@ -109,6 +120,8 @@ def serve(roots: Sequence[str], *, host: str = "127.0.0.1", port: int = 8765,
     except KeyboardInterrupt:
         pass
     finally:
+        if app.state.live is not None:
+            app.state.live.shutdown()             # release any camera before exiting
         if app.state.jobs is not None:
             app.state.jobs.shutdown()
     return 0
@@ -127,7 +140,9 @@ def run(argv: Sequence[str] | None = None, prog: str = "ds-msp studio") -> int:
         roots = [root]
     return serve(roots, host=args.host, port=args.port, token=args.token,
                  open_browser=not args.no_browser, run_id=run_id, max_depth=args.max_depth,
-                 read_only=args.read_only, only_roots=args.only_roots)
+                 read_only=args.read_only, only_roots=args.only_roots,
+                 live_replay=args.live_replay, capture_profiles=args.capture_profiles,
+                 live_cameras=not args.no_live_cameras)
 
 
 def main() -> None:

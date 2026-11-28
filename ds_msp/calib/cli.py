@@ -46,6 +46,28 @@ def _image_size(path):
     return w, h
 
 
+def _write_record(cfg: CalibConfig, result, files, w: int, h: int) -> str:
+    """Write ``intrinsics.json`` (FR-CALIB-011) beside the camchain: the lens, the board and
+    detector settings, the reprojection statistics and the SHA-256 of every input image.
+    There is no held-out check in this run, so the record is ``provisional``."""
+    from dataclasses import asdict
+
+    from .config import charuco_detector
+    from ..io.intrinsics_record import (FILE_NAME, IntrinsicsRecord, source_commit,
+                                        write_intrinsics_record)
+
+    board = asdict(cfg.board)
+    detector = {"charuco_detector": charuco_detector(cfg.board),
+                "legacy": bool(cfg.board.legacy)} if cfg.board.type == "charuco" else {}
+    stats = {"mean_px": result["mean_px"], "median_px": result["median_px"],
+             "p95_px": result["p95_px"], "rms_px": result["rms_px"],
+             "n_frames": result["n_images_detected"], "n_corners": result["n_obs"]}
+    record = IntrinsicsRecord.from_model(result["model"], w, h, stats=stats, board=board,
+                                         detector=detector, images=files,
+                                         source_commit=source_commit())
+    return str(write_intrinsics_record(record, os.path.join(cfg.save_path, FILE_NAME)))
+
+
 def _write_lensinfo(cfg: CalibConfig, result, w: int, h: int) -> None:
     """Write ``lensinfo.dsl`` (and ``lens.png``): the 1 KB export from which
     ``ds-msp convert --lensinfo`` re-derives this camera as another model, within about 1% of
@@ -105,6 +127,8 @@ def _run(cfg: CalibConfig, *, pass_px: float, warn_px: float) -> int:
             out_path = os.path.join(cfg.save_path, "camchain.yaml")
             save_kalibr(result["model"], out_path, w, h)
             print(f"\nwrote {out_path}")
+            record_path = _write_record(cfg, result, files, w, h)
+            print(f"wrote {record_path}")
             if cfg.lensinfo:
                 _write_lensinfo(cfg, result, w, h)
         else:

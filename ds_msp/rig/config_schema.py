@@ -16,6 +16,11 @@ from typing import Any, Dict, List
 SCHEMA_ID = "ds-msp-rig-config"
 SCHEMA_VERSION = 1
 
+#: ChArUco detector settings and the rig default for ``charuco_detector`` (FR-CALIB-012); the
+#: same values as :data:`ds_msp.detect.charuco.DETECTOR_LEVELS` and ``DEFAULT_DETECTOR``.
+DETECTOR_VALUES = ["standard", "refined", "edge"]
+RIG_CHARUCO_DETECTOR_DEFAULT = "refined"
+
 GATE_VALUES = ["off", "warn", "refuse"]
 MODEL_VALUES = ["radtan", "ucm", "eucm", "ds", "kb"]
 
@@ -69,6 +74,16 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
                                     "boards differ.", level="expert", items=_INT_LIST),
     "square_size_per_board": _p("array", [], "boards", "Per-board square size when the boards "
                                 "differ.", level="expert", items=_NUM_LIST),
+    "charuco_detector": _p(_STR, RIG_CHARUCO_DETECTOR_DEFAULT, "boards", "ChArUco corner "
+                           "detector: standard (OpenCV defaults), refined (re-finds missed "
+                           "markers and refines marker corners; more corners, same fit) or edge "
+                           "(refined, and accepts a corner next to a single marker to recover "
+                           "corners at the image border; it can add mis-detected corners on "
+                           "multi-camera rigs and is meant for a single wide lens with a robust "
+                           "fit).", level="expert", enum=DETECTOR_VALUES),
+    "charuco_legacy": _p(_BOOL, True, "boards", "Detect the ChArUco corner pattern of boards "
+                         "generated before OpenCV 4.7; it only differs on boards with an even "
+                         "number of square rows.", level="expert"),
     # Cameras
     "number_camera": _p(_INT, None, "cameras", "Cameras in the rig. Required.", minimum=1),
     "camera_models": _p("array", [], "cameras", "Lens model per camera; overrides "
@@ -110,7 +125,8 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
     "noise_bound": _p(_OPT_NUM, 1.0, "solver", "Expected corner noise in pixels; also the "
                       "default lens limit.", level="expert"),
     "structure_mode": _p(_STR, "rigid", "solver", "Target refinement: rigid, bend, free or off. "
-                         "bend also measures the bow of a single board.",
+                         "bend measures each board's bow; free moves every corner (any number "
+                         "of boards; opt-in, can absorb detector bias, see structure_prior_sigma).",
                          level="expert", enum=["rigid", "bend", "free", "off"]),
     "refine_structure": _p(_BOOL, False, "solver", "Legacy: true means structure_mode free.",
                            level="expert"),

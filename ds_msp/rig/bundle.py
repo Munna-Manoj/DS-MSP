@@ -757,6 +757,13 @@ def _sandwich_from_schur(S: np.ndarray, M: np.ndarray, G: Optional[np.ndarray] =
     if B is None:
         return unidentified, False, absorbed
     Sr, Mr = B.T @ S @ B, B.T @ M @ B
+    if Sr.shape[0] == 0:
+        # nothing identified is shared (e.g. one camera with its lens held fixed): an empty
+        # problem, not a singular one -- every listed gauge column stays inf, as below
+        cov = np.zeros((p, p))
+        cov[absorbed, :] = np.inf
+        cov[:, absorbed] = np.inf
+        return cov, True, absorbed
     d = np.diag(Sr)
     if np.any(d <= 0.0):
         return unidentified, False, absorbed
@@ -819,6 +826,8 @@ def bread_factor(unc: Dict) -> Optional[Dict[str, np.ndarray]]:
     if B is None:
         return None
     Sr = B.T @ S @ B
+    if Sr.shape[0] == 0:                      # nothing identified is shared: empty factors
+        return {"L": np.zeros((len(S), 0)), "N": np.zeros((len(S), 0)), "BD": B}
     d = np.diag(Sr)
     D = np.where(d > 0.0, 1.0 / np.sqrt(np.where(d > 0.0, d, 1.0)), 1.0)   # d <= 0: no information
     Se = D[:, None] * Sr * D[None, :]

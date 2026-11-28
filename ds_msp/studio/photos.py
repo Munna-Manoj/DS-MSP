@@ -93,6 +93,7 @@ def scan_photos(root_path: str, cam_prefix: Optional[str] = None,
     if not root.is_dir():
         return doc
     doc["lineup"] = origin(root)
+    doc["direct_images"] = len(_images(root))     # photos kept in the folder itself
     used = {c["folder"] for c in doc["cameras"]}
     doc["folders"] = _subfolders(root, doc["cam_prefix"], used)
     spare = [f for f in doc["folders"] if f["images"] and f["name"] not in used]
@@ -219,6 +220,19 @@ def board_specs(values: Dict[str, Any]) -> List[BoardSpec]:
     return specs
 
 
+def board_detectors(values: Dict[str, Any], specs):
+    """The ChArUco detectors the calibration itself will use for these settings: the configured
+    ``charuco_detector`` level (default :data:`~ds_msp.detect.charuco.DEFAULT_DETECTOR`) and
+    ``charuco_legacy`` pattern, so a board check finds what the run will find."""
+    from ..detect.charuco import DEFAULT_DETECTOR
+
+    level = values.get("charuco_detector")
+    level = str(level).strip().lower() if level not in (None, "") else DEFAULT_DETECTOR
+    legacy = values.get("charuco_legacy")
+    legacy = True if legacy in (None, "") else str(legacy).strip().lower() not in ("false", "0", "no")
+    return make_detectors(specs, detector=level, legacy=legacy)
+
+
 def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
                 max_cameras: int = 12) -> Dict[str, Any]:
     """Detect the configured board in a few photos of each camera, spread over the capture.
@@ -234,7 +248,7 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
     root = Path(root_path)
     prefix = values.get("cam_prefix") or guess_prefix(root) or "Cam_"
     specs = board_specs(values)
-    detectors = make_detectors(specs)
+    detectors = board_detectors(values, specs)
     most = max(s.n_corners for s in specs)
     rows: List[Dict[str, Any]] = []
     total_found = total_tried = 0

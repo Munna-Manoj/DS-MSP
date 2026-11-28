@@ -67,6 +67,83 @@ def _column_labels(rig: RigState, *, fix_intrinsics: bool) -> List[Tuple]:
     return labels
 
 
+#: Share of the reference field angle beyond which a corner lies in the periphery band (the
+#: ``0.8 R`` of :func:`ds_msp.core.observability.radial_occupancy`, taken over angle).
+PERIPHERY_RHO = 0.8
+
+
+def field_angles(model, uv: np.ndarray, wh) -> Tuple[np.ndarray, Optional[float]]:
+    """Incidence angle (rad) of each corner ``uv`` and the reference field angle (rad).
+
+    The angle comes from unprojecting the corner with ``model`` (``NaN`` where it does not
+    unproject). The reference angle is the smallest incidence reached at the four points where
+    the axes through the principal point meet the border of the ``wh`` image; ``None`` when the
+    model cannot unproject the border there or the angle is not positive."""
+    uv = np.asarray(uv, float).reshape(-1, 2)
+    K = model.K
+    cx, cy = float(K[0, 2]), float(K[1, 2])
+    w, h = (float(v) for v in wh)
+    border = np.array([[cx, 0.0], [cx, h], [0.0, cy], [w, cy]])
+
+    def _theta(r):
+        r = np.asarray(r, float).reshape(-1, 3)
+        return np.arctan2(np.linalg.norm(r[:, :2], axis=1), r[:, 2])
+
+    rays_b, ok_b = model.unproject(border)
+    ok_b = np.asarray(ok_b, bool).ravel()
+    theta = np.full(len(uv), np.nan)
+    if len(uv):
+        rays, ok = model.unproject(uv)
+        ok = np.asarray(ok, bool).ravel()
+        theta[ok] = _theta(np.asarray(rays, float).reshape(-1, 3)[ok])
+    theta_ref = float(np.min(_theta(np.asarray(rays_b, float).reshape(-1, 3)[ok_b]))) \
+        if ok_b.any() else 0.0
+    return theta, (theta_ref if theta_ref > 0.0 else None)
+
+
+def periphery_mask(model, uv: np.ndarray, wh) -> Tuple[Optional[np.ndarray], Optional[float]]:
+    """Which corners ``uv`` lie in the periphery band of :func:`_field_coverage` (incidence
+    beyond :data:`PERIPHERY_RHO` of the reference angle), and the reference angle (deg).
+    ``(None, None)`` when the reference angle cannot be measured."""
+    theta, theta_ref = field_angles(model, uv, wh)
+    if theta_ref is None:
+        return None, None
+    with np.errstate(invalid="ignore"):
+        edge = theta / theta_ref > PERIPHERY_RHO
+    return edge, float(np.degrees(theta_ref))
+
+
+def _field_coverage(model, uv: np.ndarray, wh) -> Tuple[np.ndarray, float, Optional[float]]:
+    """Radial occupancy and periphery fraction of the corners ``uv`` in *viewing angle*.
+
+    A corner's incidence angle comes from unprojecting it with the camera's current model. The
+    reference angle is the smallest incidence reached at the four points where the axes through
+    the principal point meet the image border: the largest field the sensor captures in every
+    direction. The periphery is the band beyond 0.8x that angle, and the occupancy annuli are
+    taken over ``angle / reference``. Normalising by the sensor's half-diagonal instead puts the
+    band outside the image circle of a circular-image fisheye, where no corner can appear.
+    Falls back to the half-diagonal radius when the image size is unknown or the model cannot
+    unproject the border.
+    """
+    K = model.K
+    center = np.array([K[0, 2], K[1, 2]])
+    if wh is not None:
+        w, h = (float(v) for v in wh)
+        theta, theta_ref = field_angles(model, uv, wh)
+        ok = np.isfinite(theta)
+        if theta_ref is not None and ok.any():
+            rho = theta[ok] / theta_ref
+            occ, periphery_frac = radial_occupancy(np.c_[rho, np.zeros_like(rho)],
+                                                   np.zeros(2), R=1.0)
+            return occ, periphery_frac, float(np.degrees(theta_ref))
+        corners = np.array([[0, 0], [w, 0], [0, h], [w, h]], float)
+        R = float(np.max(np.linalg.norm(corners - center[None, :], axis=1)))
+    else:
+        R = None
+    occ, periphery_frac = radial_occupancy(uv, center, R=R)
+    return occ, periphery_frac, None
+
+
 def _coverage(rig: RigState, object_obs: List[ObjectObs]) -> Dict[int, Dict]:
     """Per-camera radial occupancy + board-tilt diversity (cheap, Hessian-free)."""
     out: Dict[int, Dict] = {}
@@ -76,16 +153,7 @@ def _coverage(rig: RigState, object_obs: List[ObjectObs]) -> Dict[int, Dict]:
         if not uv:
             continue
         uv = np.concatenate(uv, axis=0)
-        K = rig.cameras[c].K
-        center = np.array([K[0, 2], K[1, 2]])
-        wh = rig.img_size.get(c)
-        if wh is not None:
-            w, h = wh
-            corners = np.array([[0, 0], [w, 0], [0, h], [w, h]], float)
-            R = float(np.max(np.linalg.norm(corners - center[None, :], axis=1)))
-        else:
-            R = None
-        occ, periphery_frac = radial_occupancy(uv, center, R=R)
+        occ, periphery_frac, theta_ref = _field_coverage(rig.cameras[c], uv, rig.img_size.get(c))
 
         normals, tilts = [], []
         R_cg = rig.T_c_g[c][:3, :3]
@@ -111,6 +179,7 @@ def _coverage(rig: RigState, object_obs: List[ObjectObs]) -> Dict[int, Dict]:
         else:
             tilt_diversity, tilt_range = 0.0, 0.0
         out[c] = {"periphery_frac": periphery_frac, "occ": occ,
+                  "periphery_ref_deg": theta_ref,
                   "tilt_diversity": float(tilt_diversity), "tilt_range_deg": tilt_range}
     return out
 
@@ -296,7 +365,7 @@ def _name_direction(energy: np.ndarray, labels: List[Tuple], Hh_pairs: List[Tupl
                                 f"({', '.join(sorted(outer, key=lambda p: -p_energy[p]))}) "
                                 f"weakly observed — only "
                                 f"{100 * cov.get('periphery_frac', 0.0):.0f}% of corners "
-                                "fall in the outer radial annulus; capture the board near "
+                                "fall in the outer field (beyond 0.8x the viewing angle at the image edge); capture the board near "
                                 "the image periphery")}
         top_params = tuple(sorted(p_energy, key=lambda p: -p_energy[p])[:3])
         return {"kind": "intrinsic_weak", "cam": cam, "frames": None, "params": top_params,

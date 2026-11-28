@@ -1,7 +1,9 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { href, useRoute, type Route } from "./router";
+import { ConvertPage } from "./studio/ConvertPage";
 import { ExportPage } from "./studio/ExportPage";
 import { JobPage } from "./studio/JobPage";
+import { LivePage } from "./studio/LivePage";
 import { NewRunPage } from "./studio/NewRunPage";
 import { RepeatPage } from "./studio/RepeatPage";
 import { RunPage } from "./studio/RunPage";
@@ -26,9 +28,11 @@ export function App() {
         {route.page === "runs" && (__HAS_SERVER__ ? <RunsPage /> : <NoServer />)}
         {route.page === "run" && (__HAS_SERVER__ ? <RunPage id={route.id} cam={route.cam} /> : <NoServer />)}
         {route.page === "new" && (__HAS_SERVER__ ? <NewRunPage from={route.from} /> : <NoServer />)}
+        {route.page === "live" && (__HAS_SERVER__ ? <LivePage /> : <NoServer />)}
         {route.page === "job" && (__HAS_SERVER__ ? <JobPage id={route.id} /> : <NoServer />)}
         {route.page === "repeat" && (__HAS_SERVER__ ? <RepeatPage id={route.id} /> : <NoServer />)}
         {route.page === "export" && (__HAS_SERVER__ ? <ExportPage key={route.from ?? ""} from={route.from} /> : <NoServer />)}
+        {route.page === "convert" && (__HAS_SERVER__ ? <ConvertPage /> : <NoServer />)}
        </Guard>
       </div>
     </div>
@@ -61,8 +65,9 @@ function Header({ route }: { route: Route }) {
         </a>
         <nav className="flex items-center gap-1 overflow-x-auto min-w-0" aria-label="Main">
           {tab({ page: "runs" }, "Results", route.page === "runs" || route.page === "run" || route.page === "repeat")}
-          {__HAS_SERVER__ && tab({ page: "new" }, "New calibration", route.page === "new" || route.page === "job")}
+          {__HAS_SERVER__ && tab({ page: "new" }, "New calibration", route.page === "new" || route.page === "job" || route.page === "live")}
           {__HAS_SERVER__ && tab({ page: "export" }, "Export", route.page === "export")}
+          {__HAS_SERVER__ && tab({ page: "convert" }, "Convert", route.page === "convert")}
           {tab({ page: "learn" }, "Learn", learn)}
         </nav>
         <a

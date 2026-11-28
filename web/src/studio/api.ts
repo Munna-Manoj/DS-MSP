@@ -282,6 +282,22 @@ export interface BrowseDoc {
   places?: { name: string; ref: string; path: string }[];
 }
 
+/** One camera of an earlier result, offered as a starting lens. */
+export interface SavedLens {
+  camera: number; model: string | null; size: [number, number] | null; fx: number | null;
+  kind: "saved" | "file"; path: string; index: number; status: string | null; median_px?: number | null;
+}
+export interface LensCatalogRun {
+  id: string; name: string; path: string; created_utc: string | null; median_px: number | null;
+  fit_level: string | null; cameras: SavedLens[];
+}
+/** Where one camera's starting lens comes from (ADR-0038). */
+export interface LensSource {
+  camera: number; kind: "estimate" | "saved" | "file"; path?: string; index?: number;
+  /** Page only: how it was chosen (an earlier result can also be read as a file). */
+  via?: "result" | "file";
+}
+
 export interface ScanDoc {
   cam_prefix: string | null;
   number_camera: number;
@@ -299,6 +315,8 @@ export interface ScanDoc {
   lineup: { root: string; cameras: { camera: string; folder: string }[] } | null;
   /** Files in the same folder that a calibration can use. */
   found?: { name: string; path: string; kind: "settings" | "lens" | "corners" }[];
+  /** Photos kept directly in the folder itself (one camera's photos, without a subfolder). */
+  direct_images?: number;
 }
 
 export interface BoardCheck {
@@ -490,6 +508,119 @@ export class ApiError extends Error {
   }
 }
 
+
+// -- live capture (ADR-0039) ------------------------------------------------------------
+export interface LiveMode { fourcc: string; width: number; height: number; fps: number | null; stride?: number | null }
+export interface PixelOrder { order: string | null; how: string; confidence: number | null; reported?: string; pending?: boolean }
+export interface LiveProbe { ok: boolean; frames: number; fps: number | null; mode: LiveMode | null;
+  order: PixelOrder | null; error: string | null; suspect?: { ratio: number | null; suspect: boolean } | null }
+export interface LiveDevice {
+  id: string; kind: "v4l2" | "replay" | "index"; name: string; path: string | null; modes: LiveMode[];
+  current: LiveMode | null; capture: boolean | null; busy: number[]; in_session?: boolean;
+  profile: { pixel_order: string | null; color: boolean | null; note: string | null } | null;
+  probe?: LiveProbe | null; images?: number; by_path?: string | null;
+  /** A camera by number: the OpenCV backend it was found with. */
+  backend?: string | null;
+}
+/** A saved live session: where it is, its photos and the camera it was taken with. */
+export interface LiveSaved {
+  name: string; folder: string; save_in: string; frames: number; updated_utc: string | null;
+  image_size: number[] | null; model: string | null; camera_label: string | null;
+  device: string | null; by_path: string | null; mode: LiveMode | null; sessions: number;
+}
+export interface LiveExisting { folder: string; save_in: string; exists: boolean; session: LiveSaved | null; problem: string | null }
+export interface LiveCapability {
+  available: boolean; v4l2: boolean; replay: { id: string; name: string; images: number }[];
+  /** Cameras by number through OpenCV (every platform), found on request. */
+  index?: boolean; scanned?: boolean; folders?: boolean;
+  /** The server's platform, and whether V4L2 devices can be listed there (Linux only). */
+  platform?: string; v4l2_platform?: boolean;
+  profiles: { file: string; count: number; error: string | null } | null;
+  default_save_in?: string;
+  sessions: LiveSaved[];
+  current?: { id: string; name: string; state: string; running: boolean } | null;
+}
+export interface LiveCheck { id: string; label: string; ok: boolean; value: string | null }
+export interface LiveGuidance {
+  grid: { rows: number; cols: number; counts: number[][]; visible: boolean[][] | null; covered_frac: number; min_corners: number };
+  angle: { occupancy: number[]; periphery_frac: number; reference_deg: number | null; max_deg: number | null } | null;
+  poses: { views: number; nearer: Record<string, number>; tilt_max_deg: number | null;
+    distance_min: number | null; distance_max: number | null; distance_ratio: number | null };
+  audit: { n_weak: number; n_soft: number; findings: { kind: string; params: string[]; message: string }[];
+    periphery_frac: number | null; tilt_range_deg: number | null } | null;
+  next: { text: string; target: { kind: string; region?: string; nearer?: string } };
+  ready: boolean; checks: LiveCheck[];
+}
+export interface LiveErrorStats { n: number; median_px: number | null; p95_px: number | null; max_px: number | null }
+export interface LiveHeldOut { frames: number; corners: number; median_px: number | null; p95_px: number | null }
+/** The provisional lens's reprojection error on the newest frame and on frames that were not
+ * saved (held out from its fit): over the last few seconds and per fit version. */
+export interface LiveError {
+  fit: number | null; fit_views: number | null; rough?: boolean; gain: number; ok_px: number; bad_px: number; min_fit_views: number;
+  this_frame: (LiveErrorStats & {
+    frame: number; fit: number; centre: LiveErrorStats | null; edge: LiveErrorStats | null;
+    reference_deg: number | null; repeat: boolean; held_out: boolean; in_sample: boolean;
+    pose: { distance_m: number; tilt_deg: number; nearer: string | null };
+  }) | null;
+  held_out: LiveHeldOut & { window_s: number };
+  history: { fit: number; rough?: boolean; views: number; saved_views: number; fit_median_px: number | null;
+    samples: number; corners: number; held_out_median_px: number | null; held_out_p95_px: number | null }[];
+}
+export interface LiveStatus {
+  id: string; name: string; state: string; error: string | null; size: [number, number] | null;
+  folder: string; save_in: string; sessions: number;
+  camera: { label: string | null; device: string | null; by_path: string | null };
+  source: Record<string, unknown>; detector: string; model: string; auto: boolean; min_capture: number;
+  stats: { frames: number; analysed: number; dropped: number; fps: number | null; mean_fps: number;
+    latency_ms: number | null; analysis_ms: number | null; pose_ms?: number | null; preview_seq: number };
+  pixel_check: { ratio: number | null; suspect: boolean } | null;
+  pixel_order: PixelOrder | null;
+  current: { corners: number; sharpness: number | null; speed_px_s: number | null; steady: boolean;
+    sharp: boolean | null; adds: string[]; useful?: boolean; duplicate_of: string | null; why_not: string | null } | null;
+  frames: { name: string; corners: number; auto: boolean; sharpness: number | null; reasons?: string[];
+    geometry: { tilt_deg: number; nearer: string | null; distance: number } | null }[];
+  lens: { source?: string | null; fit?: number; model: string; median_px: number; views: number; fitted_on: number; params: Record<string, number> } | null;
+  fitting: boolean; guidance: LiveGuidance | null; live_error?: LiveError | null;
+  background?: { running: { run: number; views: number; seconds: number } | null;
+    last: { run: number; views: number; model: string; median_px: number | null; p95_px: number | null;
+      mean_px: number | null; finished_utc: string; seconds: number } | null;
+    error: string | null; every: number; min_views: number };
+  keep_rule?: { max_frames: number; min_corners: number; cooldown_s: number;
+    progress: { completed: number; total: number; checks: { label: string; complete: boolean }[]; unmeasurable_tilt: number } };
+}
+
+/** A lens fingerprint: what a lensinfo export holds (ds_msp.studio.lensprint.summary). */
+export interface LensPrint {
+  key: string; bytes: number;
+  /** The lens the file presents: the converted one, for a file a conversion wrote. */
+  model: string; param_names: string[]; params: number[];
+  /** The calibration every conversion starts from. */
+  source_model: string; source_params: number[];
+  converted: { fit_rms_px: number; max_fov_deg: number | null; fit_reach_deg: number } | null;
+  width: number; height: number; n_views: number; n_corners: number; board: [number, number];
+  noise_px: number | null; reach_deg: number;
+}
+/** One camera's export in a result folder. */
+export interface LensPrintRow extends Partial<LensPrint> {
+  camera: string; dsl: string; png: string | null; problem?: string;
+}
+export interface LensTarget { name: string; params: string[]; perspective: boolean }
+/** One field of view the converter tried for a pinhole target (``null``: everything it can image). */
+export interface FovRow { max_fov_deg: number | null; fit_rms_px: number; p95_px: number; n_corners: number; fit_reach_deg: number }
+export interface ConvertReport {
+  fit_rms_px: number; median_px: number; p95_px: number;
+  n_views: number; n_corners: number; n_corners_total: number; n_left_out: number; n_beyond_90deg: number;
+  reach_deg: number; fit_reach_deg: number; max_fov_deg: number | null;
+  fov_mode: "all" | "auto" | "given"; fov_tol_px: number; perspective: boolean;
+  fov_sweep?: FovRow[]; converged: boolean; warning: string | null; seconds: number;
+}
+export interface Converted {
+  model: string; source_model: string; params: number[]; param_names: string[];
+  width: number; height: number; result: string; command: string[]; report: ConvertReport;
+  /** The converted lens as a lensinfo (the original calibration plus the converted lens). */
+  lens: LensPrint;
+}
+
 async function parse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = res.statusText;
@@ -521,6 +652,27 @@ async function postJSON<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const api = {
+  liveCapability: () => getJSON<LiveCapability>("api/live/capability"),
+  liveDevices: () => getJSON<LiveDevice[]>("api/live/devices"),
+  liveProbe: (device: string) => postJSON<LiveProbe>("api/live/probe", { device }),
+  /** Open cameras 0..5 briefly to find which numbers deliver frames. */
+  liveScan: () => postJSON<LiveDevice[]>("api/live/scan", {}),
+  liveStart: (body: Record<string, unknown>) => postJSON<LiveStatus>("api/live/start", body),
+  liveStatus: (id: string) => getJSON<LiveStatus>(`api/live/status?id=${encodeURIComponent(id)}`),
+  livePreviewUrl: (id: string, seq: number) => `api/live/preview?id=${encodeURIComponent(id)}&seq=${seq}`,
+  /** The preview as an MJPEG stream: an <img> pointed at it updates by itself. */
+  liveStreamUrl: (id: string, fps = 20) => `api/live/stream?id=${encodeURIComponent(id)}&fps=${fps}`,
+  liveFrameUrl: (id: string, name: string, w = 240) =>
+    `api/live/frame?id=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}&w=${w}`,
+  liveCapture: (id: string) => postJSON<{ saved: { name: string }; status: LiveStatus }>("api/live/capture", { id }),
+  liveDelete: (id: string, name: string) => postJSON<LiveStatus>("api/live/delete", { id, name }),
+  liveAuto: (id: string, auto: boolean) => postJSON<LiveStatus>("api/live/auto", { id, auto }),
+  liveRecheck: (id: string) => postJSON<LiveStatus>("api/live/recheck", { id }),
+  liveStop: (id: string) => postJSON<LiveStatus>("api/live/stop", { id }),
+  liveExisting: (name: string, saveIn: string | null) =>
+    getJSON<LiveExisting>(`api/live/existing?name=${encodeURIComponent(name)}${saveIn ? `&save_in=${encodeURIComponent(saveIn)}` : ""}`),
+  liveCalibrate: (id: string, name: string, model: string, saveIn: string | null) =>
+    postJSON<JobDoc>("api/live/calibrate", { id, name, model, save_in: saveIn }),
   health: () =>
     getJSON<{ ok: boolean; version: string; api_version: number; can_run?: boolean }>("api/health"),
   schema: () => getJSON<ConfigSchema>("api/schema/rig-config"),
@@ -576,6 +728,10 @@ export const api = {
     getJSON<FrameCorners>(`api/run/frame?id=${encodeURIComponent(id)}&cam=${cam}&frame=${frame}`),
   photoUrl: (id: string, cam: string | number, frame: number, w = 1280) =>
     `api/run/photo?id=${encodeURIComponent(id)}&cam=${cam}&frame=${frame}&w=${w}`,
+  undistortedUrl: (id: string, cam: string | number, frame: number, balance = 0.5) =>
+    `api/run/undistorted?id=${encodeURIComponent(id)}&cam=${cam}&frame=${frame}&balance=${balance}`,
+  /** Every earlier result's cameras, as starting lenses for a new calibration. */
+  lensCatalog: () => getJSON<{ results: LensCatalogRun[] }>("api/lens/catalog"),
   pair: (id: string, a: string | number, b: string | number) =>
     getJSON<PairDoc>(`api/run/pair?id=${encodeURIComponent(id)}&a=${a}&b=${b}`),
   precision: (id: string, rotation: number | null, centre: number | null) =>
@@ -594,4 +750,19 @@ export const api = {
     `api/run/export-file?id=${encodeURIComponent(id)}&path=${encodeURIComponent(path)}`,
   fileUrl: (id: string, name: string) =>
     `api/run/file?id=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}`,
+  lensTargets: () => getJSON<{ targets: LensTarget[]; convert: boolean }>("api/lensinfo/targets"),
+  runLensPrints: (id: string) => getJSON<{ cameras: LensPrintRow[] }>(`api/run/lensinfo?id=${encodeURIComponent(id)}`),
+  runLensFileUrl: (id: string, path: string) =>
+    `api/run/lensinfo-file?id=${encodeURIComponent(id)}&path=${encodeURIComponent(path)}`,
+  lensPictureUrl: (key: string, qr = false, download = false) =>
+    `api/lensinfo/picture?key=${key}${qr ? "&qr=1" : ""}${download ? "&download=1" : ""}`,
+  lensFileUrl: (key: string) => `api/lensinfo/file?key=${key}`,
+  /** Open a .dsl, lens.png or screenshot: the file itself is the request body. */
+  openLens: async (file: Blob) => parse<LensPrint>(await fetch("api/lensinfo/open", {
+    method: "POST", credentials: "same-origin",
+    headers: { "content-type": "application/octet-stream", "x-dsmsp-studio": "1" }, body: file,
+  })),
+  convertLens: (key: string, target: string, maxFov?: number | null) =>
+    postJSON<Converted>("api/lensinfo/convert", { key, target, max_fov_deg: maxFov ?? null }),
+  convertedUrl: (result: string, format: "json" | "yaml") => `api/lensinfo/converted?result=${result}&format=${format}`,
 };

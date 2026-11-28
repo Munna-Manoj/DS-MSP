@@ -107,6 +107,15 @@ def test_render_report_notes_blunders_only_when_gross_present():
 
 # --------------------------------------------------------------------------- verdict
 
+def test_verdict_fails_small_median_with_large_tail():
+    # one-camera DS rig run on a fisheye ChArUco set: median 1.41 px, p95 40.2 px
+    tail = rpt.ErrorStats(n=1954, mean=7.48, median=1.41, p95=40.2, max=150.0, rms=15.0,
+                          inlier_frac=0.71)
+    level, msg = rpt.verdict(tail, pass_px=1.0, warn_px=3.0)
+    assert level == "FAIL"
+    assert "p95" in msg
+
+
 def test_verdict_pass_warn_fail_thresholds():
     good = rpt.ErrorStats(n=100, mean=0.3, median=0.3, p95=0.6, max=1.0, rms=0.35,
                           inlier_frac=1.0)

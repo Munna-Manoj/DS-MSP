@@ -56,6 +56,14 @@ def test_verdict_pass_warn_fail_thresholds():
     assert "no reprojection" in msg
 
 
+def test_verdict_fails_small_median_with_large_tail():
+    # one-camera DS rig run on a fisheye ChArUco set: median 1.41 px, p95 40.2 px
+    tail = rpt.ErrorStats(n=1954, mean=7.48, median=1.41, p95=40.2, max=150.0, rms=15.0)
+    level, msg = rpt.verdict(tail, pass_px=1.0, warn_px=3.0)
+    assert level == "FAIL"
+    assert "p95" in msg
+
+
 def test_verdict_boundary_is_inclusive():
     exactly_at_bar = rpt.ErrorStats(n=10, mean=1.0, median=1.0, p95=3.0, max=3.0, rms=1.0)
     level, _ = rpt.verdict(exactly_at_bar, pass_px=1.0, warn_px=3.0)
