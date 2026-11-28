@@ -68,10 +68,10 @@ camchain (`.yaml`).
 ## `lens.png`: the same bytes, as a picture
 
 `lens.png` draws the stored board views through the lens over rings of constant incidence
-angle. Each view is coloured by how far off the optical axis it sits, blue at the centre to red
-at the widest view, and drawn brighter the more views it stands for, so you can see at a glance
-where the calibration had data. It carries the payload in a PNG chunk, which is exact through
-any file copy, so `ds-msp convert --lensinfo lens.png` works on the file itself.
+angle. Each view is coloured by how far off the optical axis it sits, blue at the centre to
+yellow at the widest view, and drawn brighter the more views it stands for, so you can see at a
+glance where the calibration had data. It carries the payload in a PNG chunk, which is exact
+through any file copy, so `ds-msp convert --lensinfo lens.png` works on the file itself.
 
 A screenshot or a re-saved JPEG of that picture loses the chunk. To share a picture that still
 decodes from a screenshot, write a copy with QR codes:

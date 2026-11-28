@@ -93,3 +93,18 @@ def test_cli_writes_a_shareable_png_without_converting(blob, tmp_path):
     out = tmp_path / "lens_share.png"
     assert run(["convert", "--lensinfo", str(src), "--png", str(out), "--qr"]) == 0
     assert decode_image(cv2.imread(str(out))) == blob
+
+
+@pytest.mark.req("FR-IO-006")
+def test_codes_that_do_not_form_a_payload_are_not_called_missing(monkeypatch):
+    """A picture with lensinfo QR codes that do not assemble (an older format) says so, rather
+    than claiming the picture has no codes."""
+    import ds_msp.io.lens_png as lp
+
+    def fake(img, found=None):
+        found.take("DSL04IRJUYMQABB3AMBQBQ")        # a pre-release code: header does not parse
+        return None
+    monkeypatch.setattr(lp, "_from_qr", fake)
+    with pytest.raises(ValueError, match="older lensinfo format") as e:
+        lp.decode_image(np.zeros((64, 64, 3), np.uint8))
+    assert "no QR codes" not in str(e.value)
