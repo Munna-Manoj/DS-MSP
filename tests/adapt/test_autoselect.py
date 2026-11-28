@@ -58,11 +58,12 @@ def test_convert_is_deterministic_across_runs():
 
 
 def test_multistart_never_worse_than_single_start():
-    # Keeping the best of many starts can only match or beat the lone linear seed.
+    # Keeping the best of many starts can only match or beat the lone linear seed (an L2
+    # property, so pinned to the plain least-squares FCA profile).
     _, rep_single = convert(INFLECTED_KB, DoubleSphereModel, width=W, height=H,
-                            n_samples=1500, n_restarts=0)
+                            n_samples=1500, n_restarts=0, profile="fca")
     _, rep_multi = convert(INFLECTED_KB, DoubleSphereModel, width=W, height=H,
-                           n_samples=1500, n_restarts=6)
+                           n_samples=1500, n_restarts=6, profile="fca")
     assert rep_multi["rms_px"] <= rep_single["rms_px"] + 1e-6
 
 # Traceability: links this suite to the requirement(s) it verifies.

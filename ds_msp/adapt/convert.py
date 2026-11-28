@@ -33,7 +33,7 @@ from scipy.optimize import least_squares
 
 from ..core.contracts import CameraModel
 from .evaluate import reprojection_report
-from .sampling import sample_image_grid
+from .sampling import incidence_deg, sample_image_grid, sample_incidence_rings
 
 # Intrinsics are nailed by the linear seed; only these "shape" parameters are
 # dispersed across restarts.
@@ -91,7 +91,11 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
             width: int, height: int, n_samples: int = 500,
             max_fov_deg: Optional[float] = None,
             n_restarts: int = 4, seed: int = 0,
-            verbose: bool = False) -> Tuple[CameraModel, dict]:
+            verbose: bool = False, profile: str = "calibration",
+            domain: Optional[str] = None, sampling: str = "pixel",
+            region: Optional[str] = None, loss: Optional[str] = None,
+            loss_floor_px: Optional[float] = None,
+            weighting: Optional[str] = None) -> Tuple[CameraModel, dict]:
     """Fit ``target_cls`` parameters to reproduce ``source`` over the image.
 
     Parameters
@@ -115,6 +119,46 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
         reproducible); higher values add random joint-perturbation restarts.
     seed : int
         RNG seed for the restart dispersion, so conversions are reproducible.
+    profile : {"calibration", "fca"}
+        Default settings for ``domain``/``region``/``loss``/``loss_floor_px`` (explicit
+        arguments override them). ``"calibration"`` (default) aims at the model a direct
+        calibration of ``target_cls`` would give from the same images, using only the source
+        lens and the resolution: ``domain="lens", region="disk", loss="cauchy",
+        loss_floor_px=0.5``. ``"fca"`` is the original Fisheye-Calib-Adapter behaviour (``"forward"``,
+        ``"image"``, ``"linear"``): fit the source's ray map over the whole image.
+    domain : {"forward", "lens"}
+        ``"forward"`` (default, Fisheye-Calib-Adapter behaviour) keeps only rays with z>0, i.e.
+        drops everything beyond 90 deg incidence. ``"lens"`` keeps every ray the source
+        unprojects, so a >180 deg lens is fitted over its whole image. Use ``"lens"`` together
+        with ``max_fov_deg`` (e.g. from :func:`~ds_msp.adapt.sampling.coverage_fov_deg`) so the
+        fit stays where the source calibration had data: a source model extrapolated past its
+        data pulls the target away from the real lens.
+    region : {"image", "disk"}
+        ``"image"`` (default) fits the whole image. ``"disk"`` fits only pixels within
+        ``max(width, height)/2`` of the source principal point. A calibration board reaches the
+        left/right (or top/bottom) image edges but almost never the image corners, so the
+        source model is extrapolated there; fitting it pulls the target away from the real lens.
+        Uses only the resolution and the source principal point.
+    loss : {"linear", "cauchy"}
+        ``"linear"`` (default) is plain least squares. ``"cauchy"`` refines the least-squares
+        optimum with a Cauchy loss whose scale is ``1.4826 * MAD`` of the point errors
+        (re-estimated 3 times), the same robust kernel ``ds_msp.calib`` calibrates with, so
+        regions the target cannot represent are down-weighted as a direct calibration would.
+        ``loss_floor_px`` adds a corner-noise floor to that scale,
+        ``sqrt((1.4826*MAD)^2 + loss_floor_px^2)``: a conversion has no measurement noise, so
+        without a floor the scale collapses where the target fits well and the loss turns
+        needlessly aggressive. Recommended for a conversion that should match a direct calibration of the target:
+        ``domain="lens", region="disk", loss="cauchy"``.
+    weighting : {"uniform", "solid_angle"}
+        ``"uniform"``: every pixel sample counts equally. ``"solid_angle"``: each pixel sample is
+        weighted by the solid angle its pixel subtends under the source lens (computed from the
+        source unprojection alone). Calibration targets are spread roughly evenly over viewing
+        directions, so on a fisheye they are denser per pixel near the centre; a direct
+        calibration therefore weights the centre more than a uniform pixel grid does.
+    sampling : {"pixel", "incidence"}
+        ``"pixel"`` (default): uniform pixel grid. ``"incidence"``: rings uniform in incidence
+        angle up to ``max_fov_deg/2`` (required), see
+        :func:`~ds_msp.adapt.sampling.sample_incidence_rings`.
 
     Returns
     -------
@@ -125,14 +169,62 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
     "success" at a diverged, unrepresentable-FOV rms is reported as ``converged=False``
     with ``report["convergence_warning"]`` explaining why (see the ``max_fov_deg`` param).
     """
-    # 1. sample pixels -> source bearing rays (forward hemisphere only)
-    pixels = sample_image_grid(width, height, n_samples)
-    rays, valid = source.unproject(pixels)
-    keep = valid & (rays[:, 2] > 1e-6)
+    presets = {"calibration": ("lens", "disk", "cauchy", 0.5, "uniform"),
+               "fca": ("forward", "image", "linear", 0.0, "uniform")}
+    if profile not in presets:
+        raise ValueError(f"profile must be one of {sorted(presets)}, got {profile!r}")
+    d0, r0, l0, f0, w0 = presets[profile]
+    weighting = w0 if weighting is None else weighting
+    if weighting not in ("uniform", "solid_angle"):
+        raise ValueError(f"weighting must be 'uniform' or 'solid_angle', got {weighting!r}")
+    domain = d0 if domain is None else domain
+    region = r0 if region is None else region
+    loss = l0 if loss is None else loss
+    loss_floor_px = f0 if loss_floor_px is None else float(loss_floor_px)
+
+    # 1. sample -> source bearing rays. "forward" keeps z>0 only (FCA); "lens" keeps the full
+    #    source domain, incl. rays beyond 90 deg incidence (FOV > 180 deg).
+    if domain not in ("forward", "lens"):
+        raise ValueError(f"domain must be 'forward' or 'lens', got {domain!r}")
+    if sampling == "incidence":
+        if max_fov_deg is None:
+            raise ValueError("sampling='incidence' needs max_fov_deg (e.g. coverage_fov_deg(...))")
+        rays, pixels = sample_incidence_rings(source, width, height, max_fov_deg / 2.0, n_samples)
+        keep = np.ones(len(rays), bool)
+    elif sampling == "pixel":
+        pixels = sample_image_grid(width, height, n_samples)
+        rays, valid = source.unproject(pixels)
+        keep = np.asarray(valid, bool) & np.all(np.isfinite(rays), axis=1)
+    else:
+        raise ValueError(f"sampling must be 'pixel' or 'incidence', got {sampling!r}")
+    if domain == "forward":
+        keep &= rays[:, 2] > 1e-6
     if max_fov_deg is not None:
-        ang = np.degrees(np.arccos(np.clip(rays[:, 2], -1.0, 1.0)))
-        keep &= ang <= (max_fov_deg / 2.0)
+        keep &= incidence_deg(rays) <= (max_fov_deg / 2.0)
+    if region == "disk":
+        cx, cy = float(source.K[0, 2]), float(source.K[1, 2])
+        keep &= np.hypot(pixels[:, 0] - cx, pixels[:, 1] - cy) <= max(width, height) / 2.0
+    elif region != "image":
+        raise ValueError(f"region must be 'image' or 'disk', got {region!r}")
+    if loss not in ("linear", "cauchy"):
+        raise ValueError(f"loss must be 'linear' or 'cauchy', got {loss!r}")
     rays, pixels = rays[keep], pixels[keep]
+    if weighting == "solid_angle":
+        # solid angle of a one-pixel cell at each sample, from the source unprojection
+        def _unit(u):
+            r_, _ = source.unproject(u)
+            return r_ / np.linalg.norm(r_, axis=1, keepdims=True)
+        r0_ = _unit(pixels)
+        rx_ = _unit(pixels + [1.0, 0.0]) - r0_
+        ry_ = _unit(pixels + [0.0, 1.0]) - r0_
+        w = np.linalg.norm(np.cross(rx_, ry_), axis=1)
+        ok_w = np.isfinite(w) & (w > 0)
+        w = np.where(ok_w, w, np.nan)
+        w = w / np.nanmean(w)
+        w = np.where(np.isfinite(w), w, 0.0)
+    else:
+        w = np.ones(len(rays))
+    sqrt_w = np.sqrt(w)[:, None]
     if len(rays) < len(target_cls.param_names):
         raise ValueError(
             f"Too few forward correspondences ({len(rays)}) to fit "
@@ -153,7 +245,7 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
         replaced with a large constant (``1e6``) so the solver is pushed away from
         out-of-domain parameter regions instead of being poisoned by NaN."""
         uv, _ = target_cls.from_params(p).project(rays)
-        r = uv - pixels
+        r = (uv - pixels) * sqrt_w
         return np.where(np.isfinite(r), r, 1e6).ravel()
 
     def jac(p):
@@ -162,7 +254,7 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
         entries (same out-of-domain rays as :func:`residual`) are zeroed rather than left
         as NaN, so they contribute no gradient instead of poisoning the normal equations."""
         _, _, j_param, _ = target_cls.from_params(p).project_jacobian(rays)
-        j = j_param.reshape(-1, p.size)
+        j = (j_param * sqrt_w[:, :, None]).reshape(-1, p.size)
         return np.where(np.isfinite(j), j, 0.0)
 
     # 3b. multi-start: refine from the linear seed plus dispersed shape seeds,
@@ -177,11 +269,22 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
                             verbose=2 if verbose else 0)
         if res.cost < best_cost:
             best_cost, best_x, best_success = res.cost, res.x, res.success
+    if loss == "cauchy":
+        # 3c. robust refinement from the L2 optimum (IRLS-style scale re-estimation).
+        for _ in range(3):
+            e = np.linalg.norm(residual(best_x).reshape(-1, 2), axis=1) / np.maximum(sqrt_w[:, 0], 1e-12)
+            e = e[w > 0]
+            mad = 1.4826 * float(np.median(np.abs(e - np.median(e))))
+            f_scale = max(float(np.hypot(mad, loss_floor_px)), 1e-3)
+            res = least_squares(residual, best_x, jac=jac, bounds=(lb, ub), method="trf",
+                                x_scale="jac", loss="cauchy", f_scale=f_scale)
+            best_x, best_success = res.x, res.success
     target = target_cls.from_params(best_x)
 
     # 4. evaluate over the (possibly FOV-restricted) image region
     report = reprojection_report(source, target, width, height,
-                                 max_fov_deg=max_fov_deg, gt_params=None)
+                                 max_fov_deg=max_fov_deg, gt_params=None, domain=domain,
+                                 region=region)
 
     # `res.success` is scipy's optimizer-termination flag (did the solve satisfy its
     # convergence tolerance), not a fit-quality judgment -- it is True even when the target
@@ -202,6 +305,15 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
             f"image region. Set max_fov_deg to restrict the fit to a representable range."
         )
     report["n_restarts"] = int(n_restarts)
+    report["profile"] = profile
+    report["weighting"] = weighting
+    report["domain"] = domain
+    report["sampling"] = sampling
+    report["region"] = region
+    report["loss"] = loss
+    report["loss_floor_px"] = float(loss_floor_px)
+    report["n_fit"] = int(len(rays))
+    report["n_fit_beyond_90deg"] = int((rays[:, 2] <= 0).sum())
     report["source_model"] = source.name
     report["target_model"] = target_cls.name
     return target, report

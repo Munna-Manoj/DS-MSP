@@ -18,7 +18,7 @@ def test_main_prints_expected_values(capsys):
     opencv_interop.main()
     out = capsys.readouterr().out
     assert "(1080, 1920, 3)" in out
-    assert "[610.26, 480.33]" in out
+    assert "[610.42, 480.34]" in out
 
 
 def test_module_runs_as_script():
