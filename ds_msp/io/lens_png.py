@@ -227,9 +227,14 @@ def _draw_art(info: dict, src_m, size: int, max_angle_deg: float = 180.0) -> np.
         th, ph = np.broadcast_arrays(np.asarray(th, float), np.asarray(ph, float))
         return np.c_[np.sin(th) * np.cos(ph), np.sin(th) * np.sin(ph), np.cos(th)]
 
+    cos_lim = np.cos(np.radians(min(max_angle_deg, 180.0)))
+
     def through(X):
+        """Project, leaving out rays beyond ``max_angle_deg`` (a polyline breaks there)."""
         uv, v = src_m.project(X)
-        return np.where(np.asarray(v, bool)[:, None], uv, np.nan)
+        cz = X[:, 2] / np.maximum(np.linalg.norm(X, axis=1), 1e-12)
+        keep = np.asarray(v, bool) & (cz >= cos_lim - 1e-12)
+        return np.where(keep[:, None], uv, np.nan)
 
     # incidence rings every 15 deg (brighter every 90 deg), azimuth spokes every 30 deg
     ph = np.linspace(0, 2 * np.pi, 721)
@@ -268,9 +273,9 @@ def _draw_art(info: dict, src_m, size: int, max_angle_deg: float = 180.0) -> np.
     span = max(float(inc.max()), 1e-9) if len(inc) else 1.0
     cmap = _turbo()
     xs, ys = info["xs"], info["ys"]
-    t = np.linspace(0, 1, 40)
-    lines = ([np.c_[np.full(40, a), ys[0] + t * (ys[-1] - ys[0]), np.zeros(40)] for a in xs]
-             + [np.c_[xs[0] + t * (xs[-1] - xs[0]), np.full(40, a), np.zeros(40)] for a in ys])
+    t = np.linspace(0, 1, 120)
+    lines = ([np.c_[np.full(len(t), a), ys[0] + t * (ys[-1] - ys[0]), np.zeros(len(t))] for a in xs]
+             + [np.c_[xs[0] + t * (xs[-1] - xs[0]), np.full(len(t), a), np.zeros(len(t))] for a in ys])
     over = np.zeros_like(img)
     for (p, _w, m), wi, ai in sorted(zip(views, ws, inc), key=lambda a: a[1]):
         lit = 0.45 + 0.55 * float(np.clip(wi / ws.max(), 0, 1))
@@ -278,9 +283,7 @@ def _draw_art(info: dict, src_m, size: int, max_angle_deg: float = 180.0) -> np.
         col = tuple(int(c * lit) for c in cmap[int((lo + (hi - lo) * np.clip(ai / span, 0, 1)) * 255)])
         Rm = rodrigues(np.asarray(p[:3], float))
         tv = np.asarray(p[3:], float)
-        idx = np.flatnonzero(m)
-        ix, iy = sorted({i // len(ys) for i in idx}), sorted({i % len(ys) for i in idx})
-        for Xl in (lines if max_angle_deg >= 180.0 else _sub_lines(xs, ys, ix, iy, t)):
+        for Xl in lines:
             poly(over, through(Xl @ Rm.T + tv), col)
         uv = through(info["board"][m] @ Rm.T + tv)
         for u in uv[np.all(np.isfinite(uv), 1)]:
@@ -288,16 +291,6 @@ def _draw_art(info: dict, src_m, size: int, max_angle_deg: float = 180.0) -> np.
     glow = cv2.GaussianBlur(over, (0, 0), sigmaX=size / 300)
     img = cv2.addWeighted(img, 1.0, glow, 0.2, 0)
     return cv2.addWeighted(img, 1.0, over, 0.85, 0)
-
-
-def _sub_lines(xs, ys, ix, iy, t):
-    """Grid lines over only the lattice rows/columns a view keeps (a clipped view)."""
-    if not ix or not iy:
-        return []
-    x0, x1, y0, y1 = xs[ix[0]], xs[ix[-1]], ys[iy[0]], ys[iy[-1]]
-    n = len(t)
-    return ([np.c_[np.full(n, xs[i]), y0 + t * (y1 - y0), np.zeros(n)] for i in ix]
-            + [np.c_[x0 + t * (x1 - x0), np.full(n, ys[j]), np.zeros(n)] for j in iy])
 
 
 def _caption(img: np.ndarray, info: dict, y: int) -> None:

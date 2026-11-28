@@ -120,3 +120,34 @@ def test_a_converted_pinhole_lens_is_drawn_only_where_it_is_valid():
     assert _valid_angle(Conversion("radtan", np.zeros(9), 0.6, 130.0, 65.0)) == 65.0
     assert _valid_angle(Conversion("radtan", np.zeros(9), 0.6, None, 70.0)) == 89.0
     assert _valid_angle(Conversion("ds", np.zeros(6), 0.3, None, 100.0)) == 180.0
+
+
+def test_a_clipped_pinhole_lens_draws_nothing_beyond_its_valid_angle():
+    """Grid lines of a view that crosses the valid angle stop there; before, a line between two
+    kept corners was drawn through rays beyond it, which a pinhole flings far off the image."""
+    from pathlib import Path
+
+    import cv2
+
+    from ds_msp.io.lens_png import INK, _draw_art, _info_dict
+    from ds_msp.io.lensinfo import decode, with_conversion
+    from ds_msp.models.registry import model_class
+
+    src = decode((Path(__file__).parent / "data" / "lensinfo_v1.dsl").read_bytes())
+    W, H = src.width, src.height
+    f = float(np.hypot(W, H)) / 2 / np.radians(95)            # the fixture's KB focal
+    rt = model_class("radtan").from_params(np.array([f, f, 321.5, 238.0, 0, 0, 0, 0, 0]))
+    info, lens = _info_dict(with_conversion(src, rt, fit_rms_px=0.5, max_fov_deg=100.0,
+                                            fit_reach_deg=50.0))
+    size = 900
+    art = _draw_art(info, lens, size, 50.0)
+    s = size * 0.80 / max(W, H)
+    ox, oy = size / 2 - W * s / 2, size / 2 - H * s / 2
+    lit = np.abs(art.astype(int) - np.array(INK)).sum(2) > 60
+    x0, y0 = int(round(ox)), int(round(oy))
+    x1, y1 = int(round(ox + W * s)), int(round(oy + H * s))
+    cv2.rectangle(lit.view(np.uint8), (x0, y0), (x1, y1), 0, 5)  # the sensor outline
+    yy, xx = np.nonzero(lit)
+    r = np.hypot(xx - (ox + 321.5 * s), yy - (oy + 238.0 * s))
+    r_limit = f * np.tan(np.radians(50)) * s                   # radtan radius at 50 deg, no distortion
+    assert len(r) and r.max() < r_limit + 8, (r.max(), r_limit)
