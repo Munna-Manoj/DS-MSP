@@ -212,6 +212,8 @@ def _patch_capture(monkeypatch, fake, current_text):
             fake.asked = (p[cv2.CAP_PROP_FRAME_WIDTH], p[cv2.CAP_PROP_FRAME_HEIGHT])
         return fake
     monkeypatch.setattr(S, "v4l2_available", lambda: True)
+    # the device is part of the fake: these tests must not depend on the machine having one
+    monkeypatch.setattr(S, "valid_device_path", lambda p: bool(S.DEVICE_PATH.fullmatch(p)))
     monkeypatch.setattr(S, "holders", lambda _p: [])
     monkeypatch.setattr(S, "_v4l2_ctl", lambda _p, *_a: current_text)
     monkeypatch.setattr(cv2, "VideoCapture", open_capture)
