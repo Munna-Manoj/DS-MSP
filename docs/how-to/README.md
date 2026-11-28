@@ -7,10 +7,11 @@ finish, no theory. For the *why* behind a recipe, follow the links to
 
 ## Recipes
 
-Ten recipes are available now:
+Recipes available now:
 
 - [Calibrate any model](calibrate_any_model.md) — recover intrinsics from a calibration board using any camera model.
 - [Convert between models](convert_between_models.md) — translate a calibration from one model to another without images.
+- [Convert from a calibration lensinfo](convert_with_lensinfo.md) — get another model, within about 1% of calibrating it directly on the tested cameras, from the 1 KB file every calibration writes.
 - [Undistort images](undistort_images.md) — rectify a fisheye frame to a pinhole view, controlling the <abbr title="Field of View">FOV</abbr>-vs-border trade-off.
 - [Solve PnP on fisheye](solve_pnp_on_fisheye.md) — recover camera pose from 3D-to-2D correspondences on wide-FOV data.
 - [Export a TI LDC mesh](export_ldc_mesh.md) — generate the displacement LUT for on-chip hardware undistortion on TI Jacinto SoCs, from any camera model.

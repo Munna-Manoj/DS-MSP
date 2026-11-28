@@ -14,9 +14,12 @@ from .kalibr import (
     save_kalibr,
     to_kalibr_cam,
 )
+from .lensinfo import LensInfo, build_lensinfo, decode as decode_lensinfo, encode as encode_lensinfo, read_lensinfo, write_lensinfo
 from .nerfstudio import export_nerfstudio, read_nerfstudio
 
 __all__ = [
+    # lensinfo (conversion-ready calibration export)
+    "LensInfo", "build_lensinfo", "encode_lensinfo", "decode_lensinfo", "read_lensinfo", "write_lensinfo",
     # Kalibr
     "save_kalibr",
     "load_kalibr",

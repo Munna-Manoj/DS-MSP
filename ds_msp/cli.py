@@ -21,6 +21,10 @@ def run(argv: Sequence[str] | None = None) -> int:
         from .export_cli import run as run_export
 
         return run_export(args[1:], prog="ds-msp export")
+    if args[:1] == ["convert"]:
+        from .convert_cli import run as run_convert
+
+        return run_convert(args[1:], prog="ds-msp convert")
     if args[:1] == ["ldc"]:
         from .ldc_cli import run as run_ldc
 
@@ -34,7 +38,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         prog="ds-msp",
         description="DS-MSP camera calibration and projection tools",
     )
-    parser.add_argument("command", nargs="?", choices=["export", "ldc", "lut", "studio"])
+    parser.add_argument("command", nargs="?", choices=["convert", "export", "ldc", "lut", "studio"])
     parser.print_help()
     return 0 if not args else 2
 

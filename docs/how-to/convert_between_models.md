@@ -58,7 +58,8 @@ cameras (130–190°), the default profile came within +1% of a direct DS-MSP ca
 the target in 21 of 24 fair cases, and within +1.7% in all of them (the worst was EUCM → DS
 on a 190° camera). On the 140° camera, KB4 → DS is +41% with `"fca"` and −6% with
 `"calibration"`. Individual settings (`domain`, `region`, `loss`, `loss_floor_px`,
-`weighting`) can be overridden explicitly.
+`weighting`) can be overridden explicitly. To stay within 1% on every tested case, convert
+from the calibration's [lensinfo](convert_with_lensinfo.md) instead.
 
 ## Read the quality report
 

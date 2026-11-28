@@ -31,6 +31,11 @@ def calibrate_camera(board: Board, image_paths: Sequence[str], model_name: str,
     init_model = seed_from_K(model_class(model_name), K0)
     calib_kwargs.setdefault("pixel_covariances", [o.pixel_covariances for o in obs])
     result = calibrate(init_model, X_world_list, keypoints_list, visibility_list, **calib_kwargs)
+    # Kept so a caller can write the conversion-ready export (ds_msp.io.lensinfo) from the
+    # same views and solved poses; plain arrays, no images.
+    result["X_world_list"] = X_world_list
+    result["visibility_list"] = visibility_list
+    result["keypoints_list"] = keypoints_list
     result["n_images_detected"] = len(obs)
     result["n_images_total"] = len(image_paths)
     return result
