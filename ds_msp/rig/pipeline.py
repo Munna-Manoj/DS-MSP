@@ -136,7 +136,8 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
                        excluded_views: Optional[List[str]] = None,
                        profile: str = "default",
                        lens_gate: str = "warn", crossval_gate: str = "off",
-                       max_lens_sigma_px: Optional[float] = None) -> Dict:
+                       max_lens_sigma_px: Optional[float] = None,
+                       write_lensinfo: bool = True) -> Dict:
     """Calibrate one loaded :class:`Scenario` and (optionally) write MC-Calib output.
 
     ``model_spec`` is a single model or a ``{cam_id: model}`` map (names or classes).
@@ -397,6 +398,13 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
                                        cam_prefix=cam_prefix, progress_cb=save_cb)
             paths["reprojection_images"] = f"Reprojection/ ({nr} images)"
             paths["detection_images"] = f"Detection/ ({nd} images)"
+    if save_dir is not None and write_lensinfo:
+        # per-camera conversion-ready export (ds_msp.io.lensinfo): `ds-msp convert --lensinfo`
+        from .lensinfo_export import write_rig_lensinfo
+        if on_iter is not None and hasattr(on_iter, "set_stage"):
+            on_iter.set_stage("(save) lensinfo export")
+        for cam, path in write_rig_lensinfo(rig, scn.object_obs, save_dir, cam_prefix=cam_prefix).items():
+            paths[f"lensinfo_cam{cam}"] = path
     if save_dir is not None:
         diag["files"] = diagnostics.write_diagnostics(save_dir, corner_res, lens_grids)
         paths.update({f"diagnostics_{k}": str(Path(save_dir) / v) for k, v in diag["files"].items()})

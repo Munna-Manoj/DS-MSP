@@ -131,6 +131,9 @@ class CalibConfig:
     verbose: bool = True
     isaac_lut: IsaacLutConfig = field(default_factory=IsaacLutConfig)
     ldc: LdcConfig = field(default_factory=LdcConfig)
+    lensinfo: bool = True                        # write <save_path>/lensinfo.dsl (ds_msp.io.lensinfo)
+    lensinfo_png: bool = True                    # ... and <save_path>/lens.png (art + payload chunk)
+    lensinfo_png_qr: bool = False                # lens.png also carries QR codes (survives screenshots)
     raw: Dict = field(default_factory=dict)
 
 
