@@ -4,6 +4,84 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.29.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.28.1...v0.29.0) (2026-11-29)
+
+
+### Features
+
+* **adapt:** add convert() profiles; fit the calibrated disk by default ([95f39ec](https://github.com/Munna-Manoj/DS-MSP/commit/95f39ec0fa08bc36d3976495dc5ecd9dabb9d24c))
+* **detect:** one tuned ChArUco setting for every workflow ([2e4b607](https://github.com/Munna-Manoj/DS-MSP/commit/2e4b607ebc306071a4a62b68791628c09a20f010))
+* **detect:** three-level ChArUco detector setting, refined by default ([ac29bc0](https://github.com/Munna-Manoj/DS-MSP/commit/ac29bc04ef225a1f312c710966a3eb4f25bd1d1c))
+* **io:** calmer lens.png palette; name old-format QR codes correctly ([7555da4](https://github.com/Munna-Manoj/DS-MSP/commit/7555da4b0ce042be134061405be441b8e99d1867))
+* **io:** colour lens.png views by incidence angle, weight as brightness ([001d96e](https://github.com/Munna-Manoj/DS-MSP/commit/001d96ea2b0e3be6cc2f7f561bb49eefd1a85fb8))
+* **io:** lensinfo v2 keeps the original calibration in a converted file ([dc2e50c](https://github.com/Munna-Manoj/DS-MSP/commit/dc2e50c21f3952d51ae1a8b809fc465ecc51ecdc))
+* **io:** lensinfo v2 keeps the original calibration; safe fisheye-to-pinhole conversion ([0619320](https://github.com/Munna-Manoj/DS-MSP/commit/061932053aa9ccc97fca62f0fd7c6ae8e0793d9a))
+* **io:** save each calibrated lens as intrinsics.json ([6147fb7](https://github.com/Munna-Manoj/DS-MSP/commit/6147fb793040dddd35595669862ee2c71931a4f3))
+* **io:** write a 1 KB lensinfo export and lens.png; add ds-msp convert ([90d3a43](https://github.com/Munna-Manoj/DS-MSP/commit/90d3a43a1b4e9953925857d7ae2fc7e3b0b4772c))
+* lensinfo export, lens.png and ds-msp convert; convert() profiles ([cafd048](https://github.com/Munna-Manoj/DS-MSP/commit/cafd048d341935e49009408c452fbeae71a4fe4a))
+* **rig:** --bridge-graph strict on ds-msp-calibrate-rig ([0730804](https://github.com/Munna-Manoj/DS-MSP/commit/0730804d5a7851b44be6a4ec17bab350621c6f57))
+* **rig:** explain strict bridge refusals without exporting weak links ([30c9309](https://github.com/Munna-Manoj/DS-MSP/commit/30c9309aea0817fa3ca250837c2814c0177473d0))
+* **rig:** opt-in strict bridge between non-overlapping camera groups ([4b96d5c](https://github.com/Munna-Manoj/DS-MSP/commit/4b96d5c7e264b7877c965230a44671bec6f7078a))
+* **rig:** opt-in strict transitive bridge between camera groups ([e654fb4](https://github.com/Munna-Manoj/DS-MSP/commit/e654fb4de5cd25234ba6ae7c3d064307ddd80786))
+* **rig:** per-camera starting lens sources ([48847bb](https://github.com/Munna-Manoj/DS-MSP/commit/48847bbf5351d5335036b5881d65640a77912c2b))
+* **rig:** per-corner target refinement on a single board ([0a77d38](https://github.com/Munna-Manoj/DS-MSP/commit/0a77d383286163c81588ef24186d4a7bc1e53b91))
+* **rig:** refuse a strict calibration whose retained data lose the bridge ([40d5089](https://github.com/Munna-Manoj/DS-MSP/commit/40d5089f22c4ba3c2e0d82e282d027ad9e7622ed))
+* **rig:** strict mode merges boards only from validated fixed pairs ([f1a1f59](https://github.com/Munna-Manoj/DS-MSP/commit/f1a1f59dd2a82f01c8c7508a52b85143245a9c5d))
+* **studio:** board pose and live reprojection error in live capture ([4fa4427](https://github.com/Munna-Manoj/DS-MSP/commit/4fa44274ff9cdc2860a6717e24bc5dec7ccec8ae))
+* **studio:** choose where live captures and results are saved, never mix cameras ([cbd3223](https://github.com/Munna-Manoj/DS-MSP/commit/cbd32233afadb2e66a448aa54ce592d87932cbe4))
+* **studio:** guide fisheye-to-pinhole conversion; never show a failed fit as a result ([06eba77](https://github.com/Munna-Manoj/DS-MSP/commit/06eba777faeb03773fbbe9b525f0979d0a86ee15))
+* **studio:** lens fingerprint on results and a Convert page ([6d7f035](https://github.com/Munna-Manoj/DS-MSP/commit/6d7f035b40ed93dd489893a8f962c891202289c2))
+* **studio:** live camera capture for one camera's intrinsics ([0e727b7](https://github.com/Munna-Manoj/DS-MSP/commit/0e727b711a2da536031fe9de9da57c3a5b5621c4))
+* **studio:** live capture on every platform; V4L2 on Linux only ([ba2862d](https://github.com/Munna-Manoj/DS-MSP/commit/ba2862d85e4407c47c2299aeb6cbcc19d73a876f))
+* **studio:** live lens from a background run of the real calibration ([df0a31a](https://github.com/Munna-Manoj/DS-MSP/commit/df0a31a142b572cfd77623f86e0a186e32634bc6))
+* **studio:** one rig job for every camera count, with per-camera starting lenses ([123b8cd](https://github.com/Munna-Manoj/DS-MSP/commit/123b8cd8590a7ef4b03161a271f354d3a297e805))
+* **studio:** show where a converted lens came from; save and reopen it ([a92ab86](https://github.com/Munna-Manoj/DS-MSP/commit/a92ab863ab6c0bc4b78159c959b560f6773fdf14))
+* **studio:** unified calibration, live camera capture, lens fingerprint and Convert ([98b5148](https://github.com/Munna-Manoj/DS-MSP/commit/98b5148b5fc7acd982ea6189d4a5e6d3534ef33c))
+* **studio:** unified setup and result pages for one camera, stereo and rigs ([5a934a3](https://github.com/Munna-Manoj/DS-MSP/commit/5a934a3ac0a5ac420a459db619d9f7355950a089))
+* **web:** camera label and Save in folders on the Live camera page ([b67e447](https://github.com/Munna-Manoj/DS-MSP/commit/b67e4478c9e54d29aa9946f4b01158ef1892f4a1))
+* **web:** lens check panel on the Live camera page ([67ba80b](https://github.com/Munna-Manoj/DS-MSP/commit/67ba80b683a56ac5f7c3623faa9c4f03753c7876))
+* **web:** Live camera page in the Studio setup ([07b3bd9](https://github.com/Munna-Manoj/DS-MSP/commit/07b3bd91d8f487e9ace2d9113fb1e857c32aafe8))
+
+
+### Bug Fixes
+
+* **adapt:** fit a pinhole target only over a field of view it can represent ([e3c1d6a](https://github.com/Munna-Manoj/DS-MSP/commit/e3c1d6aa94b739206b256ce8adf68f56b2307409))
+* **audit:** measure periphery coverage in viewing angle ([e0b6a41](https://github.com/Munna-Manoj/DS-MSP/commit/e0b6a41624f4fb4db850cb99a877d44abca07a89))
+* **calib:** seed single-camera calibration like a rig camera ([9dcf969](https://github.com/Munna-Manoj/DS-MSP/commit/9dcf969af9ffe53b0ae22265643af7277a8ae689))
+* **io:** draw a converted pinhole lens only within its valid angle ([758be9a](https://github.com/Munna-Manoj/DS-MSP/commit/758be9ae62feb1ca74db75daeaad6d0f23f856a0))
+* **report:** fail a fit whose median passes but whose p95 tail is large ([69fcf0d](https://github.com/Munna-Manoj/DS-MSP/commit/69fcf0dab2ad117a6359e7732292c26340139019))
+* **rig:** one camera with a fixed lens no longer crashes the uncertainty step ([ebbc684](https://github.com/Munna-Manoj/DS-MSP/commit/ebbc6842f9003b630e9993d979027e7618fa75a2))
+* **rig:** refuse structure_mode free on a single-board target ([a4f7c35](https://github.com/Munna-Manoj/DS-MSP/commit/a4f7c35d2e22d89a2c18df015ba156bab721c0c2))
+* **rig:** the lens split check relearns the board shape on each half ([d1a8447](https://github.com/Munna-Manoj/DS-MSP/commit/d1a8447c7023781eb6f81d27bfa164c73efd3431))
+* **studio:** board checks detect with the calibration's ChArUco setting ([65969df](https://github.com/Munna-Manoj/DS-MSP/commit/65969dffd7ba733c49e0f1328f6a9bcefd5ec5fb))
+* **studio:** hide the camera-uncertainty control for one camera; test saved lenses on an older DS-MSP ([192a587](https://github.com/Munna-Manoj/DS-MSP/commit/192a587f27e2229a2731b32a726c9f332dc7d203))
+* **studio:** keep every new live view by the earlier view-diversity rule ([490ca49](https://github.com/Munna-Manoj/DS-MSP/commit/490ca4991fe2e51940c1e139ecb8b669055c4b7f))
+* **studio:** keep how each starting lens was chosen, and refuse saved lenses on an older DS-MSP ([ef7fbcc](https://github.com/Munna-Manoj/DS-MSP/commit/ef7fbcc571f58154fc2fd58d0377fa302953d5ba))
+* **studio:** keep live suggestions inside the image circle ([7b5d2d7](https://github.com/Munna-Manoj/DS-MSP/commit/7b5d2d7afff794876785cf6c1191f29448e91fad))
+* **studio:** open a live camera in its current mode and reject mis-sized frames ([b33967a](https://github.com/Munna-Manoj/DS-MSP/commit/b33967a6c4cb8fb5f38a763c392e6e256ee05d5f))
+* **studio:** reconnect a reloaded Live page to its session ([c7a5bfc](https://github.com/Munna-Manoj/DS-MSP/commit/c7a5bfcbadbb2bdd744a7d88424c2979c6069d88))
+* **studio:** stop the live preview thread spinning when no page watches ([fe8f799](https://github.com/Munna-Manoj/DS-MSP/commit/fe8f799bd7419dedacc1c4139c3ba63f6d649da6))
+* **web:** show the live view and the coverage side by side ([4de8454](https://github.com/Munna-Manoj/DS-MSP/commit/4de8454f9c45147f767886d843d5e8c61f841ba9))
+
+
+### Performance
+
+* **studio:** stream the live preview and draw it apart from the analysis ([fedb89f](https://github.com/Munna-Manoj/DS-MSP/commit/fedb89f55df0e270f4b38dcc658af09159d404a7))
+
+
+### Refactoring
+
+* **calib:** share the rig per-camera seed through calib.camera_seed ([2834d35](https://github.com/Munna-Manoj/DS-MSP/commit/2834d354ba1c7ba7a12598c77c3dcd020995d737))
+
+
+### Documentation
+
+* **adr:** ADR-0037 runs every camera count through the rig core ([83ac1a4](https://github.com/Munna-Manoj/DS-MSP/commit/83ac1a4a8e372221f4aca6ca8994b5cf0b953d02))
+* **adr:** record ADR-0037 unified calibration contract ([a112453](https://github.com/Munna-Manoj/DS-MSP/commit/a112453b8cab64ea514d41f7fe8d18e72e76a6c4))
+* **process:** plan the Studio intrinsics job and calibration-kind flow ([30c875f](https://github.com/Munna-Manoj/DS-MSP/commit/30c875f2eb6b27e658d85ff255109ab2a883cb11))
+* **rig:** FR-RIG-037 and ADR-0041 for the strict camera-group bridge ([42894b3](https://github.com/Munna-Manoj/DS-MSP/commit/42894b39fbe5627413da9d7b644be2835cda2423))
+* **studio:** describe saving and reopening a converted lens ([51309f6](https://github.com/Munna-Manoj/DS-MSP/commit/51309f68ee509db0cba8fd6fd139ed8980786084))
+
 ## [0.28.1](https://github.com/Munna-Manoj/DS-MSP/compare/v0.28.0...v0.28.1) (2026-11-17)
 
 
