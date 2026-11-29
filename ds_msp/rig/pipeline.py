@@ -123,6 +123,7 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
                        verbose: bool = False, on_iter=None,
                        objects: Optional[list] = None,
                        reproj_gate_px: Optional[float] = None,
+                       bridge_graph: str = "legacy",
                        report_covariance: bool = False,
                        audit_gate: str = "warn", accuracy_gate: str = "off",
                        certify: bool = False,
@@ -207,6 +208,8 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     Returns ``{rig, models, paths, metrics}`` (``+ "covariance"``/``"audit"``/
     ``"certificate"``/``"uncertainty"``/``"lens"``/``"crossval"`` when enabled).
     """
+    if bridge_graph not in ("legacy", "strict"):
+        raise ValueError("bridge_graph must be legacy or strict")
     for name, gate in (("lens_gate", lens_gate), ("crossval_gate", crossval_gate)):
         if gate not in ("off", "warn", "refuse"):
             raise ValueError(f"{name} must be 'off', 'warn' or 'refuse', got {gate!r}")
@@ -252,10 +255,20 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
                         he_approach=he_approach, structure_mode=structure_mode,
                         structure_prior_sigma=structure_prior_sigma,
                         noise_bound=noise_bound, verbose=verbose, on_iter=on_iter,
-                        objects=objects, reproj_gate_px=reproj_gate_px)
+                        objects=objects, reproj_gate_px=reproj_gate_px, bridge_graph=bridge_graph)
     # keep the (possibly structure-refined) object the rig actually solved with
     refined_object = rig.objects.get(scn.object.object_id, scn.object)
     solver = solver_acceptance(rig)
+    if bridge_graph == "strict":
+        solver["strict_retained_topology"] = _strict_retained_topology(rig, scn.object_obs)
+        if not solver["strict_retained_topology"]["connected_to_reference"]:
+            raise RuntimeError(
+                "strict retained-factor topology refused calibration: "
+                f"cameras {solver['strict_retained_topology']['unreachable_cameras']} "
+                "lack a connected path of retained observations to the reference")
+        if solver["final_status"] != CONVERGED:
+            raise RuntimeError("strict retained-factor solver refused calibration: "
+                               f"final BA status is {solver['final_status']!r}")
     _gate_solver(solver, convergence_gate)
     band_px = TLS_BAND_SIGMAS * (float(noise_bound) if noise_bound else 1.0)
     coverage = bundle.camera_coverage(rig, scn.object_obs, band_px,
@@ -272,7 +285,7 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
         from .certify import certify_rotations
         out["certificate"] = certify_rotations(rig, scn.object_obs)
     observability = None
-    if audit_gate != "off":
+    if audit_gate != "off" or bridge_graph == "strict":
         from .audit import audit_rig
         audit = audit_rig(rig, scn.object_obs, fix_intrinsics=fix_intrinsics)
         out["audit"] = audit
@@ -280,12 +293,20 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
         if audit["n_weak"] > 0 or not audit["gauge_ok"]:
             details = "; ".join(f["message"] for f in audit["findings"]) or \
                 f"{audit['n_weak']} unnamed weak direction(s)"
+            if bridge_graph == "strict":
+                raise RuntimeError(f"strict retained-factor observability audit refused calibration: {details}")
             if audit_gate == "refuse":
                 raise RuntimeError(
                     f"observability audit refused this calibration (audit_gate='refuse'): "
                     f"{details}")
             warnings.warn(f"observability audit: {audit['n_weak']} weakly determined parameter "
                           f"direction(s): {details}", RuntimeWarning, stacklevel=2)
+        if bridge_graph == "strict":
+            solver["strict_retained_observability"] = {
+                "status": "passed",
+                "scope": "final numerical observability audit; not an effective TLS support or physical accuracy certificate",
+                "n_weak": audit["n_weak"], "gauge_ok": audit["gauge_ok"],
+            }
     lens_limit = float(max_lens_sigma_px if max_lens_sigma_px is not None
                        else noise_bound if noise_bound else 1.0)
     unc = None
@@ -417,6 +438,50 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     return out
 
 
+def _strict_retained_topology(rig: RigState, observations) -> Dict:
+    """Connectivity of final, explicitly retained valid observation factors.
+
+    Do not infer numerical observability from topological connectivity alone.
+    This does not threshold the optimizer's effective robust corner weights.
+    """
+    from collections import defaultdict
+
+    by_object_frame = defaultdict(set)
+    kept = 0
+    for o in observations:
+        key = (o.object_id, o.frame_id)
+        if o.cam_id not in rig.cameras or key not in rig.object_poses:
+            continue
+        obj = rig.objects[o.object_id]
+        points = obj.pts_3d[o.point_rows]
+        pose = rig.T_c_g[o.cam_id] @ rig.object_poses[key]
+        with np.errstate(all="ignore"):
+            uv, valid = rig.cameras[o.cam_id].project(points @ pose[:3, :3].T + pose[:3, 3])
+        n_valid = int(np.count_nonzero(np.asarray(valid).ravel()
+                                      & np.all(np.isfinite(uv), axis=1)
+                                      & np.all(np.isfinite(o.pts_2d), axis=1)))
+        if n_valid >= 4:
+            by_object_frame[key].add(o.cam_id)
+            kept += 1
+    graph = defaultdict(set)
+    for cs in by_object_frame.values():
+        for c in cs:
+            graph[c].update(cs - {c})
+    seen = {rig.ref_cam_id}
+    queue = [rig.ref_cam_id]
+    for c in queue:
+        for d in sorted(graph[c] - seen):
+            seen.add(d)
+            queue.append(d)
+    missing = sorted(set(rig.cameras) - seen)
+    return {"connected_to_reference": not missing,
+            "reference_camera": int(rig.ref_cam_id),
+            "unreachable_cameras": [int(x) for x in missing],
+            "valid_observation_factors": kept,
+            "threshold_valid_corners_per_observation": 4,
+            "scope": "explicit retained observations and projection validity; no robust-weight threshold"}
+
+
 def solver_acceptance(rig: RigState) -> Dict:
     """Acceptance summary of how the calibration's solves ended, from ``rig.solver_report``
     (:func:`~ds_msp.rig.calibrate.calibrate_rig`).
@@ -430,12 +495,13 @@ def solver_acceptance(rig: RigState) -> Dict:
     final = stages[-1] if stages else None
     front = rep.get("front_end")
     return {
+        "bridge_graph": rep.get("bridge_graph", "legacy"),
         "final_stage": final.get("stage") if final else None,
         "final_status": final["status"] if final else None,
         "numerical_failures": [s.get("stage") for s in stages if s["status"] == NUMERICAL_FAILURE],
         "front_end_fallbacks": {c: f["fallback"] for c, f in (front or {}).items()
                                 if f.get("fallback")},
-        "unlinked_groups": [ln["group"] for ln in rep.get("links", []) if not ln["linked"]],
+        "unlinked_groups": [ln["group"] for ln in rep.get("links", []) if "group" in ln and not ln["linked"]],
         "stages": stages, "front_end": front, "links": list(rep.get("links", [])),
         "pose_recovery": list(rep.get("pose_recovery", [])),
         "frame_support": list(rep.get("frame_support", [])),

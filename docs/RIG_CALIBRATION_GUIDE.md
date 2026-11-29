@@ -625,3 +625,40 @@ attempts; `solver.frame_support` independently audits the last returned solve.
 An unresolved frame warns and needs inspection. These diagnostics measure training
 support, not independent physical accuracy; see the
 [interface contract](process/srs/interfaces.md#rig-initialization-and-support-diagnostics-ifc-03).
+
+## Strict bridges between camera groups (opt-in)
+
+When no board is seen by cameras of two groups in the same frame, the groups are joined by
+hand-eye linking of the board trajectories. By default a weak link still gives a seed and the
+run goes on. To refuse instead, pass `--bridge-graph strict` (Python: `bridge_graph="strict"`):
+
+```bash
+ds-msp-calibrate-rig --config calib_param.yml --bridge-graph strict \
+    --set save_path=/abs/new_out
+```
+
+The strict mode accepts a link between two groups only when:
+- both see the same board, or the motions of their two boards turn about two separate axes and
+  one fixed board-to-board transform explains the fitting frames and every third shared frame
+  held out of the fit;
+- they share at least six frames;
+- every loop of links agrees.
+
+After the bundle adjustment the kept observations must still join every camera to the reference
+camera, the solve must have converged and the observability audit must find no weak direction.
+The output directory must be new, so a refusal never overwrites earlier results.
+
+A refusal raises `ds_msp.rig.bridge_refusal.StrictBridgeRefusal` (a `ValueError`). Its message
+names the camera groups, the boards, the frame with the largest residual and what to capture
+next. `exc.diagnostic` holds the same as JSON and never contains a candidate transform. A
+translation residual is in the length unit of the board (`square_size`); it is a residual of a
+board pose, not the error of a camera position.
+
+!!! warning "The limits are fixed, not taken from your capture's noise"
+    A distinct-board link must stay within 0.035 rad and 0.5% of the typical board distance on
+    every frame. On the real two-camera rig used to validate non-overlapping calibration, the
+    default mode reaches the reference (1.193 m baseline, 178.59°), while the strict mode refuses
+    it: its translation residuals have a median of 2.5 mm and a maximum of 8.2 mm against a
+    3.2 mm limit. A strict refusal on a capture that the default mode calibrates well can be this
+    limit. Check the named frames before recapturing, and do not read a refusal as proof that
+    the default result is wrong. See [ADR-0041](process/architecture/decisions/ADR-0041-strict-camera-group-bridge.md).

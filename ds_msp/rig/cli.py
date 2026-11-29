@@ -100,7 +100,8 @@ def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_
     return 0 if level in ("PASS", "WARN") else 1
 
 
-def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_path=None):
+def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_path=None,
+                bridge_graph="legacy"):
     """MC-Calib-compatible single-file entry: parse calib_param.yml and run. ``progress_path``
     also writes the machine-readable progress log (:mod:`ds_msp.rig.progress`); it does not
     enter the run manifest, since it changes nothing about the result."""
@@ -110,7 +111,9 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
         k, _, v = kv.partition("=")
         overrides[k.strip()] = [s.strip() for s in v.split(",")] if k.strip() == "camera_models" \
             else v.strip()
-    res = calibrate_from_config(config_path, overrides or None, progress_path=progress_path)
+    bridge_opt = {"bridge_graph": bridge_graph} if bridge_graph != "legacy" else {}
+    res = calibrate_from_config(config_path, overrides or None, progress_path=progress_path,
+                                **bridge_opt)
     cfg = res["config"]
     print(f"=== {os.path.basename(config_path)}: {cfg.number_camera} cameras, "
           f"{cfg.number_board} board(s), {len(res['rig'].cameras)} calibrated ===")
@@ -128,7 +131,10 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
     replay_argv.extend(["--pass-px", str(pass_px), "--warn-px", str(warn_px)])
     if report_path == "":
         replay_argv.extend(["--report", ""])
+    if bridge_graph != "legacy":
+        replay_argv.extend(["--bridge-graph", bridge_graph])
     configuration = {"entrypoint": "config", "config_path": os.path.abspath(config_path),
+                     "bridge_graph": bridge_graph,
                      "overrides": list(sets or []), "resolved": dataclasses.asdict(cfg)}
     manifest = prov.build_manifest(
         res["scenario"], configuration=configuration, source_paths=source_paths,
@@ -193,6 +199,16 @@ def _resolve_spec(args, cam_ids):
 
 
 def main():
+    """CLI boundary: a calibration refusal is a normal nonzero outcome."""
+    from .bridge_refusal import StrictBridgeRefusal
+    try:
+        return _main()
+    except StrictBridgeRefusal as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+def _main():
     """Entry point for the ``ds-msp-calibrate-rig`` console command.
 
     Parses CLI arguments (see the module docstring for usage examples). With
@@ -256,6 +272,9 @@ def main():
                     help=f"median-px bar for a PASS verdict (default {rpt.DEFAULT_PASS_PX})")
     ap.add_argument("--warn-px", type=float, default=rpt.DEFAULT_WARN_PX,
                     help=f"median-px bar for a WARN (above this is FAIL) (default {rpt.DEFAULT_WARN_PX})")
+    ap.add_argument("--bridge-graph", choices=("legacy", "strict"), default="legacy",
+                    help="rigid camera-group bridge mode; strict refuses unsupported or weak "
+                         "bridges and requires a new output directory (default: legacy)")
     args = ap.parse_args()
 
     if args.init_config or args.init_intrinsics or args.init_accuracy_profile:
@@ -287,7 +306,9 @@ def main():
         if args.no_webviewer:
             sets.append("webviewer=false")
         res = _run_config(args.config, sets, pass_px=args.pass_px, warn_px=args.warn_px,
-                          report_path=args.report or None, progress_path=args.progress_file)
+                          report_path=args.report or None, progress_path=args.progress_file,
+                          **({"bridge_graph": args.bridge_graph}
+                             if args.bridge_graph != "legacy" else {}))
         if args.studio:
             _open_studio(res["config"].save_path, args.studio_port)
         raise SystemExit(res["exit_code"])
@@ -326,6 +347,12 @@ def main():
         init_cameras = {c: _source_model(scn.mccalib[c]) for c in scn.cam_ids}
         spec = {c: model.name for c, model in init_cameras.items()}
 
+    if args.bridge_graph == "strict":
+        try:
+            os.makedirs(save_dir, exist_ok=False)
+        except FileExistsError:
+            ap.error("strict camera-group calibration needs a new --save-dir")
+    bridge_opt = {"bridge_graph": args.bridge_graph} if args.bridge_graph != "legacy" else {}
     print(f"=== {scn.name}: {len(scn.cam_ids)} cameras, {len(scn.object_obs)} object-obs ===")
     print(f"model spec: {spec}")
     image_root = os.path.join(args.scenario, "Images") if args.save_reprojection else None
@@ -333,7 +360,7 @@ def main():
         res = calibrate_scenario(scn, spec, fix_intrinsics=args.fix_intrinsics,
                                  init_cameras=init_cameras, save_dir=save_dir,
                                  image_root=image_root, verbose=not args.quiet,
-                                 on_iter=animator, accuracy_profile=accuracy_profile)
+                                 on_iter=animator, accuracy_profile=accuracy_profile, **bridge_opt)
     m = res["metrics"]
     animator.finish(res["rig"], rms=m["max_rms_px"])
 
@@ -358,8 +385,11 @@ def main():
         replay_argv.extend(["--accuracy-profile", os.path.abspath(args.accuracy_profile)])
         source_paths.append(os.path.abspath(args.accuracy_profile))
     replay_argv.extend(["--pass-px", str(args.pass_px), "--warn-px", str(args.warn_px)])
+    if args.bridge_graph != "legacy":
+        replay_argv.extend(["--bridge-graph", args.bridge_graph])
     configuration = {
         "entrypoint": "scenario", "scenario": os.path.abspath(args.scenario),
+        "bridge_graph": args.bridge_graph,
         "model_spec": {str(k): str(v) for k, v in spec.items()} if isinstance(spec, dict)
         else str(spec), "fix_intrinsics": bool(args.fix_intrinsics), "seed": int(args.seed),
         "accuracy_profile_path": (os.path.abspath(args.accuracy_profile)

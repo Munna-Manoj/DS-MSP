@@ -21,7 +21,7 @@ current->merged-object. This is the board-graph convention, opposite to the came
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Dict, List, Tuple
+from typing import Optional, Dict, List, Tuple
 
 import numpy as np
 
@@ -68,7 +68,8 @@ def inter_object_transforms(object_obs: List[ObjectObs], extr: Dict[int, np.ndar
 
 
 def merge_objects(objects: List[Object3D], object_obs: List[ObjectObs],
-                  extr: Dict[int, np.ndarray], *, min_covis: int = 1
+                  extr: Dict[int, np.ndarray], *, min_covis: int = 1,
+                  validated_transforms: Optional[Dict[Tuple[int, int], np.ndarray]] = None
                   ) -> Tuple[List[Object3D], Dict[int, Tuple[int, int]]]:
     """Fuse rigidly-linked :class:`Object3D`s into one object per connected covisibility
     component — the object-level :func:`ds_msp.rig.object3d.build_objects`.
@@ -96,8 +97,12 @@ def merge_objects(objects: List[Object3D], object_obs: List[ObjectObs],
     """
     objects_by_id = {o.object_id: o for o in objects}
     samples, counts = inter_object_transforms(object_obs, extr)
-    inter = {pair: average_transform(Ts) for pair, Ts in samples.items()}
-    counts = {pair: n for pair, n in counts.items() if n >= min_covis}
+    # Strict mode supplies train-only transforms and the exact admissible edge set.
+    # Never reassess approval from raw covisibility or include holdout rows in its seed.
+    inter = ({pair: average_transform(Ts) for pair, Ts in samples.items()}
+             if validated_transforms is None else validated_transforms)
+    counts = {pair: n for pair, n in counts.items()
+              if n >= min_covis and pair in inter and pair[::-1] in inter}
     weights = covis_weights(counts)
     comps = connected_components(sorted(objects_by_id), weights)
 

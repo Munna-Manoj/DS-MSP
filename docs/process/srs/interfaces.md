@@ -80,6 +80,15 @@ Unknown model strings still follow the importer's existing unnamed-model handlin
 `--fix-intrinsics` reads native models from `Results/calibrated_cameras_data.yml`
 and refuses missing camera models.
 
+`bridge_graph="strict"` (`ds-msp-calibrate-rig --bridge-graph strict`, FR-RIG-037, ADR-0041)
+links camera groups only through validated bridges. A refusal raises `StrictBridgeRefusal`
+(a `ValueError`) whose `diagnostic` follows schema `ds_msp.strict_bridge_refusal.v1`:
+`status`, `stage`, `codes`, `camera_groups_of_concern`, `edges` (per cut edge: `camera_groups`,
+`code`, `refused_pairs` with `target_ids`, `common_frames`, fit/validation frames, limits and
+per-metric `violations`), `actions` and `extrinsic_error_measured: false`. A strict run that
+finishes adds `solver.bridge_graph`, `solver.strict_retained_topology` and
+`solver.strict_retained_observability`.
+
 The additive acceptance-file fields below appear under `solver` (FR-RIG-029):
 
 - `pose_recovery`: list of attempted object-frame replacements, with `stage`,
