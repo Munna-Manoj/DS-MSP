@@ -41,7 +41,7 @@ $ grep "agree" out_a/calibration_report.txt
 
 </div>
 
-All four camera poses agree. The difference is 0.0002181 in length units (the unit of `square_size`), and the note replaces the earlier "poses were not checked" note.
+All four camera poses agree. The same result is on the [evaluation page](05-read-report.md) (`ds-msp-calibrate-rig --evaluate out_a --length-unit m`): with `validate_config` set, it gains the second-capture columns `2nd pos`, `rot` and `pass`/`fail` for every camera. The difference is 0.0002181 in length units (the unit of `square_size`), and the note replaces the earlier "poses were not checked" note.
 
 ## Step 3: swap two cameras, see it fail
 

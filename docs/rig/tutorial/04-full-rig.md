@@ -18,7 +18,7 @@ $ echo $?
 
 </div>
 
-Exit code 0 is `PROCEED`. The camera folders `Cam_001` to `Cam_005` are called **camera 0 to camera 4** in every report. Camera 0 is the reference: all poses are given relative to it.
+Exit code 0 is `PROCEED`. Without `--quiet`, the terminal ends with a one-page evaluation of the result; [page 5](05-read-report.md) reads it. The camera folders `Cam_001` to `Cam_005` are called **camera 0 to camera 4** in every report. Camera 0 is the reference: all poses are given relative to it.
 
 ## Step 2: check every lens
 

@@ -25,6 +25,7 @@ Generator (run `python -m docs_src.rig.reference.config_keys_table` to reprint):
 | `number_board` | integer | `1` | basic | Physical boards in the rigid target. |
 | `boards_index` | list of integer | `[]` | expert | Marker-id offset of each board; empty means boards 0 to number_board - 1. |
 | `square_size` | number | `1.0` | basic | Printed square size in your length unit; sets the metric scale of every output. |
+| `length_unit` | m\|cm\|mm | `""` | basic | The unit square_size is written in (m, cm or mm); the evaluation then shows millimetres. Empty: lengths stay in that unit. |
 | `number_x_square_per_board` | list of integer | `[]` | expert | Per-board squares along X when the boards differ; empty means all equal. |
 | `number_y_square_per_board` | list of integer | `[]` | expert | Per-board squares along Y when the boards differ. |
 | `square_size_per_board` | list of number | `[]` | expert | Per-board square size when the boards differ. |

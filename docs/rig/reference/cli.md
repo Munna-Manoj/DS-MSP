@@ -3,7 +3,8 @@
 Console command registered by the package (`ds_msp.rig.cli:main`). Two modes: a config file
 (`--config calib_param.yml`, see [Config keys](config-keys.md)) or a scenario folder
 (positional `scenario`). `--init-config`, `--init-intrinsics` and `--init-accuracy-profile`
-write a template and exit.
+write a template and exit. `--evaluate DIR` prints the one-page evaluation of a saved result
+and exits.
 
 ## `--help`
 
@@ -20,6 +21,7 @@ usage: ds-msp-calibrate-rig [-h] [--config CONFIG] [--init-config PATH]
                             [--no-webviewer] [--progress-file PATH] [--studio]
                             [--studio-port PORT] [--report PATH]
                             [--pass-px PASS_PX] [--warn-px WARN_PX]
+                            [--evaluate DIR] [--length-unit {m,cm,mm}]
                             [--bridge-graph {legacy,strict}]
                             [scenario]
 
@@ -110,6 +112,12 @@ options:
   --pass-px PASS_PX     median-px bar for a PASS verdict (default 1.0)
   --warn-px WARN_PX     median-px bar for a WARN (above this is FAIL) (default
                         3.0)
+  --evaluate DIR        print the one-page evaluation of a saved result folder
+                        and exit with its decision's exit code (no calibration
+                        is run)
+  --length-unit {m,cm,mm}
+                        unit of square_size, so the evaluation shows
+                        millimetres (config: length_unit)
   --bridge-graph {legacy,strict}
                         rigid camera-group bridge mode; strict refuses
                         unsupported or weak bridges and requires a new output
@@ -143,6 +151,8 @@ Usage errors exit 1, not Python's `argparse` default of 2, so 2 always means
 | `--fix-intrinsics` | Scenario mode: needs `Results/calibrated_cameras_data.yml` in the scenario folder. Config mode: set `fix_intrinsic`. | `cli._main` |
 | `--save-dir` | Scenario mode output folder, default `<scenario>/Results_dsmsp`. Config mode uses `save_path`. | `cli._main` |
 | `--pass-px`, `--warn-px` | Median reprojection bars (defaults 1.0 and 3.0 px). `camera_fit_weak` fires above `--pass-px`, `camera_fit_bad` above `--warn-px`. | `report.DEFAULT_PASS_PX`, `decision.decide` |
+| `--evaluate DIR` | Prints the [one-page evaluation](output-files.md#the-one-page-evaluation) of a saved results folder and exits with that result's [decision](decision.md) exit code (0, 2 or 3). Runs no calibration; reads `calibration_report.json` in `DIR`. | `cli._main`, `evaluation.evaluate_result_dir` |
+| `--length-unit {m,cm,mm}` | The unit `square_size` is written in, so the evaluation shows millimetres. Same as the config key [`length_unit`](config-keys.md#boards); with `--evaluate` it overrides the unit stored in the result. | `cli._main`, `evaluation.render_evaluation` |
 | `--bridge-graph strict` | Refuses unsupported or weak camera-group bridges; needs a new output folder (`ap.error` otherwise). | `cli._main` |
 | `--studio` | After the run, serves the result in Studio until Ctrl+C; skipped for a refused scenario run. | `cli._open_studio` |
 

@@ -56,13 +56,14 @@ length_square: 0.04
 length_marker: 0.03
 number_board: 1
 square_size: 0.192
+length_unit: "m"
 number_camera: 5
 camera_models: ["radtan"]
 root_path: "rig_data"
 save_path: "out"
 ```
 
-Lengths in the results (baselines, positions) use the unit of `square_size`. The file has no output of its own; the next page runs it. To see every key, run `ds-msp-calibrate-rig --init-config full.yml` and read [Config keys](../reference/config-keys.md).
+Lengths in the results (baselines, positions) use the unit of `square_size`; `length_unit: "m"` tells the tool that unit is metres, so the final page of a run can show millimetres. The file has no output of its own; the next page runs it. To see every key, run `ds-msp-calibrate-rig --init-config full.yml` and read [Config keys](../reference/config-keys.md).
 
 ## Recap
 

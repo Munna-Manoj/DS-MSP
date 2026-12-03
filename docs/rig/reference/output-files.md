@@ -19,6 +19,7 @@ folder; rows marked *config* come from the code path named in the Source column.
 | `diagnostics/lens_sigma.npz` | Per-camera lens 1-sigma grids (`cam<id>_<field>`). | lens check ran (intrinsics free, `lens_gate` not `off`) | `rig.diagnostics.write_diagnostics` |
 | `calibration_acceptance.json` | The full decision record: every check's result. Top-level keys: `accuracy_status`, `accuracy_gate`, `observability_gate`, `fit_scope`, `structure_mode`, `structure_refined`, `structure_prior_sigma`, `accuracy_evaluation_status`, `limit_checks`, `accuracy_profile`, `profile`, `uncertainty_gate`, `extrinsic_uncertainty`, `convergence_gate`, `solver`, `coverage_gate`, `min_camera_coverage`, `coverage_band_px`, `coverage`, `outlier_gate_px`, `rejected_observations`, `excluded_views`, `config_warnings`, `observability`, `lens_gate`, `lens`, `crossval_gate`, `crossval`, `diagnostics`, `lens_consistency`, `validation`, `refusals`, `decision`. | always | `pipeline.calibrate_scenario` |
 | `calibration_report.txt`, `calibration_report.json` | The terminal report verbatim (no colour) and the same data as JSON. Top-level keys: `report`, `scenario`, `decision`, `validation`, `lens_consistency`, `fit`, `verdict`, `capture`, `models`, `per_camera_errors_px`, `overall_errors_px`, `gross_outlier_px`, `intrinsics`, `extrinsics`, `covariance`, `metrics`, `audit`, `lens`, `crossval`, `certificate`, `provenance`, `detector`, `output_files`. | CLI | `report.write_report_files` |
+| `evaluation.txt` | The [one-page evaluation](#the-one-page-evaluation), no colour. The terminal shows this page at the end of a run; `calibration_report.txt` keeps the full report. | CLI, accepted run | `evaluation.render_evaluation` |
 | `calibration_manifest.json` | Run manifest: configuration and its SHA-256, inputs, invocation (replay command), environment, software, output hashes, `run_id`. | CLI | `provenance.write_manifest` |
 | `report.html` | Self-contained interactive report. | CLI, unless `--report ""` | `report.write_html_report` |
 | `intrinsics/<prefix><i+1:03d>.intrinsics.json` | One record per camera: lens, that camera's reprojection statistics, lens checks (`heldout`), board and detector settings, SHA-256 of its images. Camera index counted from 1. | *config* run | `calib_param.write_intrinsics_records` |
@@ -52,6 +53,18 @@ changed nothing else; the exit code was 3.
 Two failures stop earlier, write **nothing**, and exit 1 with an error: a non-finite cost in the
 solve (`pipeline._gate_solver`), and the refusals of `--bridge-graph strict`
 (`pipeline.calibrate_scenario`).
+
+## The one-page evaluation
+
+At the end of a run the terminal shows `evaluation.txt`, not the long report. It has a RESULT line, a table with one row per camera (status `ok`, `check` or `FIX`; position and turn relative to the reference camera; 1-sigma precision; repeatability against the second capture when `validate_config` is set; fit median in px), an Accuracy block and a "What to do" list.
+
+To print it again for a saved folder, without running anything:
+
+```bash
+ds-msp-calibrate-rig --evaluate out
+```
+
+The exit code is the result's [decision](decision.md). Set [`length_unit`](config-keys.md#boards) (or pass `--length-unit`) so lengths show in millimetres. A refused run does not get an `evaluation.txt`.
 
 ## Reading the per-corner table
 
