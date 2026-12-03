@@ -95,8 +95,7 @@ options:
                         pairs, and limits
   --quiet               suppress live per-stage progress (only the final
                         report prints)
-  --no-webviewer        don't launch the live browser 3D view (independent of
-                        --quiet)
+  --no-webviewer        deprecated and ignored: the live 3D view was removed
   --progress-file PATH  with --config: also write progress as JSON lines to
                         PATH (stages, detection counts, solver iterations),
                         for programs that follow a run
@@ -139,7 +138,7 @@ Usage errors exit 1, not Python's `argparse` default of 2, so 2 always means
 |---|---|---|
 | `--set KEY=VALUE` | Overrides a config key for this run; recorded in the run manifest. | `cli._run_config` |
 | `--quiet` | Config mode: same as `--set verbose=false`. Scenario mode: hides stage progress. | `cli._main` |
-| `--no-webviewer` | Config mode: same as `--set webviewer=false`. Scenario mode: no live view. | `cli._main` |
+| `--no-webviewer` | Deprecated and ignored: the live 3D view was removed. Prints a `FutureWarning`; accepted for one release so existing scripts run. | `cli._main` |
 | `--model`/`--models`/`--random` | Scenario mode only; with `--config` they are rejected (set `camera_models`). | `cli._main` |
 | `--fix-intrinsics` | Scenario mode: needs `Results/calibrated_cameras_data.yml` in the scenario folder. Config mode: set `fix_intrinsic`. | `cli._main` |
 | `--save-dir` | Scenario mode output folder, default `<scenario>/Results_dsmsp`. Config mode uses `save_path`. | `cli._main` |
@@ -175,6 +174,5 @@ or without it.
 | `fix_intrinsic=true` with a missing or different model | [Initial intrinsics](config-keys.md#initial-intrinsics). |
 | Large reprojection error on a wide lens | Read the per-camera table in the report, then try another `camera_models` entry for that camera on the same detections ([Reusing detections](config-keys.md#reusing-detections)). |
 | No overlay images | Set `save_detection` / `save_reprojection` and keep `root_path` on the images. |
-| Browser window opens | `--no-webviewer` or `webviewer: false`. |
 | `--studio needs the ui extra` | `pip install "ds-msp[ui]"`; the calibration already finished and was saved. |
 | Wrong metric scale | `square_size` must be the measured square size. |

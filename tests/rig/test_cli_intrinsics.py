@@ -23,10 +23,8 @@ def _scenario_cli(tmp_path, monkeypatch, cameras):
                         pose=np.eye(4), model_name="radtan")},
     )
     monkeypatch.setattr(cli, "load_scenario", lambda _: scenario)
-    monkeypatch.setattr("ds_msp.rig.web3d.WebLive3DAnimator",
-                        lambda **_: SimpleNamespace(bind_scene=lambda *args: None))
     monkeypatch.setattr(sys, "argv", ["ds-msp-calibrate-rig", str(tmp_path),
-                                     "--fix-intrinsics", "--quiet", "--no-webviewer"])
+                                     "--fix-intrinsics", "--quiet"])
     return scenario
 
 

@@ -60,7 +60,6 @@ number_camera: 5
 camera_models: ["radtan"]
 root_path: "rig_data"
 save_path: "out"
-webviewer: "false"
 ```
 
 Lengths in the results (baselines, positions) use the unit of `square_size`. The file has no output of its own; the next page runs it. To see every key, run `ds-msp-calibrate-rig --init-config full.yml` and read [Config keys](../reference/config-keys.md).

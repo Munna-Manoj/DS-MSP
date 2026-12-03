@@ -43,6 +43,7 @@ import dataclasses
 import importlib.resources
 import os
 import sys
+import warnings
 
 from ..io.mccalib import load_scenario
 from . import provenance as prov
@@ -279,7 +280,7 @@ def _main():
     ap.add_argument("--quiet", action="store_true",
                     help="suppress live per-stage progress (only the final report prints)")
     ap.add_argument("--no-webviewer", action="store_true",
-                    help="don't launch the live browser 3D view (independent of --quiet)")
+                    help="deprecated and ignored: the live 3D view was removed")
     ap.add_argument("--progress-file", metavar="PATH", default=None,
                     help="with --config: also write progress as JSON lines to PATH (stages, "
                          "detection counts, solver iterations), for programs that follow a run")
@@ -299,6 +300,9 @@ def _main():
                     help="rigid camera-group bridge mode; strict refuses unsupported or weak "
                          "bridges and requires a new output directory (default: legacy)")
     args = ap.parse_args()
+    if args.no_webviewer:                   # accepted for one release so old scripts run
+        from .calib_param import VIEW_REMOVED
+        warnings.warn(f"--no-webviewer: {VIEW_REMOVED}", FutureWarning, stacklevel=2)
 
     if args.init_config or args.init_intrinsics or args.init_accuracy_profile:
         import shutil
@@ -326,8 +330,6 @@ def _main():
         sets = list(args.set or [])
         if args.quiet:
             sets.append("verbose=false")
-        if args.no_webviewer:
-            sets.append("webviewer=false")
         res = _run_config(args.config, sets, pass_px=args.pass_px, warn_px=args.warn_px,
                           report_path=args.report or None, progress_path=args.progress_file,
                           **({"bridge_graph": args.bridge_graph}
@@ -344,12 +346,9 @@ def _main():
         ap.error("--fix-intrinsics needs Results/calibrated_cameras_data.yml "
                  "with calibrated intrinsics for every observed camera")
 
-    # Launch the live view before loading the scenario, not once its geometry already exists
-    # -- see WebLive3DAnimator's class docstring for why (this mirrors the --config entry
-    # point's ordering for consistency, even though this path's keypoints are usually
-    # pre-baked rather than freshly detected, so there's less silent time here to fill).
-    from .web3d import WebLive3DAnimator
-    animator = WebLive3DAnimator(verbose=not (args.quiet or args.no_webviewer))
+    # No progress receiver in scenario mode; terminal progress is printed separately.
+    from .progress import NullProgress
+    animator = NullProgress()
 
     scn = load_scenario(args.scenario)
     accuracy_profile = (load_accuracy_profile(args.accuracy_profile)

@@ -97,7 +97,7 @@ Generator (run `python -m docs_src.rig.reference.config_keys_table` to reprint):
 | `save_detection` | boolean | false | expert | Write images with the detected corners. |
 | `save_reprojection` | boolean | false | expert | Write images with detected and reprojected corners. |
 | `verbose` | boolean | true | expert | Print progress while calibrating. |
-| `webviewer` | boolean | true | expert | Open the live 3D view during a CLI run. |
+| `webviewer` | boolean | false | expert | Deprecated and ignored: the live 3D view was removed. `true` prints a warning. |
 
 ### Exports
 
@@ -229,7 +229,7 @@ solution (`calib_param._validate_on_second_session`).
 |---|---|
 | Needs | `save_path` set (`ValueError` otherwise) |
 | Skipped | when the main run was refused |
-| Second-run overrides | `fix_intrinsic: true`, `audit_gate: off`, `lens_gate: off`, `crossval_gate: off`, `uncertainty_gate: warn`, `profile: default`, `webviewer: false`, `save_path: <save_path>/validation/` |
+| Second-run overrides | `fix_intrinsic: true`, `audit_gate: off`, `lens_gate: off`, `crossval_gate: off`, `uncertainty_gate: warn`, `profile: default`, `save_path: <save_path>/validation/` |
 | Per camera, `fail` when | rotation or centre Mahalanobis distance squared > 16.266 (chi-square, 3 degrees of freedom, p = 0.001; `validate.CHI2_3_P001`), under the sum of both sessions' covariances |
 | `unknown` when | one session has no covariance for that pair (no reason is emitted) |
 | Decision | `fail` -> `validation_disagrees` (block); no `fail` -> `validated` (info); key unset -> `not_validated` (info) |

@@ -172,8 +172,8 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
     "save_reprojection": _p(_BOOL, False, "output", "Write images with detected and reprojected "
                             "corners.", level="expert"),
     "verbose": _p(_BOOL, True, "output", "Print progress while calibrating.", level="expert"),
-    "webviewer": _p(_BOOL, True, "output", "Open the live 3D view during a CLI run.",
-                    level="expert"),
+    "webviewer": _p(_BOOL, False, "output", "Deprecated and ignored: the live 3D view was "
+                    "removed.", level="expert"),
     # Exports
     "export_ldc": _p(_BOOL, False, "exports", "Write a TI LDC mesh for each camera into "
                      "<save_path>/ldc."),

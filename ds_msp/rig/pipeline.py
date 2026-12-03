@@ -541,9 +541,8 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
                                      image_root=image_root, cam_prefix=cam_prefix)
         if image_root is not None:
             # both used to run fully serially, silently, *after* the BA had already
-            # converged -- the live view's most visible "it's just sitting there" gap. Now
-            # parallel (see io/mccalib.py) and, if the caller carries a save_progress hook
-            # (WebLive3DAnimator), reported live instead of going dark.
+            # converged. Now parallel (see io/mccalib.py) and, if the caller carries a
+            # save_progress hook (progress.ProgressLog), reported instead of going dark.
             save_cb = getattr(on_iter, "save_progress", None)
             if on_iter is not None and hasattr(on_iter, "set_stage"):
                 on_iter.set_stage("(save) reprojection overlays")

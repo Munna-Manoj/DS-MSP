@@ -65,7 +65,7 @@ class _StubAnimator:
 
 
 def test_merge_rebinds_live_view_scene_to_fused_object():
-    """Regression: a real ``WebLive3DAnimator`` bound to the pre-merge object crashed with an
+    """Regression: a live-view ``on_iter`` bound to the pre-merge object crashed with an
     IndexError once the BA ran on the post-merge, larger fused object (``point_rows`` indexed
     past the end of the stale cached ``pts_3d``), because nothing re-called ``bind_scene``
     after the merge stage. ``calibrate_rig`` must re-bind any ``on_iter`` that exposes

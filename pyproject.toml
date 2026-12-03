@@ -36,15 +36,9 @@ Changelog = "https://github.com/Munna-Manoj/DS-MSP/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Munna-Manoj/DS-MSP/issues"
 
 # Optional extras. `calib` adds the AprilGrid detector used to calibrate from real
-# board images (e.g. TUM-VI). `webviewer` marks the live browser 3D view during rig
-# calibration (ds_msp.rig.web3d.WebLive3DAnimator) as an opt-in capability -- it currently
-# needs nothing beyond the core dependencies (stdlib http.server + numpy; Three.js loads
-# from a CDN in the browser, not via pip), so this extra has no packages of its own today.
-# It exists so `pip install ds-msp[webviewer]` is a stable, documented install target and
-# stays that way if the viewer ever gains a real Python dependency. Kept optional (and,
-# during a run, additionally gated by the `webviewer: true/false` calib_param.yml field --
-# see ds_msp/rig/calib_param.py) so the core library installs lean and a headless/CI run
-# never has to think about a browser.
+# board images (e.g. TUM-VI). `webviewer` is empty and deprecated: the live browser 3D
+# view it named was removed (ADR-0043). It is kept only so existing
+# `pip install ds-msp[webviewer]` commands still work, and will be dropped later.
 [project.optional-dependencies]
 calib = ["aprilgrid"]
 webviewer = []

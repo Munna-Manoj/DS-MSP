@@ -1,7 +1,7 @@
 """A machine-readable progress log of a rig calibration (``--progress-file``).
 
-:class:`ProgressLog` sits in front of the live view (or of nothing) and appends one JSON
-object per line to a file as the calibration moves on, so another program can follow a run
+:class:`ProgressLog` sits in front of another progress receiver (or of nothing) and appends
+one JSON object per line to a file as the calibration moves on, so another program can follow a run
 without parsing terminal output. It only listens: every call is passed on unchanged and the
 solve does not depend on it.
 
@@ -10,7 +10,7 @@ Each line has ``t`` (seconds since the log was opened) and ``event``:
 * ``start`` -- the log was opened.
 * ``detect`` -- corner detection: ``cameras`` maps a camera id to ``[images done, images]``.
 * ``scene`` -- detection is finished: ``cameras`` and ``observations`` counts.
-* ``stage`` -- a calibration stage began: ``name`` (the same labels the live view shows) and
+* ``stage`` -- a calibration stage began: ``name`` (the stage label the solver reports) and
   ``index`` (1 for the first stage).
 * ``iter`` -- solver progress inside a stage: ``it``, ``max_iter``, ``rms`` (px), ``cost``.
 * ``save`` -- overlay images being written: ``cameras`` as for ``detect``.
@@ -18,6 +18,9 @@ Each line has ``t`` (seconds since the log was opened) and ``event``:
 
 ``detect``, ``iter`` and ``save`` are written at most every ``min_interval`` seconds, plus
 the last one of each run of them.
+
+:class:`NullProgress` offers the same hooks and does nothing; a run without a progress file
+uses it.
 """
 from __future__ import annotations
 
@@ -107,6 +110,34 @@ class ProgressLog:
         self._file.close()
         if self._inner is not None:
             self._inner.finish(final_rig, **kw)
+
+
+
+class NullProgress:
+    """Progress receiver that ignores every hook.
+
+    It has the same hooks as :class:`ProgressLog` (the call itself, ``set_stage``,
+    ``bind_scene``, ``detect_progress``, ``save_progress`` and ``finish``), so the rig pipeline
+    can pass it as its ``on_iter`` object when nothing listens. Terminal progress does not go
+    through it."""
+
+    def detect_progress(self, cam_id: int, i: int, n: int, path: str) -> None:
+        return None
+
+    def bind_scene(self, obj: Any, object_obs: Any) -> None:
+        return None
+
+    def set_stage(self, name: str) -> None:
+        return None
+
+    def save_progress(self, cam_id: int, i: int, n: int, frame_id: int) -> None:
+        return None
+
+    def __call__(self, it: int, max_iter: int, rms: float, cost: float, rig: Any) -> None:
+        return None
+
+    def finish(self, final_rig: Any = None, **kw: Any) -> None:
+        return None
 
 
 def _num(x: Optional[float]) -> Optional[float]:

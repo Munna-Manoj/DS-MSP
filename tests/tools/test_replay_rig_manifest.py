@@ -31,7 +31,7 @@ def test_replay_rewrites_only_destination_and_display_arguments(tmp_path):
     assert "save_path=/old" not in args
     assert f"save_path={output}" in args
     assert args.count("--report") == 1
-    assert "--quiet" in args and "--no-webviewer" in args
+    assert "--quiet" in args and "--no-webviewer" not in args
     assert args[args.index("--pass-px") + 1] == "0.8"
 
 

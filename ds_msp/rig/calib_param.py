@@ -22,10 +22,9 @@ Config keys (MC-Calib's, plus the ``camera_models`` extension):
   ``save_reprojection`` (``true``/``false``);
 * accuracy — DS-MSP extension ``accuracy_profile_path``: strict JSON units, operating-volume
   ROI, required camera pairs, and optional limits for independent truth evaluation;
-* live view — ``webviewer`` (``true``/``false``, default ``true``): launch the live browser
-  3D view during the run. Independent of ``verbose`` (terminal progress lines) so either can
-  be silenced without the other, e.g. a headless/CI run wants ``webviewer: false`` but often
-  still wants ``verbose: true``.
+* ``webviewer`` — deprecated and ignored: the live browser 3D view was removed (ADR-0043).
+  The key is still read so older config files load; an explicit ``webviewer: true`` prints
+  a ``FutureWarning``. Terminal progress is ``verbose``.
 
 Every genuinely boolean field above (``fix_intrinsic``, ``save_detection``,
 ``save_reprojection``, ``verbose``, ``webviewer``) accepts ``true``/``false`` (also
@@ -407,7 +406,7 @@ class RigConfig:
     he_approach: int
     noise_bound: Optional[float] = 1.0
     verbose: bool = True
-    webviewer: bool = True                      # launch live view independently of `verbose`
+    webviewer: bool = False                     # deprecated and ignored (live view removed)
     object_path: Optional[str] = None
     report_covariance: bool = False              # opt-in parameter-uncertainty report (FR-RIG-020)
     audit_gate: str = "warn"                     # observability audit: off|warn|refuse (FR-RIG-021)
@@ -598,7 +597,7 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig
         he_approach=int(_scalar(fs, "he_approach", 0)),
         noise_bound=_noise_bound_field(ov, fs),
         verbose=_bool_field(ov, fs, "verbose", 1),
-        webviewer=_bool_field(ov, fs, "webviewer", 1),
+        webviewer=_bool_field(ov, fs, "webviewer", 0),
         object_path=path_key("object_path", "None"),
         report_covariance=_bool_field(ov, fs, "report_covariance", 0),
         audit_gate=_audit_gate_field(ov, fs),
@@ -649,6 +648,8 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig
     fs.release()
     for w in cfg.config_warnings:
         warnings.warn(w, UserWarning, stacklevel=2)
+    if cfg.webviewer:                       # explicit `webviewer: true`; the default is false
+        warnings.warn(f"webviewer: {VIEW_REMOVED}", FutureWarning, stacklevel=2)
     for name in ("max_rotation_sigma_deg", "max_centre_sigma", "max_lens_sigma_px"):
         v = getattr(cfg, name)
         if v is not None:
@@ -745,8 +746,8 @@ def _detect_progress_printer():
 
 
 def _compose_progress(cfg: RigConfig, animator):
-    """Combine the terminal detect-progress printer with the live web view's own
-    ``detect_progress`` (if an animator is given) into one ``progress_cb`` — both should see
+    """Combine the terminal detect-progress printer with the progress receiver's own
+    ``detect_progress`` (if one is given) into one ``progress_cb`` — both should see
     every image as it completes, not just one or the other."""
     cbs = []
     if cfg.verbose:
@@ -843,6 +844,10 @@ def _no_board_message(cfg: RigConfig) -> str:
             f"it must match the printed target, a ChArUco board with 6x6 markers")
 
 
+#: Note printed when a config or the CLI still asks for the removed live 3D view.
+VIEW_REMOVED = "the live 3D view was removed; this setting is ignored"
+
+
 def _warn(msg: str) -> None:
     print(f"[ds-msp][rig] WARNING: {msg}", file=sys.stderr)
 
@@ -927,17 +932,10 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
             raise ValueError("strict camera-group calibration needs a new save_path") from None
     bridge_opt = {"bridge_graph": bridge_graph} if bridge_graph != "legacy" else {}
 
-    # Launch the live view *before* detection starts, not once the geometry already exists:
-    # on this repo's real MC-Calib dataset, corner detection (~5s) and the front-end's
-    # per-camera intrinsic fit (~19s, no progress callback of its own) together can dominate
-    # the first minute of a run with nothing to show for it — see WebLive3DAnimator's class
-    # docstring. detect_progress/bind_scene/save_progress below stream real progress through
-    # every phase instead of leaving the browser blank until the first BA iteration exists.
-    from .web3d import WebLive3DAnimator
-    animator = WebLive3DAnimator(verbose=cfg.webviewer)
-    if progress_path:
-        from .progress import ProgressLog
-        animator = ProgressLog(progress_path, animator)
+    # Progress receiver for the whole run (detection, stages, solver iterations, overlays):
+    # the --progress-file log, or a no-op. Terminal progress is printed separately (verbose).
+    from .progress import NullProgress, ProgressLog
+    animator = ProgressLog(progress_path) if progress_path else NullProgress()
 
     from .exclude import describe, drop_object_obs, parse_exclusions
 
@@ -1072,7 +1070,7 @@ def _validate_on_second_session(cfg: RigConfig, res: Dict, bridge_graph: str) ->
     sub = os.path.join(cfg.save_path, "validation") + os.sep
     check = calibrate_from_config(cfg.validate_config, {
         "cam_params_path": lenses, "fix_intrinsic": "true", "save_path": sub,
-        "webviewer": "false", "validate_config": "", "audit_gate": "off", "lens_gate": "off",
+        "validate_config": "", "audit_gate": "off", "lens_gate": "off",
         "crossval_gate": "off", "uncertainty_gate": "warn", "profile": "default",
         "verbose": "true" if cfg.verbose else "false",
         "camera_models": [res["models"][c] for c in sorted(res["models"])]},

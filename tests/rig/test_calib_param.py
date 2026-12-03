@@ -135,16 +135,16 @@ def test_bool_config_fields_still_accept_legacy_0_1_and_match_true_false(tmp_pat
 def test_bool_config_field_strips_a_trailing_inline_comment(tmp_path):
     """cv2.FileStorage does NOT strip a trailing `# comment` from an unquoted bareword value
     (verified against the real parser -- it does for numeric 0/1, not for true/false), so a
-    real config file like configs/calib_param.template.yml, with `webviewer: true  # ...`,
+    real config file like configs/calib_param.template.yml, with `save_detection: true  # ...`,
     must still parse correctly rather than choking on 'true  # ...' as an unrecognized value."""
     cfgp = _write_cfg(tmp_path, """
         number_camera: 1
         fix_intrinsic: false               # comment on the same line, exactly like the templates
-        webviewer: true    # another inline comment
+        save_detection: true    # another inline comment
     """)
     cfg = load_config(cfgp)
     assert cfg.fix_intrinsic is False
-    assert cfg.webviewer is True
+    assert cfg.save_detection is True
 
 
 @pytest.mark.req("FR-RIG-015")
@@ -247,72 +247,98 @@ def test_certify_defaults_off_and_is_settable(tmp_path):
     assert load_config(_write_cfg(d, "number_camera: 1\ncertify: true\n")).certify is True
 
 
-@pytest.mark.req("FR-RIG-014")
-def test_webviewer_defaults_true_and_is_independent_of_verbose(tmp_path):
-    """`webviewer` must default to the pre-existing always-on behavior (no silent UX change for
-    configs that don't mention it), and must be settable independently of `verbose` -- a headless
-    run wants webviewer=false with verbose still true (terminal progress, no browser)."""
-    cfgp = _write_cfg(tmp_path, """
-        number_camera: 1
-        verbose: true
-    """)
-    cfg = load_config(cfgp)
-    assert cfg.webviewer is True                # default, even though verbose was set explicitly
-    assert cfg.verbose is True
-
-    other_dir = tmp_path / "b"
-    other_dir.mkdir()
-    cfgp2 = _write_cfg(other_dir, """
-        number_camera: 1
-        verbose: true
-        webviewer: false
-    """)
-    cfg2 = load_config(cfgp2)
-    assert cfg2.verbose is True and cfg2.webviewer is False
+def _view_removed_warnings(caught):
+    return [w for w in caught if issubclass(w.category, FutureWarning)
+            and "the live 3D view was removed; this setting is ignored" in str(w.message)]
 
 
 @pytest.mark.req("FR-RIG-014")
-def test_calibrate_from_config_constructs_animator_from_webviewer_not_verbose(tmp_path, monkeypatch):
-    """The live browser view must be gated by `webviewer`, decoupled from `verbose` (terminal
-    progress lines) -- this is the exact wiring bug this test would have caught: passing
-    `verbose=cfg.verbose` to WebLive3DAnimator would silently re-couple the two.
+def test_webviewer_key_is_accepted_and_ignored_with_one_warning(tmp_path):
+    """`webviewer` still loads (older config files keep working) but does nothing. Only an
+    explicit `webviewer: true` warns; the default and an explicit false stay silent."""
+    import warnings
 
-    ``calibrate_from_config`` does ``from .web3d import WebLive3DAnimator`` as a *function-local*
-    import (deliberately, so importing ``ds_msp.rig.calib_param`` alone never pulls in the
-    http.server/webbrowser machinery) -- so the patch target is ``ds_msp.rig.web3d``, the module
-    the name is actually resolved from at call time, not ``calib_param``'s own namespace."""
-    import ds_msp.rig.calib_param as calib_param_mod
-    import ds_msp.rig.web3d as web3d_mod
+    cases = {"absent": ("", 0), "false": ('webviewer: "false"', 0), "zero": ("webviewer: 0", 0),
+             "true": ('webviewer: "true"', 1), "one": ("webviewer: 1", 1)}
+    for name, (line, n_warn) in cases.items():
+        d = tmp_path / name
+        d.mkdir()
+        cfgp = _write_cfg(d, f"number_camera: 1\nverbose: true\n{line}\n")
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            cfg = load_config(cfgp)
+        assert len(_view_removed_warnings(caught)) == n_warn, name
+        assert cfg.verbose is True, name              # terminal progress is untouched
+
+
+@pytest.mark.req("FR-RIG-014")
+@pytest.mark.parametrize("flag", [[], ["--no-webviewer"]])
+def test_no_webviewer_flag_is_accepted_and_ignored_with_one_warning(monkeypatch, flag):
+    """`--no-webviewer` still parses (scripts and the Studio job runner pass it), warns once,
+    and no longer changes the config overrides."""
+    import warnings
+
+    from ds_msp.rig import cli
 
     captured = {}
 
-    class _StopHere(Exception):
-        pass
+    def run(path, sets, **kw):
+        captured["sets"] = list(sets)
+        return {"exit_code": 0}
 
-    class _FakeAnimator:
-        def __init__(self, *a, verbose=True, **k):
-            captured["verbose"] = verbose
+    monkeypatch.setattr(cli, "_run_config", run)
+    monkeypatch.setattr(sys, "argv", ["ds-msp-calibrate-rig", "--config", "x.yml", *flag])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(SystemExit):
+            cli.main()
+    assert len(_view_removed_warnings(caught)) == len(flag)
+    assert captured["sets"] == []
 
-        def bind_scene(self, *a, **k):
-            pass
 
-    def _boom(*a, **k):
-        raise _StopHere()
+@pytest.mark.req("FR-RIG-014")
+def test_null_progress_offers_every_hook_the_pipeline_calls():
+    """A run without a progress file passes NullProgress as its ``on_iter`` object: every hook
+    the pipeline calls must exist and do nothing."""
+    from ds_msp.rig.progress import NullProgress
 
-    monkeypatch.setattr(web3d_mod, "WebLive3DAnimator", _FakeAnimator)
-    monkeypatch.setattr(calib_param_mod, "_detect_obs", _boom)
-    monkeypatch.setattr(calib_param_mod, "_try_load_object", lambda cfg: None)
-    monkeypatch.setattr(calib_param_mod, "_reconstruct", _boom)
+    view = NullProgress()
+    assert view.detect_progress(0, 1, 2, "a.png") is None
+    assert view.bind_scene(None, []) is None
+    assert view.set_stage("(a) stage") is None
+    assert view.save_progress(0, 1, 2, 3) is None
+    assert view(1, 10, 0.5, 1.0, None) is None
+    assert view.finish(None, rms=0.5) is None
 
-    cfgp = _write_cfg(tmp_path, """
-        number_camera: 1
-        number_board: 1
-        verbose: true
-        webviewer: false
-    """)
-    with pytest.raises(_StopHere):
-        calibrate_from_config(cfgp)
-    assert captured["verbose"] is False           # cfg.webviewer, NOT cfg.verbose (which was True)
+
+@pytest.mark.req("FR-RIG-014")
+def test_default_config_run_never_imports_the_removed_live_view(tmp_path, monkeypatch):
+    """Regression: a config run with default settings used to open the live 3D view
+    (``ds_msp.rig.web3d``). The module is gone and a full default run must not need it."""
+    import importlib
+    import warnings
+
+    from ds_msp.io.mccalib import save_mccalib_detected_keypoints
+
+    from ._synth import make_rig
+
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("ds_msp.rig.web3d")
+    monkeypatch.delitem(sys.modules, "ds_msp.rig.web3d", raising=False)
+    obj, obs, img_size, _ext, _models = make_rig(n_cam=2, n_frame=10, noise_px=0.05, seed=4,
+                                                  multi_board=False)
+    kp = tmp_path / "kp" / "detected_keypoints_data.yml"
+    kp.parent.mkdir()
+    save_mccalib_detected_keypoints(obs, obj, img_size, str(kp))
+    cfgp = tmp_path / "calib_param.yml"
+    cfgp.write_text(f'%YAML:1.0\nnumber_camera: 2\nnumber_board: 1\nnumber_x_square: 5\n'
+                    f'number_y_square: 5\nsquare_size: 0.1\nkeypoints_path: "{kp}"\n')
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        res = calibrate_from_config(str(cfgp), {"save_path": str(tmp_path / "out") + os.sep})
+    assert "ds_msp.rig.web3d" not in sys.modules
+    assert not _view_removed_warnings(caught)
+    assert set(res["rig"].cameras) == {0, 1}
 
 
 @pytest.mark.req("FR-RIG-002", "FR-RIG-005")
