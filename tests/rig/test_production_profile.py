@@ -117,6 +117,7 @@ def _scenario():
     return scn, models
 
 
+@pytest.mark.req("FR-RIG-040")
 def test_uncertainty_is_recorded_and_refusal_writes_nothing(tmp_path):
     scn, models = _scenario()
     ok = pipeline.calibrate_scenario(scn, "radtan", fix_intrinsics=True, init_cameras=models,
@@ -139,7 +140,7 @@ def test_uncertainty_is_recorded_and_refusal_writes_nothing(tmp_path):
                                     save_dir=str(tmp_path / "refused"), uncertainty_gate="refuse",
                                     max_rotation_sigma_deg=pair["rotation_sigma_deg"] / 10,
                                     max_centre_sigma=1.0)
-    assert not (tmp_path / "refused").exists()
+    assert [p.name for p in (tmp_path / "refused").iterdir()] == ["calibration_refused.json"]
 
 
 def test_outlier_ledger_reaches_acceptance(tmp_path):

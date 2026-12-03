@@ -433,6 +433,7 @@ class RigConfig:
     lens_gate: str = "warn"                     # per-camera lens sigma / bounds: off|warn|refuse
     crossval_gate: str = "off"                  # opt-in block-split cross-validation lens check: off|warn|refuse
     max_lens_sigma_px: Optional[float] = None   # lens limit in px (default: noise_bound)
+    validate_config: str = ""                   # second session's calib_param.yml: validation
     export_ldc: bool = False                    # write a TI LDC mesh per camera (FR-INTEROP-005)
     ldc_output_size: List[int] = field(default_factory=list)  # [w, h]; empty = camera size
     ldc_downsample_factor: int = 4              # mesh node every 2**n output pixels
@@ -509,7 +510,7 @@ _KNOWN_KEYS = {
     "frame_pattern", "keypoints_pixel_convention", "accuracy_gate", "profile",
     "uncertainty_gate", "convergence_gate", "coverage_gate", "min_camera_coverage",
     "max_rotation_sigma_deg", "max_centre_sigma", "reject_outliers",
-    "lens_gate", "crossval_gate", "max_lens_sigma_px", "exclude_views",
+    "lens_gate", "crossval_gate", "max_lens_sigma_px", "exclude_views", "validate_config",
     "export_ldc", "ldc_output_size", "ldc_downsample_factor", "ldc_balance",
     "export_isaac_lut", "isaac_lut_texture_size", "charuco_detector", "charuco_legacy",
 }
@@ -628,6 +629,7 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig
         lens_gate=str(ov.get("lens_gate", _scalar(fs, "lens_gate", "warn"))),
         crossval_gate=str(ov.get("crossval_gate", _scalar(fs, "crossval_gate", "off"))),
         max_lens_sigma_px=ov.get("max_lens_sigma_px", _scalar(fs, "max_lens_sigma_px", None)),
+        validate_config=str(ov.get("validate_config", _scalar(fs, "validate_config", "")) or ""),
         export_ldc=_bool_field(ov, fs, "export_ldc", 0),
         ldc_output_size=_size_field(ov, fs, "ldc_output_size"),
         ldc_downsample_factor=int(float(ov.get("ldc_downsample_factor",
@@ -654,6 +656,9 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig
             if not np.isfinite(v) or v <= 0:
                 raise ValueError(f"{name} must be positive")
             setattr(cfg, name, v)
+    if cfg.validate_config and cfg.uncertainty_gate == "off":
+        # validation compares poses under each session's covariance: it needs one
+        cfg.uncertainty_gate = "warn"
     if cfg.uncertainty_gate not in ("off", "warn", "refuse"):
         raise ValueError("uncertainty_gate must be off, warn or refuse")
     if cfg.convergence_gate not in ("off", "warn", "refuse"):
@@ -699,7 +704,7 @@ def _try_load_object(cfg: RigConfig):
     warm-start from whatever happened to already be sitting in ``save_path`` and skip
     reconstruction entirely, with no indication in the config or the run's output that this
     happened. Reuse is opt-in only, via ``object_path``/``keypoints_path`` -- see
-    RIG_CALIBRATION_GUIDE.md §6's "detect once, calibrate many" pattern.
+    the "Reusing detections" pattern in the rig config reference.
     """
     for cand in (cfg.object_path,
                  os.path.join(os.path.dirname(cfg.keypoints_path or ""), "calibrated_objects_data.yml")
@@ -994,29 +999,34 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
                    object_obs=object_obs, cam_ids=cam_ids, img_size=img_size,
                    gt=gt, mccalib=mccalib, mccalib_rms={})
     image_root = cfg.root_path if (cfg.save_reprojection and cfg.root_path) else None
-    res = calibrate_scenario(scn, spec, fix_intrinsics=cfg.fix_intrinsic,
-                             init_cameras=init_cameras, init_K=init_K, save_dir=cfg.save_path,
-                             camera_params_file_name=cfg.camera_params_file_name,
-                             image_root=image_root, cam_prefix=cfg.cam_prefix,
-                             he_approach=cfg.he_approach,
-                             structure_mode=cfg.structure_mode,
-                             structure_prior_sigma=cfg.structure_prior_sigma,
-                             noise_bound=cfg.noise_bound, verbose=cfg.verbose,
-                             on_iter=animator, objects=objects,
-                             report_covariance=cfg.report_covariance,
-                             audit_gate=cfg.audit_gate, accuracy_gate=cfg.accuracy_gate, certify=cfg.certify,
-                             accuracy_profile=accuracy_profile,
-                             reproj_gate_px=cfg.ransac_threshold if cfg.reject_outliers else None,
-                             uncertainty_gate=cfg.uncertainty_gate,
-                             convergence_gate=cfg.convergence_gate,
-                             coverage_gate=cfg.coverage_gate,
-                             min_camera_coverage=cfg.min_camera_coverage,
-                             max_rotation_sigma_deg=cfg.max_rotation_sigma_deg,
-                             max_centre_sigma=cfg.max_centre_sigma,
-                             config_warnings=cfg.config_warnings, profile=cfg.profile,
-                             excluded_views=describe(exclude - unmatched),
-                             lens_gate=cfg.lens_gate, crossval_gate=cfg.crossval_gate,
-                             max_lens_sigma_px=cfg.max_lens_sigma_px, **bridge_opt)
+    from .pipeline import CalibrationRefused
+    try:
+        res = calibrate_scenario(scn, spec, fix_intrinsics=cfg.fix_intrinsic,
+                                 init_cameras=init_cameras, init_K=init_K, save_dir=cfg.save_path,
+                                 camera_params_file_name=cfg.camera_params_file_name,
+                                 image_root=image_root, cam_prefix=cfg.cam_prefix,
+                                 he_approach=cfg.he_approach,
+                                 structure_mode=cfg.structure_mode,
+                                 structure_prior_sigma=cfg.structure_prior_sigma,
+                                 noise_bound=cfg.noise_bound, verbose=cfg.verbose,
+                                 on_iter=animator, objects=objects,
+                                 report_covariance=cfg.report_covariance,
+                                 audit_gate=cfg.audit_gate, accuracy_gate=cfg.accuracy_gate, certify=cfg.certify,
+                                 accuracy_profile=accuracy_profile,
+                                 reproj_gate_px=cfg.ransac_threshold if cfg.reject_outliers else None,
+                                 uncertainty_gate=cfg.uncertainty_gate,
+                                 convergence_gate=cfg.convergence_gate,
+                                 coverage_gate=cfg.coverage_gate,
+                                 min_camera_coverage=cfg.min_camera_coverage,
+                                 max_rotation_sigma_deg=cfg.max_rotation_sigma_deg,
+                                 max_centre_sigma=cfg.max_centre_sigma,
+                                 config_warnings=cfg.config_warnings, profile=cfg.profile,
+                                 excluded_views=describe(exclude - unmatched),
+                                 lens_gate=cfg.lens_gate, crossval_gate=cfg.crossval_gate,
+                                 max_lens_sigma_px=cfg.max_lens_sigma_px, **bridge_opt)
+    except CalibrationRefused as exc:
+        res = exc.result
+        res["refused"] = exc.reasons
     # NB: gross mis-detections are handled by *down-weighting* (GNC-TLS / Cauchy in the BA) plus
     # *robust reporting* (report.py's inlier_rms / n_gross note), NOT by hard-dropping — the
     # estimate is unchanged whether a blunder is dropped or down-weighted (verified: identical
@@ -1025,19 +1035,80 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
     # (``calibrate_rig(reproj_gate_px=cfg.ransac_threshold)``) remains available for callers
     # wanting MC-Calib's ``ransac_threshold`` rejection semantics explicitly.
     animator.finish(res["rig"], rms=res["metrics"]["max_rms_px"])
-    if cfg.export_ldc or cfg.export_isaac_lut:
+    if (cfg.export_ldc or cfg.export_isaac_lut) and not res.get("refused"):
         res.setdefault("paths", {}).update(write_exports(res["rig"], cfg))
-    if cfg.save_path:
+    if cfg.save_path and not res.get("refused"):
         # Kept out of ``paths`` (the manifest outputs): each record carries its creation time,
         # so it would never hash the same in a repeated run.
         res["intrinsics_records"] = write_intrinsics_records(
             res["rig"], object_obs, cfg, lens=res.get("lens"), crossval=res.get("crossval"))
+    missing = [c for c in range(cfg.number_camera) if c not in seen]
+    if missing and res.get("decision") is not None:
+        from .decision import add_missing_cameras
+        res["decision"] = add_missing_cameras(res["decision"], missing)
+        res["missing_cameras"] = missing
+        _rewrite_acceptance(res)
+    if cfg.validate_config and not res.get("refused"):
+        _validate_on_second_session(cfg, res, bridge_graph)
     res["config"] = cfg
     res["scenario"] = scn
     # Preserve the pre-optimization target geometry for the run manifest.  The calibrated rig may
     # hold a structure-refined copy; provenance must identify the prior/input, not only the result.
     res["input_objects"] = objects
     return res
+
+
+def _validate_on_second_session(cfg: RigConfig, res: Dict, bridge_graph: str) -> None:
+    """Solve the second capture named by ``validate_config`` with this run's lenses held fixed
+    (its ``calibrated_cameras_data.yml`` as ``cam_params_path``) and compare every camera's pose
+    with :func:`ds_msp.rig.validate.compare_sessions`; the result joins the decision and the
+    acceptance file. The check run writes its own outputs under ``<save_path>/validation/``."""
+    from .decision import add_validation
+    from .validate import compare_sessions
+
+    if not cfg.save_path:
+        raise ValueError("validate_config needs a save_path (the check reuses this run's lenses)")
+    lenses = os.path.join(cfg.save_path, "calibrated_cameras_data.yml")
+    sub = os.path.join(cfg.save_path, "validation") + os.sep
+    check = calibrate_from_config(cfg.validate_config, {
+        "cam_params_path": lenses, "fix_intrinsic": "true", "save_path": sub,
+        "webviewer": "false", "validate_config": "", "audit_gate": "off", "lens_gate": "off",
+        "crossval_gate": "off", "uncertainty_gate": "warn", "profile": "default",
+        "verbose": "true" if cfg.verbose else "false",
+        "camera_models": [res["models"][c] for c in sorted(res["models"])]},
+        bridge_graph=bridge_graph)
+    pairs_main = ((res.get("uncertainty") or {}).get("pairs")) or {}
+    pairs_check = ((check.get("uncertainty") or {}).get("pairs")) or {}
+    ncl = [u.get("n_frame_clusters") for u in (res.get("uncertainty") or {},
+                                              check.get("uncertainty") or {})]
+    ncl = min(n for n in ncl if n) if all(ncl) else None
+    val = compare_sessions(res["rig"].T_c_g, pairs_main, check["rig"].T_c_g, pairs_check,
+                           res["rig"].ref_cam_id, n_clusters=ncl, cams=list(res["rig"].T_c_g))
+    val["config"] = os.path.basename(cfg.validate_config)
+    val["second_session_decision"] = (check.get("decision") or {}).get("decision")
+    res["validation"] = val
+    if res.get("decision") is not None:
+        res["decision"] = add_validation(res["decision"], val)
+    acc = res.get("acceptance")
+    if acc is not None:
+        acc["validation"] = val
+    _rewrite_acceptance(res)
+
+
+def _rewrite_acceptance(res: Dict) -> None:
+    """Store the (updated) decision in the acceptance file already written by the pipeline."""
+    import json as _json
+
+    acc = res.get("acceptance")
+    if acc is None:
+        return
+    acc["decision"] = res.get("decision")
+    path = (res.get("paths") or {}).get("acceptance")
+    if path:
+        from .pipeline import _json_default, _strict_json
+        with open(path, "w") as f:
+            f.write(_json.dumps(_strict_json(acc), indent=2, allow_nan=False,
+                                default=_json_default) + "\n")
 
 
 _RECORD_IMG_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")

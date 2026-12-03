@@ -130,10 +130,13 @@ export function JobPage({ id }: { id: string }) {
         </Callout>
       )}
       {job.state === "done" && !exporting && (
-        <Callout tone="ok" title="The calibration finished">
+        <Callout tone={job.exit_code === 0 ? "ok" : "warn"}
+                 title={job.exit_code === 0 ? "Proceed: every check passed"
+                   : job.exit_code === 2 ? "Proceed with caution"
+                   : job.exit_code === 3 ? "Do not use this result" : "The calibration finished"}>
           {p.final_rms != null && <>The worst camera's typical error is {num(p.final_rms)} px. </>}
-          Open the result to see whether every camera can be trusted.
-          {job.exit_code !== 0 && <> The fit to the photos is poor (exit code {job.exit_code}); the result page says why.</>}
+          {job.exit_code === 0 ? <>Open the result for the per-camera detail.</>
+            : <>The report lists what to fix, camera by camera.</>}
         </Callout>
       )}
       {job.reused_from && (

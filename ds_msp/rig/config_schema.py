@@ -32,7 +32,7 @@ _BOOL = "boolean"
 
 def _p(type_: Any, default: Any, group: str, description: str, *, level: str = "basic",
        enum: List[Any] | None = None, items: Dict[str, Any] | None = None,
-       minimum: float | None = None) -> Dict[str, Any]:
+       minimum: float | None = None, maximum: float | None = None) -> Dict[str, Any]:
     prop: Dict[str, Any] = {"type": type_, "default": default, "description": description,
                             "x-group": group, "x-level": level}
     if enum is not None:
@@ -41,6 +41,8 @@ def _p(type_: Any, default: Any, group: str, description: str, *, level: str = "
         prop["items"] = items
     if minimum is not None:
         prop["minimum"] = minimum
+    if maximum is not None:
+        prop["maximum"] = maximum
     return prop
 
 
@@ -149,6 +151,9 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
                        "a bound."),
     "max_lens_sigma_px": _p(_OPT_NUM, None, "checks", "Lens limit in pixels; empty to use "
                             "noise_bound.", level="expert"),
+    "validate_config": _p(_STR, "", "checks", "A second capture of the same rig (its "
+                          "calib_param.yml), solved with this run's lenses held fixed to check "
+                          "every camera pose."),
     "crossval_gate": _gate("off", "checks", "Split cross-validation of each lens on two halves "
                            "of one capture. Opt-in; a second capture validates a lens better."),
     "accuracy_gate": _p(_STR, "off", "checks", "Refuse when independent ground truth exceeds the "
@@ -177,9 +182,9 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
                           level="expert"),
     "ldc_downsample_factor": _p(_INT, 4, "exports", "Mesh node every 2^n output pixels; "
                                 "smaller is more accurate and larger.", level="expert",
-                                minimum=0),
+                                minimum=0, maximum=7),
     "ldc_balance": _p(_NUM, 0.5, "exports", "0 keeps the widest view, 1 crops tightest.",
-                      level="expert", minimum=0),
+                      level="expert", minimum=0, maximum=1),
     "export_isaac_lut": _p(_BOOL, False, "exports", "Write an Isaac Sim lens LUT for each "
                            "camera into <save_path>/isaac_lut."),
     "isaac_lut_texture_size": _p("array", [], "exports", "LUT texture width and height; empty "

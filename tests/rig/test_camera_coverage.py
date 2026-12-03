@@ -51,7 +51,34 @@ def test_function_test_needs_a_small_gradient():
     assert _status("function_tol", GRADIENT_RATIO_TOL / 2, 1.0) == CONVERGED
     assert _status("function_tol", 0.2, 1.0) == NO_CONVERGENCE
     assert _status("function_tol", float("nan"), 1.0) == CONVERGED
-    assert _status("step_tol", 0.2, 1.0) == CONVERGED
+    # a vanishing step with a large gradient left is a solve pinned at a domain edge
+    assert _status("step_tol", 0.2, 1.0) == NO_CONVERGENCE
+    assert _status("step_tol", GRADIENT_RATIO_TOL / 2, 1.0) == CONVERGED
+    assert _status("step_tol", float("nan"), 1.0) == CONVERGED
+
+
+@pytest.mark.req("NFR-NUM-015")
+def test_solve_pinned_at_domain_edge_is_not_converged():
+    # r = x - 3 with the model valid only for x < 1: rejected (NaN) steps raise the damping
+    # until a tiny step is accepted next to the edge, where the gradient is still large
+    from ds_msp.core.optimize import lm_solve
+    r = lambda s: np.where(s < 1.0, s - 3.0, np.nan)                        # noqa: E731
+    J = lambda s: np.ones((1, 1))                                          # noqa: E731
+    res = lm_solve(np.zeros(1), r, J, lambda s, d: s + d, block=1, max_iter=200)
+    assert res.state[0] < 1.0
+    assert res.status != CONVERGED and not res.success
+
+
+@pytest.mark.req("NFR-NUM-015")
+def test_gnc_whose_last_inner_solve_stopped_short_is_not_converged():
+    from ds_msp.core.optimize import gnc_tls_solve
+    def r(s):
+        return np.array([10.0 * (s[1] - s[0] ** 2), 1.0 - s[0]])
+    def J(s):
+        return np.array([[-20.0 * s[0], 10.0], [-1.0, 0.0]])
+    res = gnc_tls_solve(np.array([-1.2, 1.0]), r, J, lambda s, d: s + d, noise_bound=100.0,
+                        block=1, inner_max_iter=3)
+    assert res.status == NO_CONVERGENCE or res.gradient_ratio <= GRADIENT_RATIO_TOL
 
 
 @pytest.mark.req("NFR-NUM-015")
@@ -126,7 +153,7 @@ def test_lost_camera_warns_by_default_and_refuses_when_asked(tmp_path, monkeypat
     with pytest.raises(RuntimeError, match="coverage gate refused"):
         pipeline.calibrate_scenario(scn, "radtan", fix_intrinsics=True, init_cameras=models,
                                     save_dir=str(tmp_path / "refused"), coverage_gate="refuse")
-    assert not (tmp_path / "refused").exists()
+    assert [p.name for p in (tmp_path / "refused").iterdir()] == ["calibration_refused.json"]
     scn, models = _scenario()
     with warnings.catch_warnings():
         warnings.filterwarnings("error", message="too few observed corners")

@@ -109,7 +109,7 @@ def test_report_sections_are_informative_and_numbers_correct():
     text = rpt.render_full_report(data, color=False)
 
     # verdict + zero-error distribution on an exactly-consistent rig
-    assert "training-fit verdict:" in text and " PASS " in text
+    assert "reprojection fit (training data only):" in text and " PASS " in text
     assert data["fit"]["basis"] == "training reprojection error distribution"
     assert data["overall_errors_px"]["median"] < 1e-9
 

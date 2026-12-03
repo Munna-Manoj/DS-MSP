@@ -214,7 +214,12 @@ def _draw_art(info: dict, src_m, size: int, max_angle_deg: float = 180.0) -> np.
     ox, oy = size / 2 - W * s / 2, size / 2 - H * s / 2
 
     def to(uv):
-        return np.round(np.c_[ox + uv[:, 0] * s, oy + uv[:, 1] * s] * 16).astype(np.int32)
+        # far-off projections (points behind a converted pinhole lens) would overflow int32:
+        # clip them well outside the canvas instead of casting garbage
+        xy = np.c_[ox + uv[:, 0] * s, oy + uv[:, 1] * s] * 16
+        lim = 16.0 * 64 * size
+        return np.round(np.clip(np.nan_to_num(xy, nan=-lim, posinf=lim, neginf=-lim),
+                                -lim, lim)).astype(np.int32)
 
     def poly(canvas, uv, col, th=1):
         ok = np.all(np.isfinite(uv), 1)

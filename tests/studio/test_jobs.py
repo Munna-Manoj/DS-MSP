@@ -69,7 +69,10 @@ def test_a_job_is_the_cli_run_on_the_written_config(keypoints, tmp_path):
     assert job["command"].startswith("ds-msp-calibrate-rig --config ")
     done = _wait(lambda: c.get("/api/job", params={"id": job["id"]}).json(),
                  lambda d: d["state"] not in ("queued", "running"))
-    assert done["state"] == "done" and done["exit_code"] == 0 and done["has_result"], done["log"][-5:]
+    # 0 PROCEED or 2 PROCEED WITH CAUTION: this small synthetic capture leaves some lenses
+    # above the 1 px sigma limit, which the decision reports as caution
+    assert done["state"] == "done" and done["exit_code"] in (0, 2) and done["has_result"], \
+        done["log"][-5:]
     progress = done["progress"]
     assert progress["phase"] == "done" and progress["final_rms"] < 0.5
     names = [s["name"] for s in progress["stages"]]

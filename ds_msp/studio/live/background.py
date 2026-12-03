@@ -176,8 +176,10 @@ class BackgroundCalibration:
         seconds = time.monotonic() - r.started
         res = None
         try:
-            if code != 0:
-                raise ValueError(f"exit code {code}")
+            # 0 PROCEED and 2 PROCEED WITH CAUTION leave a usable result; 3 DO NOT USE does not
+            if code not in (0, 2):
+                raise ValueError("the calibration says its result must not be used (exit code 3)"
+                                 if code == 3 else f"exit code {code}")
             model, stats = read_result(r.folder / "result")
             res = Result(r.run, r.views, model, stats, _now(), seconds, str(r.folder))
             self.error = None
