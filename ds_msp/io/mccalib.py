@@ -298,14 +298,25 @@ def _load_cameras(path: str) -> Tuple[Dict[int, CameraGT], Dict[int, float]]:
     return cams, {}
 
 
+#: Blender camera axes (x right, y up, looking down -z) to OpenCV's (x right, y down, +z).
+BLENDER_TO_OPENCV = np.diag([1.0, -1.0, -1.0, 1.0])
+
+
 def _load_groundtruth(path: str) -> Dict[int, CameraGT]:
+    """Read MC-Calib's Blender ``GroundTruth.yml``. Its ``P_i`` maps world points into the
+    *Blender* camera frame; the returned pose is world -> OpenCV camera
+    (``BLENDER_TO_OPENCV @ P_i``), the convention of ``T_c_g``. Checked against MC-Calib's
+    own results on all five Blender scenarios: with the flip every camera agrees to <= 0.06 deg
+    / 4.6 mm; without it scenarios 2, 3 and 5 are off by 60, 180 and 180 deg (scenarios 1 and 4
+    hide it in rotation: their cameras differ by translation along x, or by a y-flip-free pose).
+    """
     fs = cv2.FileStorage(path, cv2.FILE_STORAGE_READ)
     nb = int(fs.getNode("nb_camera").real())
     gt: Dict[int, CameraGT] = {}
     for ci in range(1, nb + 1):
         K = fs.getNode(f"K_{ci}").mat()
         P = fs.getNode(f"P_{ci}").mat()
-        gt[ci - 1] = CameraGT(K=K, dist=None, pose=P)
+        gt[ci - 1] = CameraGT(K=K, dist=None, pose=BLENDER_TO_OPENCV @ P)
     fs.release()
     return gt
 
