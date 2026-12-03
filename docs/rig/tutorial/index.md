@@ -1,10 +1,8 @@
 # Rig calibration tutorial
 
-Calibrate a rig of cameras from board photos, get one clear answer (**use it** or **do not**), and know what to capture when the answer is no.
+This tutorial calibrates a rig of cameras from board photos. Each run ends in one decision, use the result or do not, and the report says what to capture when the answer is no.
 
-You need Python and about 30 minutes. The outputs shown come from running these commands on the Scenario_2 data.
-
-## What you will do
+You need Python and about 30 minutes. The outputs shown were produced by running these commands on the Scenario_2 data.
 
 ```mermaid
 flowchart LR
@@ -27,9 +25,9 @@ flowchart LR
 | 7 | [Validate](07-validate.md) | a second capture that agrees |
 | 8 | [Export](08-export.md) | cameras in Python, LDC meshes, Isaac Sim LUTs |
 
-## The one decision
+## The decision
 
-Every run ends in one of three answers at the top of the report. The exit code carries it, so scripts and CI can act on it.
+The top of every report holds one of three decisions. The exit code carries it, so scripts and CI can act on it.
 
 | Decision | Exit code | Meaning |
 |----------|-----------|---------|
@@ -39,11 +37,7 @@ Every run ends in one of three answers at the top of the report. The exit code c
 
 Exit code 1 means an error (bad config, missing images), not a verdict.
 
-## Recap
-
-* One run gives one decision, with a numbered list of what to fix.
-* The tutorial uses a public synthetic 5-camera rig, so results can be checked against the truth.
-* Each page ends in a number you can reproduce.
+The data is a public synthetic 5-camera rig, so every result can be compared with the truth.
 
 ## Next
 

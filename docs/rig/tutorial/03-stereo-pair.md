@@ -1,10 +1,10 @@
 # 3. Stereo pair
 
-Calibrate two cameras together and get where one sits relative to the other.
+This page calibrates two cameras together and reads where one sits relative to the other.
 
 ## Step 1: run two cameras
 
-Two cameras are linked only by images where both see the board. Here that is 15 images.
+Two cameras are linked only by images in which both see the board. Here that is 15 images.
 
 <div class="termy">
 
@@ -18,7 +18,7 @@ $ echo $?
 
 ## Step 2: read the decision and the weakest link
 
-The notes name the weakest link and how uncertain it is (one standard deviation, in degrees and in length units).
+The notes name the weakest link and its uncertainty (one standard deviation, in degrees and in length units).
 
 <div class="termy">
 
@@ -34,11 +34,11 @@ DECISION: PROCEED   (exit code 0)
 
 </div>
 
-The rotation between the cameras is known to 0.040 degrees. The note also tells you that no limit is set; [page 6](06-weak-links.md) sets one.
+The rotation between the cameras is known to 0.040 degrees. The first note says no limit is set. [Page 6](06-weak-links.md) sets one.
 
 ## Step 3: read the pose of camera 1
 
-Camera 0 is the reference. Camera 1 is shown relative to it.
+Camera 0 is the reference. Camera 1 is given relative to it.
 
 <div class="termy">
 
@@ -53,17 +53,7 @@ $ grep -A4 "^-- extrinsics" out_stereo/calibration_report.txt
 
 </div>
 
-The scene was built with a 15 degree turn and a baseline of 1.005 (from `GroundTruth.yml`). The calibration gives **15.005 degrees** and **1.0051**.
-
-/// tip
-`baseline` is the distance between the two camera centres. Lengths are in the unit of `square_size`.
-///
-
-## Recap
-
-* Two cameras are tied together by images where both see the board (15 here).
-* The report gives the pose of camera 1 relative to camera 0, with an uncertainty.
-* Result: 15.005 degrees and baseline 1.0051 against a true 15 degrees and 1.005.
+The scene was built with a 15 degree turn and a baseline of 1.005 (from `GroundTruth.yml`). The calibration gives 15.005 degrees and 1.0051. `baseline` is the distance between the two camera centres, in the unit of `square_size`.
 
 ## Next
 

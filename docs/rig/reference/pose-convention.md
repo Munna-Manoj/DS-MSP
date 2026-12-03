@@ -1,7 +1,6 @@
 # Pose convention
 
-Two directions are in use. Read the name as "frame the point is **in**, frame it is **expressed
-in** after the transform": `T_c_ref` maps a point from the reference camera frame to a camera's
+Two directions are in use. Read the name as "frame the point is in, frame it is expressed in after the transform": `T_c_ref` maps a point from the reference camera frame to a camera's
 frame.
 
 | Name | Maps | Where it appears |

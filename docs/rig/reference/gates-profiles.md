@@ -1,6 +1,6 @@
 # Gates and profiles
 
-A **gate** is a check with a configurable consequence. Values:
+A gate is a check with a configurable consequence. Values:
 
 | Value | Effect |
 |---|---|
@@ -37,7 +37,7 @@ Generator (`python -m docs_src.rig.reference.gates_table`):
 
 | Gate | Check (code) | Runs when | Limit keys | Failure becomes |
 |---|---|---|---|---|
-| `audit_gate` | Observability audit: any parameter direction with relative eigenvalue < 1e-6 (`audit.audit_rig`, `tau_rel`), or a global gauge freedom. | gate is not `off` (always under `--bridge-graph strict`) | none | One reason `audit_<kind>` per finding: `block` for every kind **except** `frame_weak`, which follows the gate (`warn`: caution, `refuse`: block). `refuse` also refuses the run. |
+| `audit_gate` | Observability audit: any parameter direction with relative eigenvalue < 1e-6 (`audit.audit_rig`, `tau_rel`), or a global gauge freedom. | gate is not `off` (always under `--bridge-graph strict`) | none | One reason `audit_<kind>` per finding: `block` for every kind except `frame_weak`, which follows the gate (`warn`: caution, `refuse`: block). `refuse` also refuses the run. |
 | `uncertainty_gate` | Widened 1-sigma of each camera pair's rotation and centre against the limits (`pipeline.extrinsic_uncertainty`, small-sample factor t(0.975, frames-1)/z(0.975)). | gate is not `off` | `max_rotation_sigma_deg`, `max_centre_sigma` (unset = no limit) | `link_uncertain` (gate level) for pairs that include the reference camera; `link_undetermined` (block) if such a pair is not identifiable; `link_limits_unset` (info) if both limits are unset. A refusal on a pair that excludes the reference camera becomes `gate_refused` (block). |
 | `convergence_gate` | Final bundle-adjustment stage ended `CONVERGED` (`pipeline._gate_solver`). | gate is not `off` | none | `not_converged` (gate level). A non-finite cost always aborts the run with an error, whatever the gate. |
 | `coverage_gate` | Share of each camera's observed corners that project within the band (3.03 x `noise_bound` px) is at least `min_camera_coverage` (`bundle.camera_coverage`, `pipeline._gate_coverage`). | gate is not `off` | `min_camera_coverage` (0.75), `noise_bound` (1.0) | `camera_coverage_low` (gate level). |
@@ -76,7 +76,7 @@ truth; it is not truth. `ds-msp-calibrate-rig --init-accuracy-profile PATH` writ
 | Field | Rule (`rig.accuracy`) |
 |---|---|
 | `length_unit` | Must match `square_size`, the reference poses and the ROI. With `m`, `0.01` is 10 mm. |
-| `roi` | Points in each pair's **source-camera** frame: a box (`min`, `max`, `grid_shape`; the example samples 150 points) or an explicit `"points"` list of N x 3. |
+| `roi` | Points in each pair's source-camera frame: a box (`min`, `max`, `grid_shape`; the example samples 150 points) or an explicit `"points"` list of N x 3. |
 | `required_pairs` | `[source, target]` pairs; order matters. `[]` means all common pairs. A missing pair makes the result `INCOMPLETE`. |
 | `limits` | All optional: `rotation_error_deg_max`, `camera_center_error_max`, `relative_translation_error_max`, `relative_translation_error_pct_max`, `translation_direction_error_deg_max`, `baseline_length_error_pct_max` (auxiliary), `task_space_p95_max`, `task_space_max`. |
 

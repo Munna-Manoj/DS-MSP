@@ -1,12 +1,12 @@
 # 6. Weak links
 
-Find which camera pair holds the rig together least well, and capture what the report asks for.
+This page finds the camera pair that holds the rig together least well and shows what to capture to fix it.
 
 You need `rig_data/` and `calib_param.yml` from [page 1](01-install-and-data.md) and the `out/` folder from [page 4](04-full-rig.md).
 
 ## Step 1: list the links
 
-Two cameras are *linked* when they see the board in the same image. Few shared images means an uncertain relative pose. Save this as `list_links.py`:
+Two cameras are linked when they see the board in the same image. Few shared images give an uncertain relative pose. Save this as `list_links.py`:
 
 {* docs_src/rig/weak_links/list_links.py *}
 
@@ -22,11 +22,11 @@ pair 3-4: 15 shared frames, rotation 1-sigma 0.0322 deg
 
 </div>
 
-Every link has 14 or 15 shared frames, so every uncertainty is below 0.04 degrees. Now make one link thin.
+Every link has 14 or 15 shared frames, and every uncertainty is below 0.04 degrees. The next step makes one link thin.
 
 ## Step 2: a thin link gives CAUTION
 
-Copy `rig_data/` to `rig_thin/` and delete 12 of the 15 images that camera 4 shares with camera 3: `00026`, `00032`, `00034`, `00046`, `00048`, `00049`, `00052`, `00054`, `00060`, `00068`, `00080` and `00099` (`.png`) in `rig_thin/Cam_005`. Then set a limit: poses must be known to 0.05 degrees.
+Copy `rig_data/` to `rig_thin/` and delete 12 of the 15 images that camera 4 shares with camera 3: `00026`, `00032`, `00034`, `00046`, `00048`, `00049`, `00052`, `00054`, `00060`, `00068`, `00080` and `00099` (`.png`) in `rig_thin/Cam_005`. Then set a limit of 0.05 degrees on the pose uncertainty.
 
 <div class="termy">
 
@@ -45,11 +45,11 @@ DECISION: PROCEED WITH CAUTION   (exit code 2)
 
 </div>
 
-The fix names the partner cameras (3 or 0), the number of frames (about 1) and how to move the board: near and far, tilted 20-40 degrees about both axes. `python list_links.py out_thin` shows the thin link: `pair 3-4:  3 shared frames, rotation 1-sigma 0.0424 deg`.
+The fix names the partner cameras (3 or 0), the number of frames (about 1) and how to move the board: near and far, tilted 20-40 degrees about both axes. `python list_links.py out_thin` shows the thin link as `pair 3-4:  3 shared frames, rotation 1-sigma 0.0424 deg`.
 
 ## Step 3: add a frame, get PROCEED
 
-Copy `Cam_005/00026.png` from `rig_data` back into `rig_thin/Cam_005`. One more shared frame is enough here.
+Copy `Cam_005/00026.png` from `rig_data` back into `rig_thin/Cam_005`. This adds one shared frame, as the fix asked.
 
 <div class="termy">
 
@@ -64,11 +64,11 @@ pair 3-4:  4 shared frames, rotation 1-sigma 0.0336 deg
 
 </div>
 
-The uncertainty fell from 0.0424 to 0.0336 degrees and the decision is `PROCEED`.
+The uncertainty fell from 0.0424 to 0.0336 degrees, and the decision is `PROCEED`.
 
 ## Step 4: a camera cut off gives DO NOT USE
 
-Copy `rig_data/` again to `rig_cut/` and delete 15 images of `rig_cut/Cam_005`: the 12 above plus `00001`, `00002` and `00008`. Camera 4 now sees the board only when no other camera does.
+Copy `rig_data/` again to `rig_cut/` and delete 15 images of `rig_cut/Cam_005`: the 12 above plus `00001`, `00002` and `00008`. Camera 4 now sees the board only in frames where no other camera does.
 
 <div class="termy">
 
@@ -87,17 +87,9 @@ DECISION: DO NOT USE   (exit code 3)
 
 </div>
 
-Its lens still fits well (0.015 px median in the per-camera table), but its place in the rig does not exist. The fix asks for at least 10 shared frames with a neighbouring camera.
+The lens of camera 4 still fits well (0.015 px median in the per-camera table), but nothing ties it to the rest of the rig. The fix asks for at least 10 shared frames with a neighbouring camera.
 
-/// warning
-Do not use the poses of a `DO NOT USE` run. The file still holds a value for camera 4, but the report says it is a placeholder.
-///
-
-## Recap
-
-* A link is the set of images where two cameras see the board together; fewer images give a larger uncertainty.
-* `PROCEED WITH CAUTION` (exit 2) names the partner cameras, the frame count and how to move the board.
-* `DO NOT USE` (exit 3) means a camera has no link to the rig; capture at least 10 shared frames.
+**Do not use the poses of a `DO NOT USE` run.** The file holds a pose for camera 4, but it is a placeholder.
 
 ## Next
 

@@ -1,6 +1,6 @@
 # 4. Full rig
 
-Calibrate all five cameras together and get their poses.
+This page calibrates all five cameras together and reads their poses.
 
 You need the folder and config from [page 1](01-install-and-data.md).
 
@@ -18,11 +18,11 @@ $ echo $?
 
 </div>
 
-Exit code 0 is `PROCEED`. Without `--quiet`, the terminal ends with a one-page evaluation of the result; [page 5](05-read-report.md) reads it. The camera folders `Cam_001` to `Cam_005` are called **camera 0 to camera 4** in every report. Camera 0 is the reference: all poses are given relative to it.
+Exit code 0 is `PROCEED`. Without `--quiet`, the terminal ends with a one-page evaluation, which [page 5](05-read-report.md) reads. The folders `Cam_001` to `Cam_005` are called camera 0 to camera 4 in every report. Camera 0 is the reference, and all poses are relative to it.
 
 ## Step 2: check every lens
 
-Each camera gets its own error line. All five are below 0.05 px (median).
+The decision and notes come first.
 
 <div class="termy">
 
@@ -38,6 +38,8 @@ DECISION: PROCEED   (exit code 0)
 
 </div>
 
+Each camera also gets its own error line.
+
 <div class="termy">
 
 ```console
@@ -52,11 +54,11 @@ $ grep -A6 "cam status" out/calibration_report.txt
 
 </div>
 
-The whole rig: 2218 corners in 95 frames, median error **0.041 px**.
+All five cameras are below 0.05 px (median). Over the whole rig the median is 0.041 px on 2218 corners in 95 frames.
 
 ## Step 3: read the five poses
 
-Cameras 1 and 2 sit on one side of camera 0, cameras 3 and 4 on the other, each turned about the vertical axis.
+Cameras 1 and 2 sit on one side of camera 0, and cameras 3 and 4 on the other. Each is turned about the vertical axis.
 
 <div class="termy">
 
@@ -74,17 +76,9 @@ $ grep -A7 "^-- extrinsics" out/calibration_report.txt
 
 </div>
 
-Cameras 1 and 3 are mirror images: 1.0051 and 1.0047 from camera 0, 14.999 and 14.981 degrees (the scene was built with 15 degrees, baseline 1.005). `rot(deg)` is the turn of the camera, `axis` the line it turns about.
+Cameras 1 and 3 are mirror images. Their baselines are 1.0051 and 1.0047, and their turns 14.999 and 14.981 degrees (the scene was built with 15 degrees and a baseline of 1.005). `rot(deg)` is the angle the camera is turned by, and `axis` is the line it turns about.
 
-/// tip
-The note names "2-4" as the weakest link: cameras 2 and 4 sit on opposite sides and never see the board together, so their relative pose is only known through camera 0. [Page 6](06-weak-links.md) shows how to act on such a note.
-///
-
-## Recap
-
-* One command calibrates five cameras and writes everything to `out/`.
-* All five lenses fit to 0.048 px or better (median); exit code 0.
-* Poses are relative to camera 0: cameras 1 and 3 are mirror images at about 1.005 and 15 degrees.
+The weakest link is 2-4. Cameras 2 and 4 share no frame, so their relative pose is known only through the chain of links via camera 0 (4-3-0-1-2). [Page 6](06-weak-links.md) shows how to strengthen a weak link.
 
 ## Next
 

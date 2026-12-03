@@ -148,7 +148,7 @@ A `calibrated_objects_data.yml` in the same folder as `keypoints_path` is loaded
 file to an empty folder first. The file schema is MC-Calib's, so files from either tool are read
 by the other. `ds_msp/rig/configs/calib_param.keypoints.template.yml` is a ready config.
 
-**Pixel convention.** Corners are stored with integer coordinates at pixel centres
+Pixel convention. Corners are stored with integer coordinates at pixel centres
 (`pixel_center`). OpenCV 4.x ChArUco corners come out 0.5 px high, so DS-MSP shifts them by
 -0.5 px. A keypoints file without a `pixel_convention` label is read unchanged with a warning; if
 it was written by an earlier release from OpenCV 4.x, set
@@ -221,7 +221,7 @@ produce a warning (and a `config_warning` reason in the [decision](decision.md))
 
 ## `validate_config`
 
-Path to the `calib_param.yml` of a **second capture of the same rig**. After the main solve is
+Path to the `calib_param.yml` of a second capture of the same rig. After the main solve is
 accepted, DS-MSP solves the second capture with this run's lenses held fixed
 (`<save_path>/calibrated_cameras_data.yml`) and compares every camera pose with the main
 solution (`calib_param._validate_on_second_session`).

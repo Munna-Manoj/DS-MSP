@@ -9,7 +9,7 @@ folder; rows marked *config* come from the code path named in the Source column.
 
 | File | Contents | Written when | Source |
 |---|---|---|---|
-| `calibrated_cameras_data.yml` | Per camera `camera_<i>`: `camera_matrix`, `distortion_vector`, `camera_model`, `camera_group`, `img_width`, `img_height`, `camera_pose_matrix` (**camera -> reference**, [Pose convention](pose-convention.md)); top-level `nb_camera`. Name set by `camera_params_file_name`. | always | `io.mccalib.save_mccalib_cameras` |
+| `calibrated_cameras_data.yml` | Per camera `camera_<i>`: `camera_matrix`, `distortion_vector`, `camera_model`, `camera_group`, `img_width`, `img_height`, `camera_pose_matrix` (camera -> reference, [Pose convention](pose-convention.md)); top-level `nb_camera`. Name set by `camera_params_file_name`. | always | `io.mccalib.save_mccalib_cameras` |
 | `calibrated_objects_pose_data.yml` | Pose of the target in each frame. | always | `io.mccalib.save_mccalib_object_poses` |
 | `calibrated_objects_data.yml` | 3D target points (after structure refinement). | always | `io.mccalib.save_mccalib_objects` |
 | `reprojection_error_data.yml` | Per-observation reprojection errors. | always | `io.mccalib.save_mccalib_reprojection_error` |
@@ -35,7 +35,7 @@ folder unless you choose so).
 ## Refused run
 
 A gate set to `refuse` that fires (see [Gates and profiles](gates-profiles.md)) raises
-`CalibrationRefused`. The folder then receives **only**:
+`CalibrationRefused`. The folder then receives only:
 
 | File | Contents |
 |---|---|
@@ -50,7 +50,7 @@ Measured (4-camera synthetic rig): after an accepted run, a second run refused b
 `uncertainty_gate: refuse` added exactly the four `calibration_refused*` files above and
 changed nothing else; the exit code was 3.
 
-Two failures stop earlier, write **nothing**, and exit 1 with an error: a non-finite cost in the
+Two failures stop earlier, write nothing, and exit 1 with an error: a non-finite cost in the
 solve (`pipeline._gate_solver`), and the refusals of `--bridge-graph strict`
 (`pipeline.calibrate_scenario`).
 

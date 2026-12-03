@@ -1,6 +1,6 @@
 # 8. Export
 
-Use the calibration: load a camera in Python, and write meshes and look-up tables for hardware and simulators.
+This page loads a camera in Python and writes meshes and look-up tables for hardware and simulators.
 
 You need the `out/` folder from [page 4](04-full-rig.md).
 
@@ -23,11 +23,11 @@ calibration_report.txt
 
 </div>
 
-Six more files follow, among them `report.html`, which opens in any browser. The full list with contents is in [Output files](../reference/output-files.md).
+Seven more entries follow (four files and three folders), among them `report.html`, which opens in a browser. [Output files](../reference/output-files.md) lists them all.
 
 ## Step 2: load a camera in Python
 
-`rig.load_camera` reads one camera from the YAML and returns a camera model you can project with. The index counts from 0, like the report. Save this as `load_camera.py`:
+`rig.load_camera` reads one camera from the YAML and returns a camera model that can project points. The index counts from 0, like the report. Save this as `load_camera.py`:
 
 {* docs_src/rig/export/load_camera.py *}
 
@@ -42,11 +42,11 @@ RadTanModel(fx=1579.397, fy=2106.227, cx=910.621, cy=687.648, k1=0.00029, k2=0.0
 
 </div>
 
-A point straight ahead (`[0, 0, 2]`) lands on the principal point (910.62, 687.65), as it should. `valid=True` means the point is inside the lens's valid region.
+A point straight ahead (`[0, 0, 2]`) lands on the principal point (910.62, 687.65). `valid=True` means the point is inside the lens's valid region.
 
 ## Step 3: export meshes and look-up tables
 
-Two config keys write per-camera files for other tools: `export_ldc` (a mesh for TI's lens-distortion-correction hardware) and `export_isaac_lut` (look-up tables for Isaac Sim). Run again with both on.
+Two config keys write per-camera files for other tools: `export_ldc` (a mesh for TI's lens-distortion-correction hardware) and `export_isaac_lut` (look-up tables for Isaac Sim). Run again with both set.
 
 <div class="termy">
 
@@ -65,14 +65,8 @@ camera_1_ldc_mesh.bin
 
 </div>
 
-The worst mesh error is how far, in pixels, the mesh is from the calibrated lens: at most 0.095 px over the five cameras. `out_export/isaac_lut/` holds, per camera, `camera_N_isaac_lut.json`, `camera_N_camera.usda` and two `.exr` ray tables. `out_export/exports.json` summarises both exports. For using them, see [Export an LDC mesh](../../how-to/export_ldc_mesh.md) and [Export an Isaac Sim camera LUT](../../how-to/export_isaac_sim_lut.md).
-
-## Recap
-
-* A run writes a YAML with lenses and poses, a JSON/text report and an HTML report.
-* `rig.load_camera(path, index)` gives a camera model; a point on the optical axis lands on the principal point.
-* `export_ldc` and `export_isaac_lut` write per-camera files; the worst LDC mesh error is 0.095 px.
+The worst mesh error is the largest distance, in pixels, between the mesh and the calibrated lens. Over the five cameras it is at most 0.095 px. `out_export/isaac_lut/` holds, per camera, `camera_N_isaac_lut.json`, `camera_N_camera.usda` and two `.exr` ray tables. `out_export/exports.json` summarises both exports. To use them, see [Export an LDC mesh](../../how-to/export_ldc_mesh.md) and [Export an Isaac Sim camera LUT](../../how-to/export_isaac_sim_lut.md).
 
 ## Next
 
-Look up exact keys and file contents in the [Reference](../reference/cli.md), or see how to [verify and replay a run](../reference/output-files.md#run-manifest-and-replay).
+The [Reference](../reference/cli.md) lists every key and file. To check or repeat a run, see [verify and replay a run](../reference/output-files.md#run-manifest-and-replay).
