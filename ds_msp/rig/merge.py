@@ -25,7 +25,7 @@ from typing import Optional, Dict, List, Tuple
 
 import numpy as np
 
-from .averaging import average_transform, robust_average_transform
+from .averaging import robust_average_transform
 from .graph import connected_components, covis_weights, shortest_path
 from .types import Object3D, ObjectObs
 
@@ -99,7 +99,7 @@ def merge_objects(objects: List[Object3D], object_obs: List[ObjectObs],
     samples, counts = inter_object_transforms(object_obs, extr)
     # Strict mode supplies train-only transforms and the exact admissible edge set.
     # Never reassess approval from raw covisibility or include holdout rows in its seed.
-    inter = ({pair: average_transform(Ts) for pair, Ts in samples.items()}
+    inter = ({pair: robust_average_transform(Ts) for pair, Ts in samples.items()}
              if validated_transforms is None else validated_transforms)
     counts = {pair: n for pair, n in counts.items()
               if n >= min_covis and pair in inter and pair[::-1] in inter}

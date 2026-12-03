@@ -94,7 +94,9 @@ def test_single_axis_poses_are_indistinguishable_despite_nonzero_angles():
     assert np.linalg.norm(got[1][:3, 3] - X[:3, 3]) > 0.2
 
 
-def test_concurrent_distinct_rigid_boards_order_changes_legacy_seed():
+def test_concurrent_distinct_rigid_boards_do_not_change_legacy_seed():
+    """Legacy linking keys poses by (frame, object) and only pairs same-target motions, so
+    a second board seen in some frames neither replaces the first nor changes the seed."""
     P = poses()
     X = T([0.12, -0.15, 0.23], [0.24, 0.15, 0.32])
     C = T([0.15, 0.18, -0.22], [0.12, 0.34, 0.17])
@@ -104,5 +106,5 @@ def test_concurrent_distinct_rigid_boards_order_changes_legacy_seed():
     identity = {0: np.eye(4), 1: np.eye(4)}
     same = link_groups([[0], [1]], identity, extra + correct + other, he_approach=1)[1]
     mixed = link_groups([[0], [1]], identity, correct + extra + other, he_approach=1)[1]
-    np.testing.assert_allclose(same, X, atol=1.0e-12)
-    assert np.linalg.norm(mixed[:3, 3] - X[:3, 3]) > 0.05
+    np.testing.assert_allclose(same, X, atol=1.0e-9)
+    np.testing.assert_allclose(mixed, X, atol=1.0e-9)

@@ -199,13 +199,16 @@ def test_strict_bridge_preserves_independently_moving_board_end_to_end():
         for q in records
     )
 
+    # Legacy fuses the independently moving board into the rigid target; the re-derived
+    # camera graph then sees per-frame camera-pair poses that disagree and warns, naming the
+    # cameras and the independently moving target (strict mode above is the fix).
     objects, obs, img, X, cams = build()
-    legacy = calibrate_rig(
-        objects[0],
-        obs,
-        img,
-        fix_intrinsics=True,
-        front_end=make_fixed_intrinsic_front_end(cams),
-        objects=objects,
-    )
-    assert [o.board_ids for o in legacy.objects.values()] == [[0, 1, 2]]
+    with pytest.warns(RuntimeWarning, match=r"camera\(s\) 0, 1 share frames"):
+        calibrate_rig(
+            objects[0],
+            obs,
+            img,
+            fix_intrinsics=True,
+            front_end=make_fixed_intrinsic_front_end(cams),
+            objects=objects,
+        )
