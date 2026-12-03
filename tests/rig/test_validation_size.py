@@ -1,5 +1,5 @@
 """False-alarm rate of the session and lens tests on a manufactured rig whose fixed lenses are
-exact and which did not move (FR-RIG-039). Red-team measurement before the Hotelling/Bonferroni
+exact and which did not move (FR-RIG-039). Measured before the Hotelling/Bonferroni
 threshold: at 20 frames 3-4 of 45 correct cameras failed the session test and 10-13 of 90 the
 lens test (nominal 0.2%)."""
 

@@ -240,7 +240,7 @@ def test_usage_errors_exit_one_not_the_caution_code():
 def test_validation_fix_separates_flagged_lenses_from_mount_checks():
     """Session disagreements form one blocking item; its fix sends cameras whose fixed lens is
     already flagged to a per-unit lens calibration and the others to a mount check (no fitted
-    size rule: the red-team found the former 4x factor came from one rig)."""
+    size rule: the former 4x factor was measured on one rig only)."""
     rows = [{"cam": 2, "status": "fail", "rotation_deg": 0.11, "centre": 0.0035,
              "d2_rotation": 25.5, "d2_centre": 14.8, "why": "rotation"},
             {"cam": 1, "status": "fail", "rotation_deg": 0.30, "centre": 0.0021,
@@ -292,7 +292,7 @@ def test_unset_limit_is_not_printed_as_none():
 
 
 
-# ---- red-team regressions: validation must never pass vacuously; missing cameras block
+# ---- regressions: validation must never pass vacuously; missing cameras block
 
 def _moved_rig():
     T0 = {0: np.eye(4), 1: _T([0, 0.3, 0], [0.2, 0, 0]), 2: _T([0, -0.3, 0], [-0.2, 0, 0])}
