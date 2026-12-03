@@ -23,7 +23,7 @@ RadTan for the 2 pinhole cameras) seeded from the dataset's own ground-truth
 calibrated_cameras_data.yml, converting kb->dsplus for the fisheye cameras (radtan stays
 native), then refining (fix_intrinsic=0, intrinsics optimization on) --
 calib_param.seeded_dsplus_fisheye_radtan_pinhole.yml, the "convert kb->dsplus (warn+convert)"
-scenario in RIG_CALIBRATION_GUIDE.md §7 (re-measured: 0.5470px, from a genuinely fresh
+scenario (re-measured: 0.5470px, from a genuinely fresh
 detection + object reconstruction -- see _try_load_object's fix in ds_msp/rig/calib_param.py:
 it used to silently reuse a stray calibrated_objects_data.yml left in save_path by an earlier
 run, which is exactly what this script's save_path pointed at; that's fixed now, so a plain
@@ -70,7 +70,7 @@ def main() -> None:
     if not os.path.isdir(DATASET_DIR):
         raise SystemExit(
             f"real 8-camera capture not found at {DATASET_DIR} -- this script replays a real "
-            "run, it does not fabricate one; see RIG_CALIBRATION_GUIDE.md §7"
+            "run, it does not fabricate one"
         )
 
     frames: list = []
@@ -122,7 +122,7 @@ def main() -> None:
         print(f"  cam {c}: rms={v['rms']:.4f}px  median={v['median']:.4f}px  "
               f"inlier_frac={v['inlier_frac']:.3f}")
     print(f"mean-of-per-cam RMS:    {sum(means) / len(means):.4f} px "
-          f"(cross-check vs RIG_CALIBRATION_GUIDE.md §7: 0.5470 px)")
+          f"(earlier measurement: 0.5470 px)")
     print(f"mean-of-per-cam median: {sum(medians) / len(medians):.4f} px")
 
 

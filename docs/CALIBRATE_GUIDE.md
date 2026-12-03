@@ -3,7 +3,7 @@
 Recover one camera's **intrinsics** — focal length, principal point, distortion — from a
 folder of calibration-board images, driven by a single config.
 
-This is the single-camera analogue of [`ds_msp[rig]`](RIG_CALIBRATION_GUIDE.md)'s
+This is the single-camera analogue of [`ds_msp[rig]`](rig/tutorial/index.md)'s
 config-driven pattern. Pick a board type
 (checkerboard / <abbr title="A chessboard with ArUco markers embedded in each square, so
 corners stay identifiable even partially occluded.">ChArUco</abbr> / AprilGrid) and a camera
@@ -323,5 +323,5 @@ included in this repo), the **same physical ChArUco board** was calibrated two w
 
 - [`ds_msp/calib/configs/calib_config.template.yml`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/configs/calib_config.template.yml) — annotated base config
 - [ADR-0009](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0009-board-protocol.md) — the `Board` protocol design
-- [`RIG_CALIBRATION_GUIDE.md`](RIG_CALIBRATION_GUIDE.md) — the multi-camera rig analogue (extrinsics + intrinsics, ChArUco only)
+- [Rig calibration tutorial](rig/tutorial/index.md) — the multi-camera rig analogue (extrinsics + intrinsics, ChArUco only)
 - [`docs/learn/`](learn/README.md) — the geometry curriculum (camera models, robust detection, evaluation)

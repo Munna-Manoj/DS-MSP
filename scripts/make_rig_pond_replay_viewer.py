@@ -36,7 +36,7 @@ poll();"""
 
 _REPLAY_BLOCK = """// --- STATIC REPLAY --------------------------------------------------------------------
 // This page has no backend: it replays one real, recorded calibration run (see
-// docs/RIG_CALIBRATION_GUIDE.md §7) by stepping through frames.json.gz instead of
+// the rig calibration docs) by stepping through frames.json.gz instead of
 // polling a live Python server. Everything downstream (onState, updateOrbs, the finale
 // reveal) is the exact same code the live view uses.
 const REPLAY_FRAME_MS = 90;

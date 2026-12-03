@@ -517,7 +517,7 @@ def test_try_load_object_ignores_stray_file_in_save_path(tmp_path):
     ``<save_path>/calibrated_objects_data.yml`` unconditionally, so a "from scratch" config
     would silently warm-start from a stray prior run's output the moment its save_path was
     reused -- non-reproducible, undisclosed, and specifically NOT the documented opt-in reuse
-    contract (RIG_CALIBRATION_GUIDE.md §6: point ``keypoints_path``/``object_path`` at a saved
+    contract (the rig config reference, Reusing detections: point ``keypoints_path``/``object_path`` at a saved
     file explicitly). Planted content is deliberately invalid YAML for this schema: if the fix
     regresses, ``_try_load_object`` will try to load it and blow up loudly instead of silently
     passing.

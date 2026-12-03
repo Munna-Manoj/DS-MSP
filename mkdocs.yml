@@ -142,6 +142,24 @@ nav:
       - "Companion: sphere/cylinder/pinhole": learn/spherical_and_cylindrical_reprojection.md
       - 8 · Two-view geometry on rays: learn/08_two_view_geometry_on_rays.md
       - "Companion: loop closure on fisheye": learn/loop_closure_on_fisheye.md
+  - Rig calibration:
+      - Tutorial:
+          - rig/tutorial/index.md
+          - 1 · Install and data: rig/tutorial/01-install-and-data.md
+          - 2 · One camera: rig/tutorial/02-one-camera.md
+          - 3 · Stereo pair: rig/tutorial/03-stereo-pair.md
+          - 4 · Full rig: rig/tutorial/04-full-rig.md
+          - 5 · Read the report: rig/tutorial/05-read-report.md
+          - 6 · Weak links: rig/tutorial/06-weak-links.md
+          - 7 · Validate: rig/tutorial/07-validate.md
+          - 8 · Export: rig/tutorial/08-export.md
+      - Reference:
+          - Command line: rig/reference/cli.md
+          - Config keys: rig/reference/config-keys.md
+          - Output files: rig/reference/output-files.md
+          - Decision: rig/reference/decision.md
+          - Pose convention: rig/reference/pose-convention.md
+          - Gates and profiles: rig/reference/gates-profiles.md
   - How-to:
       - how-to/README.md
       - Calibrate any model: how-to/calibrate_any_model.md
@@ -153,7 +171,6 @@ nav:
       - Export an LDC mesh: how-to/export_ldc_mesh.md
       - Export an Isaac Sim camera LUT: how-to/export_isaac_sim_lut.md
       - Export LDC meshes and Isaac Sim LUTs: how-to/export_lens_files_in_studio.md
-      - Reproduce and audit a rig calibration: how-to/reproduce_rig_calibration.md
       - Calibrate a rig in DS-MSP Studio: how-to/calibrate_a_rig_in_studio.md
       - View rig results in DS-MSP Studio: how-to/view_rig_results_in_studio.md
   - Explanation:
@@ -183,7 +200,6 @@ nav:
       - Isaac Sim LUT export: reference/isaac_sim.md
   - Guides:
       - Calibrate a single camera: CALIBRATE_GUIDE.md
-      - Calibrate a multi-camera rig: RIG_CALIBRATION_GUIDE.md
       - Rig Blender evaluation: RIG_BLENDER_EVALUATION.md
       - Rig real-data evaluation: RIG_REAL_DATA_EVALUATION.md
       - Rig evaluation table: RIG_EVALUATION_TABLE.md

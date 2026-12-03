@@ -139,7 +139,7 @@ can be invisible on direct neighbours or commuting translations, but is wrong
 for a general rotated camera chain. The sparse-chain regression uses independent
 absolute poses with noncommuting rotations and translations.
 
-See the [rig reproduction workflow](../how-to/reproduce_rig_calibration.md) for
+See the [run manifest and replay](../rig/reference/output-files.md#run-manifest-and-replay) for
 configuration, provenance and acceptance gates. The self-contained
 `benchmarks/kb_coverage_study.py` and its requirement-linked statistical test
 `tests/calib/test_kb_acquisition.py` exercise central versus peripheral acquisition

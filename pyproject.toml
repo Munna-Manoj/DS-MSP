@@ -54,7 +54,8 @@ webviewer = []
 ui = ["fastapi>=0.110", "uvicorn>=0.29"]
 # Building the published MkDocs Material site (mkdocs.yml) -- not needed to use the library,
 # only to build/preview the docs locally (`pip install -e ".[docs]"`, then `mkdocs serve`).
-docs = ["mkdocs-material", "mkdocstrings[python]", "pymdown-extensions", "mkdocs-glightbox",
+# pymdown-extensions 12 breaks mkdocstrings' code highlighting (docs/COMPATIBILITY.md)
+docs = ["mkdocs-material", "mkdocstrings[python]", "pymdown-extensions>=10,<12", "mkdocs-glightbox",
         "mdx-include", "markdown-include-variants"]
 
 # `ds-msp-calibrate-rig`/`ds-msp-calibrate` are real console commands right after
