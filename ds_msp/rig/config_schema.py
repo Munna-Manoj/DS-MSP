@@ -69,6 +69,9 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
                        "boards 0 to number_board - 1.", level="expert", items=_INT_LIST),
     "square_size": _p(_NUM, 1.0, "boards", "Printed square size in your length unit; sets the "
                       "metric scale of every output.", minimum=0),
+    "length_unit": _p(_STR, "", "boards", "The unit square_size is written in (m, cm or mm); "
+                      "the evaluation then shows millimetres. Empty: lengths stay in that unit.",
+                      enum=["", "m", "cm", "mm"]),
     "number_x_square_per_board": _p("array", [], "boards", "Per-board squares along X when the "
                                     "boards differ; empty means all equal.", level="expert",
                                     items=_INT_LIST),

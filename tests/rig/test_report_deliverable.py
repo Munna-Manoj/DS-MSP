@@ -161,10 +161,13 @@ def test_cli_tail_prints_the_same_content_it_persists(tmp_path, capsys):
         metrics={"max_rms_px": 0.0})
     assert code == 0
     out = _ANSI.sub("", capsys.readouterr().out)
-    with open(tmp_path / "calibration_report.txt") as f:
-        saved = f.read().rstrip("\n")
-    assert saved in out                 # terminal shows verbatim what the file contains
-    assert (tmp_path / "calibration_report.json").exists()
+    with open(tmp_path / "evaluation.txt") as f:
+        page = f.read().rstrip("\n")
+    assert page in out                  # terminal shows verbatim the one-page evaluation file
+    assert "RESULT:" in page
+    report_data = json.loads((tmp_path / "calibration_report.json").read_text())
+    with open(tmp_path / "calibration_report.txt") as f:      # the full report, from the same data
+        assert f.read().rstrip("\n") == rpt.render_full_report(report_data, color=False)
     manifest_path = tmp_path / "calibration_manifest.json"
     assert manifest_path.exists()
     manifest = json.loads(manifest_path.read_text())

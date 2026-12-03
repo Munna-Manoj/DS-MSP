@@ -407,6 +407,7 @@ class RigConfig:
     noise_bound: Optional[float] = 1.0
     verbose: bool = True
     webviewer: bool = False                     # deprecated and ignored (live view removed)
+    length_unit: str = ""                       # unit of square_size (m|cm|mm) for the evaluation
     object_path: Optional[str] = None
     report_covariance: bool = False              # opt-in parameter-uncertainty report (FR-RIG-020)
     audit_gate: str = "warn"                     # observability audit: off|warn|refuse (FR-RIG-021)
@@ -497,6 +498,15 @@ def _camera_models(fs, n_cam: int) -> List[str]:
 
 
 #: Keys DS-MSP reads (besides the per-board/per-camera sequences parsed above).
+def _length_unit_field(ov, fs) -> str:
+    """``length_unit``: the unit square_size is written in (m, cm or mm), or empty."""
+    raw = ov["length_unit"] if "length_unit" in ov else _scalar(fs, "length_unit", "")
+    v = str(raw or "").strip().lower()
+    if v not in ("", "m", "cm", "mm"):
+        raise ValueError(f"length_unit must be m, cm or mm, not {v!r}")
+    return v
+
+
 _KNOWN_KEYS = {
     "number_x_square", "number_y_square", "length_square", "length_marker", "number_board",
     "boards_index", "square_size", "number_x_square_per_board", "number_y_square_per_board",
@@ -504,7 +514,7 @@ _KNOWN_KEYS = {
     "number_camera", "cam_params_path", "fix_intrinsic", "root_path", "cam_prefix",
     "keypoints_path", "ransac_threshold", "number_iterations", "he_approach", "save_path",
     "save_detection", "save_reprojection", "camera_params_file_name", "noise_bound", "verbose",
-    "webviewer", "object_path", "report_covariance", "audit_gate", "certify",
+    "webviewer", "length_unit", "object_path", "report_covariance", "audit_gate", "certify",
     "accuracy_profile_path", "refine_structure", "structure_prior_sigma", "structure_mode",
     "frame_pattern", "keypoints_pixel_convention", "accuracy_gate", "profile",
     "uncertainty_gate", "convergence_gate", "coverage_gate", "min_camera_coverage",
@@ -598,6 +608,7 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig
         noise_bound=_noise_bound_field(ov, fs),
         verbose=_bool_field(ov, fs, "verbose", 1),
         webviewer=_bool_field(ov, fs, "webviewer", 0),
+        length_unit=_length_unit_field(ov, fs),
         object_path=path_key("object_path", "None"),
         report_covariance=_bool_field(ov, fs, "report_covariance", 0),
         audit_gate=_audit_gate_field(ov, fs),

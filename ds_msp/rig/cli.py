@@ -56,7 +56,8 @@ def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_
                           audit=None, certificate=None, covariance=None, metrics=None,
                           output_paths=None, manifest=None, lens=None, crossval=None,
                           detector=None, decision=None, validation=None,
-                          lens_consistency=None, refused=False):
+                          lens_consistency=None, refused=False, acceptance=None,
+                          length_unit=None):
     """Shared tail for both entry points: assemble the full calibration deliverable ONCE
     (:func:`ds_msp.rig.report.full_report_data` — capture summary, error distributions +
     training-fit verdict, calibrated intrinsics/extrinsics with 1σ when covariance is on,
@@ -88,17 +89,30 @@ def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_
                                 covariance=covariance, provenance=prov.summary(manifest),
                                 output_files=files, detector=detector, decision=decision,
                                 validation=validation, lens_consistency=lens_consistency)
+    if length_unit:
+        data["length_unit"] = length_unit
+    page = None
+    if save_dir and not refused:
+        from .evaluation import EVALUATION_NAME, render_evaluation
+        page = render_evaluation(data, acceptance, length_unit)
+        files["evaluation_txt"] = os.path.join(save_dir, EVALUATION_NAME)
     print()
-    print(rpt.render_full_report(data))
+    # the terminal shows the one-page evaluation; the full report is saved beside it
+    print(page if page is not None else rpt.render_full_report(data))
     if html_path and not refused:
         rpt.write_html_report(html_path, rig, scn, models, per_cam, overall, level, message,
                               metrics=metrics)
         print(f"\ninteractive report: {html_path}  (open in any browser, no server needed)")
     if save_dir:
         paths = rpt.write_report_files(save_dir, data, refused=refused)
+        if page is not None:
+            with open(files["evaluation_txt"], "w") as f:
+                f.write(page + "\n")
+            paths["evaluation_txt"] = files["evaluation_txt"]
         manifest_path = prov.write_manifest(files["calibration_manifest_json"], manifest,
                                             {**files, **paths})
-        print(f"report saved: {paths['report_txt']}  +  {paths['report_json']}")
+        print(f"report saved: {paths['report_txt']}  +  {paths['report_json']}"
+              + (f"  +  {paths['evaluation_txt']}" if "evaluation_txt" in paths else ""))
         print(f"run manifest: {manifest_path}")
         if not refused:
             print(_studio_hint(save_dir))
@@ -157,7 +171,9 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
                                  lens=res.get("lens"), crossval=res.get("crossval"),
                                  decision=res.get("decision"), validation=res.get("validation"),
                                  lens_consistency=res.get("lens_consistency"),
-                                 refused=bool(res.get("refused")))
+                                 refused=bool(res.get("refused")),
+                                 acceptance=res.get("acceptance"),
+                                 length_unit=cfg.length_unit or None)
     res["exit_code"] = code
     return res
 
@@ -296,6 +312,12 @@ def _main():
                     help=f"median-px bar for a PASS verdict (default {rpt.DEFAULT_PASS_PX})")
     ap.add_argument("--warn-px", type=float, default=rpt.DEFAULT_WARN_PX,
                     help=f"median-px bar for a WARN (above this is FAIL) (default {rpt.DEFAULT_WARN_PX})")
+    ap.add_argument("--evaluate", metavar="DIR",
+                    help="print the one-page evaluation of a saved result folder and exit with "
+                         "its decision's exit code (no calibration is run)")
+    ap.add_argument("--length-unit", choices=("m", "cm", "mm"), default=None,
+                    help="unit of square_size, so the evaluation shows millimetres "
+                         "(config: length_unit)")
     ap.add_argument("--bridge-graph", choices=("legacy", "strict"), default="legacy",
                     help="rigid camera-group bridge mode; strict refuses unsupported or weak "
                          "bridges and requires a new output directory (default: legacy)")
@@ -303,6 +325,15 @@ def _main():
     if args.no_webviewer:                   # accepted for one release so old scripts run
         from .calib_param import VIEW_REMOVED
         warnings.warn(f"--no-webviewer: {VIEW_REMOVED}", FutureWarning, stacklevel=2)
+
+    if args.evaluate:
+        import json as _json
+
+        from .evaluation import evaluate_result_dir
+        print(evaluate_result_dir(args.evaluate, args.length_unit))
+        with open(os.path.join(args.evaluate, "calibration_report.json")) as f:
+            code = ((_json.load(f).get("decision") or {}).get("exit_code"))
+        raise SystemExit(int(code) if code is not None else 0)
 
     if args.init_config or args.init_intrinsics or args.init_accuracy_profile:
         import shutil
@@ -434,7 +465,9 @@ def _main():
                                  lens=res.get("lens"), crossval=res.get("crossval"),
                                  decision=res.get("decision"), validation=res.get("validation"),
                                  lens_consistency=res.get("lens_consistency"),
-                                 refused=bool(res.get("refused")))
+                                 refused=bool(res.get("refused")),
+                                 acceptance=res.get("acceptance"),
+                                 length_unit=args.length_unit)
     if args.studio and not res.get("refused"):
         _open_studio(save_dir, args.studio_port)
     raise SystemExit(code)
