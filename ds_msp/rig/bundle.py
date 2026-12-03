@@ -32,7 +32,7 @@ from ..core.lie import hat_batch as _skew_batch
 from ..core.lie import so3_exp
 from ..core.numerics import NumericalError, psd_eigvalsh, spd_inverse
 from ..core.optimize import box_active, gnc_tls_schur_solve, gnc_tls_solve, lm_solve, schur_lm
-from ..core.robust import auto_kernel_scale, robust_weight
+from ..core.robust import auto_kernel_scale, gnc_tls_weight, robust_weight
 from ..geometry.bearing import chordal_bearing_residual_jacobian
 from .types import ObjectObs, RigState
 
@@ -42,6 +42,50 @@ Key = Tuple[int, int]
 # elimination (rounding leaves <= 1e-12 on MC-Calib rigs); larger means the board
 # co-observation graph and S disagree, and the covariance fails closed.
 _ABSORBED_RTOL = 1e-9
+
+#: GNC-TLS inlier band in units of the per-corner noise bound (2-DoF 99% chi-square).
+TLS_BAND_SIGMAS = 3.03
+
+
+def _tls_weights(block_sq: np.ndarray, band: float, mu: Optional[float]) -> np.ndarray:
+    """Final GNC-TLS block weights, exactly as :func:`~ds_msp.core.optimize.gnc_tls_solve`
+    evaluates them on its returned state: :func:`~ds_msp.core.robust.gnc_tls_weight` with
+    ``barc2 = band**2`` and the solver's final ``mu``. ``mu=None`` is the converged limit
+    ``mu -> inf``: inlier (1) iff ``||r_i|| <= band``, else 0."""
+    if band is None or not np.isfinite(band) or band <= 0.0:
+        raise ValueError(f"TLS covariance needs a positive inlier band, got {band!r}")
+    s = np.asarray(block_sq, float)
+    if mu is None:
+        return (s <= float(band) ** 2).astype(float)
+    return gnc_tls_weight(s, float(band) ** 2, float(mu))
+
+
+def _check_estimator(kernel: str, tls_band: Optional[float]) -> None:
+    if kernel == "tls" and tls_band is None:
+        raise ValueError("kernel='tls' needs tls_band (the solve's inlier band in px)")
+
+
+def covariance_estimator(rig: RigState) -> Dict:
+    """Keyword arguments for :func:`shared_covariance` / :func:`parameter_covariance` that
+    match the estimator of the solve which produced ``rig`` (``rig.solver_report["estimator"]``,
+    recorded by :func:`~ds_msp.rig.calibrate.calibrate_rig` from its last BA stage). A GNC-TLS
+    final stage gives ``kernel="tls"`` with its band and final ``mu`` (its fixed inlier
+    weights); an M-estimator stage gives its kernel and fixed scale (``None`` = the MAD
+    auto-scale). No record, an unrecognised one, or one on non-pixel residuals gives ``{}``:
+    the functions' defaults."""
+    rep = getattr(rig, "solver_report", None) or {}
+    est = rep.get("estimator") if isinstance(rep, dict) else None
+    if not isinstance(est, dict) or not est.get("kernel"):
+        return {}
+    if est.get("residual", "pixel") != "pixel":       # the covariance is on pixel residuals
+        return {}
+    if est["kernel"] == "tls":
+        if est.get("tls_band") is None:
+            return {}
+        return {"kernel": "tls", "tls_band": float(est["tls_band"]),
+                "tls_mu": None if est.get("tls_mu") is None else float(est["tls_mu"])}
+    return {"kernel": str(est["kernel"]),
+            "scale": None if est.get("scale") is None else float(est["scale"])}
 
 
 def _state_from_rig(rig: RigState) -> dict:
@@ -505,7 +549,9 @@ def _report_column_layout(rig: RigState, *, fix_intrinsics: bool, fix_extrinsics
 def parameter_covariance(rig: RigState, object_obs: List[ObjectObs], *,
                          fix_intrinsics: bool = True, fix_extrinsics: bool = False,
                          kernel: str = "cauchy", scale: Optional[float] = None,
-                         small_cluster_correction: bool = True) -> Dict:
+                         small_cluster_correction: bool = True,
+                         tls_band: Optional[float] = None,
+                         tls_mu: Optional[float] = None) -> Dict:
     r"""Parameter-uncertainty report for a converged rig fit: per-camera extrinsic/intrinsic
     std from the **frame-clustered** M-estimator sandwich covariance
     (:func:`ds_msp.core.covariance.clustered_sandwich_covariance`).
@@ -528,6 +574,9 @@ def parameter_covariance(rig: RigState, object_obs: List[ObjectObs], *,
     final BA pass used (default ``"cauchy"``, matching :func:`refine`'s stage-(c) global
     joint BA default); ``scale=None`` auto-estimates the MAD inlier scale from the final
     residuals, the same estimator ``robust_scale="auto"`` uses during solving.
+    ``kernel="tls"`` (with ``tls_band``, ``tls_mu``) matches a GNC-TLS final solve instead: the
+    solve's fixed final inlier weights, a weighted-L2 sandwich (see :func:`shared_covariance`);
+    :func:`covariance_estimator` returns the arguments that match a calibrated rig.
 
     Returns a dict: ``{"n_clusters": G, "n_blocks": N, "K": ..., "kernel": ..., "scale": ...,
     "clustered": {cam_id: {"extrinsic_std": (6,) or None, "intrinsic_std": (P_c,) or None}}}``.
@@ -544,9 +593,11 @@ def parameter_covariance(rig: RigState, object_obs: List[ObjectObs], *,
     estimator marginalised through the Schur structure, exact, without the dense
     Jacobian over every frame pose and with a well-conditioned (Jacobi-scaled) inverse.
     """
+    _check_estimator(kernel, tls_band)
     if not fix_extrinsics:
         unc = shared_covariance(rig, object_obs, fix_intrinsics=fix_intrinsics, kernel=kernel,
-                                scale=scale, small_cluster_correction=small_cluster_correction)
+                                scale=scale, small_cluster_correction=small_cluster_correction,
+                                tls_band=tls_band, tls_mu=tls_mu)
         std = _std_from_cov(unc["cov"])
         Pn = {c: len(type(rig.cameras[c]).param_names) for c in rig.cameras}
         cams = {}
@@ -560,7 +611,8 @@ def parameter_covariance(rig: RigState, object_obs: List[ObjectObs], *,
     return _dense_parameter_covariance(rig, object_obs, fix_intrinsics=fix_intrinsics,
                                        fix_extrinsics=fix_extrinsics, kernel=kernel,
                                        scale=scale,
-                                       small_cluster_correction=small_cluster_correction)
+                                       small_cluster_correction=small_cluster_correction,
+                                       tls_band=tls_band, tls_mu=tls_mu)
 
 
 def _std_from_cov(cov: np.ndarray) -> np.ndarray:
@@ -578,7 +630,9 @@ def _std_from_cov(cov: np.ndarray) -> np.ndarray:
 
 def _dense_parameter_covariance(rig: RigState, object_obs: List[ObjectObs], *,
                                 fix_intrinsics: bool, fix_extrinsics: bool, kernel: str,
-                                scale: Optional[float], small_cluster_correction: bool) -> Dict:
+                                scale: Optional[float], small_cluster_correction: bool,
+                                tls_band: Optional[float] = None,
+                                tls_mu: Optional[float] = None) -> Dict:
     """Dense-Jacobian form of :func:`parameter_covariance` (every frame pose as a column);
     used for ``fix_extrinsics`` and as the reference :func:`shared_covariance` is tested
     against."""
@@ -599,13 +653,25 @@ def _dense_parameter_covariance(rig: RigState, object_obs: List[ObjectObs], *,
         raise ValueError(f"cluster_id has {cluster_id.shape[0]} blocks, expected "
                          f"{r.size // 2} (mismatched filtering vs build_problem)")
 
-    if scale is None:
-        bn = np.linalg.norm(r.reshape(-1, 2), axis=1)
-        scale = auto_kernel_scale(bn, kernel) if kernel != "none" else 1.0
-
-    cov_clu = clustered_sandwich_covariance(
-        J, r, cluster_id, kernel=kernel, scale=scale,
-        small_cluster_correction=small_cluster_correction)
+    _check_estimator(kernel, tls_band)
+    if kernel == "tls":
+        # fixed final GNC-TLS inlier weights: a weighted-L2 sandwich, no kernel curvature
+        rp = r.reshape(-1, 2)
+        w_blk = _tls_weights(np.einsum("nk,nk->n", rp, rp), tls_band, tls_mu)
+        scale = float(tls_band)
+        used = w_blk > 0.0                          # rejected corners are not data (as Schur)
+        rows = np.repeat(used, 2)
+        J, r, cluster_id, w_blk = J[rows], r[rows], cluster_id[used], w_blk[used]
+        cov_clu = clustered_sandwich_covariance(
+            J, r, cluster_id, weights=w_blk, kernel="none", scale=1.0,
+            small_cluster_correction=small_cluster_correction)
+    else:
+        if scale is None:
+            bn = np.linalg.norm(r.reshape(-1, 2), axis=1)
+            scale = auto_kernel_scale(bn, kernel) if kernel != "none" else 1.0
+        cov_clu = clustered_sandwich_covariance(
+            J, r, cluster_id, kernel=kernel, scale=scale,
+            small_cluster_correction=small_cluster_correction)
 
     cam_col, intr_col, Pn = _report_column_layout(
         rig, fix_intrinsics=fix_intrinsics, fix_extrinsics=fix_extrinsics)
@@ -629,7 +695,9 @@ def shared_covariance(rig: RigState, object_obs: List[ObjectObs], *,
                       fix_intrinsics: bool = True, refine_boards: bool = False,
                       bend_boards: bool = False, kernel: str = "cauchy",
                       scale: Optional[float] = None,
-                      small_cluster_correction: bool = True) -> Dict:
+                      small_cluster_correction: bool = True,
+                      tls_band: Optional[float] = None,
+                      tls_mu: Optional[float] = None) -> Dict:
     r"""Frame-clustered M-estimator sandwich covariance of the **shared** rig parameters
     (camera extrinsics, intrinsics, board poses/bows), computed through the Schur structure.
 
@@ -648,13 +716,26 @@ def shared_covariance(rig: RigState, object_obs: List[ObjectObs], *,
     ``{"cov", "identifiable", "unidentified_structure", "cam_col", "intr_col", "n_clusters",
     "n_blocks", "scale", "kernel"}`` with the
     shared column layout of :func:`build_schur_problem` (extrinsic tangent ``[δω rad, δt]``,
-    right-multiplied, reference camera gauge-fixed)."""
+    right-multiplied, reference camera gauge-fixed).
+
+    ``kernel="tls"`` is the estimator of a GNC-TLS final solve (:func:`refine` with
+    ``noise_bound``): ``ω_i`` are its final block weights (:func:`_tls_weights`, from the inlier
+    band ``tls_band = 3.03·noise_bound`` and the solve's final ``tls_mu``; binary once it has
+    converged), held fixed. The TLS objective is then weighted L2 on the inliers, so bread and
+    meat are the weighted Gauss-Newton ``Σ ω_i J_iᵀJ_i`` and ``Σ_g (Σ_{i∈g} ω_i J_iᵀ r_i)(·)ᵀ``
+    with no curvature term (``ω'`` = 0); clustering, small-cluster correction and the Schur
+    marginalisation are unchanged. :func:`covariance_estimator` gives the arguments that
+    match a calibrated rig."""
+    _check_estimator(kernel, tls_band)
     state, _residual, linearize, _retract, shared_dim, n_groups = build_schur_problem(
         rig, object_obs, fix_intrinsics=fix_intrinsics, refine_boards=refine_boards,
         bend_boards=bend_boards)
     groups = sorted(rig.object_poses)
     r_list, A_list, B_list = linearize(state)
-    if scale is None:
+    tls = kernel == "tls"
+    if tls:
+        scale = float(tls_band)
+    elif scale is None:
         norms = np.concatenate([np.linalg.norm(r.reshape(-1, 2), axis=1) for r in r_list])
         scale = auto_kernel_scale(norms, kernel) if kernel != "none" else 1.0
 
@@ -664,15 +745,28 @@ def shared_covariance(rig: RigState, object_obs: List[ObjectObs], *,
     v_by_cluster: Dict[int, np.ndarray] = {}
     wres_parts: List[np.ndarray] = []                  # robust-weighted residual components
     n_blocks = 0
+    n_live_groups = 0
     for k, r, A, B in zip(groups, r_list, A_list, B_list):
         n = len(r) // 2
-        n_blocks += n
         rp = r.reshape(n, 2)
         Ap = A.reshape(n, 2, p_s)
         Bp = B.reshape(n, 2, 6)
         sq = np.einsum("nk,nk->n", rp, rp)
-        om = robust_weight(sq, kernel, scale)
-        omp = psd_curvature_derivative(sq, om, robust_weight_derivative(sq, kernel, scale))
+        if tls:
+            om = _tls_weights(sq, tls_band, tls_mu)
+            omp = np.zeros_like(om)
+            # A rejected block (weight 0) is not an observation of the TLS objective: it is
+            # not counted as data, and a frame pose left with none is not a parameter or a
+            # cluster -- identical to dropping those corners and solving weighted L2.
+            n_used = int(np.count_nonzero(om > 0.0))
+            if n_used == 0:
+                continue
+            n_blocks += n_used
+        else:
+            n_blocks += n
+            om = robust_weight(sq, kernel, scale)
+            omp = psd_curvature_derivative(sq, om,
+                                           robust_weight_derivative(sq, kernel, scale))
         a_s = np.einsum("nkp,nk->np", Ap, rp)                  # J_iᵀ r_i, shared part
         a_l = np.einsum("nkp,nk->np", Bp, rp)                  # J_iᵀ r_i, local part
         # Weighted Gram products as matrix products (BLAS). The three-operand einsums these
@@ -681,7 +775,8 @@ def shared_covariance(rig: RigState, object_obs: List[ObjectObs], *,
         A2 = Ap.reshape(2 * n, p_s)
         B2 = Bp.reshape(2 * n, 6)
         om2 = np.repeat(om, 2)[:, None]
-        wres_parts.append(np.sqrt(om2[:, 0]) * r)
+        keep = om2[:, 0] > 0.0 if tls else slice(None)
+        wres_parts.append((np.sqrt(om2[:, 0]) * r)[keep])
         wA = om2 * A2
         Gss = wA.T @ A2 + 2.0 * (omp[:, None] * a_s).T @ a_s
         Gsl = wA.T @ B2 + 2.0 * (omp[:, None] * a_s).T @ a_l
@@ -702,11 +797,12 @@ def shared_covariance(rig: RigState, object_obs: List[ObjectObs], *,
         v = psi_s - Gsl @ (Gll_inv @ psi_l)
         frame = k[1]
         v_by_cluster[frame] = v_by_cluster.get(frame, 0.0) + v
+        n_live_groups += 1
     V = np.array(list(v_by_cluster.values())) if v_by_cluster else np.zeros((0, p_s))
     M = V.T @ V
     n_clusters = len(v_by_cluster)
     if small_cluster_correction and n_clusters > 1:
-        p_total = p_s + 6 * n_groups
+        p_total = p_s + 6 * n_live_groups
         M *= (n_clusters / (n_clusters - 1.0)) * ((n_blocks - 1.0) / max(n_blocks - p_total, 1.0))
     S = 0.5 * (S + S.T)
     cam_col, intr_col, Pn = _report_column_layout(rig, fix_intrinsics=fix_intrinsics,
@@ -1199,7 +1295,7 @@ def build_schur_problem(rig: RigState, object_obs: List[ObjectObs], *,
     return state0, residual, linearize, retract, shared_dim, n_groups
 
 
-def solve_record(res, solver: str) -> Dict:
+def solve_record(res, solver: str, estimator: Optional[Dict] = None) -> Dict:
     """JSON-safe summary of one solver run (:class:`~ds_msp.core.optimize.OptResult`):
     ``solver``, termination ``status`` and ``stop_reason``, ``iterations``, final ``rms``
     (block residual units, pixels here), ``gradient_ratio`` and ``excluded`` (points outside
@@ -1210,7 +1306,26 @@ def solve_record(res, solver: str) -> Dict:
     return {"solver": solver, "status": res.status, "stop_reason": res.stop_reason,
             "iterations": int(res.iterations), "rms": num(res.rms),
             "gradient_ratio": num(getattr(res, "gradient_ratio", None)),
-            "excluded": int(getattr(res, "excluded", 0))}
+            "excluded": int(getattr(res, "excluded", 0)),
+            **(estimator or {})}
+
+
+def _estimator_fields(robust_kernel: str, robust_scale, barc: Optional[float], res,
+                      residual_mode: str = "pixel") -> Dict:
+    """The objective a solve ended on, for :func:`solve_record`: ``kernel="tls"`` with the
+    inlier band ``tls_band`` (px, ``3.03·noise_bound``) and the final GNC ``tls_mu`` (which,
+    with the final state, reproduces the final inlier weights exactly via
+    :func:`_tls_weights`), or the M-estimator ``kernel`` and fixed ``scale`` (``None`` = MAD
+    auto-scale re-estimated on the final residuals), and the ``residual`` mode they apply to
+    (band and scale are in its units: pixels, or chordal bearing for ``"angular"``)."""
+    if barc is not None:
+        mu = getattr(res, "gnc_mu", None)
+        return {"kernel": "tls", "tls_band": float(barc),
+                "tls_mu": float(mu) if mu is not None and np.isfinite(mu) else None,
+                "scale": None, "residual": residual_mode}
+    scale = None if robust_scale in (None, "auto") else float(robust_scale)
+    return {"kernel": str(robust_kernel), "scale": scale, "tls_band": None, "tls_mu": None,
+            "residual": residual_mode}
 
 
 def refine(rig: RigState, object_obs: List[ObjectObs], *,
@@ -1266,7 +1381,7 @@ def refine(rig: RigState, object_obs: List[ObjectObs], *,
         (lambda it, max_iter, rms, cost, state:
          on_iter(it, max_iter, rms, cost, _rig_from_state(rig, state)))
         if on_iter is not None else None)
-    barc = None if noise_bound is None else 3.03 * float(noise_bound)   # 2-DoF 99% χ² band
+    barc = None if noise_bound is None else TLS_BAND_SIGMAS * float(noise_bound)  # 2-DoF 99% χ²
     if (refine_boards or bend_boards) and (residual_mode != "pixel" or not sparse):
         raise ValueError("refine_boards/bend_boards require the sparse pixel-residual solver")
     if residual_mode == "angular":
@@ -1288,7 +1403,9 @@ def refine(rig: RigState, object_obs: List[ObjectObs], *,
                            on_iter=wrapped_on_iter, bound_active=retract.bound_active, **rk)
         if log is not None:
             log.append(solve_record(replace(res, excluded=residual.excluded),
-                                    "gnc_tls" if barc is not None else "lm"))
+                                    "gnc_tls" if barc is not None else "lm",
+                                    _estimator_fields(robust_kernel, robust_scale, barc, res,
+                                                      "angular")))
         return _rig_from_state(rig, res.state)
     if sparse:
         state0, residual, linearize, retract, shared_dim, n_groups = build_schur_problem(
@@ -1328,7 +1445,8 @@ def refine(rig: RigState, object_obs: List[ObjectObs], *,
     if log is not None:
         kind = "gnc_tls" if barc is not None else "lm"
         log.append(solve_record(replace(res, excluded=residual.excluded),
-                                kind + ("_schur" if sparse else "")))
+                                kind + ("_schur" if sparse else ""),
+                                _estimator_fields(robust_kernel, robust_scale, barc, res)))
     if verbose:
         print(f"  BA: rms {res.rms:.4f}px iters={res.iterations} "
               f"intr={'free' if not fix_intrinsics else 'fixed'} "

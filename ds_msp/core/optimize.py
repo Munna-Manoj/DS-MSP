@@ -88,6 +88,10 @@ class OptResult:
     #: Observations left out of the solve because they projected outside the model's valid
     #: domain at its start. The caller sets this; the solver never sees those rows.
     excluded: int = 0
+    #: GNC-TLS surrogate parameter ``mu`` that :attr:`weights` were evaluated with on the
+    #: returned state (graduated solves only, else ``None``): with the inlier band it
+    #: reproduces the final weights exactly via :func:`~.robust.gnc_tls_weight`.
+    gnc_mu: Optional[float] = None
 
 
 def _status(stop_reason: str, gradient_ratio: float, f: float,
@@ -109,9 +113,11 @@ def _status(stop_reason: str, gradient_ratio: float, f: float,
     """
     if stop_reason == "non_finite":
         return NUMERICAL_FAILURE
-    if (stop_reason == "step_tol" or f == 0.0 or rms <= RMS_ROUNDING_FLOOR
+    # a vanishing step alone is not convergence: rejected steps that leave the model domain
+    # also shrink it, with a large gradient remaining (a solve pinned at a domain edge)
+    if (f == 0.0 or rms <= RMS_ROUNDING_FLOOR
             or gradient_ratio <= GRADIENT_RATIO_TOL
-            or (stop_reason == "function_tol" and np.isnan(gradient_ratio))):
+            or (stop_reason in ("function_tol", "step_tol") and np.isnan(gradient_ratio))):
         return CONVERGED
     return NO_CONVERGENCE
 
@@ -625,7 +631,7 @@ def _gnc_tls_graduate(
     state = res.state
     s = block_sq(state)
     if res.status == NUMERICAL_FAILURE or not np.isfinite(s).all():
-        return _gnc_result(state, s, np.ones_like(s), 0, res, "non_finite")
+        return _gnc_result(state, s, np.ones_like(s), 0, res, "non_finite", mu=None)
     mu = gnc_tls_mu_init(s, barc2)
 
     w = np.ones_like(s)
@@ -641,7 +647,7 @@ def _gnc_tls_graduate(
         state = res.state
         s = block_sq(state)
         if res.status == NUMERICAL_FAILURE or not np.isfinite(s).all():
-            return _gnc_result(state, s, w, outer, res, "non_finite")
+            return _gnc_result(state, s, w, outer, res, "non_finite", mu=weight_mu)
         cost = float((s * w).sum())
         binary = bool(np.all((w <= 1e-9) | (np.abs(1.0 - w) <= 1e-9)))
         if binary or abs(cost - prev) < 1e-12:
@@ -654,11 +660,11 @@ def _gnc_tls_graduate(
     # that final residual, not the pre-solve weights that drove the last variable update. The
     # latter can be the exact opposite classification when the state moves across the TLS band.
     w = gnc_tls_weight(s, barc2, weight_mu)
-    return _gnc_result(state, s, w, outer, res, stop_reason)
+    return _gnc_result(state, s, w, outer, res, stop_reason, mu=weight_mu)
 
 
 def _gnc_result(state: object, s: np.ndarray, w: np.ndarray, outer: int, last: OptResult,
-                stop_reason: str) -> OptResult:
+                stop_reason: str, mu: Optional[float] = None) -> OptResult:
     """Graduated-solve :class:`OptResult`. Converged when the graduation ended on its own test
     (binary weights or a stable cost) with at least one inlier: rejecting every block also
     gives binary weights and zero cost, but it estimates nothing. Each level's inner solve is
@@ -671,13 +677,18 @@ def _gnc_result(state: object, s: np.ndarray, w: np.ndarray, outer: int, last: O
         status = NUMERICAL_FAILURE
     elif stop_reason in ("max_outer", "no_inliers"):
         status = NO_CONVERGENCE
+    elif (last.status != CONVERGED and np.isfinite(last.gradient_ratio)
+          and last.gradient_ratio > GRADIENT_RATIO_TOL):
+        # the weights settled, but the solve on them stopped short of a stationary point
+        status = NO_CONVERGENCE
     else:
         status = CONVERGED
     rms = float(np.sqrt(s.mean())) if s.size else float("nan")
     return OptResult(state=state, cost=float((s * w).sum()), rms=rms, iterations=outer,
                      success=status == CONVERGED, converged=status == CONVERGED,
                      final_lambda=last.final_lambda, weights=w, status=status,
-                     stop_reason=stop_reason, gradient_ratio=last.gradient_ratio)
+                     stop_reason=stop_reason, gradient_ratio=last.gradient_ratio,
+                     gnc_mu=None if mu is None else float(mu))
 
 
 def schur_lm(

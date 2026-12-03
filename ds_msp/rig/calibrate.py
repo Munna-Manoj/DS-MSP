@@ -721,7 +721,8 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
         n0 = len(stages)
         rig = bundle.refine(rig, object_obs, fix_intrinsics=fix_intrinsics,
                             robust_kernel="cauchy", robust_scale="auto", refine_boards=True,
-                            bend_boards=bend, verbose=verbose,
+                            bend_boards=bend, gnc_iters=gnc_iters, gnc_start=gnc_start,
+                            noise_bound=noise_bound, verbose=verbose,
                             on_iter=on_iter, log=stages)
         _label(f"d_{structure_mode}_boards", n0)
     elif structure_mode == "free":
@@ -755,7 +756,10 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
     # returned geometry as well, and polish the same parameterization if repaired.
     rig, recovered = recover_frame_poses(rig, object_obs, threshold_px=band_px)
     recovery.extend(dict(r, stage="e_pose_recovery") for r in recovered)
-    if any(r["accepted"] for r in recovered):
+    # The light structure polish above is not the robust objective: when a noise bound is
+    # set, the returned estimate must come from the high-breakdown solve, so run it once more.
+    final_tls = structure_mode == "free" and noise_bound is not None
+    if any(r["accepted"] for r in recovered) or final_tls:
         n0 = len(stages)
         rig = bundle.refine(rig, object_obs, fix_intrinsics=fix_intrinsics,
                             robust_kernel="cauchy", robust_scale="auto",
@@ -767,11 +771,26 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
         _label("e_after_pose_recovery", n0)
     fe_report = getattr(fe, "report", None)
     rig.solver_report = {"stages": stages, "links": links, "bridge_graph": bridge_graph,
+                         "estimator": _final_estimator(stages),
                          "pose_recovery": recovery,
                          "frame_support": frame_support(rig, object_obs, threshold_px=band_px),
                          "front_end": ({str(c): v for c, v in fe_report.items()}
                                        if fe_report is not None else None)}
     return rig
+
+
+def _final_estimator(stages: List[Dict]) -> Optional[Dict]:
+    """The objective of the BA solve that produced the returned estimate -- the last entry of
+    the stage log, whichever stage that was -- for a covariance that matches it
+    (:func:`bundle.covariance_estimator`): ``kernel`` (``"tls"`` for GNC-TLS), ``scale``
+    (fixed M-estimator scale, ``None`` = MAD auto), ``tls_band`` (px) and ``tls_mu`` (final
+    GNC parameter: with the final state it reproduces the final inlier weights exactly) and
+    the ``stage``/``solver`` it came from. ``None`` when no stage logged an estimator."""
+    if not stages or not stages[-1].get("kernel"):
+        return None
+    last = stages[-1]
+    return {k: last.get(k)
+            for k in ("stage", "solver", "kernel", "scale", "tls_band", "tls_mu", "residual")}
 
 
 STRUCTURE_MODES = ("rigid", "bend", "free", "off")
