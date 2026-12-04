@@ -62,12 +62,10 @@ print(len(detections))            # -> number of frames that kept >= min_tags (6
 any frame that resolves fewer than `min_tags` (6) tags — a shorter list means weak frames
 were filtered, not that detection failed.
 
-/// note
 `detect_aprilgrid` needs the optional `aprilgrid` backend (`pip install ds_msp[calib]`). It
 defaults to Kalibr's 2-cell tag border, which stock AprilTag-3 / aruco get wrong. The
 `scales=(1, 2, 3)` multi-pass recovers peripheral tags the fisheye shrinks below the
 detector's size gate.
-///
 
 ### 2. Build 3D↔2D correspondences
 
@@ -92,12 +90,10 @@ print(len(X_world), X_world[0].shape)   # -> n_kept_frames, (Nᵢ, 3)
 `build_correspondences` marks every returned corner `True` — it only returns corners it
 detected.
 
-/// tip
 To exclude specific corners (say, ones you flagged as mis-detected), replace an entry in
 `visibility` with your own boolean mask before passing it to `calibrate`. And `tag_size` only
 sets absolute scale — it moves the recovered extrinsic translations, not `fx, fy, cx, cy` or
 distortion. A slightly wrong board size still gives correct intrinsics.
-///
 
 ### 3. Bundle-adjust from a seed model
 
@@ -136,13 +132,11 @@ detected corners, not synthetic.
 An `rms_px` above roughly 1 px on richer data points to a bad seed, a wrong board geometry,
 or the wrong model type.
 
-/// tip
 Continuing from steps 1–2 (AprilGrid correspondences) instead? The call is identical — pass
 the `X_world, keypoints, visibility` from `target.build_correspondences(...)` and a seed
 matching your board's camera, e.g. `KannalaBrandtModel(fx=180, fy=180, cx=W/2, cy=H/2)` for a
 512×512 TUM-VI frame. See the exact call in
 [`examples/03`, lines 104–112](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/03_calibrate_tumvi_aprilgrid.py#L104-L112).
-///
 
 > The [capstone](../learn/capstone_calibrating_a_real_camera.md) runs the AprilGrid path
 > end-to-end on real TUM-VI cam0 footage with detection diagnostics and an
@@ -244,14 +238,12 @@ uv, valid = cam.project(points_3d)   # points_3d: (N, 3) camera-frame points, me
 
 It works for every model the CLI can write (`radtan`, `ds`, `ucm`, `eucm`, `kb`).
 
-/// note
 The `robust`/`robust_scale`/`gnc` config keys are recipe 2's equivalent of recipe 1's
 `loss`/`f_scale` arguments to `calibrate(...)` — the same Cauchy-by-default robust kernel,
 tuned from the config instead of a Python call. See §3 of the
 [CALIBRATE_GUIDE](../CALIBRATE_GUIDE.md#3-make-a-config) for the full field reference, why
 ChArUco beats plain checkerboard on wide <abbr title="Field of View">FOV</abbr> (100% vs 19%
 detection yield, measured on this same capture), and troubleshooting.
-///
 
 ## Try it yourself
 
@@ -276,7 +268,7 @@ On recipe 2: re-run with `ds-msp-calibrate --config calib_config.yml --set robus
 CLI's config equivalent — there's no `loss=` kwarg here). Compare the full
 mean/median/p95/max/rms distribution against the `cauchy` run above, not just one field.
 
-## Next steps
+## Related
 
 - **Walk it through with diagnostics:** [calibration capstone](../learn/capstone_calibrating_a_real_camera.md).
 - **Understand the parameter domain:** [Projection validity and FOV](../explain/projection_validity_and_fov.md).

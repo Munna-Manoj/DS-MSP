@@ -11,13 +11,11 @@
 > nothing here is specific to gaze or in-cabin use. Throughout this document "the rig" means this
 > **non-overlapping two-object rig**, not an application.
 
-/// note | Resolution
 This document records the pre-ADR-0011 failure and the reasoning that led to the fix. The current
 pipeline keeps every object component, iteratively links camera groups and merges rigidly linked
 objects through `ds_msp.rig.merge`, then re-seeds observations before joint BA. The original real
 two-camera/two-board dataset now calibrates both cameras (0.80/0.57 px RMS; 1.19 m / 178.6°
 extrinsic). Sections describing objects being dropped are historical, not current limitations.
-///
 
 ---
 
@@ -159,12 +157,12 @@ co-observe a common object (→ one group)?
 
 | # | Topology | MC-Calib mechanism | DS-MSP[rig] | Status |
 |---|----------|--------------------|-------------|:------:|
-| 1 | 1 board, overlapping cameras | 1 object, 1 group | single-board object, 1 group | ✅ |
-| 2 | Multi-board **all co-observed** (rigid target), overlapping cameras | fuse → 1 object, 1 group | `reconstruct_object` fuses; `refine_object_structure` polishes | ✅ |
-| 3 | Multi-board all co-observed, **non-overlapping cameras** | 1 object, N groups → hand-eye | `link_groups` bridges groups over object 0 | ✅ |
-| 4 | Cameras overlap, boards **not all co-observed** → one group sees ≥2 objects | `merge3DObjects` | `merge_objects` fuses rigidly linked components | ✅ |
-| 5 | **2 cameras, each sees a different, never-co-observed board** (this dataset) | 2 objects, 2 groups → object/group hand-eye | `_merge_and_relink` links, merges, and re-seeds both cameras | ✅ |
-| 6 | Chained/mixed multi-object multi-group needing several merge rounds | iterative merge + hand-eye | iterates link/merge/reseed until connectivity stops changing | ✅ |
+| 1 | 1 board, overlapping cameras | 1 object, 1 group | single-board object, 1 group | covered |
+| 2 | Multi-board **all co-observed** (rigid target), overlapping cameras | fuse → 1 object, 1 group | `reconstruct_object` fuses; `refine_object_structure` polishes | covered |
+| 3 | Multi-board all co-observed, **non-overlapping cameras** | 1 object, N groups → hand-eye | `link_groups` bridges groups over object 0 | covered |
+| 4 | Cameras overlap, boards **not all co-observed** → one group sees ≥2 objects | `merge3DObjects` | `merge_objects` fuses rigidly linked components | covered |
+| 5 | **2 cameras, each sees a different, never-co-observed board** (this dataset) | 2 objects, 2 groups → object/group hand-eye | `_merge_and_relink` links, merges, and re-seeds both cameras | covered |
+| 6 | Chained/mixed multi-object multi-group needing several merge rounds | iterative merge + hand-eye | iterates link/merge/reseed until connectivity stops changing | covered |
 
 All six rigid-target topologies are now supported. As in MC-Calib, object merging assumes the
 separately observed targets are rigidly linked; detecting a mislabeled or moving inter-object

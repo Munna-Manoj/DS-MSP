@@ -29,12 +29,10 @@ value-object class.
 KB project matches `cv2.fisheye` and RadTan matches `cv2.projectPoints` to ~1e-13.
 Every model's analytic Jacobian is gradient-checked against finite differences.
 
-/// note | Removed models
 DS+ and OCam were removed: their extra terms reproduce a camera rotation, so a rig could not
 determine its extrinsics ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)). The
 [EUCM⁺ vs DS⁺ vs Kannala-Brandt case study](explain/case_study_eucmplus_dsplus_kb.md) is kept
 as history.
-///
 
 ### How each model's 2D↔3D geometry works
 
@@ -75,11 +73,9 @@ The pipeline mirrors Fisheye-Calib-Adapter:
 The returned report always includes the achieved error and FOV coverage, so a
 lossy conversion is visible, never silent.
 
-/// tip
 The full API, every report field, and worked step-by-step recipes are in
 [Convert between models](how-to/convert_between_models.md) — this page keeps the
 library-wide picture; that page is the task recipe.
-///
 
 ### Conversion quality (from the bundled DS calibration)
 
@@ -228,11 +224,9 @@ orderings per model and a verified round-trip.
 *(To calibrate a model from correspondences instead of loading one, see
 [§4](#4-calibrate-any-model).)*
 
-/// tip
 **Swapping models is a one-line change.** Calibrate once, `convert` to whatever
 model your downstream tool wants (OpenCV fisheye, a Kalibr pipeline, a pinhole
 SLAM front-end…), and every call above behaves identically.
-///
 
 ---
 

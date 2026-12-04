@@ -38,18 +38,16 @@ within ~0.2%**. The whole method rests on one cancellation, which §2 shows you.
   bash scripts/download_datasets.sh tumvi
   ```
 
-/// note | Scope
 Two different functions share the name `estimate_relative_pose`:
 
 - `ds_msp.calib.estimate_relative_pose` — averages per-frame board poses into a rig transform.
   This chapter's topic.
 - `ds_msp.mvg.estimate_relative_pose` — recovers pose from raw feature matches instead (the
   essential matrix on bearing vectors). That's
-  [Chapter 8](README.md#part-ii-geometry-3d-library-shipped-tested-chapters-examples-landing)'s
+  [Chapter 8](README.md#part-ii-geometry-3d)'s
   topic.
 
 This chapter anchors only to `ds_msp.calib`.
-///
 
 ## 1. The minimal working example
 
@@ -83,13 +81,11 @@ the published reference to **0.060° in rotation** and **0.25 mm in translation*
 
 The rest of the chapter walks through how those numbers appear, one step at a time.
 
-/// note
 `--stride 8` keeps every 8th synced pair (55 frames here), so the per-camera bundle adjustment
 finishes in well under a minute.
 
 A smaller stride uses more frames and shifts the numbers slightly — the values above are the
 `--stride 8` run. If you quote a number, quote the stride that produced it.
-///
 
 ## 2. The mental model: the shared board cancels out
 
@@ -184,13 +180,11 @@ Notice that each `tvec` points from the board origin to the camera, expressed in
 frame — not from the camera to the board. Get this direction backwards and the §2 cancellation
 composes the wrong way.
 
-/// note
 The translation unit is metres because the board's metric size is set by `tag_size=0.088`
 (88 mm tags). Hold that thought.
 
 It's why §6's translation is only as accurate as that 88 mm assumption, while the rotation
 needs no scale at all.
-///
 
 ## 4. Frame alignment: same index, same timestamp
 
@@ -290,23 +284,6 @@ The critical scale subtlety — the one thing readers get wrong — is this:
 
 This is why the example phrases the result as "rotation to a sixteenth of a degree, baseline to ~0.2%": the two numbers are trustworthy for *different* reasons and speak to different kinds of error.
 
-## Recap
-
-You recovered a stereo rig's extrinsic transform from real footage and proved it against a
-published reference. Here is what you achieved:
-
-| Quantity | Recovered (`--stride 8`) | Published | Agreement |
-|---|---|---|---|
-| Rotation | — | — | **0.060°** error |
-| Baseline | 101.27 mm | 101.09 mm | **0.25 mm** (~0.2%) |
-| Per-frame spread | rot <abbr title="Root Mean Square">RMS</abbr> 0.10°, t std ~0.8 mm | — | self-consistency |
-
-The mechanism, in one line: **synced cameras share the board, so per frame
-`T_cam1_cam0 = T_cam1_board ∘ (T_cam0_board)⁻¹`** — the moving board cancels, and you robustly
-average the per-frame estimates (*chordal mean* for rotation, median for translation).
-
-Rotation is scale-free; translation inherits the assumed 88 mm tag size.
-
 ## Try it yourself
 
 Deepen your understanding by modifying the code. Each of the following exercises isolates one part of the method:
@@ -326,17 +303,14 @@ Deepen your understanding by modifying the code. Each of the following exercises
 3. **Use more frames.** Drop `--stride` to 4. Does the per-frame spread (`rot_rms_deg`) shrink,
    and does the agreement with the reference improve? More frames usually tighten the average.
 
-## Next steps
+## Where this connects
 
-- **Use the extrinsic for depth.** With `T_cam1_cam0` in hand, the two cameras define an
-  **epipolar geometry** — the constraint fixing where a point in one image can land in the
-  other, and the basis for stereo depth. See **Part II → [Sphere-sweep stereo
-  depth](README.md#part-ii-geometry-3d-library-shipped-tested-chapters-examples-landing)**,
-  which gets dense depth straight from raw fisheye.
-- **Recover pose without a board.** This chapter leaned on a known calibration target. The
-  `ds_msp.mvg` two-view geometry recovers relative pose from *feature matches alone* — the
-  essential matrix on bearing vectors. See **[Chapter 8 — Two-view geometry on
-  rays](08_two_view_geometry_on_rays.md)**.
-- **Reference:** the two functions used here live in
-  [`ds_msp/calib/stereo.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/stereo.py); the camchain I/O in
-  [`ds_msp/io/kalibr.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/io/kalibr.py).
+With `T_cam1_cam0` in hand, the two cameras define an epipolar geometry, the constraint on where
+a point in one image can land in the other. Sphere-sweep stereo depth, which gets dense depth
+straight from raw fisheye, is planned for Part II of the [learning path](README.md) and has no
+page yet. Recovering pose without a board, from feature matches alone, is
+[Chapter 8, two-view geometry on rays](08_two_view_geometry_on_rays.md).
+
+The two functions used here live in
+[`ds_msp/calib/stereo.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/stereo.py), and the camchain I/O in
+[`ds_msp/io/kalibr.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/io/kalibr.py).

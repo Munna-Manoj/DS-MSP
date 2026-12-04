@@ -35,11 +35,9 @@ A **fisheye** lens deliberately breaks this to buy field of view — often **> 1
 than a hemisphere. Run the example and open `results/learn/01_fisheye_raw.png`: the
 ceiling lights bow into arcs. A pinhole model literally *cannot* describe this.
 
-/// note
 Worse than "can't describe it": `X/Z` blows up as a ray approaches 90° off-axis
 (`Z → 0`), and goes nonsensical beyond it (`Z < 0`, i.e. light from *behind* the
 pinhole). You need a different model.
-///
 
 ## 2. A camera model is a pair of functions
 
@@ -117,11 +115,9 @@ bug, full stop.
 **Always have a number that proves correctness.** It's how you debug, and later, it's
 how you earn a reviewer's trust.
 
-/// note
 Not every pixel is valid: some lie outside the lens's image circle, and not every 3D ray
 is projectable. A correct model tells you *which* — via the `ok` masks above. Chapter 3
 is entirely about that validity boundary for >180° lenses.
-///
 
 ## 5. Undistortion: "what would a pinhole have seen?"
 
@@ -143,10 +139,8 @@ The `balance` knob trades field of view for how much black border you tolerate.
 This is why undistortion can't keep a full >180° <abbr title="Field Of View — the angular extent of the scene a lens captures.">FOV</abbr>:
 a pinhole image plane is infinite at 90°, so the periphery has nowhere to go.
 
-/// tip
 Wide-FOV pixels aren't lost to a bug — they're geometrically un-pinhole-able. A rectified
 frame can never keep more than a hemisphere; Chapter 3 measures exactly how much is lost.
-///
 
 ## Try it yourself
 1. Re-run with `balance=1.0` in the script — predict whether the rectified image gets

@@ -1,6 +1,5 @@
 # A fair fight: EUCM⁺ vs DS⁺ vs Kannala-Brandt
 
-/// note | Historical record — EUCM⁺ and DS⁺ have since been removed
 This page's own finding — **EUCM⁺ is strictly Pareto-dominated** (Question 1 below) — is the
 measured reason EUCM⁺ was later removed from the shipped library entirely (see
 [ADR-0010](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0010-mit-relicense-and-eucmplus-removal.md)).
@@ -9,7 +8,6 @@ to that decision. DS⁺ was removed later for a different reason: its tilt absor
 in a rig ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)). `examples/10_evaluating_camera_models.py` now compares **EUCM vs
 Double Sphere**, so the EUCM⁺ and DS⁺ rows here can no longer be reproduced verbatim — they were
 captured from earlier versions of the script.
-///
 
 > **Run alongside this:** `python examples/10_evaluating_camera_models.py` (core install
 > only). This page applies the [model-evaluation framework](choosing_a_camera_model.md) to a
@@ -85,12 +83,10 @@ It's a tidy story. It is also **over-claimed**, and we retracted it. Two checks 
   Raising the α ceiling and refitting, EUCM still floors at ~1.2 px, nowhere near EUCM⁺'s 0.31.
   So λ₁ adds **real radial capacity EUCM lacks at any bound**, the opposite of redundant.
 
-/// tip | Lesson — the kind this curriculum is built on
 A single condition number at a single fit is not a proof. Identifiability (B) is only
 meaningful *together* with capacity (A) and constraint (D) checks.
 
 The honest verdict is not "EUCM⁺ is wrong" — that's false — but the more careful one below.
-///
 
 ### What is actually true: EUCM⁺ is *Pareto-dominated*
 
@@ -122,7 +118,7 @@ demanding ones, and skip the dominated middle.
 Here the honest answer is split — a real edge in two places, a clear loss in another. We report
 all three rather than cherry-picking the win.
 
-### Accuracy: a small but *consistent* edge ✅
+### Accuracy: a small but *consistent* edge
 
 DS⁺ matches-or-beats KB on all three lenses — it ties on benign (0.082) and inner-field
 (0.365 ≈ 0.366), and posts a genuine **~21% win on the demanding full-FOV lens** (0.224 vs
@@ -136,7 +132,7 @@ That holds because (diagnostic C) its second division term λ₂ stays genuinely
 (residual **4–13%**, vs EUCM⁺'s ~1%), and (diagnostic B) all three shape DOF stay identifiable
 on a lens that needs them.
 
-### Compute: KB wins the unproject-bound operations ❌
+### Compute: KB wins the unproject-bound operations
 
 This is where the "more modern model = better" intuition fails.
 
@@ -153,13 +149,11 @@ iteration**, not faster:
 | round-trip exactness | **7e-15** (machine) | 5e-13 | **KB** |
 | valid pixel coverage (demanding) | **100%** | 98% | **KB** |
 
-/// note | A correction we owe the reader
 We earlier described KB's iterative unproject as "approximate ~1e-6." That's wrong — KB's
 Newton converges to **machine precision (7e-15)**.
 
 "Iterative" means *variable-latency and occasionally non-convergent at the rim*, not
 inaccurate.
-///
 
 ### DS⁺'s genuine edge over KB: closed-form, non-iterative invertibility
 
