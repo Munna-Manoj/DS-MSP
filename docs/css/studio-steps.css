@@ -1,0 +1,155 @@
+/* Step-through viewer (docs/js/studio-steps.js). Colours come from Material's variables, so
+   light and dark follow the site palette. Without JavaScript the block is a plain vertical
+   list of figures: only the rules under .studio-steps--on switch on the one-at-a-time view. */
+.studio-steps {
+  margin: 1.5rem 0 2rem;
+}
+.studio-steps > figure {
+  margin: 0 0 1.5rem;
+}
+.studio-steps > figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 10px;
+}
+.studio-steps > figure figcaption {
+  margin-top: .5rem;
+  font-size: .78rem;
+  font-style: normal;
+  line-height: 1.5;
+  color: var(--md-default-fg-color--light);
+}
+
+/* --- enhanced (JS) ---------------------------------------------------------- */
+.studio-steps--on {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 12px;
+  background: var(--md-code-bg-color, var(--md-default-bg-color));
+  padding: .6rem .6rem .8rem;
+  outline-offset: 2px;
+}
+.studio-steps--on:focus-visible {
+  outline: 2px solid var(--md-accent-fg-color);
+}
+.studio-steps--on .studio-steps__stage {
+  position: relative;
+}
+.studio-steps--on .studio-steps__slide {
+  display: none;
+  margin: 0;
+}
+.studio-steps--on .studio-steps__slide.is-active {
+  display: block;
+  animation: studio-steps-in .22s ease-out;
+}
+.studio-steps--on .studio-steps__slide img {
+  border-radius: 8px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .12);
+}
+.studio-steps--on .studio-steps__slide figcaption {
+  margin: .75rem .4rem 0;
+  min-height: 3.2em;
+  font-size: .82rem;
+  font-style: normal;
+  color: var(--md-default-fg-color);
+}
+.studio-steps--on .studio-steps__slide img {
+  cursor: zoom-in;
+}
+@keyframes studio-steps-in {
+  from { opacity: .35; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-steps--on .studio-steps__slide.is-active { animation: none; }
+}
+
+.studio-steps__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  margin: .5rem .4rem 0;
+}
+.studio-steps__count {
+  font-size: .8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--md-default-fg-color--light);
+}
+.studio-steps__btn {
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  padding: .3rem .9rem;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--md-default-fg-color);
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.studio-steps__btn:hover:not(:disabled),
+.studio-steps__btn:focus-visible {
+  border-color: var(--md-accent-fg-color);
+  color: var(--md-accent-fg-color);
+}
+.studio-steps__btn--next:not(:disabled) {
+  background: var(--md-accent-fg-color);
+  border-color: var(--md-accent-fg-color);
+  color: var(--md-accent-bg-color, #fff);
+}
+.studio-steps__btn--next:hover:not(:disabled) {
+  color: var(--md-accent-bg-color, #fff);
+  filter: brightness(1.1);
+}
+.studio-steps__btn:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.studio-steps__dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .15rem;
+  margin-top: .45rem;
+}
+.studio-steps__dot {
+  width: 1.1rem;
+  height: 1.1rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+.studio-steps__dot::after {
+  content: "";
+  position: absolute;
+  inset: .33rem;
+  border-radius: 50%;
+  background: var(--md-default-fg-color--lighter);
+  transition: background .15s, transform .15s;
+}
+.studio-steps__dot:hover::after {
+  background: var(--md-default-fg-color--light);
+}
+.studio-steps__dot.is-active::after {
+  background: var(--md-accent-fg-color);
+  transform: scale(1.35);
+}
+.studio-steps__dot:focus-visible {
+  outline: 2px solid var(--md-accent-fg-color);
+  border-radius: 50%;
+}
+.studio-steps__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
