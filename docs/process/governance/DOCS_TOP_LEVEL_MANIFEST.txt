@@ -19,7 +19,6 @@ MULTI_MODEL.md
 RIG_BLENDER_EVALUATION.md
 RIG_REAL_DATA_EVALUATION.md
 RIG_EVALUATION_TABLE.md
-RIG_MULTIOBJECT_DIAGNOSIS.md
 RIG_OUTLIER_BENCHMARK.md
 ROADMAP.md
 WRITING_GUIDE.md
@@ -39,4 +38,5 @@ readme-options
 reference
 rig
 research
+studio-tutorial
 stylesheets
