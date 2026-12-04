@@ -36,10 +36,8 @@ Double Sphere camera.
 models, sampled over the fitted region. Here it reads **0.0027 px**, far below one
 pixel, so the conversion is effectively lossless.
 
-/// tip
 You pass `KannalaBrandtModel` (the class), not an instance. The converter
 constructs and fits the target itself.
-///
 
 ## Choose a profile
 
@@ -146,17 +144,13 @@ fov_covered_deg=119.9
 pinhole model is meant to cover, instead of being dominated by unrepresentable
 peripheral rays.
 
-/// tip
 `fov_covered_deg` reads 119.9, just under the 120.0 requested. The fit samples a
 discrete pixel grid, so the widest sampled ray lands a fraction of a degree inside
 the cap rather than exactly on it.
-///
 
-/// warning
 A low `rms_px` over a restricted FOV does not mean the conversion is lossless — it
 means it is faithful *within that FOV*. Check `fov_covered_deg` against the field
 of view your application actually uses.
-///
 
 ## Use the converted model everywhere
 
@@ -185,7 +179,6 @@ The recipe above used `DoubleSphereModel.sample()` so it runs with no files. To
 convert a calibration you produced, load it with `from_dict` and pass your real
 image size.
 
-/// warning
 This snippet needs your own JSON file to run. `results/calibration_params.json` is
 a placeholder path, not a bundled file — copy-pasting it as-is raises
 `FileNotFoundError` until you point it at a real one. That is also why it stays a
@@ -193,7 +186,6 @@ hand-authored excerpt here rather than a `docs_src/` file: `docs_src/` files mus
 run unconditionally with no external input (see
 [`docs_src/README.md`](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs_src/README.md)),
 and there is no such thing as a bundled fixture for *your* camera.
-///
 
 ```python
 import json
@@ -213,7 +205,7 @@ print(report["rms_px"])
 Pass your camera's actual `width`/`height` so the sampling and report cover the
 real sensor.
 
-## Next steps
+## Related
 
 - **Why two different models can describe the same camera** — the intuition behind
   why conversion works at all:
@@ -222,11 +214,6 @@ real sensor.
   [Multi-model library & conversion](../MULTI_MODEL.md).
 
 ---
-
-*Recap:* `convert(source, target_class, width, height)` fits a target model to an
-existing calibration with no images, returns it plus a `report`, and the converted
-model works with every DS-MSP feature. Check `report["rms_px"]`, `converged`, and
-`fov_covered_deg`; use `max_fov_deg` for narrow targets.
 
 The sample→unproject→linear-seed→refine conversion design follows the public
 [Fisheye-Calib-Adapter](https://github.com/eowjd0512/fisheye-calib-adapter) work

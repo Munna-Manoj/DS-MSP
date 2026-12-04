@@ -39,11 +39,9 @@ You get a straight-line pinhole image: edges that curved in the fisheye are now 
 The new focal length (`284.56 px`) is shorter than the original (`711.57 px`) because
 `balance=0.0` zooms out to keep the widest possible view.
 
-/// note
 `estimateNewCameraMatrixForUndistortRectify` returns a single new matrix `K_new` with
 `fx_new == fy_new` (it uses the average of `fx` and `fy` so nothing is stretched). Pass that
 exact `K_new` to `undistortImage` via `Knew=` so the map and the matrix agree.
-///
 
 ## Or use the object API
 
@@ -109,13 +107,11 @@ midpoint(0.0, 1.0) = 426.84  (balance=0.5 gives 426.84)
 Going from `balance=0.0` to `balance=1.0` drops the black-border fraction from `0.075` to
 `0.000`. Over the same range the focal length exactly doubles: `284.56 px` to `569.12 px`.
 
-/// tip | `balance` interpolates linearly
 `balance=0.5`'s `426.84 px` is exactly the midpoint of `284.56` and `569.12`. `balance`
 interpolates the focal linearly, so you can predict where any intermediate value lands
 without computing it.
 
 You trade visible scene for a clean frame — there's no value of `balance` that gives you both.
-///
 
 ## Troubleshooting: my undistorted image has black borders
 
@@ -127,11 +123,9 @@ Black borders are expected, not a bug. Tune `balance` to control them:
 For why the trade-off is geometric — no value removes the borders without losing FOV — see
 [Projection validity and FOV](../explain/projection_validity_and_fov.md).
 
-/// warning | A missing image fails loudly, not silently
-If `cv2.imread` returns `None`, `undistortImage` errors with `AttributeError: 'NoneType'
+**A missing image fails loudly, not silently.** If `cv2.imread` returns `None`, `undistortImage` errors with `AttributeError: 'NoneType'
 object has no attribute 'shape'` before you ever get to `black_fraction`. The image path
 didn't resolve — run from the repo root so `assets/test_image.jpg` is found.
-///
 
 ## Try it yourself
 
@@ -143,7 +137,7 @@ Set `balance=0.3` in `estimateNewCameraMatrixForUndistortRectify`. Before you ru
 Then wire the resulting `K_new` through `undistortImage(img, cam.K, cam.D, Knew=K_new)` (same
 pattern as the setup snippet) and check your guess with `black_fraction(...)` on that result.
 
-## Next steps
+## Related
 
 - **Why this works** — [Projection validity and FOV](../explain/projection_validity_and_fov.md):
   why a > 180° FOV can't fit a pinhole and black borders are geometric, not a defect.
@@ -156,4 +150,3 @@ pattern as the setup snippet) and check your guess with `black_fraction(...)` on
   [`ds_msp/ops/undistort.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/ops/undistort.py)'s
   `Undistorter` class — use it when you're working with the newer contract-based model classes
   in `ds_msp.models` instead of `DoubleSphereCamera`.
-- **Other recipes** — back to the [How-to guides](README.md).

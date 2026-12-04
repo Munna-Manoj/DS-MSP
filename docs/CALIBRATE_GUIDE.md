@@ -43,11 +43,8 @@ $ ds-msp-calibrate --config calib_config.yml
 
 </div>
 
-/// tip
-`ds-msp-calibrate` is a real console command from `pip install ds-msp` alone — no repo clone
-needed. A git-clone checkout can equivalently run `python scripts/calibrate.py`; it's the exact
-same CLI either way.
-///
+`ds-msp-calibrate` is a console command from `pip install ds-msp` alone, with no repo clone.
+A git-clone checkout can run `python scripts/calibrate.py` instead; it is the same CLI.
 
 ---
 
@@ -60,31 +57,43 @@ $ ds-msp-calibrate --config calib_config.yml --quiet
 === charuco / kb: 58 images, 2592x1800 ===
 
 board: charuco   model: kb   images: 58/58 detected
-
      n    mean  median     p95     max     rms
 ----------------------------------------------
-  1954   0.372   0.287   0.959   3.761   0.509
+  1954   0.547   0.264   1.860  21.357   1.287
 
-verdict: PASS  median 0.287px, p95 0.959px <= 1.00/3.00px
+training-fit verdict: PASS  median 0.264px, p95 1.860px <= 1.00/3.00px
+Physical accuracy: NOT_EVALUATED (requires independent metric validation).
 
 wrote Results_dsmsp_calib_charuco/camchain.yaml
+wrote Results_dsmsp_calib_charuco/intrinsics.json
+wrote Results_dsmsp_calib_charuco/lensinfo.dsl (657 B)
+wrote Results_dsmsp_calib_charuco/lens.png
 ```
 
 </div>
 
+The verdict is a training-fit verdict: it grades the reprojection error on the images used for
+the fit, and says so in the output. Physical accuracy is not evaluated by this command.
+
 | File | Contents |
 |------|----------|
 | `<save_path>/camchain.yaml` | Kalibr-format intrinsics — `camera_model`, `intrinsics`, `distortion_model`, `distortion_coeffs`, `resolution` (see [§5](#5-load-the-result-back-into-a-camera-instance) to load it back into a `CameraModel`) |
+| `<save_path>/intrinsics.json` | the lens record (`ds_msp.intrinsics.v1`): the lens, the board and detector settings, the reprojection statistics and the SHA-256 of every input image. It is marked provisional because this run has no held-out check. |
+| `<save_path>/lensinfo.dsl` | the conversion-ready export, under 1 KB: about 95 representative board views plus the lens. `ds-msp convert --lensinfo lensinfo.dsl --to eucm` derives another model from it without the images, see [Convert from a calibration lensinfo](how-to/convert_with_lensinfo.md) |
+| `<save_path>/lens.png` | a picture of where the board was seen, carrying the same bytes as `lensinfo.dsl` in a PNG chunk |
 | console report | detection yield (images detected vs. total), the full reprojection-error **distribution** (mean/median/p95/max/<abbr title="Root Mean Square">RMS</abbr> — not just one RMS number), and a PASS/WARN/FAIL verdict |
 
-The process exit code is `0` for PASS/WARN, `1` for FAIL. A CI/cron caller can tell success
-from failure without parsing text.
+The exit code of `ds-msp-calibrate` is `0` for PASS or WARN and `1` for FAIL. With
+`--pass-px 0.1 --warn-px 0.2` the run above exits 1, because its median of 0.264 px is over the
+0.2 px bar. This differs from the rig CLI, `ds-msp-calibrate-rig`, which exits 0, 2 or 3 for
+PROCEED, PROCEED_WITH_CAUTION and DO_NOT_USE and keeps 1 for crashes and configuration errors;
+see [Rig decision](rig/reference/decision.md).
 
 ---
 
 ## 2. Prepare your data
 
-Single-camera calibration just needs **one flat folder of images** — any filenames, any
+Single-camera calibration needs **one flat folder of images** — any filenames, any
 naming.
 
 - Unlike `ds_msp[rig]`'s strict `Cam_001/00000.png` multi-camera folder convention, there's no
@@ -161,6 +170,17 @@ lens's FOV.
 | `pattern` | glob pattern selecting files within it (default `"*"`) |
 | `save_path` | output directory (`camchain.yaml` written here); omit to skip writing a file |
 | `output_format` | only `kalibr` is supported today |
+| `verbose` | live detection progress and stage banners (default `true`); `--quiet` sets it to `false` |
+
+### Optional exports
+
+| Key | Meaning |
+|-----|---------|
+| `lensinfo` | write `lensinfo.dsl` next to `camchain.yaml` (default `true`); `--no-lensinfo` turns it off |
+| `lensinfo_png` | also write `lens.png` (default `true`) |
+| `lensinfo_png_qr` | add QR codes to `lens.png`, so a screenshot or resized copy still decodes (default `false`) |
+| `ldc.enabled`, `ldc.output_dir`, `ldc.output_width`, `ldc.output_height`, `ldc.downsample_factor`, `ldc.balance`, `ldc.overwrite` | TI LDC mesh export, off by default. `output_dir` defaults to `ldc` under `save_path`; width and height `0` mean the calibrated image size; `downsample_factor: 4` puts a mesh node every 16 output pixels; `balance` 0 keeps the widest view and 1 crops tightest. See [Export a TI LDC mesh](how-to/export_ldc_mesh.md) |
+| `isaac_lut.enabled`, `isaac_lut.output_dir`, `isaac_lut.texture_width`, `isaac_lut.texture_height`, `isaac_lut.overwrite` | Isaac Sim lens LUT bundle, off by default. `output_dir` defaults to `isaac_lut` under `save_path`; texture size `0` means the calibrated image size. See [Export an Isaac Sim camera LUT](how-to/export_isaac_sim_lut.md) |
 
 ### Bundle-adjustment tuning
 
@@ -170,11 +190,11 @@ lens's FOV.
 | `robust_scale` | `"auto"` or a fixed float |
 | `gnc` | graduated non-convexity (more robust to heavy outlier contamination, slower) |
 | `multi_start` | try multiple focal-length starting points (default `true`) |
-| `n_restarts`, `seed`, `max_nfev` | multi-start count, RNG seed, max solver iterations |
+| `n_restarts` | number of multi-start attempts (default 4) |
+| `seed` | random seed for the multi-start (default 0) |
+| `max_nfev` | maximum solver function evaluations per fit (default 200) |
 
-/// note
 Relative paths (`images_path`, `save_path`) resolve against the **config file's** directory.
-///
 
 Override any value on the CLI without editing the file:
 
@@ -205,7 +225,7 @@ What happens internally:
 2. **Seed** a from-scratch pinhole `K` from the detected correspondences.
 3. **Bundle-adjust** the chosen model's intrinsics against every detected view, robustly.
 4. **Report** the full reprojection-error distribution plus a PASS/WARN/FAIL verdict.
-5. **Write** `camchain.yaml` to `save_path`.
+5. **Write** `camchain.yaml`, `intrinsics.json`, `lensinfo.dsl` and `lens.png` to `save_path`.
 
 Non-config, one-off flags also work for a quick check:
 
@@ -217,10 +237,19 @@ $ ds-msp-calibrate ./images --board checkerboard --rows 6 --cols 9 --square-size
 
 </div>
 
-/// tip
-Silence the live progress lines (e.g. for CI logs) with `--quiet`. Tune the PASS/WARN verdict
-thresholds with `--pass-px`/`--warn-px` (defaults: 1.0 / 3.0 px median).
-///
+Flags for the optional exports and the verdict:
+
+| Flag | Meaning |
+|------|---------|
+| `--ldc` | also export a TI LDC mesh, default folder `<save-dir>/ldc` |
+| `--ldc-output-dir LDC_OUTPUT_DIR` | write the LDC mesh to this directory instead |
+| `--isaac-lut` | also export an Isaac Sim `OmniLensDistortionLutAPI` bundle, default folder `<save-dir>/isaac_lut` |
+| `--lut-output-dir LUT_OUTPUT_DIR` | Isaac LUT directory |
+| `--lut-texture-size WIDTH HEIGHT` | Isaac LUT texture size, default the calibrated image size |
+| `--lut-overwrite` | replace an existing content-matched Isaac LUT bundle |
+| `--no-lensinfo` | do not write `lensinfo.dsl` and `lens.png` |
+| `--quiet` | silence the live detection progress, for CI logs |
+| `--pass-px`, `--warn-px` | median-px verdict thresholds, defaults 1.0 and 3.0 |
 
 ---
 
@@ -277,32 +306,30 @@ rationale.
 ## 7. Worked example & robustness (real data)
 
 On a real 58-image, 2592×1800 fisheye single-camera capture (an MC-Calib-style dataset, not
-included in this repo), the **same physical ChArUco board** was calibrated two ways:
-
-- once via its ArUco markers,
-- once as a plain (6,6) checkerboard, markers ignored entirely.
-
-### Results
+included in this repo), the same physical ChArUco board was calibrated with the KB model by
+reading its ArUco markers, and again as a plain (6,6) checkerboard that ignores the markers.
 
 | Board | Model | Images detected | Observations | RMS px | Median px | p95 px | Max px |
 |---|---|---|---|---|---|---|---|
-| ChArUco | KB | **58/58 (100%)** | 1954 | 0.509 | 0.287 | 0.959 | 3.76 |
-| Checkerboard | KB | **11/58 (19%)** | 396 | 1.396 | 0.216 | 0.579 | 26.78 |
+| ChArUco | KB | 58/58 | 1954 | 1.287 | 0.264 | 1.860 | 21.36 |
+| Checkerboard | KB | 0/58 | 0 | not available | not available | not available | not available |
 
-### Takeaways (measured, not asserted)
+Both rows were run on the current code with OpenCV 5.0.0. An earlier run on the same images
+detected 11 of 58 frames with the checkerboard detector, and 0 of 58 now. Either way plain
+checkerboard detection is unreliable on this wide-FOV lens, as [§2](#2-prepare-your-data) says,
+and the embedded ArUco markers occupy some of the checkerboard's own squares. The checkerboard
+result also depends on the OpenCV build, so check the detection yield on your own images before
+relying on it.
 
-- **ChArUco: 100% detection. Checkerboard: 19%.** Exactly the failure mode [§2](#2-prepare-your-data)
-  warns about — plain-checkerboard detection struggles on wide-FOV fisheye, compounded here by
-  the embedded ArUco markers occupying some of the checkerboard's own squares.
-- An earlier version of this table also listed the since-removed DS+ model, which fitted this
-  lens slightly better (ChArUco RMS 0.447 vs. 0.509 px). A lower single-camera error did not
-  make it right for a rig: its tilt terms absorb camera rotation
-  ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)). Use KB for this lens.
-- Checkerboard's *median* looks competitive but is survivorship bias — it only succeeded on
-  the 11 easiest (least-distorted) images. Its RMS (3× worse) and max error (7× worse) show
-  that even within that lucky small sample, some detections are quite poor.
-- **KB beats MC-Calib's own published reference** for this camera (median 0.481 px, mean
-  0.593 px, `extra_yamls/reprojection_error_data.yml`).
+The ChArUco fit has a median of 0.264 px and a mean of 0.547 px, below MC-Calib's published
+reference for this camera (median 0.481 px, mean 0.593 px, from
+`extra_yamls/reprojection_error_data.yml`). The RMS of 1.287 px and the maximum of 21.36 px come
+from a few outlying corners that the Cauchy loss down-weights, which is why the report lists
+median and p95 beside the RMS.
+
+An earlier version of this page also listed the removed DS+ model. Its lower single-camera
+error did not carry over to a rig, because its tilt terms absorb camera rotation
+([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
 
 ---
 

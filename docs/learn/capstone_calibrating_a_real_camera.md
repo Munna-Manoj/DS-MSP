@@ -1,9 +1,7 @@
-# 🏆 Capstone — calibrate a real fisheye camera, and match the published numbers
+# Capstone — calibrate a real fisheye camera, and match the published numbers
 
-/// tip | Run alongside this
 `pip install -e .[calib]` then `python examples/03_calibrate_tumvi_aprilgrid.py`
 (after the [setup](README.md#setup-once)).
-///
 
 Everything else in this curriculum is practice for one claim:
 
@@ -160,14 +158,12 @@ reproduces the measurements to a tenth of a pixel.*
   all-corner RMS is inflated by the few outliers the loss correctly *ignored*, so it would
   understate the fit.
 
-/// note
 This near-exact agreement is recent: it took **multi-scale detection** to recover the
 wide-FOV corners that pin down focal length and distortion — see the deep-dive
 **[detecting every AprilGrid tag](robust_aprilgrid_detection.md)**.
 
 With single-scale detection the focal agreed only to ~0.7%; the periphery is where the
 constraint lives.
-///
 
 ### Same corners, different model
 

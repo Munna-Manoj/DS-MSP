@@ -19,19 +19,57 @@ isaac_lut:
 
 Then run the normal calibration command:
 
-```bash
-ds-msp-calibrate --config calib_config.yml
+<div class="termy">
+
+```console
+$ ds-msp-calibrate --config calib_config.yml --quiet
+=== charuco / kb: 58 images, 2592x1800 ===
+
+board: charuco   model: kb   images: 58/58 detected
+     n    mean  median     p95     max     rms
+----------------------------------------------
+  1954   0.547   0.264   1.860  21.357   1.287
+
+training-fit verdict: PASS  median 0.264px, p95 1.860px <= 1.00/3.00px
+Physical accuracy: NOT_EVALUATED (requires independent metric validation).
+
+wrote results/camchain.yaml
+wrote results/intrinsics.json
+wrote results/lensinfo.dsl (657 B)
+wrote results/lens.png
+wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_41ff25a6f52b_isaac_lut.json
 ```
 
-For a one-off run, use flags instead:
+</div>
 
-```bash
-ds-msp-calibrate ./images \
-  --board charuco --rows 5 --cols 6 --square-size 0.025 --model ds \
-  --save-dir ./results --isaac-lut
+For a one-off run, use flags instead. This run passes `--lut-texture-size 648 450`, a quarter of
+the 2592x1800 image in each dimension, so the textures are small. The manifest records
+`nominal_resolution` 2592x1800 and `texture_resolution` 648x450.
+
+<div class="termy">
+
+```console
+$ ds-msp-calibrate ./images --board charuco --rows 6 --cols 6 --square-size 0.1 --model kb --save-dir ./results --isaac-lut --lut-texture-size 648 450 --quiet
+=== charuco / kb: 58 images, 2592x1800 ===
+
+board: charuco   model: kb   images: 58/58 detected
+     n    mean  median     p95     max     rms
+----------------------------------------------
+  1954   0.547   0.264   1.860  21.357   1.287
+
+training-fit verdict: PASS  median 0.264px, p95 1.860px <= 1.00/3.00px
+Physical accuracy: NOT_EVALUATED (requires independent metric validation).
+
+wrote ./results/camchain.yaml
+wrote results/intrinsics.json
+wrote results/lensinfo.dsl (657 B)
+wrote ./results/lens.png
+wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_6068e5b24d4b_isaac_lut.json
 ```
 
-Use `--lut-texture-size WIDTH HEIGHT` for a quick lower-resolution test. For final
+</div>
+
+`--lut-texture-size WIDTH HEIGHT` is for a quick lower-resolution test. For final
 rendering, use a LUT at least as large as the render product; a smaller texture adds
 interpolation error.
 
@@ -42,15 +80,58 @@ nerfstudio `transforms.json`, model JSON/YAML, and a previous DS-MSP LUT manifes
 Without `--camera`, every camera in the file is exported; `--camera` chooses one and can be
 repeated:
 
-```bash
-ds-msp lut --path ./results/camchain.yaml --camera cam0
-ds-msp-lut --path ./Results/calibrated_cameras_data.yml --camera camera_3
-ds-msp lut --path ./Results/calibrated_cameras_data.yml --list-cameras
+<div class="termy">
+
+```console
+$ ds-msp lut --path ./results/camchain.yaml --camera cam0
+camera:    kb 2592x1800 (kalibr:cam0 from results/camchain.yaml)
+LUT size:  2592x1800
+ray enter: results/isaac_lut/kb_2592x1800_41ff25a6f52b_ray_enter_direction.exr
+ray exit:  results/isaac_lut/kb_2592x1800_41ff25a6f52b_ray_exit_position.exr
+manifest:  results/isaac_lut/kb_2592x1800_41ff25a6f52b_isaac_lut.json
+USD camera:results/isaac_lut/kb_2592x1800_41ff25a6f52b_camera.usda
+max round-trip error: 6.650e-13 px
 ```
+
+</div>
+
+<div class="termy">
+
+```console
+$ ds-msp-lut --path ./Results/calibrated_cameras_data.yml --camera camera_3 --output-dir ./isaac_lut_cam3
+camera:    kb 2592x1800 (mccalib:camera_3 from Results/calibrated_cameras_data.yml)
+LUT size:  2592x1800
+ray enter: isaac_lut_cam3/kb_2592x1800_e55dd1248450_ray_enter_direction.exr
+ray exit:  isaac_lut_cam3/kb_2592x1800_e55dd1248450_ray_exit_position.exr
+manifest:  isaac_lut_cam3/kb_2592x1800_e55dd1248450_isaac_lut.json
+USD camera:isaac_lut_cam3/kb_2592x1800_e55dd1248450_camera.usda
+max round-trip error: 1.201e-12 px
+```
+
+</div>
+
+<div class="termy">
+
+```console
+$ ds-msp lut --path ./Results/calibrated_cameras_data.yml --list-cameras
+camera_0: kb 2592x1800
+camera_1: kb 2592x1800
+$ ds-msp lut --path ./Results/calibrated_cameras_data.yml --list-cameras
+camera_0: kb 2592x1800
+camera_1: kb 2592x1800
+camera_2: kb 2592x1800
+camera_3: kb 2592x1800
+camera_4: radtan 1920x1080
+camera_5: radtan 1920x1080
+camera_6: kb 640x480
+camera_7: kb 640x480
+```
+
+</div>
 
 For several cameras with `--stem`, each file name gets the camera name appended. To write LUTs
 and LDC meshes together, for every camera of a rig result, see
-[Export LDC meshes and Isaac Sim LUTs](export_lens_files_in_studio.md).
+[Write files for every camera](export_ldc_mesh.md#write-files-for-every-camera).
 
 `ds-msp --lut ...` is an alias for `ds-msp lut ...`.
 
@@ -64,25 +145,53 @@ ds-msp --lut --path ./camera.yml --model ds --camera 0 --resolution 2592 1800
 
 List the exact parameter order for every installed model:
 
-```bash
-ds-msp lut --list-models
+<div class="termy">
+
+```console
+$ ds-msp lut --list-models
+Available camera models (ordered --params):
+  ds       fx fy cx cy xi alpha
+  eucm     fx fy cx cy alpha beta
+  kb       fx fy cx cy k1 k2 k3 k4
+  radtan   fx fy cx cy k1 k2 p1 p2 k3
+  ucm      fx fy cx cy alpha
 ```
+
+</div>
 
 Named parameters are easiest to audit:
 
-```bash
-ds-msp lut \
-  --model ds --resolution 2592 1800 \
-  --params fx=999.98 fy=999.17 cx=1271.98 cy=878.03 xi=0.18 alpha=0.62 \
-  --output-dir ./isaac_lut
+<div class="termy">
+
+```console
+$ ds-msp lut --model ds --resolution 2592 1800 --params fx=999.98 fy=999.17 cx=1271.98 cy=878.03 xi=0.18 alpha=0.62 --output-dir ./isaac_lut
+camera:    ds 2592x1800 (explicit parameters)
+LUT size:  2592x1800
+ray enter: isaac_lut/ds_2592x1800_8c3390055a45_ray_enter_direction.exr
+ray exit:  isaac_lut/ds_2592x1800_8c3390055a45_ray_exit_position.exr
+manifest:  isaac_lut/ds_2592x1800_8c3390055a45_isaac_lut.json
+USD camera:isaac_lut/ds_2592x1800_8c3390055a45_camera.usda
+max round-trip error: 7.007e-13 px
 ```
+
+</div>
 
 Ordered values are also accepted in the order printed by `--list-models`:
 
-```bash
-ds-msp lut --model ds --resolution 2592 1800 \
-  --params 999.98 999.17 1271.98 878.03 0.18 0.62
+<div class="termy">
+
+```console
+$ ds-msp lut --model ds --resolution 2592 1800 --params 999.98 999.17 1271.98 878.03 0.18 0.62 --output-dir ./isaac_lut_ordered
+camera:    ds 2592x1800 (explicit parameters)
+LUT size:  2592x1800
+ray enter: isaac_lut_ordered/ds_2592x1800_8c3390055a45_ray_enter_direction.exr
+ray exit:  isaac_lut_ordered/ds_2592x1800_8c3390055a45_ray_exit_position.exr
+manifest:  isaac_lut_ordered/ds_2592x1800_8c3390055a45_isaac_lut.json
+USD camera:isaac_lut_ordered/ds_2592x1800_8c3390055a45_camera.usda
+max round-trip error: 7.007e-13 px
 ```
+
+</div>
 
 `--param` is accepted as a singular alias for `--params`.
 
