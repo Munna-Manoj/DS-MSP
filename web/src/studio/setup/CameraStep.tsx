@@ -29,12 +29,11 @@ export type Typed = Record<number, Record<string, string>>;
 
 export interface CameraInfo { index: number; name: string; photos: number | null; width: number | null; height: number | null }
 
-/** The lens type Studio picks when asked to choose: a standard lens under 100° across, a
- * fisheye above. A fisheye type the user already chose for a wide lens is kept when it fits. */
+/** The lens type Studio picks when asked to choose, as the measurement gives it: a standard
+ * lens under 100° across, and also above when the standard type fits as well as a fisheye type;
+ * a fisheye otherwise, keeping a fisheye type the user chose when it fits. `null`: leave it. */
 export function chosenFor(a: LensAdvice): string | null {
-  if (a.verdict === "unknown" || a.fov_h_deg == null) return a.verdict === "misfit" ? "kb" : null;
-  if (a.fov_h_deg < 100) return "radtan";
-  return a.verdict === "ok" && ["kb", "ds", "eucm"].includes(a.chosen) ? a.chosen : "kb";
+  return a.pick ?? null;
 }
 
 function AdviceLine({ a, current, onUse, typing }: { a: LensAdvice | "busy" | undefined; current: string; onUse: (m: string) => void; typing: boolean }) {

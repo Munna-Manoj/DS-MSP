@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from ds_msp.core.lie import so3_exp
+from ds_msp.models.double_sphere import DoubleSphereModel
 from ds_msp.models.kb import KannalaBrandtModel
 from ds_msp.models.radtan import RadTanModel
 from ds_msp.studio import advisor
@@ -179,3 +180,47 @@ def test_sample_photos_keep_looking_when_the_board_is_in_few_of_them(tmp_path):
     points, pixels, size, tried = advisor.sample_views(str(tmp_path), 0, {**spec, "number_camera": 1})
     assert size == (640, 480) and len(points) == 12 and tried == 24
     assert all(len(p) == len(uv) == 12 for p, uv in zip(points, pixels))
+
+
+# A standard lens about 112 degrees across, a little wider than the standard lenses of the
+# rendered 25-camera rigs (106 to 109 degrees), and a double-sphere fisheye. Studio used to pick
+# Fisheye for both.
+WIDE_STANDARD = RadTanModel(473.0, 473.0, 640.0, 480.0, -0.05, 0.004, 0.0003, -0.0002, 0.0)
+DS_FISHEYE = DoubleSphereModel(350.0, 350.0, 640.0, 480.0, -0.2, 0.6)
+
+
+@pytest.mark.req("FR-UI-011")
+def test_a_standard_lens_wider_than_100_degrees_is_picked_as_standard():
+    """'Measure my lenses' picked Fisheye for every lens at 100 degrees or wider. On five
+    rendered 25-camera rigs a fisheye type on their 106 to 109 degree standard lenses moved the
+    worst camera by 1.3 to 10 mm. The standard type fits such a lens as well as a fisheye type,
+    which is what the pick now follows."""
+    points, pixels = _views(WIDE_STANDARD, spread=0.6)
+    out = advisor.advise_from_views(points, pixels, W, H, "radtan")
+    rays, _ok = WIDE_STANDARD.unproject(np.array([[0.0, (H - 1) / 2], [W - 1.0, (H - 1) / 2]]))
+    rays = np.asarray(rays, float)
+    true_fov = np.degrees(np.arctan2(np.linalg.norm(rays[:, :2], axis=1), rays[:, 2])).sum()
+    assert out["fov_h_deg"] == pytest.approx(true_fov, abs=3.0)
+    assert out["fov_h_deg"] >= advisor.STANDARD_LENS_MAX_FOV_DEG
+    assert out["chosen_px"] <= advisor.STANDARD_TIE_RATIO * out["reference_px"]
+    assert out["verdict"] == "ok" and out["suggested"] == "radtan" and out["pick"] == "radtan"
+    assert "standard lens" in out["message"]
+
+
+@pytest.mark.req("FR-UI-011")
+@pytest.mark.parametrize("lens", [DS_FISHEYE, FISHEYE], ids=["double_sphere", "kannala_brandt"])
+def test_a_wide_fisheye_lens_is_still_picked_as_fisheye(lens):
+    points, pixels = _views(lens, spread=1.0)
+    out = advisor.advise_from_views(points, pixels, W, H, "radtan")
+    assert out["fov_h_deg"] > 150
+    assert out["chosen_px"] is None or out["chosen_px"] > advisor.STANDARD_TIE_RATIO * out["reference_px"]
+    assert out["pick"] == "kb"
+    # a fisheye type the user chose and that fits is kept
+    assert advisor.advise_from_views(points, pixels, W, H, "ds")["pick"] == "ds"
+
+
+@pytest.mark.req("FR-UI-011")
+def test_the_pick_keeps_the_width_rule_under_100_degrees():
+    points, pixels = _views(STANDARD, spread=0.3)
+    assert advisor.advise_from_views(points, pixels, W, H, "kb")["pick"] == "radtan"
+    assert advisor.advise_from_views(points[:2], pixels[:2], W, H, "radtan")["pick"] is None
