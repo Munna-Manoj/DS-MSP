@@ -66,3 +66,16 @@ def test_a_count_of_one_camera_is_singular():
         ["1 camera", "2 cameras", "? cameras"]
     for name in ("ExportPage.tsx", "NewRunPage.tsx", "JobPage.tsx"):
         assert not re.search(r"n_cameras[^}]*\} cameras|scene\.cameras\} cameras", page(name)), name
+
+
+@pytest.mark.req("FR-UI-025")
+def test_an_export_job_page_is_under_the_export_tab():
+    """The top bar highlighted New calibration on an export's job page."""
+    got = ts("studio/nav.ts", "[m.tabOf('job', 'export'), m.tabOf('job', 'rig'), m.tabOf('job', null),"
+             " m.tabOf('live'), m.tabOf('repeat'), m.tabOf('export'), m.tabOf('convert')]")
+    assert got == ["export", "new", None, "new", "runs", "export", "convert"]
+    got = ts("studio/nav.ts", "(m.showJobKind('0:a', 'export'), [m.shownJobKind('0:a'), m.shownJobKind('0:b')])")
+    assert got == ["export", None]
+    app = (WEB / "App.tsx").read_text(encoding="utf-8")
+    assert "tabOf(" in app and 'route.page === "job" || route.page === "live"' not in app
+    assert "showJobKind(" in page("JobPage.tsx")

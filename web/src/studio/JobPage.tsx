@@ -5,6 +5,7 @@ import { href } from "../router";
 import { api, type JobDoc, type JobProgress, type JobState } from "./api";
 import { count, num, typicalError, when } from "./format";
 import { ExportsPanel } from "./ExportsPanel";
+import { showJobKind } from "./nav";
 import { Badge, Button, Callout, Card, ErrorBox, Loading, Note, Stat } from "./ui";
 
 const STATE: Record<JobState, { label: string; tone: "ok" | "warn" | "bad" | "info" | "plain" }> = {
@@ -49,6 +50,7 @@ export function JobPage({ id }: { id: string }) {
         (doc) => {
           if (!live) return;
           setJob(doc);
+          showJobKind(id, doc.kind ?? "rig");
           setError(null);
           if (doc.state === "queued" || doc.state === "running") timer = window.setTimeout(tick, 1000);
         },
