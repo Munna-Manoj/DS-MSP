@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { RunDoc } from "./api";
-import { camName, num } from "./format";
+import { camName, count, num } from "./format";
 import { length, unitNote, useUnit } from "./stage/units";
 import { Card, Note } from "./ui";
 
@@ -25,7 +25,7 @@ export function LinksTable({ doc }: { doc: RunDoc }) {
   const note = unitNote(unit);
   const rows = all ? pairs : pairs.slice(0, SHOWN);
   return (
-    <Card title="How well cameras agree" aside={`${pairs.length} pairs, weakest first`}>
+    <Card title="How well cameras agree" aside={`${count(pairs.length, "pair")}, weakest first`}>
       <div className="grid gap-3">
         <div className="overflow-x-auto">
           <table className="w-full text-sm tnum">

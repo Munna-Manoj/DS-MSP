@@ -112,3 +112,12 @@ def test_technical_details_give_a_check_s_outcome_not_its_setting():
     details = page("TechDetails.tsx")
     assert '["Lens check", acc?.lens_gate]' not in details
     assert "checkLine(acc?.lens_gate, acc?.lens" in details and "checkLine(acc?.crossval_gate, acc?.crossval" in details
+
+
+@pytest.mark.req("FR-UI-022")
+def test_the_pair_table_counts_one_pair_in_the_singular():
+    """A stereo result read "1 pairs, weakest first" above its pair table."""
+    assert ts("studio/format.ts", "[m.count(1, \"pair\"), m.count(3, \"pair\")]") == ["1 pair", "3 pairs"]
+    table = page("LinksTable.tsx")
+    assert "pairs.length} pairs, weakest" not in table
+    assert "count(pairs.length, \"pair\")}, weakest first" in table
