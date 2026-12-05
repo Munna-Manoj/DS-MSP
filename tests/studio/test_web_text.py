@@ -2,6 +2,7 @@
 helpers in Node (which reads TypeScript without a build) and, where a page only wires a helper
 in, by reading the page's source."""
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -56,3 +57,12 @@ def test_pair_uncertainty_is_in_one_unit_on_the_whole_result_page():
     assert "useUnit()" in table and "length(p.pos, unit)" in table
     # the same (Student-t widened) 1-sigma the 3D panel and the decision use
     assert "centre_sigma_t ?? " in table and "rotation_sigma_deg_t ?? " in table
+
+
+@pytest.mark.req("FR-UI-025")
+def test_a_count_of_one_camera_is_singular():
+    """The Export result picker said "1 cameras · kb"."""
+    assert ts("studio/format.ts", "[m.count(1, 'camera'), m.count(2, 'camera'), m.count(null, 'camera')]") == \
+        ["1 camera", "2 cameras", "? cameras"]
+    for name in ("ExportPage.tsx", "NewRunPage.tsx", "JobPage.tsx"):
+        assert not re.search(r"n_cameras[^}]*\} cameras|scene\.cameras\} cameras", page(name)), name

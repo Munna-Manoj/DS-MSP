@@ -8,7 +8,7 @@ import { api, ApiError, type ExportCheckRow, type ExportSource, type ExportSpec,
 import { ldcVerdict } from "./ExportsPanel";
 import { LensViewer, type CamTone } from "./LensViewer";
 import { FolderPicker } from "./FolderPicker";
-import { num } from "./format";
+import { count, num } from "./format";
 import { LENSES, lensFields } from "./setup/CameraStep";
 import { choiceCard, Explain, Mono, Part, Range, Segmented, Step, Toggle, type StepState } from "./setup/kit";
 import { SizeBoxes, SPACING } from "./setup/Settings";
@@ -230,7 +230,7 @@ export function ExportPage({ from }: { from?: string }) {
                     {results.map((r) => (
                       <button key={r.id} type="button" onClick={() => setResultId(r.id)} className={`${choiceCard(resultId === r.id)} text-left px-4 py-3 grid gap-0.5`}>
                         <span className="font-semibold break-all">{r.name}</span>
-                        <span className="text-[14px] text-s-muted">{r.n_cameras ?? "?"} cameras · {(r.models ?? []).join(", ")}</span>
+                        <span className="text-[14px] text-s-muted">{count(r.n_cameras, "camera")} · {(r.models ?? []).join(", ")}</span>
                       </button>
                     ))}
                   </div>

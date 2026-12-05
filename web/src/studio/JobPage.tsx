@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { href } from "../router";
 import { api, type JobDoc, type JobProgress, type JobState } from "./api";
-import { num, typicalError, when } from "./format";
+import { count, num, typicalError, when } from "./format";
 import { ExportsPanel } from "./ExportsPanel";
 import { Badge, Button, Callout, Card, ErrorBox, Loading, Note, Stat } from "./ui";
 
@@ -225,7 +225,7 @@ function Progress({ p, running, stopped }: { p: JobProgress; running: boolean; s
               <Stat k="Typical error now" v={p.iter.rms == null ? "—" : `${num(p.iter.rms)} px`} />
             </>
           )}
-          {p.scene && p.scene.observations > 0 && <Stat k="Board sightings used" v={p.scene.observations.toLocaleString("en-US")} sub={`${p.scene.cameras} cameras`} />}
+          {p.scene && p.scene.observations > 0 && <Stat k="Board sightings used" v={p.scene.observations.toLocaleString("en-US")} sub={count(p.scene.cameras, "camera")} />}
         </div>
 
         {detecting && <Bars title="Photos checked, per camera" counts={p.detect!} />}

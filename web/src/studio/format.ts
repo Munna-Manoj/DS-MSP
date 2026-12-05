@@ -17,6 +17,11 @@ export function typicalError(e: { median?: number | null; p95?: number | null } 
   return `typical error ${px(e?.median)}, 95% under ${px(e?.p95)}`;
 }
 
+/** "1 camera", "3 cameras"; "? cameras" when the number is not known. */
+export function count(n: number | null | undefined, word: string): string {
+  return n == null ? `? ${word}s` : `${n.toLocaleString("en-US")} ${n === 1 ? word : `${word}s`}`;
+}
+
 export function int(v: number | null | undefined): string {
   return v == null ? "—" : v.toLocaleString("en-US");
 }
