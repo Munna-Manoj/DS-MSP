@@ -96,3 +96,19 @@ def test_the_terminal_conversion_is_whole_and_copyable():
     copy = ui[ui.index("export function CopyLine"):]
     assert "whitespace-pre-wrap" in copy and "[overflow-wrap:anywhere]" in copy
     assert "overflow-x-auto" not in copy[:copy.index("</pre>")]
+
+
+@pytest.mark.req("FR-UI-001", "FR-UI-004")
+def test_technical_details_give_a_check_s_outcome_not_its_setting():
+    """A stereo result said "Nothing to fix" while Technical details listed "Lens check: warn":
+    ``lens_gate`` is the setting (off, warn or refuse), and the check had passed
+    (``lens.failed`` empty)."""
+    got = ts("studio/format.ts", "[m.checkLine('warn', []), m.checkLine('refuse', []),"
+             " m.checkLine('warn', ['1']), m.checkLine('refuse', ['0', '2']), m.checkLine('off', null),"
+             " m.checkLine('warn', undefined), m.checkLine(undefined, undefined)]")
+    assert got == ["passed (a failure would warn)", "passed (a failure would refuse the result)",
+                   "failed for cam01 (warned)", "failed for cam00, cam02 (result refused)", "off",
+                   "not recorded (set to warn)", None]
+    details = page("TechDetails.tsx")
+    assert '["Lens check", acc?.lens_gate]' not in details
+    assert "checkLine(acc?.lens_gate, acc?.lens" in details and "checkLine(acc?.crossval_gate, acc?.crossval" in details

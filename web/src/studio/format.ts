@@ -27,6 +27,18 @@ export function convertCommand(target: string, maxFov: number | null | undefined
   return `ds-msp convert --lensinfo lensinfo.dsl --to ${target}${maxFov != null ? ` --max-fov ${maxFov}` : ""} --output ${target}.json`;
 }
 
+/** One check of a result for the technical details: its outcome, with what its setting
+ *  (``off`` | ``warn`` | ``refuse``) does on a failure. ``failed`` lists the cameras that failed;
+ *  null or undefined when the result holds no outcome for the check. */
+export function checkLine(mode: string | null | undefined, failed: string[] | null | undefined): string | null {
+  if (mode == null) return null;
+  if (mode === "off") return "off";
+  if (failed == null) return `not recorded (set to ${mode})`;
+  const refuse = mode === "refuse";
+  if (failed.length === 0) return `passed (a failure would ${refuse ? "refuse the result" : mode})`;
+  return `failed for ${failed.map(camName).join(", ")} (${refuse ? "result refused" : mode === "warn" ? "warned" : mode})`;
+}
+
 export function int(v: number | null | undefined): string {
   return v == null ? "—" : v.toLocaleString("en-US");
 }

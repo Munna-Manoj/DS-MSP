@@ -1,6 +1,6 @@
 import type { RunDoc } from "./api";
 import { api } from "./api";
-import { bytes, num } from "./format";
+import { bytes, checkLine, num } from "./format";
 import { Card, Note } from "./ui";
 
 export function TechDetails({ doc }: { doc: RunDoc }) {
@@ -10,8 +10,9 @@ export function TechDetails({ doc }: { doc: RunDoc }) {
   const scalar = Object.entries(resolved).filter(([, v]) => v === null || typeof v !== "object");
   const gates: [string, string | undefined][] = [
     ["Profile", acc?.profile],
-    ["Lens check", acc?.lens_gate],
-    ["Split check", acc?.crossval_gate],
+    ["Lens check", checkLine(acc?.lens_gate, acc?.lens ? acc.lens.failed ?? [] : null) ?? undefined],
+    ["Split check", acc?.crossval_gate !== "off" && acc?.crossval?.applicable === false ? "not applicable"
+      : checkLine(acc?.crossval_gate, acc?.crossval ? acc.crossval.failed ?? [] : null) ?? undefined],
     ["Physical accuracy", acc?.accuracy_status?.toLowerCase().replace(/_/g, " ")],
   ];
   return (
