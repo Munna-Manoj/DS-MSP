@@ -204,3 +204,24 @@ def test_the_rig_player_counts_moments_the_shown_camera_saw():
     assert "{words.noun} <b className=\"text-white\">{index + 1}</b> of {frames.length}{words.where}" in timeline
     assert "Go to the worst {words.noun.toLowerCase()} (" in timeline
     assert "rigCam={single ? null : cam}" in page("stage/Stage.tsx")
+
+
+@pytest.mark.req("FR-UI-001", "FR-UI-009")
+def test_a_result_shows_lengths_in_the_unit_it_records():
+    """A stereo result read "0.7001 units" in a fresh browser although metres were chosen at
+    setup: setup now sends that unit as the config's length_unit, and the result page shows
+    lengths in the unit the result records, without saving it as this browser's choice."""
+    got = ts("studio/stage/units.ts",
+             "[m.recordedUnit({report: {length_unit: 'm'}, manifest: null}),"
+             " m.recordedUnit({report: {}, manifest: {configuration: {resolved: {length_unit: 'mm'}}}}),"
+             " m.recordedUnit({report: {}, manifest: {configuration: {resolved: {length_unit: ''}}}}),"
+             " m.recordedUnit({report: {length_unit: 'scene_unit'}, manifest: null}),"
+             " m.currentUnit(),"
+             " (m.showRecordedUnit('m'), [m.currentUnit(), m.length(0.7001, m.currentUnit())]),"
+             " (m.showRecordedUnit(null), m.currentUnit())]")
+    assert got == ["m", "mm", None, None, "?", ["m", "700 mm"], "?"]
+    run = page("RunPage.tsx")
+    assert "showRecordedUnit(recordedUnit(doc))" in run
+    setup = page("NewRunPage.tsx")
+    assert 'if (unit !== "?") out.length_unit = unit;' in setup
+    assert "showRecordedUnit(null)" in setup

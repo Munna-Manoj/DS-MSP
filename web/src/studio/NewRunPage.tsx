@@ -21,7 +21,7 @@ import { DetectorChoice } from "./setup/DetectorChoice";
 import { LineupStep } from "./setup/LineupStep";
 import { Settings, settingsChanged } from "./setup/Settings";
 import { StepDot, Tracker, type StepId, type TrackedStep } from "./setup/Tracker";
-import { useUnit } from "./stage/units";
+import { chooseUnit, showRecordedUnit, useUnit } from "./stage/units";
 import { Breakable, Button, Callout, ErrorBox, INPUT, Loading } from "./ui";
 
 /** Form values for a lens check: with saved detections as the source, the photo folder is not sent. */
@@ -124,6 +124,8 @@ export function NewRunPage({ from }: { from?: string }) {
   const [preview, setPreview] = useState<ConfigCheck | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [unit, setUnit] = useUnit();
+  // a result viewed before shows its own unit; setup starts from the unit chosen here
+  useEffect(() => showRecordedUnit(null), []);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const set = useCallback((key: string, v: unknown) => {
@@ -236,6 +238,9 @@ export function NewRunPage({ from }: { from?: string }) {
     delete next.distortion_model;
     if (next.refine_structure === true && next.structure_mode == null) next.structure_mode = "free";
     delete next.refine_structure;
+    const lengthUnit = next.length_unit;
+    if (lengthUnit === "m" || lengthUnit === "cm" || lengthUnit === "mm") chooseUnit(lengthUnit);
+    delete next.length_unit;               // the unit picker of the board step sends it
     setValues(next);
     setModels(given);
     setScan(null);
@@ -294,8 +299,11 @@ export function NewRunPage({ from }: { from?: string }) {
     if (out.profile === "production") out.fix_intrinsic = true;   // strict: lens values are never computed
     const given = lensMode === "auto" ? sourcesPayload(sources, nCam) : undefined;
     if (given) out.lens_sources = given;
+    // the result records the unit of the square size, so its page shows lengths in it
+    if (unit !== "?") out.length_unit = unit;
+    else delete out.length_unit;
     return out;
-  }, [values, models, nCam, lensMode, sources]);
+  }, [values, models, nCam, lensMode, sources, unit]);
   payloadRef.current = payload;
 
   // Complete, valid typed values for every camera, or null.

@@ -1,5 +1,6 @@
-// Lengths in a result are in the unit of the board's square size, which the result does not
-// name. The user says once which unit that was; lengths are then shown in millimetres or metres.
+// Lengths in a result are in the unit of the board's square size. A result made in Studio
+// records that unit (the config's length_unit); for one that does not, the user says once which
+// unit it was. Lengths are then shown in millimetres or metres.
 import { useSyncExternalStore } from "react";
 
 export type Unit = "m" | "cm" | "mm" | "?";
@@ -21,6 +22,27 @@ export function currentUnit(): Unit {
     }
   }
   return chosen;
+}
+
+function known(v: unknown): v is "m" | "cm" | "mm" {
+  return v === "m" || v === "cm" || v === "mm";
+}
+
+/** The unit a result records for its square size (its report, else its resolved config), or
+ *  null when it records none (older results, or a config without length_unit). */
+export function recordedUnit(doc: {
+  report?: { length_unit?: unknown } | null;
+  manifest?: { configuration?: { resolved?: Record<string, unknown> } } | null;
+} | null | undefined): Unit | null {
+  const v = doc?.report?.length_unit ?? doc?.manifest?.configuration?.resolved?.length_unit;
+  return known(v) ? v : null;
+}
+
+/** Show lengths in the unit a result records, without saving it as this browser's choice;
+ *  null goes back to the unit chosen in this browser. */
+export function showRecordedUnit(u: Unit | null): void {
+  chosen = u;
+  listeners.forEach((f) => f());
 }
 
 export function chooseUnit(u: Unit): void {
