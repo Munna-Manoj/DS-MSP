@@ -66,7 +66,7 @@ Click **Measure my lenses**.
 
 ![The Measure my lenses button](../assets/studio/guide/one/09-measure-lenses.webp){ .shot }
 
-Studio measures the lens and picks its type <span class="mk">1</span>: Standard when it fits about as well as Fisheye, otherwise Fisheye. Here the lens sees 130 degrees <span class="mk">2</span> and fits as **Fisheye** at 0.30 px; the standard type fits 2.4 times worse.
+Studio measures the lens and picks its type <span class="mk">1</span>: Standard for an ordinary lens, or a wide one it fits about as well as Fisheye; otherwise Fisheye. Here the lens sees 130 degrees <span class="mk">2</span> and fits as **Fisheye** at 0.30 px; the standard type fits 2.4 times worse.
 
 ![Lens type Fisheye, 130 degrees wide, this type fits at 0.30 px](../assets/studio/guide/one/10-lenses-measured.webp){ .shot }
 
