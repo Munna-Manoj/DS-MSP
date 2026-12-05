@@ -11,7 +11,7 @@ import {
 } from "./api";
 import { FolderPicker } from "./FolderPicker";
 import { readMarked, viewWords, writeMarked } from "./marks";
-import { int, num, when } from "./format";
+import { count, int, num, when } from "./format";
 import { BoardStep, PhotoThumb } from "./setup/BoardStep";
 import { CameraStep, chosenFor, lensFields, type CameraInfo, type LensMode, type Typed } from "./setup/CameraStep";
 import { choiceCard, Explain, Mono, NumberBox, Part, Step, STEP_WORD, Toggle } from "./setup/kit";
@@ -818,7 +818,7 @@ export function NewRunPage({ from }: { from?: string }) {
                   <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 px-3 -mx-3 rounded-lg transition hover:bg-s-accent-soft/40">
                     <div className="min-w-0 mr-auto">
                       <div className="text-base font-semibold break-all">{r.path || r.name}</div>
-                      <div className="text-[15px] text-s-muted">{when(r.created_utc)} · {int(r.n_cameras)} cameras · {(r.models ?? []).join(", ") || "—"}</div>
+                      <div className="text-[15px] text-s-muted">{when(r.created_utc)} · {count(r.n_cameras, "camera")} · {(r.models ?? []).join(", ") || "—"}</div>
                     </div>
                     <a href={href({ page: "repeat", id: r.id })} className={LINK_BUTTON}>Repeat exactly</a>
                     <a href={href({ page: "new", from: r.id })} className={LINK_BUTTON}>Change something first</a>

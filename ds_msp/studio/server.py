@@ -1087,8 +1087,12 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
                 root, parent = _result_place(folder)
             else:
                 root, parent = int(body.get("root", 0)), ""
+            frames = body.get("frames")
+            if frames is not None and not (isinstance(frames, list)
+                                           and all(isinstance(f, str) for f in frames)):
+                raise HTTPException(400, "frames must be a list of photo names")
             job = _live_call(live_.calibrate, str(body.get("id")), _manager(), root,
-                             str(body.get("name") or ""), body.get("model"), parent)
+                             str(body.get("name") or ""), body.get("model"), parent, frames)
         except JobError as exc:
             return JSONResponse({"detail": str(exc), "problems": exc.problems}, status_code=400)
         except (TypeError, ValueError):

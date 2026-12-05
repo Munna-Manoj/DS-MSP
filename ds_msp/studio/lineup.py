@@ -75,6 +75,34 @@ def stage(root: Path, folders: Sequence[str], under: Path) -> Path:
     return dest
 
 
+def stage_files(root: Path, folder: str, names: Sequence[str], under: Path) -> Path:
+    """Like :func:`stage` for one camera, but the camera folder holds links to the photos
+    ``names`` of ``root/folder`` only: a live capture calibrated with the views shown when
+    Calibrate was pressed, not one auto-kept a moment later. ``root`` is not changed."""
+    root = Path(root).resolve()
+    src = root / folder
+    names = sorted(set(str(n) for n in names))
+    if not names:
+        raise ValueError("choose at least one photo")
+    for name in names:
+        if Path(name).name != name or name in (".", "..") or not (src / name).is_file():
+            raise ValueError(f"{name} is not a photo in {folder}")
+    dest = Path(under) / WORK_DIR / _digest([str(root), folder, names])
+    camera = dest / f"{PREFIX}001"
+    camera.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        link = camera / name
+        if not link.is_symlink():
+            try:
+                os.symlink(src / name, link)
+            except OSError as exc:
+                raise ValueError(f"could not link {name}: {exc}") from None
+    (dest / LINEUP_FILE).write_text(json.dumps(
+        {"root": str(root), "cameras": [{"camera": camera.name, "folder": folder, "files": names}]},
+        indent=1), encoding="utf-8")
+    return dest
+
+
 def origin(folder: Path) -> Optional[Dict[str, Any]]:
     """The folder and subfolders a folder of links stands for, or ``None`` for an ordinary one."""
     try:

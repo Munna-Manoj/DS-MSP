@@ -397,7 +397,8 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
   function calibrate() {
     setBusy("calibrate");
     setNote(null);
-    api.liveCalibrate(st.id, calName, calModel, calIn.trim() || null).then(
+    // the photos the button counts: a view auto-kept after this click is not calibrated
+    api.liveCalibrate(st.id, calName, calModel, calIn.trim() || null, st.frames.map((f) => f.name)).then(
       (job) => { window.location.hash = href({ page: "job", id: job.id }); },
       (e: Error) => { setBusy(null); setNote(e instanceof ApiError && e.problems.length ? `${e.message} ${e.problems.map((p) => `${p.key} ${p.message}`).join("; ")}` : e.message); },
     );

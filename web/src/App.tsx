@@ -1,9 +1,10 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useSyncExternalStore, type ReactNode } from "react";
 import { href, useRoute, type Route } from "./router";
 import { ConvertPage } from "./studio/ConvertPage";
 import { ExportPage } from "./studio/ExportPage";
 import { JobPage } from "./studio/JobPage";
 import { LivePage } from "./studio/LivePage";
+import { shownJobKind, subscribeJobKind, tabOf } from "./studio/nav";
 import { NewRunPage } from "./studio/NewRunPage";
 import { RepeatPage } from "./studio/RepeatPage";
 import { RunPage } from "./studio/RunPage";
@@ -41,6 +42,8 @@ export function App() {
 
 function Header({ route }: { route: Route }) {
   const learn = route.page === "learn";
+  const jobKind = useSyncExternalStore(subscribeJobKind, () => (route.page === "job" ? shownJobKind(route.id) : null));
+  const current = tabOf(route.page, jobKind);
   const tab = (target: Route, label: string, active: boolean): ReactNode => (
     <a
       href={href(target)}
@@ -64,11 +67,11 @@ function Header({ route }: { route: Route }) {
           <span className={`text-sm hidden sm:inline ${learn ? "text-muted" : "text-s-muted"}`}>Studio</span>
         </a>
         <nav className="flex items-center gap-1 overflow-x-auto min-w-0" aria-label="Main">
-          {tab({ page: "runs" }, "Results", route.page === "runs" || route.page === "run" || route.page === "repeat")}
-          {__HAS_SERVER__ && tab({ page: "new" }, "New calibration", route.page === "new" || route.page === "job" || route.page === "live")}
-          {__HAS_SERVER__ && tab({ page: "export" }, "Export", route.page === "export")}
-          {__HAS_SERVER__ && tab({ page: "convert" }, "Convert", route.page === "convert")}
-          {tab({ page: "learn" }, "Learn", learn)}
+          {tab({ page: "runs" }, "Results", current === "runs")}
+          {__HAS_SERVER__ && tab({ page: "new" }, "New calibration", current === "new")}
+          {__HAS_SERVER__ && tab({ page: "export" }, "Export", current === "export")}
+          {__HAS_SERVER__ && tab({ page: "convert" }, "Convert", current === "convert")}
+          {tab({ page: "learn" }, "Learn", current === "learn")}
         </nav>
         <a
           href="https://github.com/Munna-Manoj/DS-MSP"

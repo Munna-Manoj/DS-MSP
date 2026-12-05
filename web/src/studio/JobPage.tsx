@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { href } from "../router";
 import { api, type JobDoc, type JobProgress, type JobState } from "./api";
-import { num, when } from "./format";
+import { count, num, typicalError, when } from "./format";
 import { ExportsPanel } from "./ExportsPanel";
-import { Badge, Button, Callout, Card, ErrorBox, Loading, Note, Stat } from "./ui";
+import { showJobKind } from "./nav";
+import { Badge, Button, Callout, Card, CopyLine, ErrorBox, Loading, Note, Stat } from "./ui";
 
 const STATE: Record<JobState, { label: string; tone: "ok" | "warn" | "bad" | "info" | "plain" }> = {
   queued: { label: "Waiting", tone: "plain" },
@@ -49,6 +50,7 @@ export function JobPage({ id }: { id: string }) {
         (doc) => {
           if (!live) return;
           setJob(doc);
+          showJobKind(id, doc.kind ?? "rig");
           setError(null);
           if (doc.state === "queued" || doc.state === "running") timer = window.setTimeout(tick, 1000);
         },
@@ -134,7 +136,7 @@ export function JobPage({ id }: { id: string }) {
                  title={job.exit_code === 0 ? "Proceed: every check passed"
                    : job.exit_code === 2 ? "Proceed with caution"
                    : job.exit_code === 3 ? "Do not use this result" : "The calibration finished"}>
-          {p.final_rms != null && <>The worst camera's typical error is {num(p.final_rms)} px. </>}
+          {job.errors_px && <>Result: {typicalError(job.errors_px)}. </>}
           {job.exit_code === 0 ? <>Open the result for the per-camera detail.</>
             : <>The report lists what to fix, camera by camera.</>}
         </Callout>
@@ -225,7 +227,7 @@ function Progress({ p, running, stopped }: { p: JobProgress; running: boolean; s
               <Stat k="Typical error now" v={p.iter.rms == null ? "—" : `${num(p.iter.rms)} px`} />
             </>
           )}
-          {p.scene && p.scene.observations > 0 && <Stat k="Board sightings used" v={p.scene.observations.toLocaleString("en-US")} sub={`${p.scene.cameras} cameras`} />}
+          {p.scene && p.scene.observations > 0 && <Stat k="Board sightings used" v={p.scene.observations.toLocaleString("en-US")} sub={count(p.scene.cameras, "camera")} />}
         </div>
 
         {detecting && <Bars title="Photos checked, per camera" counts={p.detect!} />}
@@ -329,17 +331,5 @@ function LogView({ lines, follow }: { lines: string[]; follow: boolean }) {
       className="font-studio-mono text-[11px] leading-relaxed bg-s-sunken border border-s-rule rounded-lg p-3 overflow-auto max-h-96 whitespace-pre-wrap break-words">
       {lines.join("\n")}
     </pre>
-  );
-}
-
-function CopyLine({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex gap-2 items-stretch min-w-0">
-      <pre className="flex-1 min-w-0 font-studio-mono text-xs bg-s-sunken border border-s-rule rounded-lg px-3 py-2.5 overflow-x-auto">{text}</pre>
-      <Button onClick={() => { navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }, () => undefined); }}>
-        {copied ? "Copied" : "Copy"}
-      </Button>
-    </div>
   );
 }

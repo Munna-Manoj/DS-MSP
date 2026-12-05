@@ -188,6 +188,27 @@ def test_names_and_log_reading(tmp_path):
     assert jobs_mod.ACTIVE == ("queued", "running")
 
 
+def test_a_finished_job_names_the_errors_its_result_page_shows(tmp_path):
+    """The job page and the result page give one number with one meaning: the median and the
+    95th percentile of the result's reprojection errors, not the progress log's final RMS
+    (on a real one-camera run 0.48 px RMS against a 0.31 px median)."""
+    folder = tmp_path / "one_camera"
+    folder.mkdir()
+    (folder / "studio_job.json").write_text(json.dumps({
+        "id": "0:one_camera", "name": "one_camera", "state": "done", "kind": "rig",
+        "created_utc": "2026-12-05T06:12:53+00:00", "exit_code": 0,
+        "command": ["python", "-m", "ds_msp.rig.cli", "--config", "calib_param.yml"]}))
+    (folder / "studio_progress.jsonl").write_text('{"t": 1.5, "event": "done", "rms": 0.4777}\n')
+    (folder / "calibration_report.json").write_text(json.dumps({"overall_errors_px": {
+        "median": 0.3106, "p95": 0.9322, "rms": 0.4777, "mean": 0.3803}}))
+    doc = JobManager([tmp_path]).snapshot("0:one_camera")
+    assert doc["progress"]["final_rms"] == pytest.approx(0.4777)
+    assert doc["errors_px"] == {"median": pytest.approx(0.3106), "p95": pytest.approx(0.9322)}
+    # a report without the errors gives none, rather than a made-up number
+    (folder / "calibration_report.json").write_text("{}")
+    assert JobManager([tmp_path]).snapshot("0:one_camera")["errors_px"] is None
+
+
 @pytest.mark.req("FR-UI-010")
 def test_a_result_is_repeated_from_its_fingerprint(keypoints, tmp_path):
     """Check the inputs against the manifest, repeat the run into a new folder, and get the same

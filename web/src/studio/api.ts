@@ -82,6 +82,9 @@ export interface AuditFinding {
 export interface PairSigma {
   rotation_sigma_deg: number | null;
   centre_sigma: number | null;
+  /** The same, widened for the number of frames (Student-t), as the uncertainty gate uses. */
+  rotation_sigma_deg_t?: number | null;
+  centre_sigma_t?: number | null;
 }
 
 export interface Report {
@@ -394,6 +397,9 @@ export interface JobDoc extends JobBrief {
   repeat?: RepeatCompare;
   /** An export job's exports.json, once written. */
   exports?: ExportSummary | null;
+  /** A finished calibration's median and 95th-percentile reprojection error, as its result
+   *  page shows them; null when the report does not hold them. */
+  errors_px?: { median?: number; p95?: number } | null;
 }
 
 export interface LdcRow {
@@ -678,8 +684,9 @@ export const api = {
   liveStop: (id: string) => postJSON<LiveStatus>("api/live/stop", { id }),
   liveExisting: (name: string, saveIn: string | null) =>
     getJSON<LiveExisting>(`api/live/existing?name=${encodeURIComponent(name)}${saveIn ? `&save_in=${encodeURIComponent(saveIn)}` : ""}`),
-  liveCalibrate: (id: string, name: string, model: string, saveIn: string | null) =>
-    postJSON<JobDoc>("api/live/calibrate", { id, name, model, save_in: saveIn }),
+  /** ``frames``: the saved views the page shows; only those are calibrated. */
+  liveCalibrate: (id: string, name: string, model: string, saveIn: string | null, frames: string[]) =>
+    postJSON<JobDoc>("api/live/calibrate", { id, name, model, save_in: saveIn, frames }),
   health: () =>
     getJSON<{ ok: boolean; version: string; api_version: number; can_run?: boolean }>("api/health"),
   schema: () => getJSON<ConfigSchema>("api/schema/rig-config"),

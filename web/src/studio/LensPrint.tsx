@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 
 import { api, type Converted, type FovRow, type LensPrint, type LensTarget } from "./api";
 import { Segmented } from "./setup/kit";
-import { Button, Callout, Note } from "./ui";
+import { convertCommand } from "./format";
+import { Button, Callout, CopyLine, Note } from "./ui";
 
 /** The models' own names, as their papers give them. */
 export const MODEL_NAME: Record<string, string> = {
@@ -276,7 +277,7 @@ export function ConvertPanel({ print, onOpen }: { print: LensPrint; onOpen?: (p:
       if (fov === undefined) setSweep(d.report.fov_sweep ?? null);
     }, (e: Error) => setError(e.message)).finally(() => setBusy(false));
   };
-  const fovArg = done?.report.fov_mode === "given" && done.report.max_fov_deg != null ? ` --max-fov ${done.report.max_fov_deg}` : "";
+  const maxFov = done?.report.fov_mode === "given" ? done.report.max_fov_deg : null;
   return (
     <div className="grid gap-3 rounded-lg border border-s-rule bg-s-sunken/60 p-4">
       <div className="grid gap-1">
@@ -298,9 +299,7 @@ export function ConvertPanel({ print, onOpen }: { print: LensPrint; onOpen?: (p:
       {done && <Result done={done} sweep={sweep} busy={busy} onUse={(f) => run(f)} onOpen={onOpen} />}
       <div className="grid gap-1">
         <div className="text-[14px] text-s-muted">The same conversion from a terminal</div>
-        <code className="block overflow-x-auto whitespace-nowrap rounded-md bg-s-surface border border-s-rule px-3 py-2 text-[13px] font-studio-mono">
-          ds-msp convert --lensinfo lensinfo.dsl --to {target}{fovArg} --output {target}.json
-        </code>
+        <CopyLine text={convertCommand(target, maxFov)} />
       </div>
     </div>
   );
