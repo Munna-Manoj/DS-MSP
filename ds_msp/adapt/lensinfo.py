@@ -147,8 +147,31 @@ def _fit(D: _Views, target_cls, keep: np.ndarray, max_fov_deg, max_nfev: int):
         "p95_px": float(np.percentile(e, 95)),
         "fit_reach_deg": float(D.angle[sel].max()),
         "nfev": int(s.nfev),
+        "max_nfev": int(max_nfev),
+        # the returned solve stopped on the cap, not on a convergence test (least_squares status 0)
+        "hit_max_nfev": bool(s.status == 0),
+        "at_bounds": _at_bounds(target_cls, p, lb, ub),
     }
     return target_cls.from_params(p), stats
+
+
+#: A fitted parameter within this fraction of its bound range of a bound is reported at that bound.
+BOUND_TOL_FRACTION = 1e-4
+
+
+def _at_bounds(target_cls, p: np.ndarray, lb: np.ndarray, ub: np.ndarray) -> List[dict]:
+    """The fitted parameters that end at (within :data:`BOUND_TOL_FRACTION` of the range of) a
+    ``param_bounds`` limit: name, value, the bound it sits at and the valid range."""
+    names = list(getattr(target_cls, "param_names", ())) or [f"p{i}" for i in range(len(p))]
+    out = []
+    for i, (v, lo, hi) in enumerate(zip(p, lb, ub)):
+        tol = BOUND_TOL_FRACTION * (hi - lo) if np.isfinite(hi - lo) else 0.0
+        for side, b in (("lower", lo), ("upper", hi)):
+            if np.isfinite(b) and abs(v - b) <= tol:
+                out.append({"param": names[i], "value": float(v), "bound": float(b), "side": side,
+                            "lower": float(lo), "upper": float(hi)})
+                break
+    return out
 
 
 def _fov_keep(D: _Views, perspective: bool, max_fov_deg: Optional[float]) -> np.ndarray:
@@ -254,7 +277,10 @@ def convert_from_lensinfo(
         corners used and left out; how far off axis the source data and the fit reach;
         ``max_fov_deg`` and ``fov_mode`` (``"all"``, ``"auto"`` or ``"given"``); for a pinhole
         target the sweep tried (``fov_sweep``); ``converged`` and, when false or when corners
-        were left out, ``warning``; ``input_converted_to`` (the lens a converted input
+        were left out, ``warning``; ``at_bounds`` (each fitted parameter that ends at a
+        ``param_bounds`` limit: ``param``, ``value``, ``bound``, ``side``, ``lower``, ``upper``);
+        ``nfev``, ``max_nfev`` and ``hit_max_nfev`` (the returned fit stopped on the evaluation
+        cap, not on convergence); ``notes``, one plain sentence for each of those findings; ``input_converted_to`` (the lens a converted input
         held, which is not used); and the wall time.
 
     The fit always starts from the original calibration in ``lensinfo``, also when the file
@@ -303,6 +329,7 @@ def convert_from_lensinfo(
     if sweep is not None:
         report["fov_sweep"] = sweep
     report["warning"] = _warning(report, diag)
+    report["notes"] = _notes(report)
     return model, report
 
 
@@ -337,3 +364,15 @@ def _warning(r: dict, diag: float) -> Optional[str]:
     return (f"{r['target']} is fitted only up to {r['fit_reach_deg']:.1f} deg off axis; this lens "
             f"has data up to {r['reach_deg']:.1f} deg. Of {r['n_corners_total']} corners, "
             + "; ".join(parts) + ". Do not use the model beyond that field of view.")
+
+
+def _notes(r: dict) -> List[str]:
+    """One plain sentence per parameter at a bound, and one for a fit stopped on its cap."""
+    notes = [f"{b['param']}={b['value']:.4f} is at the edge of {r['target']}'s valid range "
+             f"[{b['lower']:.4g}, {b['upper']:.4g}]: this is the best {r['target']} fit within it"
+             for b in r.get("at_bounds", [])]
+    if r.get("hit_max_nfev"):
+        notes.append(f"The fit stopped at its cap of {r['max_nfev']} evaluations before it "
+                     f"converged; raise the cap with --max-nfev (for example --max-nfev "
+                     f"{2 * r['max_nfev']}) to let it finish")
+    return notes

@@ -125,6 +125,9 @@ def test_convert_runs_the_command_and_leaves_the_result_unchanged(studio):
     assert doc["model"] == "eucm" and doc["source_model"] == "kb"
     assert doc["param_names"] == ["fx", "fy", "cx", "cy", "alpha", "beta"]
     assert len(doc["params"]) == 6 and doc["report"]["n_views"] > 10
+    # the panel shows the converter's notes: a parameter at a bound, a fit stopped on its cap
+    assert {"at_bounds", "hit_max_nfev", "max_nfev", "notes"} <= doc["report"].keys()
+    assert isinstance(doc["report"]["notes"], list)
     assert doc["command"][:2] == ["ds-msp", "convert"]
     js = c.get("/api/lensinfo/converted", params={"result": doc["result"], "format": "json"})
     assert json.loads(js.content)["params"] == doc["params"]

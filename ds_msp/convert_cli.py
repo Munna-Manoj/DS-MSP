@@ -12,7 +12,8 @@ A screenshot decodes only from a picture written with ``--qr``.
 A pinhole target (``radtan``) has no image for rays at or beyond 90 deg off the optical axis, so
 from a wide fisheye it is fitted over a central field of view only: by default the widest one
 it fits within ``--fov-tol`` px, or the one given with ``--max-fov``. What was left out is
-printed. A fit that is not plausible (RMS over a quarter of the image diagonal) is not written
+printed. A fitted parameter that ends at the edge of the model's valid range, and a fit that
+stopped at its ``--max-nfev`` evaluation cap, are printed as notes. A fit that is not plausible (RMS over a quarter of the image diagonal) is not written
 and the command exits with status 1.
 
 With ``--to``, ``--dsl``/``--png`` write the converted lens as a lensinfo file and picture. That
@@ -103,6 +104,8 @@ def run(argv: Sequence[str] | None = None, prog: str = "ds-msp convert") -> int:
     for row in report.get("fov_sweep", []):
         fov = "all" if row["max_fov_deg"] is None else f"{row['max_fov_deg']:g} deg"
         print(f"  field of view {fov:>8}: {row['fit_rms_px']:.4g} px RMS over {row['n_corners']} corners")
+    for note in report.get("notes", []):
+        print("note: " + note)
     if report["warning"]:
         print(("error: " if not report["converged"] else "note: ") + report["warning"])
     if not report["converged"]:
