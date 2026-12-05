@@ -23,6 +23,12 @@ export function pathPieces(text: string): string[] {
   return text.match(/[^/-]*[/-]+|[^/-]+$/g) ?? [text];
 }
 
+/** The lens-measuring button: running until every camera's lens is done, then "Measure again"
+ *  once at least one was measured. */
+export function measureLabel(measuring: boolean, nMeasured: number): string {
+  return measuring ? "Measuring the lenses…" : nMeasured ? "Measure again" : "Measure my lenses";
+}
+
 /** "1 camera", "3 cameras"; "? cameras" when the number is not known. */
 export function count(n: number | null | undefined, word: string): string {
   return n == null ? `? ${word}s` : `${n.toLocaleString("en-US")} ${n === 1 ? word : `${word}s`}`;

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import { api, type IntrinsicsScan, type LensAdvice, type LensHealth } from "../api";
-import { int, num } from "../format";
+import { int, measureLabel, num } from "../format";
 import { Breakable, Button, Callout } from "../ui";
 import { choiceCard, Explain, Part, Segmented } from "./kit";
 
@@ -133,7 +133,7 @@ export function CameraStep({ cameras, models, setModel, setAll, advice, onMeasur
               It measures how wide each lens sees on a few of your {measureWhat} and picks the type that fits. A few seconds per camera.
             </div>
           </div>
-          <Button kind="primary" onClick={onMeasure} busy={measuring}>{measured.length ? "Measure again" : "Measure my lenses"}</Button>
+          <Button kind="primary" onClick={onMeasure} busy={measuring}>{measureLabel(measuring, measured.length)}</Button>
         </div>
       )}
       {finished && !measuring && (

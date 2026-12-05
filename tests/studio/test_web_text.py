@@ -143,3 +143,14 @@ def test_prose_wraps_at_spaces_and_paths_only_after_a_slash_or_hyphen():
     assert '<div className="text-[14px]">Result folder: <Mono>' in live
     for name in ("NewRunPage.tsx", "ExportPage.tsx"):
         assert "<Breakable text={roots[0].path} />" in page(name)
+
+
+@pytest.mark.req("FR-UI-011")
+def test_the_measure_button_shows_it_runs_until_every_lens_is_measured():
+    """The button read "Measure again" as soon as the first of two lenses was measured, while
+    the second was still being measured."""
+    assert ts("studio/format.ts", "[m.measureLabel(false, 0), m.measureLabel(true, 0),"
+              " m.measureLabel(true, 1), m.measureLabel(false, 2)]") == [
+        "Measure my lenses", "Measuring the lenses…", "Measuring the lenses…", "Measure again"]
+    step = page("setup/CameraStep.tsx")
+    assert "busy={measuring}>{measureLabel(measuring, measured.length)}</Button>" in step
