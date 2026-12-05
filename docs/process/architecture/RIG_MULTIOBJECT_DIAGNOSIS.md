@@ -186,7 +186,7 @@ composition analysis is the regression rationale for `rig.merge`.
   model-aware fisheye resection, analytic-Jacobian Schur BA.
 
 The topology gap was closed without giving up model diversity or robustness. See
-[ADR-0011](process/architecture/decisions/ADR-0011-rig-multiobject-merge.md) and the FR-RIG-017
+[ADR-0011](decisions/ADR-0011-rig-multiobject-merge.md) and the FR-RIG-017
 tests for the implemented design and real-data evidence.
 
 ---
