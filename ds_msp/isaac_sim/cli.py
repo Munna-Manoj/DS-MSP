@@ -159,7 +159,7 @@ def run(argv: Sequence[str] | None = None, *, prog: str = "ds-msp-lut") -> int:
                 overwrite=args.overwrite,
                 chunk_rows=args.chunk_rows,
             )
-        except (FileExistsError, RuntimeError, TypeError, ValueError) as exc:
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
             parser.error(str(exc))
 
         print(f"camera:    {bundle.model_name} {width}x{height} ({source})")
