@@ -131,3 +131,17 @@ def test_seed_selection_is_deterministic():
     b = fit_camera(RadTanModel, points, pixels, None, W, H)
     assert np.array_equal(a["model"].params, b["model"].params)
     assert a["fit"]["seed_median_px"] == b["fit"]["seed_median_px"]
+
+
+@pytest.mark.req("FR-CALIB-010", "FR-RIG-001")
+@pytest.mark.parametrize("seed", WRONG_RADIAL)
+def test_board_level_models_keep_the_better_seed(seed):
+    """The rig reconstruction front end seeds each lens from its board views the same way."""
+    from ds_msp.rig.reconstruct import _board_level_models
+    from ds_msp.rig.types import BoardObs
+
+    points, pixels = _views(seed)
+    obs = [BoardObs(cam_id=0, frame_id=i, board_id=0, corner_ids=np.arange(len(BOARD)),
+                    pts_2d=uv) for i, uv in enumerate(pixels)]
+    models = _board_level_models(obs, {0: BOARD}, {0: (W, H)}, {0: RadTanModel})
+    assert _focal_error(models[0]) < 0.03, models[0].params

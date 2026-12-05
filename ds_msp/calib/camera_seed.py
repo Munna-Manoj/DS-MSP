@@ -305,7 +305,8 @@ def fit_camera_views(model_cls, board_points: Sequence[np.ndarray],
                      init_K: Optional[np.ndarray], loss: str, f_scale: float, max_nfev: int,
                      *, max_radial_median_px: Optional[float] = MAX_SEED_MEDIAN_PX,
                      check_views: Optional[int] = -1,
-                     replace_below: float = REPLACE_BELOW) -> Dict:
+                     replace_below: float = REPLACE_BELOW,
+                     pinhole_alone: bool = True) -> Optional[Dict]:
     """One camera's seed: the radial seed checked against the pinhole seed, the lower median
     error kept. ``board_*`` are the single-board views (8+ points each) and
     ``points``/``pixels``/``covariances`` the views with 6+ points. Deterministic.
@@ -315,7 +316,8 @@ def fit_camera_views(model_cls, board_points: Sequence[np.ndarray],
     lens at a sub-pixel median that its 5 px check (``max_radial_median_px``; ``None``: none)
     passes. The pinhole seed (:func:`fit_pinhole_seeded`) fits ``fx`` and ``fy`` separately.
 
-    1. No radial seed: the pinhole seed on every 6+ point view is the camera's seed.
+    1. No radial seed: the pinhole seed on every 6+ point view is the camera's seed, or, with
+       ``pinhole_alone=False``, the result is ``None``.
     2. Otherwise both seeds are compared on the same views ``A``: every board view when there
        are at most ``check_views`` (default :data:`CHECK_VIEWS`; ``None``: no limit), else that
        many spread over them. With all views, the pinhole seed is fitted on the 6+ point views;
@@ -333,6 +335,8 @@ def fit_camera_views(model_cls, board_points: Sequence[np.ndarray],
     radial = fit_lens_seeded(model_cls, board_points, board_pixels, board_covariances, w, h,
                              init_K, loss, f_scale, max_nfev, max_median_px=max_radial_median_px)
     if radial is None:
+        if not pinhole_alone:
+            return None
         only = fit_pinhole_seeded(model_cls, points, pixels, covariances, w, h, init_K, loss,
                                   f_scale, max_nfev)
         if only["fit"]["fallback"] is None:
