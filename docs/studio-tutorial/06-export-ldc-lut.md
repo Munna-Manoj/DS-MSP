@@ -1,6 +1,6 @@
 # Export a TI LDC mesh and an Isaac Sim LUT
 
-Turn a calibrated camera into the files a TI Jacinto board and Isaac Sim load. About one minute.
+Turn a calibrated camera into the files a TI Jacinto board and Isaac Sim load.
 
 You need:
 
@@ -147,4 +147,4 @@ kb_2592x1800_538ed95f589c_ray_exit_position.exr
 | 9 | **In Isaac Sim (LUT)** | The test room from the LUT |
 | terminal | `ds-msp export`, `ds-msp ldc`, `ds-msp lut` | `ldc/` and `isaac_lut/` files |
 
-Next: [Convert a lens to another model](08-convert.md).
+Next: [Write the lens picture](07-lens-picture.md).

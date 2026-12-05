@@ -1,6 +1,6 @@
 # Calibrate one camera
 
-Get the lens values of one camera from a folder of board photos. About two minutes.
+Get the lens values of one camera from a folder of board photos.
 
 You need:
 
@@ -70,7 +70,7 @@ Studio picks the lens type <span class="mk">1</span> from how wide the lens sees
 
 ![Lens type Fisheye, 130 degrees wide, this type fits at 0.30 px](../assets/studio/guide/one/10-lenses-measured.webp){ .shot }
 
-Click **Next** twice to skip steps 4 and 5. Their defaults suit a first calibration.
+Click **Next: Doubtful results**, **Next: More settings** and **Next: Name and start**. The defaults of those steps suit a first calibration.
 
 ## Step 6: Name it and start
 

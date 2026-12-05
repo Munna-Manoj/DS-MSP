@@ -1,6 +1,6 @@
 # Calibrate a camera rig
 
-Get the lens values of five cameras and where each camera sits from the others. About two minutes.
+Get the lens values of five cameras and where each camera sits from the others.
 
 You need:
 
@@ -52,7 +52,7 @@ Check that Studio says **Measured 5 of 5 lenses** and **They see about 60° acro
 
 ![Measured 5 of 5 lenses, they see about 60 degrees across](../assets/studio/guide/rig/08-lenses-measured.webp){ .shot }
 
-Click **Next** three times to skip the doubtful-results and settings steps. Their defaults suit a first calibration.
+Click **Next: Doubtful results**, **Next: More settings** and **Next: Name and start**. The defaults of those steps suit a first calibration.
 
 ## Step 6: Name it and start
 

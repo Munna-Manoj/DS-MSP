@@ -199,7 +199,7 @@ On frame 316 this recovers 6 more tags (26 → 32). That is exactly the library'
 sphere/cylinder/pinhole reprojection machinery applied to the calibration front-end — the
 same `project`/`unproject` maps, used to make detection robust.
 
-Experimental; see [`experiments/aprilgrid_virtual_pinhole.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/experiments/aprilgrid_virtual_pinhole.py).
+Experimental.
 
 ## 7. The payoff — a tighter calibration, for free
 

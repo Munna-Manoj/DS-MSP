@@ -127,20 +127,20 @@ detectBoards                                    detect_board_obs_images
 initializeCalibrationAllCam                     make_bundle_front_end (per-camera intrinsics)
 ── BOARD graph ─────────────────────────        ── BOARD graph ─────────────────────────
 computeBoardsPairPose→…→init3DObjects           build_objects
-   ⇒ N Object3D  [KEEPS ALL]                        ⇒ N objects, then max(…)  [DROPS ALL BUT 1]  ✗
+   ⇒ N Object3D  [KEEPS ALL]                        ⇒ N objects, then max(…)  [DROPS ALL BUT 1]  N
 ── CAMERA-GROUP graph ──────────────────        ── CAMERA-GROUP graph ──────────────────
 computeCamerasPairPose→…→initCameraGroup        init_camera_groups
    ⇒ M CameraGroup [KEEPS ALL]                      ⇒ M groups (over the 1 surviving object)
 ── MERGE / BRIDGE loop ─────────────────        ── (absent) ────────────────────────────
-merge3DObjects   (fuse objects a group co-sees)  —                                          ✗
+merge3DObjects   (fuse objects a group co-sees)  —                                          N
 mergeCameraGroup (fuse groups sharing an object) link_groups (only groups sharing object 0) ~
 handeyeBootstraptTranslationCalibration          handeye_bootstrap (present, but unreached) ~
   (bridges disconnected OBJECTS *and* GROUPS)
-  … iterate until one component …                (single linear pass, no iteration)         ✗
-refineAllCameraGroupAndObjectsAndIntrinsic      bundle.refine ×(warm-up, group, joint, struct) ✓
+  … iterate until one component …                (single linear pass, no iteration)         N
+refineAllCameraGroupAndObjectsAndIntrinsic      bundle.refine ×(warm-up, group, joint, struct) Y
 ```
 
-Legend: ✓ faithful · ~ present but narrower/unreached · ✗ missing.
+Legend: Y faithful · ~ present but narrower/unreached · N missing.
 
 **Crucial nuance — the back-end is already multi-object-ready.** `RigState.object_poses` is keyed
 `(object_id, frame_id)` (`observations.py:131`), `RigState.objects` is a `Dict[int, Object3D]`, and

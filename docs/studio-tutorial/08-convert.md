@@ -135,4 +135,4 @@ error: no valid lensinfo payload in this image: this picture carries no QR codes
 | 5 | **Download Kalibr camchain** or **Download JSON** | A saved lens file |
 | CLI | `ds-msp convert --lensinfo <file> --to radtan --output cam_radtan.json` | `fit: 0.964 px RMS, median 0.795, 95% under 1.634 px` |
 
-Next: [Export LDC meshes and LUTs](06-export-ldc-lut.md).
+Back to the [Studio guides](index.md).

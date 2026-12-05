@@ -1,6 +1,6 @@
 # Calibrate a stereo pair
 
-Get the lens values of two cameras and where one camera sits from the other. About two minutes.
+Get the lens values of two cameras and where one camera sits from the other.
 
 You need:
 
@@ -52,7 +52,7 @@ Check that Studio says **Measured 2 of 2 lenses** and **They see between 58° an
 
 ![Measured 2 of 2 lenses, they see between 58 and 60 degrees across](../assets/studio/guide/stereo/08-lenses-measured.webp){ .shot }
 
-Click **Next** three times to skip the doubtful-results and settings steps. Their defaults suit a first calibration.
+Click **Next: Doubtful results**, **Next: More settings** and **Next: Name and start**. The defaults of those steps suit a first calibration.
 
 ## Step 6: Name it and start
 

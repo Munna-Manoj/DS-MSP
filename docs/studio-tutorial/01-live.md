@@ -1,6 +1,6 @@
 # Calibrate one camera live
 
-Take the board photos now, with Studio showing where to hold the board next, then calibrate the saved photos. About five minutes.
+Take the board photos now, with Studio showing where to hold the board next, then calibrate the saved photos.
 
 You need:
 
