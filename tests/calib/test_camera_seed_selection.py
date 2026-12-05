@@ -1,0 +1,113 @@
+"""A camera's seed is the lower-median one of the radial and pinhole seeds (FR-CALIB-010).
+
+The radial seed rests on the radial alignment constraint (Tsai 1987), which assumes square
+pixels. On a camera with ``fy / fx = 1.33`` and a few, mildly tilted board views it can settle in
+a wrong lens at a sub-pixel median, so the earlier rule (radial seed whenever its median is under
+:data:`~ds_msp.calib.lens_seed.MAX_SEED_MEDIAN_PX`) kept a focal about twice the truth. Both seeds
+now run and the one with the lower median on the same views is kept.
+"""
+import cv2
+import numpy as np
+import pytest
+
+from ds_msp.calib.camera_seed import fit_camera
+from ds_msp.calib.lens_seed import MAX_SEED_MEDIAN_PX, calibrate_from_views
+from ds_msp.models.radtan import RadTanModel
+from ds_msp.rig.calibrate import _fit_one_camera
+from ds_msp.rig.types import Object3D, ObjectObs
+
+#: Non-square pixels like the 5-camera sample rig (illustrative values).
+W, H = 1824, 1376
+TRUTH = RadTanModel(1579.0, 2105.0, 911.0, 688.0, 0.0, 0.004, 0.0, 0.0, -0.013)
+_GRID = np.mgrid[0:4, 0:4].reshape(2, -1).T * 0.192
+BOARD = np.column_stack([_GRID, np.zeros(len(_GRID))])
+#: Seeds of :func:`_views` whose radial seed is a wrong lens under the 5 px check.
+WRONG_RADIAL = [1, 3]
+
+
+def _views(seed, n=4, tilt=0.3, noise=0.05):
+    """``n`` views of a 4x4-corner board 2 to 5 m away, tilted by up to ``tilt`` rad per axis."""
+    rng = np.random.default_rng(seed)
+    points, pixels = [], []
+    while len(points) < n:
+        z = rng.uniform(2.0, 5.0)
+        centre = np.array([rng.uniform(-0.45, 0.45) * z, rng.uniform(-0.25, 0.25) * z, z])
+        R = cv2.Rodrigues(rng.uniform(-tilt, tilt, 3))[0]
+        uv, ok = TRUTH.project((BOARD - BOARD.mean(0)) @ R.T + centre)
+        ok = (np.asarray(ok, bool) & (uv[:, 0] > 0) & (uv[:, 0] < W)
+              & (uv[:, 1] > 0) & (uv[:, 1] < H))
+        if ok.sum() < len(BOARD):
+            continue
+        points.append(BOARD.copy())
+        pixels.append(uv + rng.normal(0.0, noise, uv.shape))
+    return points, pixels
+
+
+def _focal_error(model):
+    return max(abs(model.params[0] - TRUTH.fx) / TRUTH.fx,
+               abs(model.params[1] - TRUTH.fy) / TRUTH.fy)
+
+
+@pytest.mark.req("FR-CALIB-010")
+@pytest.mark.parametrize("seed", WRONG_RADIAL)
+def test_radial_seed_alone_passes_the_check_with_a_wrong_lens(seed):
+    """Documents the trigger: a wrong lens at a median far below the 5 px check."""
+    points, pixels = _views(seed)
+    res = calibrate_from_views(RadTanModel, points, pixels, W, H)
+    assert res["median_px"] < MAX_SEED_MEDIAN_PX
+    assert res["model"].params[0] > 1.5 * TRUTH.fx, res["model"].params
+
+
+@pytest.mark.req("FR-CALIB-010", "FR-CALIB-001")
+@pytest.mark.parametrize("seed", WRONG_RADIAL)
+def test_fit_camera_keeps_the_lower_median_seed(seed):
+    points, pixels = _views(seed)
+    res = fit_camera(RadTanModel, points, pixels, None, W, H)
+    assert _focal_error(res["model"]) < 0.03, res["model"].params
+    assert res["fit"]["seed"] == "pinhole"
+    scores = res["fit"]["seed_median_px"]
+    assert scores["pinhole"] < 0.1 < scores["radial_boards"], scores
+
+
+@pytest.mark.req("FR-RIG-001", "FR-CALIB-010")
+def test_rig_front_end_camera_keeps_the_lower_median_seed():
+    """The rig front end's per-camera fit uses the same selection."""
+    points, pixels = _views(WRONG_RADIAL[0])
+    rows = np.array([(0, k) for k in range(len(BOARD))], int)
+    obj = Object3D(object_id=0, board_ids=[0], ref_board_id=0, T_co_b={0: np.eye(4)},
+                   pts_3d=BOARD.copy(), pts_obj_2_board=rows,
+                   pts_board_2_obj={(0, k): k for k in range(len(BOARD))})
+    obs = [ObjectObs(cam_id=0, frame_id=i, object_id=0, point_rows=np.arange(len(BOARD)),
+                     pts_2d=uv) for i, uv in enumerate(pixels)]
+    res = _fit_one_camera(RadTanModel, {0: obj}, obs, W, H, None, "soft_l1", 1.0, 150)
+    assert _focal_error(res["model"]) < 0.03, res["model"].params
+    assert res["fit"]["seed"] == "pinhole"
+
+
+@pytest.mark.req("FR-CALIB-010")
+def test_tie_keeps_the_radial_seed():
+    from ds_msp.calib.camera_seed import best_seed
+
+    points, pixels = _views(0)
+    rec = {"model": TRUTH, "fit": {"seed": "radial_boards"}}
+    same = {"model": TRUTH, "fit": {"seed": "pinhole"}}
+    assert best_seed([rec, same], points, pixels)["fit"]["seed"] == "radial_boards"
+
+
+@pytest.mark.req("FR-CALIB-010")
+def test_posed_errors_of_the_true_lens_are_the_noise():
+    from ds_msp.calib.camera_seed import posed_errors
+
+    points, pixels = _views(0)
+    e = posed_errors(TRUTH, points, pixels)
+    assert e.shape == (sum(len(x) for x in points),)
+    assert np.median(e) < 0.1, np.median(e)
+
+
+@pytest.mark.req("FR-CALIB-010", "NFR-REPRO-001")
+def test_seed_selection_is_deterministic():
+    points, pixels = _views(WRONG_RADIAL[1])
+    a = fit_camera(RadTanModel, points, pixels, None, W, H)
+    b = fit_camera(RadTanModel, points, pixels, None, W, H)
+    assert np.array_equal(a["model"].params, b["model"].params)
+    assert a["fit"]["seed_median_px"] == b["fit"]["seed_median_px"]
