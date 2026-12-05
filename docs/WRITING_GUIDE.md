@@ -132,8 +132,8 @@ Walls of text don't teach. Use the right device for the job:
   natively on GitHub, so prefer them over ASCII art for architecture and pipelines.
 - **Plain sentences instead of callouts.** State the one thing the reader must not miss in
   the text, where it applies. See [No callouts, no emoji](#no-callouts-no-emoji).
-- **Termy blocks** for commands, and the **`studio-steps` viewer** for walkthroughs of the
-  Studio interface. See [Commands and UI walkthroughs](#commands-and-ui-walkthroughs).
+- **Termy blocks** for commands, and **numbered steps with marked screenshots** for walkthroughs
+  of the Studio interface. See [Commands and UI walkthroughs](#commands-and-ui-walkthroughs).
 - **Whitespace and headings.** Break long passages; let the page breathe.
 
 A figure or diagram should be *informative*, not decorative — if it doesn't help the reader
@@ -181,8 +181,8 @@ Do not use callout blocks (`///`, `!!!` or `???`) and do not use emojis, in text
 A callout moves a sentence out of the flow of the page, and a reader skips it. Write the point
 as a plain sentence where it applies.
 
-- **Bold only a real hazard**: a step that loses data, or gives a wrong result without an
-  error. Do not bold emphasis, new terms or UI labels.
+- **Bold only a real hazard**, or, in a step-by-step guide, the exact label of the button or
+  text the reader must find on screen. Do not bold emphasis or new terms.
 - A definition, an intuition or a result is a plain sentence at the place it is needed.
 - A collapsible derivation uses a plain HTML `<details>` element with a `<summary>`, not an
   admonition.
@@ -205,17 +205,31 @@ Press Ctrl+C to stop.
 </div>
 ````
 
-Show a walkthrough of the Studio interface in the `studio-tutorial` viewer, one real screenshot
-per step in order, with a one-sentence caption that says what to do or see and names the
-selected option. Screenshots are 1440 x 900 WebP files under `docs/assets/studio/`. From a page
-in `docs/studio-tutorial/`, MkDocs serves the page as `page/`, so the path is `../../assets/`.
+Write a Studio walkthrough as numbered steps, one action per step, in the format of the
+FastAPI tutorial:
+
+- `## Step N: <imperative>` for each step, then at most two short sentences that name the
+  button to click in bold.
+- One screenshot per step, cropped to the panel that holds the control, with the control
+  outlined in red. When a shot marks two or more controls, each carries a number badge, and
+  the text refers to them in the same order with `<span class="mk">1</span>`.
+- A line "Check that Studio says ..." with the exact text the reader should see.
+- A section that does the same task from a terminal, in a termy block with real output.
+- A Recap table: step, what to click or run, what you should see.
+
+Screenshots are WebP files under `docs/assets/studio/guide/<guide>/`, captured at 2x from a
+running Studio on the sample data, so every number in them is real.
+Embed them as Markdown images with the `shot` class:
 
 ````markdown
-<div class="studio-steps" data-autoplay="4000" data-label="Rig calibration in Studio">
-  <figure><img src="../../assets/studio/rig/01-photos-found.webp" alt="Studio finds 5 cameras and 495 photos"><figcaption>In step 1, choose the folder; Studio finds 5 cameras and 495 photos.</figcaption></figure>
-  <figure><img src="../../assets/studio/rig/02-board-size.webp" alt="Board size entered"><figcaption>In step 2, set 5 x 5 squares and 0.192 metres for one square.</figcaption></figure>
-</div>
+## Step 3: Pick the photo folder
+
+Paste the folder path <span class="mk">1</span>, press **Go**, then click **Use this folder** <span class="mk">2</span>.
+
+![The folder dialog with the path typed in](../assets/studio/guide/one/04-use-this-folder.webp){ .shot }
 ````
+
+Do not use an autoplay carousel: a reader cannot follow a step that moves on by itself.
 
 Quote numbers from the screen and do not put two different statistics side by side as if they
 were one.
@@ -292,8 +306,9 @@ Run this before committing any doc change:
       full algebra (if any) lives in a `<details>` element titled "Full derivation", not inline.
 - [ ] **Intuition precedes formalism** for any new concept — the picture/plain-language "why"
       comes before the equation that formalizes it, not after.
-- [ ] **No callouts and no emoji.** Bold appears only on a real hazard. Commands are in termy
-      blocks; Studio walkthroughs use the `studio-tutorial` viewer.
+- [ ] **No callouts and no emoji.** Bold appears only on a real hazard or an on-screen label in a
+      step. Commands are in termy blocks; Studio walkthroughs are numbered steps with marked
+      `.shot` screenshots (see Commands and UI walkthroughs).
 - [ ] **A spatial/geometric concept has a figure**, or the omission is a deliberate call, not
       an oversight.
 - [ ] **Links resolve and assets exist** (`grep` the anchors; check the image paths).
