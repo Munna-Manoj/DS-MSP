@@ -3,9 +3,9 @@ saved by an earlier run, before a calibration is started.
 
 A lens type that cannot bend enough for the lens still calibrates with a normal-looking error
 and gives a wrong rig. This module catches that early, on a few photos: it fits a flexible
-fisheye lens (Kannala-Brandt) to the board views with the lens-independent seed the
-calibration itself uses (:func:`ds_msp.calib.lens_seed.calibrate_from_views`), reads the field
-of view from it, fits the lens type the user chose to the same views, and compares the two.
+fisheye lens (Kannala-Brandt) to the board views with both seeds the calibration itself has
+(:mod:`ds_msp.calib.camera_seed`), reads the field of view from it, fits the lens type the user
+chose to the same views, and compares the two.
 """
 from __future__ import annotations
 
@@ -23,6 +23,45 @@ STANDARD_LENS_MAX_FOV_DEG = 100.0
 MISFIT_RATIO = 2.5
 MISFIT_MARGIN_PX = 0.3
 MIN_VIEWS = 3
+#: Most photos of one camera opened while collecting its board views. In a rig each camera sees
+#: the board only at some moments (19 to 42 of 99 in the 5-camera sample rig), so the photos are
+#: opened coarse to fine until enough views are found.
+MAX_SAMPLE_PHOTOS = 60
+LOSS, F_SCALE, MAX_NFEV = "soft_l1", 1.0, 150
+
+
+def _fit(cls, object_points: Sequence[np.ndarray], pixels: Sequence[np.ndarray], width: int,
+         height: int) -> Optional[Dict[str, Any]]:
+    """Lens type ``cls`` fitted to the views from both of the calibration's seeds, keeping the
+    lower median error: ``None`` when neither gives a finite fit.
+
+    The radial seed (:func:`~ds_msp.calib.lens_seed.calibrate_from_views`) rests on the radial
+    alignment constraint (Tsai 1987), which holds only for square pixels. With ``fy / fx`` far
+    from 1 it finds no lens or a wrong one (0.53 px against 0.05 px on a camera of the 5-camera
+    sample rig, fy / fx = 1.33), so the pinhole seed (:func:`~ds_msp.calib.camera_seed.
+    fit_pinhole_seeded`), which fits ``fx`` and ``fy`` separately, is tried as well."""
+    from ..calib.bundle import calibrate
+    from ..calib.camera_seed import fit_pinhole_seeded
+    from ..calib.lens_seed import calibrate_from_views
+
+    fits = [calibrate_from_views(cls, object_points, pixels, width, height, loss=LOSS,
+                                 f_scale=F_SCALE, max_nfev=MAX_NFEV)]
+    usable = [i for i, x in enumerate(object_points) if len(x) >= 6]
+    if len(usable) >= MIN_VIEWS:
+        X = [np.asarray(object_points[i], float) for i in usable]
+        uv = [np.asarray(pixels[i], float) for i in usable]
+        try:
+            seed = fit_pinhole_seeded(cls, X, uv, None, width, height, None, LOSS, F_SCALE,
+                                      MAX_NFEV)
+            if seed["fit"]["fallback"] is None:
+                # refit on every usable view, so its median is comparable with the radial one
+                fits.append(calibrate(seed["model"], X, uv, [np.ones(len(x), bool) for x in X],
+                                      loss=LOSS, f_scale=F_SCALE, max_nfev=MAX_NFEV,
+                                      multi_start=False))
+        except (np.linalg.LinAlgError, ValueError):
+            pass
+    fits = [f for f in fits if f is not None and np.isfinite(f["median_px"])]
+    return min(fits, key=lambda f: f["median_px"]) if fits else None
 
 
 def _field_angle(model, uv: np.ndarray) -> np.ndarray:
@@ -45,7 +84,6 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
     the measured field of view (``fov_h_deg`` across the image width, ``measured_to_deg`` the
     largest angle a detected corner reached), the typical error of the flexible lens
     (``reference_px``) and of the chosen one (``chosen_px``), and ``suggested``."""
-    from ..calib.lens_seed import calibrate_from_views
     from ..models.registry import canonical_name, model_class
 
     chosen = canonical_name(chosen)
@@ -56,8 +94,8 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
         out["message"] = (f"The board was found in {len(object_points)} of the {where}; "
                           f"{MIN_VIEWS} are needed to judge the lens.")
         return out
-    ref = calibrate_from_views(model_class("kb"), object_points, pixels, width, height)
-    if ref is None or not np.isfinite(ref["median_px"]):
+    ref = _fit(model_class("kb"), object_points, pixels, width, height)
+    if ref is None:
         out["message"] = (f"The {where} do not pin the lens down; it needs views with the "
                           f"board tilted.")
         return out
@@ -78,9 +116,8 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
     wide = fov is None or fov >= STANDARD_LENS_MAX_FOV_DEG
     out["suggested"] = "kb" if wide else "radtan"
 
-    fit = ref if chosen == "kb" else calibrate_from_views(model_class(chosen), object_points, pixels,
-                                                          width, height)
-    chosen_px = None if fit is None or not np.isfinite(fit["median_px"]) else float(fit["median_px"])
+    fit = ref if chosen == "kb" else _fit(model_class(chosen), object_points, pixels, width, height)
+    chosen_px = None if fit is None else float(fit["median_px"])
     out["chosen_px"] = chosen_px
     limit = max(MISFIT_RATIO * out["reference_px"], out["reference_px"] + MISFIT_MARGIN_PX)
     reach = "" if out["measured_to_deg"] is None else f", measured out to {out['measured_to_deg']:.0f}° from its centre"
@@ -110,14 +147,16 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
     return out
 
 
-def sample_views(root_path: str, cam: int, values: Dict[str, Any], *, per_camera: int = 12
+def sample_views(root_path: str, cam: int, values: Dict[str, Any], *, per_camera: int = 12,
+                 max_photos: int = MAX_SAMPLE_PHOTOS
                  ) -> Tuple[List[np.ndarray], List[np.ndarray], Optional[Tuple[int, int]], int]:
-    """Board views of camera ``cam`` from up to ``per_camera`` photos spread over its capture:
+    """Board views of camera ``cam``, from photos spread over its capture and opened coarse to
+    fine until ``per_camera`` show the board or ``max_photos`` were opened:
     ``(object_points, pixels, (width, height), photos_tried)``."""
     import cv2
 
     from ..detect.charuco import board_object_points, detect_image
-    from .photos import _images, board_detectors, board_specs, guess_prefix
+    from .photos import _images, board_detectors, board_specs, guess_prefix, spread_order
 
     root = Path(root_path)
     prefix = values.get("cam_prefix") or guess_prefix(root) or "Cam_"
@@ -125,20 +164,24 @@ def sample_views(root_path: str, cam: int, values: Dict[str, Any], *, per_camera
     specs = board_specs(values)
     detectors = board_detectors(values, specs)
     boards = [np.asarray(board_object_points(s), float) for s in specs]
-    step = max(1, len(files) // per_camera)
-    picks = files[step // 2::step][:per_camera]
     points: List[np.ndarray] = []
     pixels: List[np.ndarray] = []
     size: Optional[Tuple[int, int]] = None
-    for f in picks:
-        gray = cv2.imread(os.fspath(f), cv2.IMREAD_GRAYSCALE)
+    tried = seen = 0
+    for k in spread_order(len(files), per_camera):
+        if seen >= per_camera or tried >= max_photos:
+            break
+        tried += 1
+        gray = cv2.imread(os.fspath(files[k]), cv2.IMREAD_GRAYSCALE)
         if gray is None:
             continue
         size = (int(gray.shape[1]), int(gray.shape[0]))
-        for board, ids, uv in detect_image(detectors, gray, min_corners=8):
+        hits = detect_image(detectors, gray, min_corners=8)
+        seen += bool(hits)
+        for board, ids, uv in hits:
             points.append(boards[board][np.asarray(ids, int)])
             pixels.append(np.asarray(uv, float))
-    return points, pixels, size, len(picks)
+    return points, pixels, size, tried
 
 
 @functools.lru_cache(maxsize=2)

@@ -20,6 +20,9 @@ from ..detect.charuco import (
 
 #: Widest picture :func:`thumbnail` returns, in pixels.
 THUMB_WIDTH = 640
+#: Most photos of one camera the board check opens while looking for the board. In a rig each
+#: camera sees the board only at some moments, so a few evenly spaced photos can all miss it.
+BOARD_CHECK_MAX_PHOTOS = 60
 #: cosine of 20 degrees: how well a marker's diagonal must line up with a neighbour to be a
 #: corner-to-corner neighbour
 _FILL_COS = 0.94
@@ -37,6 +40,27 @@ def _images(folder: Path) -> List[Path]:
                       if p.is_file() and p.name.lower().endswith(_IMG_EXT))
     except OSError:
         return []
+
+
+def spread_order(n: int, first: int) -> List[int]:
+    """Every index ``0..n-1`` once, coarse to fine over the capture: ``first`` evenly spaced
+    indices, then the ones between them, and so on. Stopping early still covers the capture."""
+    if n <= 0:
+        return []
+    order: List[int] = []
+    seen: Set[int] = set()
+    parts = max(1, min(int(first), n))
+    while len(order) < n:
+        for j in range(parts):
+            i = min(n - 1, int((j + 0.5) * n / parts))
+            if i not in seen:
+                seen.add(i)
+                order.append(i)
+        if parts >= n:
+            order.extend(i for i in range(n) if i not in seen)
+            break
+        parts *= 2
+    return order
 
 
 def guess_prefix(root: Path) -> Optional[str]:
@@ -234,15 +258,19 @@ def board_detectors(values: Dict[str, Any], specs):
 
 
 def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
-                max_cameras: int = 12) -> Dict[str, Any]:
-    """Detect the configured board in a few photos of each camera, spread over the capture.
+                max_cameras: int = 12, max_photos: int = BOARD_CHECK_MAX_PHOTOS) -> Dict[str, Any]:
+    """Detect the configured board in a few photos of each camera, spread over the capture:
+    photos are opened coarse to fine (:func:`spread_order`) until the board was found in
+    ``per_camera`` of them or ``max_photos`` were tried.
 
     Returns ``{"cameras": [{"index", "folder", "tried", "found", "corners_max", "corners_of",
     "sample"}], "found", "tried", "message"}``. ``found`` counts photos where at least one
     board was detected; a board description that does not match the printed target finds none.
     ``sample`` is the tried photo with the most corners: its place in the folder listing
     (``photo``), its size, the pixel of every corner found, for drawing them on it, and the
-    index of the board each corner belongs to (``boards``)."""
+    index of the board each corner belongs to (``boards``). ``shown`` is the place of a photo
+    that was tried, the sample's when there is one, so a thumbnail never shows an unchecked
+    photo."""
     import cv2
 
     root = Path(root_path)
@@ -259,13 +287,18 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
         if not files:
             if folder.is_dir() or index < int(values.get("number_camera") or 0):
                 rows.append({"index": index, "folder": folder.name, "tried": 0, "found": 0,
-                             "corners_max": 0, "corners_of": most, "sample": None})
+                             "corners_max": 0, "corners_of": most, "sample": None,
+                             "shown": None})
             continue
-        step = max(1, len(files) // per_camera)
-        picks = files[step // 2::step][:per_camera]
-        found = best = 0
+        found = best = tried = 0
+        first: Optional[int] = None
         sample: Optional[Dict[str, Any]] = None
-        for f in picks:
+        for k in spread_order(len(files), per_camera):
+            if found >= per_camera or tried >= max_photos:
+                break
+            f = files[k]
+            tried += 1
+            first = k if first is None else first
             gray = cv2.imread(os.fspath(f), cv2.IMREAD_GRAYSCALE)
             if gray is None:
                 continue
@@ -275,16 +308,17 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
                 n = sum(len(ids) for _b, ids, _p in hits)
                 if sample is None or n > len(sample["corners"]):
                     # the photo that shows the most corners, with where they were found
-                    sample = {"photo": files.index(f), "file": f.name,
+                    sample = {"photo": k, "file": f.name,
                               "width": int(gray.shape[1]), "height": int(gray.shape[0]),
                               "corners": [[round(float(u), 1), round(float(v), 1)]
                                           for _b, _ids, pts in hits for u, v in pts],
                               "boards": [int(b) for b, ids, _pts in hits for _ in ids]}
                 best = max(best, max(len(ids) for _b, ids, _p in hits))
-        rows.append({"index": index, "folder": folder.name, "tried": len(picks), "found": found,
-                     "corners_max": best, "corners_of": most, "sample": sample})
+        rows.append({"index": index, "folder": folder.name, "tried": tried, "found": found,
+                     "corners_max": best, "corners_of": most, "sample": sample,
+                     "shown": sample["photo"] if sample else first})
         total_found += found
-        total_tried += len(picks)
+        total_tried += tried
     if total_tried == 0:
         message = "No photos to try."
     elif total_found == 0:

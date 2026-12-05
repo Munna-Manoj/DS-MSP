@@ -121,3 +121,61 @@ def test_lens_checks_run_on_saved_detections_without_photos(tmp_path, monkeypatc
     assert good["verdict"] == "ok" and "saved detections" in good["message"]
     with pytest.raises(ValueError):
         advisor.lens_advice({"number_x_square": 7}, 0)
+
+
+# Board poses (rotation vector, translation in m) of 12 views of a 4 x 4-corner board with
+# 0.192 m squares, as one camera of a 5-camera rig saw it: mostly turned about the vertical axis.
+RIG_POSES = [
+    [-0.015, -0.607, 0.01, -1.438, -0.359, 2.956], [0.011, -0.65, -0.007, -1.153, -0.239, 2.808],
+    [0.037, -0.168, -0.013, 0.574, -0.266, 2.684], [-0.004, -0.634, 0.003, -0.424, -0.298, 2.09],
+    [-0.107, -0.209, 0.041, 0.225, -0.386, 3.628], [-0.075, -0.508, 0.043, -0.908, -0.467, 3.053],
+    [0.135, -0.225, -0.053, 0.011, -0.191, 2.854], [-0.001, -0.593, 0.001, -0.402, -0.293, 2.095],
+    [0.131, -0.215, -0.05, 0.335, -0.231, 3.056], [-0.051, -0.077, 0.016, 0.499, -0.342, 3.309],
+    [0.064, -0.542, -0.038, -0.298, -0.171, 2.157], [-0.029, -0.384, 0.015, -0.557, -0.357, 2.701],
+]
+
+
+@pytest.mark.parametrize("fy", [1579.0, 2105.4])
+def test_a_lens_with_non_square_pixels_is_measured(fy):
+    """The radial seed assumes square pixels. On these poses with fy / fx = 1.33 it found no
+    Kannala-Brandt lens and a 43 degree standard lens, so 'Measure my lenses' failed on four of
+    the five cameras of the sample rig that the calibration itself fits at 0.04 px."""
+    rw, rh = 1824, 1376
+    lens = RadTanModel(1579.0, fy, 911.5, 688.1, -0.0013, 0.0049, 0.0, 0.0, -0.0038)
+    gx, gy = np.meshgrid(np.arange(4) * 0.192, np.arange(4) * 0.192)
+    board = np.c_[gx.ravel(), gy.ravel(), np.zeros(gx.size)]
+    rng = np.random.default_rng(3)
+    points, pixels = [], []
+    for pose in RIG_POSES:
+        uv, ok = lens.project(board @ so3_exp(np.array(pose[:3])).T + np.array(pose[3:]))
+        assert np.asarray(ok).all()
+        points.append(board)
+        pixels.append(np.asarray(uv, float) + 0.05 * rng.standard_normal((len(board), 2)))
+    fov = 2 * np.degrees(np.arctan(911.5 / 1579.0))
+    for chosen in ("radtan", "kb"):
+        out = advisor.advise_from_views(points, pixels, rw, rh, chosen)
+        assert out["verdict"] == "ok", out
+        assert out["fov_h_deg"] == pytest.approx(fov, abs=1.0)
+        assert out["reference_px"] < 0.15 and out["chosen_px"] < 0.15
+
+
+def test_sample_photos_keep_looking_when_the_board_is_in_few_of_them(tmp_path):
+    """A rig camera sees the board at some moments only. Twelve evenly spaced photos can all
+    miss it (1 to 5 board views per camera of the sample rig); the photos between them are
+    opened until enough views are found."""
+    import cv2
+
+    from ds_msp.detect.charuco import make_detectors
+    from ds_msp.studio import photos
+
+    spec = {"number_x_square": 5, "number_y_square": 4}
+    det = make_detectors(photos.board_specs(spec))[0]
+    canvas = np.full((480, 640), 200, np.uint8)
+    canvas[40:440, 70:570] = det.getBoard().generateImage((500, 400), marginSize=30)
+    cam = tmp_path / "Cam_001"
+    cam.mkdir()
+    for k in range(24):                 # the board only in the even photos
+        cv2.imwrite(str(cam / f"{k:04d}.png"), canvas if k % 2 == 0 else np.full((480, 640), 128, np.uint8))
+    points, pixels, size, tried = advisor.sample_views(str(tmp_path), 0, {**spec, "number_camera": 1})
+    assert size == (640, 480) and len(points) == 12 and tried == 24
+    assert all(len(p) == len(uv) == 12 for p, uv in zip(points, pixels))

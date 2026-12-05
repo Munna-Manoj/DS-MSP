@@ -323,7 +323,9 @@ export interface BoardCheck {
   cameras: { index: number; folder: string; tried: number; found: number;
     corners_max: number; corners_of: number;
     /** The tried photo that showed the most corners, and where they were found in it. */
-    sample: { photo: number; file: string; width: number; height: number; corners: [number, number][]; boards?: number[] } | null }[];
+    sample: { photo: number; file: string; width: number; height: number; corners: [number, number][]; boards?: number[] } | null;
+    /** A photo that was checked (the sample's when there is one): the one to show. */
+    shown?: number | null }[];
   found: number;
   tried: number;
   message: string;
