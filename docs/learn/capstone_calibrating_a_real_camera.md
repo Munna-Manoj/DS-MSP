@@ -289,8 +289,8 @@ instant sees the *same* board from both:
 ![Synchronized stereo views of the AprilGrid](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/stereo_pair.gif)
 
 Calibrate each camera, compose the per-frame board poses, and you recover the stereo extrinsic
-`T_cam1_cam0` — matching TUM-VI's published transform to **0.062° rotation and 0.25 mm
-baseline** (~0.2%).
+`T_cam1_cam0` — matching TUM-VI's published transform to **0.062° rotation and 0.22 mm
+translation** (~0.2% of the baseline, `--stride 8`).
 
 That's the next step up: see the [stereo extrinsics chapter](stereo_extrinsics_calibration.md)
 and run `python examples/06_stereo_extrinsics_tumvi.py --stride 8`.
