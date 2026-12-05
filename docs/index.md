@@ -1,7 +1,7 @@
 # DS-MSP
 
 A tested wide-<abbr title="Field of View">FOV</abbr> (fisheye / Double Sphere) camera library —
-project and unproject through 7 camera models to **~1e-13 px** round-trip.
+project and unproject through 5 camera models to **~1e-13 px** round-trip.
 
 It doubles as a guided course in the geometry behind
 <abbr title="Simultaneous Localization And Mapping">SLAM</abbr> and
@@ -51,10 +51,14 @@ Jacobians for bundle adjustment. Swap the camera, not the code.
   inputs, replay safely, and retain attributable calibration evidence.
 - :material-swap-horizontal: **[Multi-model library & conversion](MULTI_MODEL.md)** — calibrate
   in one model, convert to any other, no re-shooting.
-- :material-cube-scan: **[Interactive studio →](studio/)** — drive the Double Sphere model live
-  in 3D, in your browser.
+- :material-cube-scan: **[Interactive camera-model demo →](studio/)** — drive the Double Sphere
+  model live in 3D, in your browser. It is a standalone demo, separate from DS-MSP Studio.
 
 </div>
+
+DS-MSP Studio, the browser app for calibrating and inspecting a rig, has its own
+[Studio tutorial](studio-tutorial/index.md). The command-line path is the
+[rig tutorial](rig/tutorial/index.md).
 
 New here? Start with **[Learn](learn/README.md)**. Want the full recipe cookbook (undistort,
 PnP, rig calibration, hardware export)? See the

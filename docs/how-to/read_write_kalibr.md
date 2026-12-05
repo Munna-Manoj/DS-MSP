@@ -41,11 +41,9 @@ The TUM-VI camchain declares `camera_model: pinhole` with
 model. So `load_kalibr` returns a `KannalaBrandtModel`. The file picks the class,
 not you.
 
-/// tip
 `cam="cam0"` selects which camera in the chain to load. A stereo camchain has
 `cam0`, `cam1`, … — pass `cam="cam1"` for the second camera. If the requested
 name is absent, the loader falls back to the first `cam*` key it finds.
-///
 
 ## Get the resolution too
 
@@ -100,11 +98,9 @@ DS-MSP maps five model families to and from the Kalibr camchain format:
   A non-zero `k3` cannot be stored, so it is **dropped on export with a warning**.
   Keep `k3 = 0` if you need an exact RadTan round-trip.
 
-/// note
 A plain `pinhole` with `distortion_model: none` loads as a `RadTanModel` with zero
 distortion. An `omni` model carrying distortion raises `NotImplementedError` — the
 combination is not representable.
-///
 
 #### One recipe, five families
 
@@ -172,11 +168,9 @@ The reloaded model is the same class with identical `params` — max difference
 The same exact round-trip holds for EUCM, KB, UCM, and RadTan with `k3 = 0`; RadTan
 with `k3 ≠ 0` loses only `k3`, per the note above.
 
-/// note
 `model.params` is each model's flat parameter vector — for Double Sphere,
 `[fx, fy, cx, cy, xi, alpha]`. Comparing `params` is the quickest way to assert two
 models are equal.
-///
 
 ## Read stereo extrinsics
 
@@ -202,13 +196,11 @@ for the runnable call.
 `cam1`'s `T_cn_cnm1` is `T_cam1_cam0`. The TUM-VI stereo baseline read here is
 **0.10109 m** (~10 cm).
 
-/// warning
 Only `cam1` and later cameras carry `T_cn_cnm1`. `cam0` is the chain origin and has
 no pose relative to a previous camera, so calling
 `load_kalibr_extrinsics(path, cam="cam0")` raises
 `KeyError: "'cam0' has no T_cn_cnm1 in ..."`. Pass `cam="cam1"` (or higher) to read
 a transform; for `cam0` the relative pose is the identity by definition.
-///
 
 ## Real-world usage
 
@@ -223,7 +215,7 @@ A multi-camera camchain has one block per camera. Change `cam="cam0"` to
 same TUM-VI camchain — same `KannalaBrandtModel` class, different `fx`/distortion
 (it's the other physical lens): `fx` rounds to **190.4424**.
 
-## Next steps
+## Related
 
 - **Convert the loaded model to another model** before exporting — e.g. read a Kalibr
   KB file and write back a Double Sphere or OpenCV-ready model:
@@ -232,16 +224,5 @@ same TUM-VI camchain — same `KannalaBrandtModel` class, different `fx`/distort
   [Calibrate any camera model](calibrate_any_model.md).
 
 ---
-
-**Recap**
-
-- `load_kalibr(path, cam)` reads a camchain stanza into the DS-MSP model the file
-  declares.
-- `load_kalibr_with_resolution` adds `(width, height)`.
-- `save_kalibr(model, path, width, height, cam)` writes a model back out with the
-  right Kalibr field ordering.
-- Five model families are supported (DS, EUCM, KB, RadTan, UCM); `omni` uses the
-  Mei `xi_mei` parameter; RadTan `k3` cannot be stored.
-- Round-trips are exact to machine precision (`0.0` max param diff).
 
 Source: [`ds_msp/io/kalibr.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/io/kalibr.py).

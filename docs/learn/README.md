@@ -7,10 +7,8 @@ AR, and robot perception.
 Every chapter pairs a short explainer with a script that runs on **real public data** and
 prints a **number you can verify**.
 
-/// tip | The house rule
-In 3D vision you don't *hope* your math is right — you *measure* that it is. A good
-unprojection inverts projection to ~1e-14 px, not "looks about right."
-///
+In 3D vision the math is checked by measurement. A good unprojection inverts projection to
+~1e-14 px, not "looks about right."
 
 ![Calibration reprojection on real TUM-VI data](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/calibration_reprojection.gif)
 
@@ -37,7 +35,7 @@ models. No prior fisheye knowledge assumed.
 ```bash
 # 1. Environment (uv recommended; venv/conda fine too)
 uv venv --python 3.12 && source .venv/bin/activate
-uv pip install -e .            # core library (Chapters 1–2)
+uv pip install -e .            # core library (Chapters 1–3 and 8)
 uv pip install -e ".[calib]"   # + AprilGrid detector, for the calibration capstone
 
 # 2. Data — small, free, ~3 GB for the fisheye track
@@ -56,35 +54,35 @@ The track has two arcs:
   pose, manifold optimization, and stereo depth — the geometry behind SLAM and
   <abbr title="Structure from Motion">SfM</abbr>.
 
-Part II's **library is shipped and tested** (`ds_msp/mvg/`, `ds_msp/core/`,
-`ds_msp/stereo/`). Its chapters and runnable examples are landing now — see the
-[ROADMAP](../ROADMAP.md).
+Part II's library is shipped and tested (`ds_msp/mvg/`, `ds_msp/core/`, `ds_msp/stereo/`).
+Only Chapter 8 of Part II has a page. Chapters 4-7 and 9-12 are planned and have no page yet;
+the [ROADMAP](../ROADMAP.md) lists the build order.
 
 ```mermaid
 graph LR
     subgraph PI["Part I · Calibration"]
         A1["1 · Camera<br/>models"] --> A2["2 · Double<br/>Sphere"]
         A2 --> A3["3 · Validity<br/>& the >180° cone"]
-        A2 --> CAP["🏆 Capstone:<br/>calibrate a real camera"]
-        A3 -.-> A4["4 · Analytic<br/>Jacobians"]
-        A4 -.-> A5["5 · LM<br/>calibration"]
+        A2 --> CAP["Capstone:<br/>calibrate a real camera"]
+        A3 -.-> A4["4 · Analytic<br/>Jacobians<br/>(planned)"]
+        A4 -.-> A5["5 · LM<br/>calibration<br/>(planned)"]
         A5 -.-> CAP
         CAP --> DD["Companions:<br/>AprilGrid · robust loss ·<br/>stereo extrinsics · charts"]
     end
     subgraph PII["Part II · Geometry &amp; 3D"]
-        B8["8 · Two-view<br/>geometry on rays"] --> B9["9 · Optimizing<br/>on the manifold"]
-        B9 --> B10["10 · Scalable<br/>bundle adjustment"]
-        B8 --> B11["11 · Sphere-sweep<br/>stereo depth"]
-        B11 --> B12["12 · Spherical<br/>rectification"]
+        B8["8 · Two-view<br/>geometry on rays"] --> B9["9 · Optimizing<br/>on the manifold<br/>(planned)"]
+        B9 --> B10["10 · Scalable<br/>bundle adjustment<br/>(planned)"]
+        B8 --> B11["11 · Sphere-sweep<br/>stereo depth<br/>(planned)"]
+        B11 --> B12["12 · Spherical<br/>rectification<br/>(planned)"]
         B8 --> LC["Companion:<br/>loop closure<br/>on fisheye"]
     end
     CAP ==> B8
 ```
 
-- **Solid arrows** = runnable today: Ch.1 → Ch.2 → capstone → companions.
-- **Dotted arrows** = theory chapters landing incrementally.
-- Part II Ch.8 is runnable today; Ch.9–12 land incrementally on top of the shipped, tested
-  library.
+- Solid arrows are runnable today: Ch.1, Ch.2, Ch.3, the capstone, the companions and Ch.8.
+- Dotted arrows lead through planned chapters (Ch.4 and Ch.5). Nodes marked "planned" have no
+  page yet.
+- The Part II library behind Ch.9–12 is shipped and tested; only the chapters are planned.
 
 ### Part I — Calibration
 
@@ -93,12 +91,12 @@ graph LR
 | 1 | [Fisheye & camera models](01_fisheye_and_camera_models.md) | load a real calibration, prove project/unproject are inverses, rectify a fisheye frame | `examples/01_realdata_fisheye_tumvi.py` |
 | 2 | [The Double Sphere model](02_double_sphere_model.md) | derive DS projection, read it in code, and reproduce a published calibration with it | `examples/02_double_sphere_tumvi.py` |
 | 3 | [Projection validity & the >180° cone](03_projection_validity.md) | explain why `z>0` is the classic bug, and *measure* the >180° valid cone (227° here) | `examples/07_fov_and_validity.py` |
-| 4 | Analytic Jacobians vs autodiff *(coming soon)* | derive a Jacobian and gradient-check it | `ds_msp/model.py` |
-| 5 | Calibration by Levenberg–Marquardt *(deep-dive coming soon — the recipe itself already runs)* | calibrate from corner detections | [capstone](capstone_calibrating_a_real_camera.md), [how-to](../how-to/calibrate_any_model.md) → `ds_msp/calib/bundle.py` |
-| 6 | [One model to another: conversion](../how-to/convert_between_models.md) | turn a DS calib into KB/EUCM without re-shooting | `ds_msp/adapt/` |
-| 7 | Reproducing a published calibration *(TUM-VI done via the capstone; EuRoC coming soon)* | match TUM-VI / EuRoC reference numbers with your own code | [capstone](capstone_calibrating_a_real_camera.md) → `ds_msp/io/kalibr.py` |
+| 4 | Analytic Jacobians vs autodiff *(planned, no page yet)* | derive a Jacobian and gradient-check it | `ds_msp/model.py` |
+| 5 | Calibration by Levenberg–Marquardt *(planned, no page yet; the recipe itself already runs)* | calibrate from corner detections | [capstone](capstone_calibrating_a_real_camera.md), [how-to](../how-to/calibrate_any_model.md) → `ds_msp/calib/bundle.py` |
+| 6 | One model to another: conversion *(planned chapter; the [how-to](../how-to/convert_between_models.md) covers the recipe)* | turn a DS calib into KB/EUCM without re-shooting | `ds_msp/adapt/` |
+| 7 | Reproducing a published calibration *(planned chapter; the capstone does TUM-VI, EuRoC is not covered yet)* | match TUM-VI / EuRoC reference numbers with your own code | [capstone](capstone_calibrating_a_real_camera.md) → `ds_msp/io/kalibr.py` |
 
-### 🏆 The capstone (runnable now)
+### The capstone
 
 **[Calibrate a real fisheye camera and match the published numbers](capstone_calibrating_a_real_camera.md)**
 is the artifact every chapter builds toward.
@@ -120,12 +118,14 @@ Read them after the capstone, in any order. They don't depend on each other.
 |---------|--------------------|--------------|
 | [Detecting every AprilGrid tag, even at the fisheye periphery](robust_aprilgrid_detection.md) | explain why a fully-visible board drops to 4/36 tags off-centre, and apply the multi-scale + board-guided recovery fix that takes recall 36%→94% and tightens the focal fit 0.7%→~0.02% | `examples/03_calibrate_tumvi_aprilgrid.py` |
 | [Robust losses vs hard rejection — and why naive RMS lies](robust_losses_and_evaluation.md) | apply a Cauchy loss that down-weights bad corners without discarding them, derive the IRLS weighting, and score a robust fit by median / inlier RMS instead of RMS | `examples/04_robust_vs_rejection.py` |
-| [Stereo extrinsics: recovering a rig's camera-to-camera transform](stereo_extrinsics_calibration.md) | recover a rig's camera-to-camera transform from a shared board, average per-frame poses (chordal mean + median), and score it against a published reference (**0.062° rotation, 0.25 mm baseline**, ~0.2%) | `examples/06_stereo_extrinsics_tumvi.py` |
+| [Stereo extrinsics: recovering a rig's camera-to-camera transform](stereo_extrinsics_calibration.md) | recover a rig's camera-to-camera transform from a shared board, average per-frame poses (chordal mean + median), and score it against a published reference (**0.060° rotation, 0.25 mm baseline**, ~0.2%) | `examples/06_stereo_extrinsics_tumvi.py` |
 | [Sphere, cylinder, pinhole: one camera, three images, and the pixel math that links them](spherical_and_cylindrical_reprojection.md) | derive the exact pixel↔pixel maps between three charts of the same camera (verified to 1e-13 px round-trip), and find where the cylinder silently drops the polar cone | `examples/08_reproject_sphere_cylinder.py` |
 
-Chapters land incrementally — see [`../ROADMAP.md`](../ROADMAP.md) for the build order.
+See [`../ROADMAP.md`](../ROADMAP.md) for the build order of the planned chapters.
 
-### Part II — Geometry & 3D *(library shipped & tested; chapters + examples landing)*
+### Part II — Geometry & 3D
+
+The library is shipped and tested. Chapter 8 is written; Chapters 9-12 are planned.
 
 A fisheye measures **rays**, so this whole arc is built on `project` / `unproject`:
 
@@ -136,10 +136,10 @@ A fisheye measures **rays**, so this whole arc is built on `project` / `unprojec
 | # | Chapter | You'll be able to… | Code anchor (shipped) |
 |---|---------|--------------------|-----------------------|
 | 8 | [Two-view geometry on rays](08_two_view_geometry_on_rays.md) | recover relative pose from an image pair — essential matrix on bearings, ray triangulation, on-sphere RANSAC — on a real TUM-VI fisheye pair | `ds_msp/mvg/` (`two_view.py`, `ransac.py`) |
-| 9 | Optimizing on the manifold *(chapter pending)* | see why flat pose parameterization is a *correctness* bug, and how an in-house SO(3)/SE(3) LM solver fixes it | `ds_msp/core/` (`lie.py`, `optimize.py`) |
-| 10 | Scalable bundle adjustment *(chapter pending)* | minimize angular reprojection error with a Schur-complement sparse solve | `ds_msp/mvg/bundle.py`, `ds_msp/calib/bundle.py` |
-| 11 | Sphere-sweep stereo depth *(chapter pending)* | get dense depth straight on raw fisheye — no rectification, no pinhole detour | `ds_msp/stereo/sphere_sweep.py` |
-| 12 | Spherical epipolar rectification *(chapter pending)* | the pedagogically-clean depth path; matches sphere-sweep to <1% | `ds_msp/stereo/rectify.py` |
+| 9 | Optimizing on the manifold *(planned, no page yet)* | see why flat pose parameterization is a *correctness* bug, and how an in-house SO(3)/SE(3) LM solver fixes it | `ds_msp/core/` (`lie.py`, `optimize.py`) |
+| 10 | Scalable bundle adjustment *(planned, no page yet)* | minimize angular reprojection error with a Schur-complement sparse solve | `ds_msp/mvg/bundle.py`, `ds_msp/calib/bundle.py` |
+| 11 | Sphere-sweep stereo depth *(planned, no page yet)* | get dense depth straight on raw fisheye — no rectification, no pinhole detour | `ds_msp/stereo/sphere_sweep.py` |
+| 12 | Spherical epipolar rectification *(planned, no page yet)* | the pedagogically-clean depth path; matches sphere-sweep to <1% | `ds_msp/stereo/rectify.py` |
 
 Part II companion: [**Loop closure on fisheye images**](loop_closure_on_fisheye.md) builds a
 deterministic hierarchical binary vocabulary and inverted index on TUM-VI, then verifies
@@ -163,7 +163,7 @@ on runnable, hands-on chapters.
 
 ## How to use it
 
-Read the chapter, run its script, then **change one thing and predict what happens** before
+Read the chapter, run its script, then change one thing and predict what happens before
 you re-run. Try:
 
 - A different `balance`.

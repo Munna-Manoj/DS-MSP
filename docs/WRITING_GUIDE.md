@@ -40,7 +40,7 @@ These are what make this repo's docs distinctive. Keep them everywhere.
 4. **One idea per section.** Descriptive heading, one concept, then move on.
 5. **Lead with the point.** First sentence says what the section is for. Don't warm up.
 6. **No paragraph over ~40 words.** If a point needs more, split it into two short paragraphs,
-   convert it to a bullet list, or move the secondary point into a `///` admonition. Formal
+   convert it to a bullet list, or give the secondary point its own short section. Formal
    derivation pages (e.g. `docs/explain/*_geometry.md`) may run longer where splitting would
    break a proof's logical continuity — tighten the worst offenders there, don't force every
    sentence apart.
@@ -130,8 +130,10 @@ Walls of text don't teach. Use the right device for the job:
 - **Tables** for comparisons and options (models, parameters, trade-offs).
 - **[Mermaid diagrams](https://mermaid.js.org/)** for structure and flow — they render
   natively on GitHub, so prefer them over ASCII art for architecture and pipelines.
-- **Callouts**, sparingly, for the one thing the reader must not miss:
-  > **Note** / > **Warning**.
+- **Plain sentences instead of callouts.** State the one thing the reader must not miss in
+  the text, where it applies. See [No callouts, no emoji](#no-callouts-no-emoji).
+- **Termy blocks** for commands, and the **`studio-steps` viewer** for walkthroughs of the
+  Studio interface. See [Commands and UI walkthroughs](#commands-and-ui-walkthroughs).
 - **Whitespace and headings.** Break long passages; let the page breathe.
 
 A figure or diagram should be *informative*, not decorative — if it doesn't help the reader
@@ -173,24 +175,50 @@ it." Text alone rarely builds the mental model for a plane, a ray, a rotation, o
 manifold — the reader needs to *see* it. This is the 3Blue1Brown standard: geometric intuition
 carried by a picture, not by a paragraph describing one.
 
-### Callouts — use the right one, not just Note/Warning
+### No callouts, no emoji
 
-MkDocs Material ships a full admonition vocabulary (`!!! type` or Typer-style `/// type`);
-this project uses six with fixed meanings — pick the one that matches the *job*, not whichever
-is closest to hand:
+Do not use callout blocks (`///`, `!!!` or `???`) and do not use emojis, in text or headings.
+A callout moves a sentence out of the flow of the page, and a reader skips it. Write the point
+as a plain sentence where it applies.
 
-| Type | Renders as | Use for |
-| :-- | :-- | :-- |
-| `abstract` | 📄 Summary | A **definition** — the one-sentence meaning of a new term, stated precisely, before it's used. |
-| `tip` | 💡 Tip | **Intuition** — the plain-language "why this makes sense" before or alongside the formal statement. |
-| `success` | ✅ Key result | The **one takeaway** to remember from a section, restated outside the flow of prose. |
-| `question` | ❓ Try it | A **predict-then-check** prompt: "what happens if...?" before the reader scrolls to the answer. |
-| `warning` | ⚠️ Common mistake | A specific, real error readers make here — not a generic caution. |
-| `quote` | 💬 Quote | An attributed line from a cited paper/source — never an unattributed aside. |
+- **Bold only a real hazard**: a step that loses data, or gives a wrong result without an
+  error. Do not bold emphasis, new terms or UI labels.
+- A definition, an intuition or a result is a plain sentence at the place it is needed.
+- A collapsible derivation uses a plain HTML `<details>` element with a `<summary>`, not an
+  admonition.
 
-Sparingly — one or two per page, at the moment they earn their interruption, per the existing
-"the one thing the reader must not miss" rule. A page with a callout every three lines has
-stopped using them as callouts.
+### Commands and UI walkthroughs
+
+Show every command in a termy block: a `<div class="termy">` around a fenced `console` block,
+with the command after `$ ` and the real output below it.
+
+````markdown
+<div class="termy">
+
+```console
+$ pip install "ds-msp[ui]"
+$ ds-msp studio --no-browser
+DS-MSP Studio: http://127.0.0.1:8765/?token=...
+Press Ctrl+C to stop.
+```
+
+</div>
+````
+
+Show a walkthrough of the Studio interface in the `studio-tutorial` viewer, one real screenshot
+per step in order, with a one-sentence caption that says what to do or see and names the
+selected option. Screenshots are 1440 x 900 WebP files under `docs/assets/studio/`. From a page
+in `docs/studio-tutorial/`, MkDocs serves the page as `page/`, so the path is `../../assets/`.
+
+````markdown
+<div class="studio-steps" data-autoplay="4000" data-label="Rig calibration in Studio">
+  <figure><img src="../../assets/studio/rig/01-photos-found.webp" alt="Studio finds 5 cameras and 495 photos"><figcaption>In step 1, choose the folder; Studio finds 5 cameras and 495 photos.</figcaption></figure>
+  <figure><img src="../../assets/studio/rig/02-board-size.webp" alt="Board size entered"><figcaption>In step 2, set 5 x 5 squares and 0.192 metres for one square.</figcaption></figure>
+</div>
+````
+
+Quote numbers from the screen and do not put two different statistics side by side as if they
+were one.
 
 ### Formulas get a walkthrough, not just a display block
 
@@ -213,8 +241,8 @@ the model collapses to a pinhole with no valid wide-angle rays at all.
   since a reader dropping in mid-page has no memory of a definition three screens up.
 - **Say what happens at the edges** where that's illuminating (limits, degenerate cases,
   sign flips) — this is usually *where* the intuition lives, not an afterthought.
-- **Use `///details | Full derivation`** (a collapsible block, closed by default) to hold the
-  step-by-step algebra *behind* the walkthrough, not inline with it — Khan Academy's "show me
+- **Put the step-by-step algebra in a `<details>` element** titled "Full derivation" (closed
+  by default), *behind* the walkthrough and not inline with it — Khan Academy's "show me
   the work" pattern. The main flow stays at the intuition/result level; rigor is one click
   away for the reader who wants it, never forced on the one who doesn't.
 
@@ -261,11 +289,11 @@ Run this before committing any doc change:
 - [ ] **Equations are display blocks** (`$$...$$`), one relationship per block — never two or
       more formulas chained into one sentence with inline `$...$`.
 - [ ] **Every equation has a walkthrough** — each symbol named in prose right after it appears;
-      full algebra (if any) lives in a collapsible `///details | Full derivation`, not inline.
+      full algebra (if any) lives in a `<details>` element titled "Full derivation", not inline.
 - [ ] **Intuition precedes formalism** for any new concept — the picture/plain-language "why"
       comes before the equation that formalizes it, not after.
-- [ ] **Callouts use the right type** (abstract/tip/success/question/warning/quote per the
-      table above), sparingly — not just Note/Warning by default.
+- [ ] **No callouts and no emoji.** Bold appears only on a real hazard. Commands are in termy
+      blocks; Studio walkthroughs use the `studio-tutorial` viewer.
 - [ ] **A spatial/geometric concept has a figure**, or the omission is a deliberate call, not
       an oversight.
 - [ ] **Links resolve and assets exist** (`grep` the anchors; check the image paths).

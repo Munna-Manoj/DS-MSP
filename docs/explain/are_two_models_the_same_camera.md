@@ -1,9 +1,7 @@
 # Are two different camera models the *same camera*?
 
-/// tip | Run alongside this
 `pip install -e .[calib]` then `bash scripts/download_datasets.sh tumvi`, then
 `python examples/05_model_equivalence.py`. Read this, then read the printed numbers.
-///
 
 In the [capstone](../learn/capstone_calibrating_a_real_camera.md) we calibrated the *same*
 <abbr title="Technical University of Munich Visual-Inertial">TUM-VI</abbr> lens two ways and
@@ -169,11 +167,9 @@ At 45°, the models are still sub-0.02 px apart. Out to ~75° they agree to
 **better than 0.03 px** — an order of magnitude tighter than the ~0.08 px calibration
 residual itself.
 
-/// note
 Today's multi-scale AprilGrid detection recovers far more of the periphery than when this
 comparison was first measured, which is why the agreement now extends further out than it
 once did.
-///
 
 In that region the two models are, for any practical purpose, the identical map.
 
@@ -214,10 +210,8 @@ construction:
 The 0.5 px gap at 90° isn't two models disagreeing about a measured fact — it's two models
 *guessing* about the sliver of the field neither one ever saw.
 
-/// tip | The capstone's recurring lesson, made quantitative
 A calibration is trustworthy only inside its data. Better peripheral detection directly
 shrinks how much of the field is left to guess about.
-///
 
 ## Verdict
 
@@ -231,7 +225,7 @@ shrinks how much of the field is left to guess about.
   residual. The differing parameter vectors are just two coordinate systems for one set of
   optics.
 
-**The takeaway that generalizes:** never compare cameras by their parameters — `fx`, `ξ`,
+Do not compare cameras by their parameters — `fx`, `ξ`,
 the `k`'s mean different things in different models.
 
 Compare them by **behavior** instead: the `r(θ)` curve, or directly the reprojection error
@@ -247,8 +241,7 @@ as their data reached, and no farther.
 3. Re-run the capstone with `--stride 2` so more wide-angle corners are included, then redo
    this comparison. Does the agreement extend to larger θ as the data reaches further out?
 
-**Next:** if two models can describe the same camera, *which one should you actually pick?*
-That's a measurable question — see
+**Next:** if two models can describe the same camera, choosing one is a measurable question. See
 [Is this model right for my lens?](choosing_a_camera_model.md) and the worked
 [EUCM⁺ vs DS⁺ vs KB case study (historical)](case_study_eucmplus_dsplus_kb.md).
 

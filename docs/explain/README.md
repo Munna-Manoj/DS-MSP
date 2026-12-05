@@ -31,11 +31,9 @@ a specific question about *why* the library behaves the way it does.
   half-space validity test, plus the explicit valid parameter domain (`α ∈ [0,1]`,
   `ξ ∈ [-1,1]`) the optimizer enforces.
 
-/// note | What doesn't live here
 Anything with a runnable script and a "you'll be able to…" outcome belongs in
 [Learn](../learn/README.md) instead — that's the [Diátaxis](https://diataxis.fr/) line this
 project holds.
 
 If a page here starts accumulating "Try it yourself" steps that teach a new skill, rather than
 deepen a conceptual answer, it should move there.
-///
