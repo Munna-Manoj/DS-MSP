@@ -112,7 +112,7 @@ DS-MSP rig evaluation  --  one_camera
 
 RESULT: PROCEED   (0 cameras besides the reference: 0 ok, 0 to check, 0 to fix)
 
-Where each camera is, relative to camera 0 (lengths in board units, angles in deg)
+Where each camera is, relative to camera 0 (lengths in mm, angles in deg)
 cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
   0  ref              0       0       0       0    0.0 |               | 0.31
   +-pos, +-rot: 1-sigma of the pose from this capture (precision).

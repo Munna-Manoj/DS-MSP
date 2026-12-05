@@ -106,18 +106,18 @@ DS-MSP rig evaluation  --  rig_demo
 
 RESULT: PROCEED   (4 cameras besides the reference: 4 ok, 0 to check, 0 to fix)
 
-Where each camera is, relative to camera 0 (lengths in board units, angles in deg)
+Where each camera is, relative to camera 0 (lengths in mm, angles in deg)
 cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
   0  ref              0       0       0       0    0.0 |               | 0.05
-  1  ok               1      -0      -0       1   15.0 |    0.0  0.030 | 0.04
-  2  ok               2       0      -0       2   30.0 |    0.0  0.040 | 0.04
-  3  ok              -1      -0      -0       1   15.0 |    0.0  0.036 | 0.04
-  4  ok              -2      -0      -1       2   30.0 |    0.0  0.046 | 0.04
+  1  ok             992      -0    -163    1005   15.0 |    0.5  0.030 | 0.04
+  2  ok            1908       0    -496    1971   30.0 |    0.8  0.040 | 0.04
+  3  ok            -992      -0    -161    1005   15.0 |    0.9  0.036 | 0.04
+  4  ok           -1934      -0    -509    2000   30.0 |    1.1  0.046 | 0.04
   +-pos, +-rot: 1-sigma of the pose from this capture (precision).
 
 Accuracy
   fit to the images:  median 0.04 px, 95% 0.11 px over all cameras
-  precision (1-sigma): position 0.0-0.0 board units, rotation 0.030-0.046 deg (loosest: camera 4)
+  precision (1-sigma): position 0.5-1.1 mm, rotation 0.030-0.046 deg (loosest: camera 4)
   repeatability: not checked (name a second capture in validate_config)
   against independent truth: not supplied
 
