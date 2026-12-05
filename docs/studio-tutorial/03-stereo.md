@@ -1,0 +1,152 @@
+# Calibrate a stereo pair
+
+Get the lens values of two cameras and where one camera sits from the other. About two minutes.
+
+You need:
+
+- Two folders of board photos, `Cam_001` and `Cam_002`, inside one parent folder.
+- Photos taken at the same moment carry the same file name in both folders.
+- The size of one printed square, measured with a ruler.
+
+The screenshots use the sample pair: 99 photos per camera of a 5 x 5 ChArUco board with 0.192 m squares.
+
+## Step 1: Open New calibration
+
+Start Studio as in [Calibrate one camera](02-one-camera.md), then click **New calibration**.
+
+![The New calibration tab in the top bar](../assets/studio/guide/stereo/01-new-calibration.webp){ .shot }
+
+## Step 2: Choose My photos
+
+![The My photos card on the New calibration page](../assets/studio/guide/stereo/02-my-photos.webp){ .shot }
+
+## Step 3: Pick the photo folder
+
+Click **Choose the photo folder**, paste the folder path <span class="mk">1</span>, press **Go**, then click **Use this folder** <span class="mk">2</span>.
+
+![The folder dialog listing the camera folders, with the Use this folder button](../assets/studio/guide/stereo/03-use-this-folder.webp){ .shot }
+
+Check that Studio says **Found 2 cameras and 198 photos** <span class="mk">1</span>, then click **Next: Board** <span class="mk">2</span>.
+
+![Found 2 cameras and 198 photos, and the Next: Board button](../assets/studio/guide/stereo/04-photos-found.webp){ .shot }
+
+## Step 4: Describe the board
+
+Click **Find the board in my photos**. Check the square count <span class="mk">1</span>, then type the size of one square and pick the unit <span class="mk">2</span>.
+
+![5 squares across and down, square size 0.192 metres](../assets/studio/guide/stereo/05-board-size.webp){ .shot }
+
+Studio looks for the board in sample photos of each camera. It says **The board was found in 7 of 8 sample photos**. Both cameras show **16 of 16 corners found**.
+
+![The board found in 7 of 8 sample photos, 16 of 16 corners in both cameras](../assets/studio/guide/stereo/06-board-check.webp){ .shot }
+
+Click **Next: Lenses**.
+
+## Step 5: Measure the lenses
+
+Click **Measure my lenses**.
+
+![The Measure my lenses button](../assets/studio/guide/stereo/07-measure-lenses.webp){ .shot }
+
+Check that Studio says **Measured 2 of 2 lenses**. Both stay on **Standard lens**.
+
+![Measured 2 of 2 lenses, the camera types set to Standard lens](../assets/studio/guide/stereo/08-lenses-measured.webp){ .shot }
+
+Click **Next** three times to skip the doubtful-results and settings steps. Their defaults suit a first calibration.
+
+## Step 6: Name it and start
+
+Type a name <span class="mk">1</span> and click **Start calibration** <span class="mk">2</span>.
+
+![The name stereo_demo and the Start calibration button](../assets/studio/guide/stereo/09-name-and-start.webp){ .shot }
+
+## Step 7: Open the result
+
+The job page shows progress. When it ends, check that Studio says **Proceed: every check passed** <span class="mk">2</span>, then click **Open the result** <span class="mk">1</span>.
+
+![Proceed: every check passed, and the Open the result button](../assets/studio/guide/stereo/10-job-done.webp){ .shot }
+
+## Step 8: Read the verdict
+
+Check that Studio says **Your stereo pair is calibrated**: 2 of 2 cameras ready, typical error 0.04 px, 95% under 0.10 px.
+
+![Your stereo pair is calibrated, 2 of 2 cameras ready, typical error 0.04 px, 95% under 0.10 px](../assets/studio/guide/stereo/11-result-verdict.webp){ .shot }
+
+## Step 9: Look at the pair in 3D
+
+Open the tab **The rig in 3D**. The sentence at <span class="mk">2</span> gives the distance and turn between the cameras: **cam01 is 700 mm from cam00, turned 0.01°**. The 3D view <span class="mk">1</span> shows both cameras and the board.
+
+![The rig in 3D tab with the 3D view and the distance sentence marked](../assets/studio/guide/stereo/12-rig-3d.webp){ .shot }
+
+## Step 10: Check how well the cameras agree
+
+Open **All the numbers**. The table lists the one pair: **cam00 and cam01**, at least ±0.011° and ±0.0002 in position (square-size units).
+
+![How well cameras agree table with the weakest pair marked](../assets/studio/guide/stereo/13-camera-links.webp){ .shot }
+
+The result folder holds the lens values and camera positions in `calibrated_cameras_data.yml`, one lens file per camera in `lensinfo/`, and `calib_param.yml`, the settings Studio used.
+
+## The same stereo pair from a terminal
+
+Run the saved settings without the browser. Here `save_path` is pointed at a separate folder so the Studio result stays as it is:
+
+<div class="termy">
+
+```console
+$ ds-msp-calibrate-rig --config stereo_demo/calib_param.yml --set save_path=/tmp/calibration/stereo_cli/
+[front-end] calibrated 2 cameras
+[groups] 1 group(s): [[0, 1]]
+  BA: rms 0.0700px iters=3 intr=fixed sparse kernel=huber
+  BA: rms 0.0556px iters=5 intr=fixed sparse kernel=huber
+  BA: rms 0.0554px iters=1 intr=free sparse kernel=cauchy
+=== calib_param.yml: 2 cameras, 1 board(s), 2 calibrated ===
+per-camera model: {0: 'radtan', 1: 'radtan'}
+
+DS-MSP rig evaluation  --  stereo_demo
+
+RESULT: PROCEED   (1 cameras besides the reference: 1 ok, 0 to check, 0 to fix)
+
+Where each camera is, relative to camera 0 (lengths in board units, angles in deg)
+cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
+  0  ref              0       0       0       0    0.0 |               | 0.04
+  1  ok               1      -0      -0       1    0.0 |    0.0  0.011 | 0.04
+  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
+
+Accuracy
+  fit to the images:  median 0.04 px, 95% 0.10 px over all cameras
+  precision (1-sigma): position 0.0-0.0 board units, rotation 0.011-0.011 deg (loosest: camera 1)
+  repeatability: not checked (name a second capture in validate_config)
+  against independent truth: not supplied
+
+What to do
+  nothing: the calibration can be used as it is
+
+Full details: calibration_report.txt
+
+interactive report: /tmp/calibration/stereo_cli/report.html  (open in any browser, no server needed)
+report saved: /tmp/calibration/stereo_cli/calibration_report.txt  +  /tmp/calibration/stereo_cli/calibration_report.json  +  /tmp/calibration/stereo_cli/evaluation.txt
+run manifest: /tmp/calibration/stereo_cli/calibration_manifest.json
+view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/stereo_cli"
+```
+
+</div>
+
+The same typical error as Studio's result page: median 0.04 px.
+
+## Recap
+
+| Step | Click (or command) | You should see |
+|---|---|---|
+| 1 | **New calibration** | The setup page |
+| 2 | **My photos** | Six setup steps |
+| 3 | **Choose the photo folder**, **Use this folder** | Found 2 cameras and 198 photos |
+| 4 | **Find the board in my photos**, type the square size | 7 of 8 sample photos, 16 of 16 corners |
+| 5 | **Measure my lenses** | Measured 2 of 2 lenses |
+| 6 | **Start calibration** | Name stereo_demo |
+| 7 | **Open the result** | Proceed: every check passed |
+| 8 | | Your stereo pair is calibrated, 0.04 px |
+| 9 | **The rig in 3D** | cam01 is 700 mm from cam00 |
+| 10 | **All the numbers** | cam00 and cam01, at least ±0.011° |
+| terminal | `ds-msp-calibrate-rig --config stereo_demo/calib_param.yml` | RESULT: PROCEED |
+
+Next: [Calibrate a rig](04-rig.md).

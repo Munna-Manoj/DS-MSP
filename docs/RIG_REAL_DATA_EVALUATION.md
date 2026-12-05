@@ -69,9 +69,7 @@ fisheye.
 | Seq05 non-overlapping | 0.333 px | 0.333 px | 0.137° | 0.94 mm |
 | Stereo fisheye | 0.310 px | 0.270 px | 0.009° | 0.04 mm |
 
-/// success | Key result
 On all seven rigs, DS-MSP's extrinsics agree with MC-Calib's to within 0.15° and 1.6 mm per camera pair. Its held-out reprojection error matches or beats MC-Calib's.
-///
 
 Three end-to-end runs per sequence on a pre-release build gave the same extrinsics to within 2×10⁻¹⁰° and 2×10⁻⁹ mm, and four of the seven sequences were bit-identical. 0.19.0 matches that build to within 10⁻⁴°.
 
@@ -91,9 +89,7 @@ The tools agree to 0.03°, about a tenth of DS-MSP's reported 1σ. That 1σ is 5
 Seq00's (0.046°), so 35 frames per camera cannot verify sub-0.1° accuracy on this rig. Two runs per fold
 gave identical results.
 
-/// tip | Capture more frames
 More frames and more board tilts shrink the 1σ. Check it in `calibration_acceptance.json` before trusting the extrinsics.
-///
 
 ## Result 3: triangulated boards against the printed geometry
 
@@ -141,9 +137,7 @@ Three results stand out:
 2. **UCM is the exception on narrow pinhole lenses.** It cannot represent their distortion, and the extrinsics absorb the misfit: 1.42° on Seq03 and 0.96° on Seq04. DS-MSP does **not** warn about this yet.
 3. **dsplus and ocam do not define a camera orientation.** Their extra intrinsic terms (sensor tilt for dsplus, the affine stretch for ocam) can trade off against camera rotation: tilt against rotation about x and y ([ADR-0027](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0027-dsplus-experimental.md)), the affine against roll ([ADR-0028](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0028-ocam-rig-roll.md)). The rays stay correct: held-out reprojection and triangulation match MC-Calib in these runs. This result is why both models were later removed ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
 
-/// note | Lesson
 A low reprojection error does not show that a model determines the rig. For a rig, use the simplest model that represents the lens (kb for fisheye, radtan for pinhole).
-///
 
 ## Result 5: are the reported uncertainties honest?
 

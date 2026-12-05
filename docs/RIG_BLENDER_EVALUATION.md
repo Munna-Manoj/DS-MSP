@@ -4,38 +4,34 @@ Every row below is produced by writing a real MC-Calib-compatible `calib_param.y
 `Blender_Images/configs/`) and running it through `ds-msp-calibrate-rig --config <file>` — no
 in-process shortcuts.
 
-/// warning | Historical record — DS⁺ has since been removed
-The from-scratch rows below used the DS⁺ (`dsplus`) model, which DS-MSP no longer ships
-([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)). They are kept as the measured record. They cannot be reproduced with the
-current release. A full-pose rerun of Scenario 1 found DS⁺ from scratch metres off over the ROI,
-while Double Sphere and KB from scratch were within 2 mm p95.
-///
+DS⁺ was removed from DS-MSP in [ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md), so every `dsplus` and `dsplus_seeded` row on this page is a historical record and cannot be reproduced: `model_class("dsplus")` now raises `KeyError`, and a config naming `dsplus` fails with that message. Only the `given` rows (RadTan, intrinsics fixed) still correspond to a runnable configuration.
 
-/// note
+A full-pose rerun of Scenario 1 found DS⁺ from scratch metres off over the ROI, while Double
+Sphere and KB from scratch were within 2 mm p95.
+
 `Blender_Images` is [MC-Calib](https://github.com/rameau-fr/MC-Calib)'s Blender ground-truth
 dataset (about 1 GB) and isn't bundled with this repo, so reproducing these numbers needs it
 fetched separately. For the counterpart that drives the same scenarios in-process instead of
 through configs, see [Rig evaluation table](RIG_EVALUATION_TABLE.md).
-///
 
 Each scenario runs in three modes:
 
 - **`given`** — the default *given* **intrinsics**, held fixed with no optimization
   (`camera_models: radtan`, `cam_params_path` set, `fix_intrinsic: true`). Extrinsics-only.
-- **`dsplus`** — calibrated from scratch with DS+ (`camera_models: dsplus`,
-  `cam_params_path: None`, `fix_intrinsic: false`). Intrinsics and **extrinsics** estimated
-  jointly, with no prior intrinsics at all.
-- **`dsplus_seeded`** — DS+ again, but seeded from the same given intrinsics
-  (`cam_params_path` set, `fix_intrinsic: false`). `convert()` seeds DS+ from the original
-  lens, then intrinsics and extrinsics are refined jointly from that seed.
+- **`dsplus`** (historical) — calibrated from scratch with DS+, intrinsics and **extrinsics**
+  estimated jointly with no prior intrinsics. The original config set the camera model to
+  `dsplus`, `cam_params_path` to `None` and `fix_intrinsic: false`. That model name is no
+  longer accepted.
+- **`dsplus_seeded`** (historical) — DS+ again, seeded from the same given intrinsics
+  (`cam_params_path` set, `fix_intrinsic: false`). `convert()` seeded DS+ from the original
+  lens, then intrinsics and extrinsics were refined jointly from that seed.
 
-Both `dsplus` and `dsplus_seeded` reuse the pre-detected 2D keypoints (`keypoints_path`), so
-only the rig reconstruction and bundle-adjustment math is exercised — not the corner detector.
+Both historical modes reused the pre-detected 2D keypoints (`keypoints_path`), so only the rig
+reconstruction and bundle-adjustment math was exercised, not the corner detector.
 
-/// warning | DS+ is experimental
-The DS+ modes are an experiment, not a production recipe. DS+ tilt can absorb camera rotation,
-so its rig extrinsics are not determined ([ADR-0027](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0027-dsplus-experimental.md)).
-///
+DS+ tilt can absorb camera rotation, so its rig extrinsics are not determined
+([ADR-0027](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0027-dsplus-experimental.md),
+[ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
 
 These historical tables predate the full-pose evaluator. Two legacy diagnostics recur:
 
@@ -75,7 +71,7 @@ That matches the Scenario_1 `given` row below: 0.085 px per-camera <abbr title="
 
 ### Full-pose Stage-1 rerun (Scenario 1)
 
-On 2026-09-23 the `given` and from-scratch `dsplus` cases were rerun from the official raw Blender
+On 2026-09-23 the `given` and from-scratch DS+ cases were rerun from the official raw Blender
 images with the packaged full-pose evaluator and a metric ROI spanning `[-2,-1,1]` to
 `[2,1,10]` metres (150 grid points, pair 0→1). This also corrected a convention ambiguity hidden
 by baseline length: Blender
@@ -103,6 +99,8 @@ versioned evaluator.
 
 ## Summary (one row per scenario × mode)
 
+The `dsplus` and `dsplus_seeded` rows are historical measurements from the removed DS+ model.
+
 | dataset | ncam | mode | model | fix | max rms px | mean rms px | worst base%GT | max foc%GT | median foc%GT |
 |---|---|---|---|---|---|---|---|---|---|
 | Scenario_1 | 2 | given | radtan | true | 0.085 | 0.085 | 0.012 | 4.102 | 2.340 |
@@ -122,6 +120,8 @@ versioned evaluator.
 | Scenario_5 | 4 | dsplus_seeded | dsplus | false | 0.706 | 0.413 | 0.004 | 0.595 | 0.592 |
 
 ## Per-camera detail
+
+The `dsplus` and `dsplus_seeded` rows are historical, as above.
 
 | dataset | mode | cam | model | rms px | base%GT | foc%GT |
 |---|---|---|---|---|---|---|
@@ -183,9 +183,9 @@ versioned evaluator.
 | Scenario_5 | dsplus_seeded | 2 | dsplus | 0.094 | 0.004 | 0.590 |
 | Scenario_5 | dsplus_seeded | 3 | dsplus | 0.150 | 0.002 | 0.587 |
 
-## Reference parity — DS-MSP[dsplus] vs MC-Calib's own published reprojection
+## Reference parity — DS-MSP[dsplus] vs MC-Calib's own published reprojection (historical)
 
-Same 2D corners for both. `MC rms`/`MC med` come from each scenario's shipped
+These rows were measured with the removed DS+ model. Same 2D corners for both. `MC rms`/`MC med` come from each scenario's shipped
 `Results/reprojection_error_data.yml`.
 
 Our per-camera RMS matches MC-Calib's — including the cameras whose RMS is inflated by a few
@@ -213,13 +213,14 @@ outlier corners (low median, high RMS) present in the shared detections.
 | Scenario_5 | 2 | 0.094 | 0.097 | 0.97× | 0.036 |
 | Scenario_5 | 3 | 0.150 | 0.150 | 1.00× | 0.035 |
 
-## Extrinsics: original intrinsics held fixed vs DS+ seeded and optimized
+## Extrinsics: original intrinsics held fixed vs DS+ seeded and optimized (historical)
 
 Both `given` and `dsplus_seeded` start from the same authors' original intrinsics.
 
 - **`given`** holds them fixed (`radtan`, `fix_intrinsic: true`) and solves extrinsics only.
-- **`dsplus_seeded`** selects DS+ with `fix_intrinsic: false`. `convert()` seeds DS+ from that
-  original lens, then the bundle adjustment refines intrinsics *and* extrinsics jointly.
+- **`dsplus_seeded`** (historical) selected DS+ with `fix_intrinsic: false`. `convert()` seeded
+  DS+ from that original lens, then the bundle adjustment refined intrinsics *and* extrinsics
+  jointly.
 
 `base%GT` is the worst inter-camera baseline-**length** error — lower is better, but it does not
 measure rotation or translation direction.
@@ -235,10 +236,8 @@ measure rotation or translation direction.
 Worst baseline-length error vs ground truth: **0.131%** with the original intrinsics held
 fixed, **0.156%** with DS+ seeded and optimized.
 
-/// tip
 Both stay far below the legacy 1% baseline-length bar. This comparison does not establish equal
 full-pose or task-space accuracy; use the Stage-1 results above for that conclusion.
-///
 
 ## On the `foc%GT` ≈ 4% rows (an observability limit, not an error)
 
@@ -248,18 +247,15 @@ That is not a DS-MSP deficiency. On exactly those cameras, the scenario's own pr
 calibration — the intrinsics `given` mode holds fixed — already deviates from ground truth by
 up to 4.11%.
 
-Those camera views simply don't constrain the focal, a known property of these Blender camera
+Those camera views do not constrain the focal, a known property of these Blender camera
 placements. The focal is inherently unrecoverable from that view, regardless of solver.
 
 The decisive check: DS+ calibrated from scratch lands at the same ~4% gap as the given
 MC-Calib intrinsics. Per-camera `foc%GT` agrees to within 0.1% between modes — DS+ is exactly
 as close to ground truth as the established MC-Calib reference.
 
-/// tip
 Where the focal *is* observable, every camera recovers it to under 0.7% of ground truth.
-///
 
-/// note | Scope of these historical results
 **Worst baseline-length error vs ground truth:** 0.156% (legacy threshold <1%).
 **Worst training reprojection RMS:** 0.706 px (legacy threshold <1 px).
 
@@ -268,4 +264,3 @@ That does **not** establish full extrinsic accuracy. A current run must also rep
 rotation, camera-center vector/direction, and exact task-space displacement over a declared ROI.
 
 All three modes agree to within 0.001 px mean RMS.
-///

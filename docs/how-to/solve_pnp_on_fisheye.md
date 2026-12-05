@@ -67,7 +67,6 @@ translation error: 0.00e+00 m
 All 40 points are model-valid, and the recovered pose matches ground truth to
 the float64 round-off floor.
 
-/// note | Why is the error vanishingly small, not exactly zero?
 `cv2.SOLVEPNP_ITERATIVE` is an iterative Levenberg-Marquardt refine, not a closed-form solve.
 Here the data is noiseless and the model exactly invertible, so it converges essentially to
 machine round-off rather than stopping early. The example normalizes display-only noise below
@@ -75,7 +74,6 @@ machine round-off rather than stopping early. The example normalizes display-onl
 
 On real detections with pixel noise, expect a sub-pixel reprojection RMS instead — this
 measurement is a correctness check, not a noise-robustness one.
-///
 
 ### Functional wrapper: `ds_cv.solvePnP`
 
@@ -131,7 +129,6 @@ over all valid bearings and accepted only if support does not fall and the trunc
 bearing score does not increase. The design rationale is recorded in
 [ADR-0021](../process/architecture/decisions/ADR-0021-bearing-gnc-tls-pnp.md).
 
-/// note | Relation to a von Mises–Fisher bearing model
 The unweighted base residual is squared chordal distance between observed and predicted unit rays.
 With one fixed concentration, that is exactly an affine rescaling of the negative log likelihood
 under an isotropic von Mises–Fisher distribution on the sphere.
@@ -141,7 +138,6 @@ derived from `CameraModel.project_jacobian`. That makes the threshold truthful i
 but it is no longer one fixed-concentration isotropic vMF likelihood. GNC-TLS supplies the
 gross-outlier model by truncating and graduating this whitened inlier cost. None of these
 interpretations makes the nonlinear pose solve globally certifiable.
-///
 
 ## Contrast: pinhole PnP on the same points
 
@@ -175,30 +171,22 @@ Three symptoms account for nearly every PnP failure on fisheye data:
 
 The solver drops any pixel that unprojects to an invalid ray before it solves.
 
-/// note | This page's scene is forward-only — the wide-FOV case is handled too
 This how-to's synthetic scene keeps every point in the forward hemisphere (`z > 0`), so it
 uses the classic normalized-plane solve. When valid correspondences extend past 90°,
 `solve_pnp` keeps them: a **non-coplanar** target uses the bearing DLT from ADR-0018, while a
 **coplanar** board uses the bearing homography from ADR-0019.
-///
 
 `solve_pnp_robust` returns failure below its minimum usable set (4 coplanar, 6 non-coplanar).
 The clean and compatibility APIs may instead use their legacy normalized-plane solve when at least
 four forward correspondences remain; otherwise they also return failure.
 
-## Next steps
+## Related
 
 - **Two views instead of one** — to recover the *relative* pose between two fisheye cameras
   from matched points (no known 3D), the ray-based cousin of this recipe is
   [Two-view geometry on rays](../learn/08_two_view_geometry_on_rays.md).
 - **The geometry behind the filter** — the real (tilted half-space, not `z > 0`) validity
   boundary and how far it reaches: [Projection validity and FOV](../explain/projection_validity_and_fov.md).
-
-**Recap:** on fisheye data, unproject pixels to rays, then solve PnP — on the normalized plane
-for the forward-hemisphere case (this page's scene), or directly on bearing vectors for
-peripheral data (ADR-0018 for non-coplanar targets, ADR-0019 for coplanar boards).
-`cam.solve_pnp` does all of this and
-recovers pose to the float64 round-off floor (displayed as zero on this synthetic scene).
 
 ---
 

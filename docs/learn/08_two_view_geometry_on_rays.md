@@ -88,11 +88,9 @@ the project/unproject round-trip itself isn't a perfect bijection.
 That is the entire workflow. The rest of this chapter walks each piece, makes it survive real
 data, and replaces `0.00e+00` with the honest numbers a real fisheye stream gives you.
 
-/// tip | Why only a translation direction?
 Two views can't tell a small scene nearby from a big scene far away — both look identical. So
 `t` comes back **unit-length**; its scale is unobservable from two views. `recover_pose` fixes
 the *sign* of `t` by cheirality (§4).
-///
 
 ---
 
@@ -156,11 +154,9 @@ the rays satisfy `f2ᵀ E f1 = 0` exactly.
 `essential_from_rays` needs **at least 8** correspondences; fewer raises `ValueError`. It also
 takes an optional `normalize=True` for spherical pre-conditioning.
 
-/// note | When normalization helps
 `normalize=True` helps on noisy, narrow-baseline rays, and changes nothing in the noise-free
 limit. You don't call it directly in this chapter; the real-data re-fit in
 [`examples/11_two_view_pose_tumvi.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/11_two_view_pose_tumvi.py) uses it.
-///
 
 ---
 
@@ -200,8 +196,7 @@ graph TD
     style OUT fill:#ccffcc
 ```
 
-/// warning | The >180° callback (Chapter 3)
-"In front" means **positive depth along the bearing ray** — the scale `λ > 0` in
+**The >180° callback (Chapter 3).** "In front" means **positive depth along the bearing ray** — the scale `λ > 0` in
 `triangulate_rays` — **not** `z > 0`. A ray past 90° off-axis has a negative `z` and still
 observes a point the lens genuinely sees.
 
@@ -210,7 +205,6 @@ wrong one of the four poses.
 [Chapter 3](03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0) made this
 point for the *validity* mask (the `z > -w₂·d₁` half-space, valid out to ~227°); cheirality is
 the same point, one stage later.
-///
 
 ### Proving it on a real fisheye camera
 
@@ -319,13 +313,11 @@ The thresholds asserted in `tests/mvg/test_ransac.py` are rotation `< 0.5°`, tr
   <figcaption>Per-correspondence angular Sampson residual against the RANSAC consensus, sorted ascending. Blue: the 92 inliers, all below the 0.005 rad threshold. Red: the 28 corrupted matches, reaching ~1.8 rad. The naïve eight-point on all 120 contaminated rays gives 26.78° rotation error; RANSAC recovers 0.107°. From `ds_msp.mvg.ransac_relative_pose`.</figcaption>
 </figure>
 
-/// note | Watch this as outliers rise
 RANSAC's iteration budget tracks the inlier ratio: the fraction of random 8-samples that land
 *all* inliers drops fast as outliers rise. Push exercise 2's outlier fraction up to see it.
 
 At very low inlier ratios the default `max_iters=1000` may never draw a clean 8-sample, and
 recall collapses. Raising `max_iters` buys back some headroom.
-///
 
 ---
 
@@ -357,7 +349,6 @@ RANSAC relative pose (20 inliers / 22 = 90.9%):
 
 </div>
 
-/// note | End-to-end on real fisheye
 The pipeline runs on a real TUM-VI fisheye stream. Only 22 KLT matches survive this particular
 4-frame gap (low-texture frames; try `--start 700` for ~80).
 
@@ -366,10 +357,8 @@ RANSAC keeps **20 of 22** (90.9% inliers) with a median angular residual of **~0
 KLT corners on a real fisheye carry real subpixel noise. The pipeline still recovers one
 consistent pose from noisy, real measurements — that consistency, not machine-precision
 agreement, is the point on real data.
-///
 
-/// warning | Demonstration, not a guarantee
-The deterministic correctness claim is the synthetic round-trip in §4 (`< 1e-3°`, asserted in
+**Demonstration, not a guarantee.** The deterministic correctness claim is the synthetic round-trip in §4 (`< 1e-3°`, asserted in
 CI). On real data the translation *direction* check against the mocap baseline is only coarse.
 
 The recovered `t` lives in the camera frame, the mocap baseline in the world/body frame, and
@@ -379,13 +368,10 @@ as pose error.
 With no extrinsic correction applied, this raw angle mixes the real recovered motion with an
 arbitrary frame offset. It isn't meant to look small — it's a placeholder for the
 *frame-aligned* check Chapter 9 builds toward, which is where a genuinely tight number belongs.
-///
 
-/// note | A different model, same code
 The camera printed as `KannalaBrandtModel`, not Double Sphere — that's the model TUM-VI ships
 in its calibration file. The two-view code didn't care: it only ever saw rays. That's §2's
 model-agnostic claim, demonstrated on a different model than §4 used.
-///
 
 ---
 
@@ -408,16 +394,7 @@ it affects the pose estimate:
    baseline) and `--gap 12` (large baseline, fewer surviving tracks). Which gives the lower
    Sampson residual, and why is the tiny-baseline case noisier even with more matches?
 
-## Recap and next step
-
-You recovered relative pose from bearing rays with `recover_pose`, and proved it exact on a
-synthetic Double Sphere scene (**~1e-6°**, CI-asserted `< 1e-3°`).
-
-You made it robust with `ransac_relative_pose` (**0.107°** under 30% outliers).
-
-You then ran the whole thing on a real TUM-VI fisheye pair (**~90.9% inliers, ~1.1° residual**).
-That's an order of magnitude looser than the synthetic exercises, because real KLT corners carry
-real subpixel noise.
+## Refining the pose
 
 The pose here is a closed-form two-view estimate. The next step is to **refine** it.
 `refine_two_view` runs iterative Levenberg–Marquardt on the rotation–translation manifold
@@ -425,5 +402,5 @@ The pose here is a closed-form two-view estimate. The next step is to **refine**
 one-shot estimate reaches.
 
 That closed-form pose becomes the seed, and the same machinery extends to chains of poses and
-points — full bundle adjustment. That's **Chapter 9 — manifold optimization**
+points — full bundle adjustment. That is the planned Chapter 9 on manifold optimization, which has no page yet
 (`ds_msp.mvg.refine_two_view`).

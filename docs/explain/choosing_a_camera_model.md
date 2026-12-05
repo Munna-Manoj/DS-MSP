@@ -87,7 +87,6 @@ BENIGN   lens (~170°):     eucm 0.24 px    ds 0.28 px
 a tuning problem. Both sphere models hit that wall on the demanding lens (6.6 and 15.7 px); on
 the benign lens both stay within 0.3 px of KB.
 
-/// tip
 **The subtlety that bites everyone — measure capacity over *your* FOV.** On real calibration
 corners, which mostly land in the inner field (TUM-VI corners: median 35°, 88% within 55°), the
 models are much closer than these numbers suggest.
@@ -95,7 +94,6 @@ models are much closer than these numbers suggest.
 The differences above are measured over the *full* FOV. So diagnostic A must sample the field
 **your task actually uses** (`convert`'s `max_fov_deg`). A model can be "enough" for
 calibration and still wrong for full-frame undistortion.
-///
 
 ---
 
@@ -164,12 +162,10 @@ Neither second parameter is redundant. Double Sphere's α keeps about half its s
 the span of ξ. EUCM's β keeps 9–11%: a real contribution, but it overlaps strongly with α, which
 is why EUCM's conditioning (B) is one to two orders of magnitude worse than Double Sphere's.
 
-/// note
 A poorly-designed extra parameter shows up here as <1% residual, collinear with what the
 model already has. The [EUCM⁺ case study](case_study_eucmplus_dsplus_kb.md) is a real, measured
 example of exactly that failure mode — and why it led to EUCM⁺ being dropped from the shipped
 library.
-///
 
 **This is how you tell a well-designed extension from a padded one, before you ever fit real
 data.**
@@ -233,12 +229,10 @@ round-trip all ≈ 6e-14 px or better (machine-precision class)
 
 </div>
 
-/// note
 **Correction worth internalizing:** KB's Newton converges to *machine precision* (≈6e-14), so
 "iterative" does **not** mean "approximate" — it means *variable-latency and occasionally
 non-convergent*, which is the real reason to prefer a closed form on a GPU or in an autodiff
 graph, not accuracy.
-///
 
 ---
 

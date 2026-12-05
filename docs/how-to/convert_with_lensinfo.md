@@ -89,12 +89,10 @@ It adds 10 QR codes (8 data, 2 parity) in a row above and below the picture; one
 code in each half is rebuilt. Set `lensinfo_png_qr: true` in `calib_config.yml` to have
 `ds-msp-calibrate` write the QR version directly.
 
-/// warning
 Only the QR version survives a screenshot. It was tested at 0.35x to 2x of its saved size,
 resized with area or linear filtering, as PNG and as JPEG down to quality 40, with OpenCV 4.7
 and 5.0 (the range DS-MSP supports). A rotated photo of a screen does not decode. Copy the file
 itself when you can.
-///
 
 ## In DS-MSP Studio
 

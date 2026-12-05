@@ -2,10 +2,8 @@
 
 Per-view PnP on a synthetic camera, median over 60 views, with a controlled fraction of corners corrupted by a 50 px gross shift.
 
-/// note
 Measured at the **per-view pose** level, before any downstream bundle adjustment —
 so the front-end's own robustness is the whole story, not masked by an outer optimizer.
-///
 
 * **L2** — `solvePnP` over all corners, no robustness (naive baseline).
 * **reject** — bearing DLT/homography RANSAC + inlier refine (hard-rejection comparator;
@@ -34,9 +32,7 @@ wrote docs/RIG_OUTLIER_BENCHMARK.md
 
 </div>
 
-/// tip
 The `reject`/`reweight` columns reproduce bit-for-bit run to run. The naive `L2` blow-up values are the ill-conditioned regime itself: unweighted L2 recovery can land in very different wrong basins once outliers dominate.
-///
 
 ## Studentized leverage — the self-masking outlier a residual kernel cannot see
 

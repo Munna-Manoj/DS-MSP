@@ -177,13 +177,11 @@ sphere -> pinhole  -> sphere: max residual = 1.61e-13 px   (front hemisphere onl
 
 </div>
 
-/// tip | Round-off, not coincidence
 Both residuals sit at **float64 round-off** (~1e-13 px) — the maps are exact, not
 approximate. This is the same discipline as the rest of the track: you don't *hope* the
 geometry is right, you *measure* that it is. The exact digits will vary slightly with grid
 size or the pinhole focal chosen — that's round-off noise, not a real discrepancy. The
 conclusion, "exact to float64 precision," is what matters.
-///
 
 ## 4. The same fisheye, stored three ways
 
@@ -292,18 +290,14 @@ A cylinder is fine for horizon-band work — panoramas, road scenes. The sphere 
 hole, though: it's the complete central model, which is the whole reason your Double Sphere
 camera carries a sphere inside it.
 
-/// warning | Don't triangulate near the caps
-A cylinder **silently drops the polar cone**. Don't run full-sphere triangulation near its
-caps — the elevation gap measured above (47.6° vs. 62.7°) means points near the poles simply
+**Don't triangulate near the caps.** A cylinder **silently drops the polar cone**. Don't run full-sphere triangulation near its
+caps — the elevation gap measured above (47.6° vs. 62.7°) means points near the poles
 aren't representable in that chart.
-///
 
-/// warning | One trap worth repeating
-None of these charts *give* you intrinsics for free. The pretty equirectangular image is
+**One trap worth repeating.** None of these charts *give* you intrinsics for free. The pretty equirectangular image is
 `fisheye pixel → DS-unproject → ray → sphere pixel` — the hard part (the genuine calibration
 that produced `ξ, α, f, c`) happens **upstream**, and the sphere just inherits it. A
 representation is only ever as correct as the calibration it was warped from.
-///
 
 ---
 

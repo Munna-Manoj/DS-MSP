@@ -106,7 +106,7 @@ through one shared object pose per frame, making the extrinsic jointly identifia
   (misleadingly low) RMS, with no error or warning distinguishing it from a correct 1-camera
   run.
 - DS-MSP now mirrors MC-Calib's full topology-1-through-6 handling (previously only 1-3), per
-  the capability matrix in `docs/RIG_MULTIOBJECT_DIAGNOSIS.md`.
+  the capability matrix in `docs/process/architecture/RIG_MULTIOBJECT_DIAGNOSIS.md`.
 - No changes to the optimizer/BA core, camera models, or the existing single-object code path —
   `RigState`/`bundle.py` already supported multi-object; only the reconstruction/orchestration
   layer needed the fix.

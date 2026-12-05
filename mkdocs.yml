@@ -115,6 +115,7 @@ markdown_extensions:
 
 extra_css:
   - css/termynal.css
+  - css/guide.css
   - stylesheets/extra.css
 
 extra_javascript:
@@ -160,6 +161,16 @@ nav:
           - Decision: rig/reference/decision.md
           - Pose convention: rig/reference/pose-convention.md
           - Gates and profiles: rig/reference/gates-profiles.md
+  - Studio guides:
+      - studio-tutorial/index.md
+      - Live capture: studio-tutorial/01-live.md
+      - One camera: studio-tutorial/02-one-camera.md
+      - Stereo pair: studio-tutorial/03-stereo.md
+      - Rig: studio-tutorial/04-rig.md
+      - Export LDC and LUT: studio-tutorial/06-export-ldc-lut.md
+      - Lens picture: studio-tutorial/07-lens-picture.md
+      - Convert: studio-tutorial/08-convert.md
+      - Reference: studio-tutorial/reference.md
   - How-to:
       - how-to/README.md
       - Calibrate any model: how-to/calibrate_any_model.md
@@ -170,9 +181,6 @@ nav:
       - Undistort images: how-to/undistort_images.md
       - Export an LDC mesh: how-to/export_ldc_mesh.md
       - Export an Isaac Sim camera LUT: how-to/export_isaac_sim_lut.md
-      - Export LDC meshes and Isaac Sim LUTs: how-to/export_lens_files_in_studio.md
-      - Calibrate a rig in DS-MSP Studio: how-to/calibrate_a_rig_in_studio.md
-      - View rig results in DS-MSP Studio: how-to/view_rig_results_in_studio.md
   - Explanation:
       - explain/README.md
       - Two-view geometry (derivations): explain/two_view_geometry.md

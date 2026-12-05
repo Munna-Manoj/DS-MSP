@@ -51,7 +51,7 @@ mask `valid = (z > -w2 * d1) & (den > 1e-8)`.
 The second clause only guards the projection denominator against a near-zero divide.
 The geometry lives entirely in the tilted half-space $z > -w_2 d_1$.
 
-The crucial consequence follows from the sign of the tilt. Because
+The consequence follows from the sign of the tilt. Because
 
 $$w_2 > 0,$$
 
@@ -165,47 +165,51 @@ trade-off curve to sit; you cannot leave it.
 The equations below are exactly what `ds_project` and `ds_unproject` implement, shown in
 full for reference.
 
-??? note "Forward / inverse equations"
+<details markdown="1">
+<summary>Forward / inverse equations</summary>
 
-    **Forward projection.** Start from the ray norm and the first-sphere shift:
 
-    $$d_1 = \sqrt{x^2 + y^2 + z^2}, \qquad z_1 = z + \xi d_1.$$
+**Forward projection.** Start from the ray norm and the first-sphere shift:
 
-    Then:
+$$d_1 = \sqrt{x^2 + y^2 + z^2}, \qquad z_1 = z + \xi d_1.$$
 
-    $$
-    d_2 = \sqrt{x^2 + y^2 + z_1^2}, \qquad
-    \begin{bmatrix} u \\ v \end{bmatrix} =
-    \begin{bmatrix}
-      f_x\, x \big/ \big(\alpha d_2 + (1-\alpha) z_1\big) + c_x \\[1ex]
-      f_y\, y \big/ \big(\alpha d_2 + (1-\alpha) z_1\big) + c_y
-    \end{bmatrix}
-    $$
+Then:
 
-    This is the `den = alpha * d2 + (1.0 - alpha) * z1` line in `ds_project`.
+$$
+d_2 = \sqrt{x^2 + y^2 + z_1^2}, \qquad
+\begin{bmatrix} u \\ v \end{bmatrix} =
+\begin{bmatrix}
+  f_x\, x \big/ \big(\alpha d_2 + (1-\alpha) z_1\big) + c_x \\[1ex]
+  f_y\, y \big/ \big(\alpha d_2 + (1-\alpha) z_1\big) + c_y
+\end{bmatrix}
+$$
 
-    **Inverse (unprojection)** is closed-form. Start from the normalized image
-    coordinates:
+This is the `den = alpha * d2 + (1.0 - alpha) * z1` line in `ds_project`.
 
-    $$m_x = (u - c_x)/f_x, \qquad m_y = (v - c_y)/f_y, \qquad r^2 = m_x^2 + m_y^2.$$
+**Inverse (unprojection)** is closed-form. Start from the normalized image
+coordinates:
 
-    The back-projection's validity depends on $\alpha$:
+$$m_x = (u - c_x)/f_x, \qquad m_y = (v - c_y)/f_y, \qquad r^2 = m_x^2 + m_y^2.$$
 
-    - for $\alpha \le 0.5$, it is valid for all $r^2$;
-    - for $\alpha > 0.5$, it is valid when $r^2 \le 1/(2\alpha - 1)$.
+The back-projection's validity depends on $\alpha$:
 
-    The implementation's check in `ds_unproject`,
+- for $\alpha \le 0.5$, it is valid for all $r^2$;
+- for $\alpha > 0.5$, it is valid when $r^2 \le 1/(2\alpha - 1)$.
 
-    $$s = 1 - (2\alpha - 1)\, r^2 \ge 0,$$
+The implementation's check in `ds_unproject`,
 
-    is exactly this domain test.
+$$s = 1 - (2\alpha - 1)\, r^2 \ge 0,$$
 
-    **Valid parameter domain:**
+is exactly this domain test.
 
-    $$\alpha \in [0, 1], \qquad \xi \in [-1, 1].$$
+**Valid parameter domain:**
 
-    Outside it the model becomes non-injective: projection folds back on itself, so
-    unprojection can no longer invert it.
+$$\alpha \in [0, 1], \qquad \xi \in [-1, 1].$$
+
+Outside it the model becomes non-injective: projection folds back on itself, so
+unprojection can no longer invert it.
+
+</details>
 
 ## What this lets you reason about
 
@@ -221,7 +225,4 @@ full for reference.
 or step back to [Chapter 1 — Fisheye and camera models](../learn/01_fisheye_and_camera_models.md)
 for where the Double Sphere model sits among the alternatives.
 
-!!! note "Further reading"
-
-    A complementary walk-through of the projection-failed region is in this public
-    write-up: [projection-failed region analysis](https://jseobyun.tistory.com/457?category=1170976).
+Further reading: a complementary walk-through of the projection-failed region is in this public write-up: [projection-failed region analysis](https://jseobyun.tistory.com/457?category=1170976).

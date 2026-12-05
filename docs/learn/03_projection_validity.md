@@ -40,10 +40,8 @@ looking along `+Z`:
 The black stars are real calibration keypoints. Notice they arc well past the `X`-axis
 (90°), into rays pointing slightly *backward* (`z < 0`) — and are still green.
 
-/// note
 A pinhole camera's valid region is only the top half (`z > 0`). A fisheye's valid region
 is much larger — that gap is exactly what this chapter puts a number on.
-///
 
 ## 2. The validity test is a half-space — not `z > 0`
 
@@ -60,7 +58,7 @@ The correct test (Usenko et al. 2018, Eq. 43–45), implemented in
 $$z > -w_2\, d_1, \qquad d_1 = \sqrt{x^2 + y^2 + z^2}$$
 
 where `w₂` is a constant built from the model's `α` and `ξ`. For a unit-length ray
-(`d₁ = 1`) at incidence angle `θ`, `z = cos θ` — so the test becomes simply `cos θ > −w₂`.
+(`d₁ = 1`) at incidence angle `θ`, `z = cos θ` — so the test becomes `cos θ > −w₂`.
 
 Every ray out to
 
@@ -168,5 +166,5 @@ rectification can never fill those corners without zooming in:
    you've found the edge of the cone by hand.
 
 **Next:** Chapter 4 — analytic Jacobians vs autodiff: derive the
-projection's exact derivative and gradient-check it. *(coming soon — see
+projection's exact derivative and gradient-check it. *(planned, no page yet; see
 [`../ROADMAP.md`](../ROADMAP.md))*
