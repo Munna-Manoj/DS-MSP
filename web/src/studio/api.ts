@@ -102,6 +102,9 @@ export interface Report {
 
 export interface Acceptance {
   accuracy_status?: string;
+  /** Whether physical accuracy was measured: EVALUATED, or NOT_EVALUATED without reference poses. */
+  accuracy_evaluation_status?: string | null;
+  limit_checks?: { status?: string; all_pass?: boolean | null } | null;
   profile?: string;
   min_camera_coverage?: number;
   coverage?: Record<string, { coverage: number; n_observed: number }> | null;

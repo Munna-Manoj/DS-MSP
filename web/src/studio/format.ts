@@ -29,6 +29,22 @@ export function measureLabel(measuring: boolean, nMeasured: number): string {
   return measuring ? "Measuring the lenses…" : nMeasured ? "Measure again" : "Measure my lenses";
 }
 
+/** Physical accuracy as the run found it: measured against reference poses (GroundTruth.yml)
+ *  and within or outside the limits, or not measured. ``accuracy_status`` alone is NOT_ACCEPTED
+ *  whenever nothing was measured, so it is read with ``accuracy_evaluation_status``. */
+export function accuracyLine(acc: {
+  accuracy_status?: string | null; accuracy_evaluation_status?: string | null;
+  limit_checks?: { status?: string; all_pass?: boolean | null } | null;
+} | null | undefined): string | null {
+  if (!acc?.accuracy_status) return null;
+  if (acc.accuracy_status === "PASS") return "passed (within the limits, against reference poses)";
+  if (acc.accuracy_evaluation_status === "NOT_EVALUATED") return "not measured (no reference poses given)";
+  if (acc.accuracy_evaluation_status === "EVALUATED")
+    return acc.limit_checks?.all_pass === false ? "not accepted (outside the limits, against reference poses)"
+      : "measured against reference poses (no limits given)";
+  return acc.accuracy_status.toLowerCase().replace(/_/g, " ");
+}
+
 /** "1 camera", "3 cameras"; "? cameras" when the number is not known. */
 export function count(n: number | null | undefined, word: string): string {
   return n == null ? `? ${word}s` : `${n.toLocaleString("en-US")} ${n === 1 ? word : `${word}s`}`;

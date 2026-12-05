@@ -173,3 +173,22 @@ def test_the_terminal_conversion_names_the_file_that_was_opened():
     assert "convertCommand(target, maxFov, fileName ?? undefined)" in lens
     assert "fileName={fileName}" in page("ConvertPage.tsx")
     assert "fileName={shown.dsl.split(\"/\").pop()}" in page("LensPrints.tsx")
+
+
+@pytest.mark.req("FR-UI-004", "FR-RIG-024")
+def test_physical_accuracy_states_whether_it_was_measured():
+    """A result with no reference poses read "Physical accuracy: not accepted" next to "Every
+    check passed": accuracy_status is NOT_ACCEPTED whenever nothing was evaluated."""
+    got = ts("studio/format.ts", "[m.accuracyLine({accuracy_status: \"NOT_ACCEPTED\", accuracy_evaluation_status: \"NOT_EVALUATED\"}),"
+             " m.accuracyLine({accuracy_status: \"PASS\", accuracy_evaluation_status: \"EVALUATED\", limit_checks: {all_pass: true}}),"
+             " m.accuracyLine({accuracy_status: \"NOT_ACCEPTED\", accuracy_evaluation_status: \"EVALUATED\", limit_checks: {all_pass: false}}),"
+             " m.accuracyLine({accuracy_status: \"NOT_ACCEPTED\", accuracy_evaluation_status: \"EVALUATED\", limit_checks: {status: \"NOT_CONFIGURED\", all_pass: null}}),"
+             " m.accuracyLine({accuracy_status: \"NOT_ACCEPTED\"}), m.accuracyLine(undefined)]")
+    assert got == ["not measured (no reference poses given)",
+                   "passed (within the limits, against reference poses)",
+                   "not accepted (outside the limits, against reference poses)",
+                   "measured against reference poses (no limits given)",
+                   "not accepted", None]
+    details = page("TechDetails.tsx")
+    assert "[\"Physical accuracy\", accuracyLine(acc) ?? undefined]" in details
+

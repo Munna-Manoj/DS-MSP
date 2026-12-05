@@ -1,6 +1,6 @@
 import type { RunDoc } from "./api";
 import { api } from "./api";
-import { bytes, checkLine, num } from "./format";
+import { accuracyLine, bytes, checkLine, num } from "./format";
 import { Breakable, Card, Note } from "./ui";
 
 export function TechDetails({ doc }: { doc: RunDoc }) {
@@ -13,7 +13,7 @@ export function TechDetails({ doc }: { doc: RunDoc }) {
     ["Lens check", checkLine(acc?.lens_gate, acc?.lens ? acc.lens.failed ?? [] : null) ?? undefined],
     ["Split check", acc?.crossval_gate !== "off" && acc?.crossval?.applicable === false ? "not applicable"
       : checkLine(acc?.crossval_gate, acc?.crossval ? acc.crossval.failed ?? [] : null) ?? undefined],
-    ["Physical accuracy", acc?.accuracy_status?.toLowerCase().replace(/_/g, " ")],
+    ["Physical accuracy", accuracyLine(acc) ?? undefined],
   ];
   return (
     <Card title="Technical details">
