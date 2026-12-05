@@ -52,3 +52,16 @@ def test_a_view_that_fails_to_draw_does_not_blank_the_page():
 def test_board_check_thumbnail_is_a_photo_that_was_checked():
     step = (WEB / "studio" / "setup" / "BoardStep.tsx").read_text(encoding="utf-8")
     assert "c.sample?.photo ?? c.shown ?? 0" in step
+
+
+
+@pytest.mark.req("FR-UI-014")
+def test_measured_lenses_summary_names_the_cameras_it_could_not_measure():
+    """'Measured 1 of 5 lenses' sat in a green box saying every camera now had the type that
+    fits it, while four cards said 'Could not measure this lens'."""
+    step = (WEB / "studio" / "setup" / "CameraStep.tsx").read_text(encoding="utf-8")
+    at = step.index("title={`Measured ${measured.length} of ${n} lenses`}")
+    box = step[step.rindex("<Callout", 0, at):step.index("</Callout>", at)]
+    assert "unmeasured.length" in box and "Could not measure ${unmeasured" in box
+    assert 'tone={unmeasured.length ?' in box
+    assert "Each camera below now has the type" not in box.split("unmeasured.length ?")[0]

@@ -81,6 +81,11 @@ export function CameraStep({ cameras, models, setModel, setAll, advice, onMeasur
   const n = cameras.length;
   const measured = Object.values(advice).filter((a): a is LensAdvice => a !== "busy" && a.verdict !== "unknown");
   const widths = measured.map((a) => a.fov_h_deg).filter((v): v is number => v != null);
+  // Once a measurement has finished: the cameras it could not measure (no answer, or unknown).
+  const finished = Object.keys(advice).length > 0 && !Object.values(advice).includes("busy");
+  const unmeasured = finished ? cameras.filter((c) => { const a = advice[c.index]; return !a || (a !== "busy" && a.verdict === "unknown"); }) : [];
+  const lo = widths.length ? Math.round(Math.min(...widths)) : null;
+  const hi = widths.length ? Math.round(Math.max(...widths)) : null;
   const alike = n > 0 && models.slice(0, n).every((m) => (m ?? "radtan") === (models[0] ?? "radtan"));
   const misfit = Object.values(health).some((h) => h !== "busy" && h.verdict === "misfit");
 
@@ -125,15 +130,17 @@ export function CameraStep({ cameras, models, setModel, setAll, advice, onMeasur
           <div className="min-w-0 mr-auto">
             <div className="text-base font-semibold text-s-info">Let Studio choose the lens types</div>
             <div className="text-[15px] text-s-text leading-relaxed">
-              It measures how wide each lens sees on a few of your {measureWhat} and picks the type that fits. About a second per camera.
+              It measures how wide each lens sees on a few of your {measureWhat} and picks the type that fits. A few seconds per camera.
             </div>
           </div>
           <Button kind="primary" onClick={onMeasure} busy={measuring}>{measured.length ? "Measure again" : "Measure my lenses"}</Button>
         </div>
       )}
-      {measured.length > 0 && !measuring && widths.length > 0 && (
-        <Callout tone="ok" title={`Measured ${measured.length} of ${n} lenses`}>
-          They see between {Math.round(Math.min(...widths))}° and {Math.round(Math.max(...widths))}° across. Each camera below now has the type that fits it; you can still change any of them.
+      {finished && !measuring && (
+        <Callout tone={unmeasured.length ? (measured.length ? "warn" : "bad") : "ok"} title={`Measured ${measured.length} of ${n} lenses`}>
+          {lo != null && hi != null && (lo === hi ? `They see about ${lo}° across. ` : `They see between ${lo}° and ${hi}° across. `)}
+          {unmeasured.length > 0 && `Could not measure ${unmeasured.map((c) => c.name).join(", ")}; the card says why, and ${unmeasured.length === 1 ? "its type is" : "their types are"} unchanged. `}
+          {measured.length > 0 && lensMode !== "typed" && `${unmeasured.length ? "Every measured camera" : "Each camera below"} now has the type that fits it; you can still change any of them.`}
         </Callout>
       )}
 
