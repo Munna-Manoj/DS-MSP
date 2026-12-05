@@ -119,7 +119,7 @@ From the plain picture resized to 60%, which fails:
 
 ```console
 $ ds-msp convert --lensinfo lens_plain_small.jpg --to radtan --output cam_radtan_plain_small.json
-ValueError: no valid lensinfo payload in this image: this picture carries no QR codes, so only the original file can be read: use the lens.png file itself (not a screenshot), or write a shareable copy with QR codes (`ds-msp convert --lensinfo lensinfo.dsl --png lens_share.png --qr`)
+error: no valid lensinfo payload in this image: this picture carries no QR codes, so only the original file can be read: use the lens.png file itself (not a screenshot), or write a shareable copy with QR codes (`ds-msp convert --lensinfo lensinfo.dsl --png lens_share.png --qr`)
 ```
 
 </div>

@@ -99,12 +99,12 @@ Live capture needs a camera and the browser. The photos it saved are an ordinary
 
 ```console
 $ ds-msp-calibrate-rig --config live_demo_calib/calib_param.yml
-[front-end] calibrated 1 cameras
+[front-end] calibrated 1 camera
 [groups] 1 group(s): [[0]]
   BA: rms 0.4310px iters=12 intr=fixed sparse kernel=huber
   BA: rms 0.4309px iters=1 intr=fixed sparse kernel=huber
   BA: rms 0.4119px iters=1 intr=free sparse kernel=cauchy
-=== calib_param.yml: 1 cameras, 1 board(s), 1 calibrated ===
+=== calib_param.yml: 1 camera, 1 board, 1 calibrated ===
 per-camera model: {0: 'kb'}
 
 DS-MSP rig evaluation  --  live_demo_calib

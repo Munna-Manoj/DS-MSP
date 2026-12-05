@@ -99,7 +99,7 @@ $ ds-msp-calibrate-rig --config rig_demo/calib_param.yml --set save_path=/tmp/ca
   BA: rms 0.1999px iters=17 intr=fixed sparse kernel=huber
   BA: rms 0.0795px iters=8 intr=fixed sparse kernel=huber
   BA: rms 0.0577px iters=1 intr=free sparse kernel=cauchy
-=== calib_param.yml: 5 cameras, 1 board(s), 5 calibrated ===
+=== calib_param.yml: 5 cameras, 1 board, 5 calibrated ===
 per-camera model: {3: 'radtan', 4: 'radtan', 1: 'radtan', 2: 'radtan', 0: 'radtan'}
 
 DS-MSP rig evaluation  --  rig_demo

@@ -100,12 +100,12 @@ the calibration without the browser:
 
 ```console
 $ ds-msp-calibrate-rig --config one_camera/calib_param.yml
-[front-end] calibrated 1 cameras
+[front-end] calibrated 1 camera
 [groups] 1 group(s): [[0]]
   BA: rms 0.4904px iters=19 intr=fixed sparse kernel=huber
   BA: rms 0.4904px iters=1 intr=fixed sparse kernel=huber
   BA: rms 0.4777px iters=1 intr=free sparse kernel=cauchy
-=== calib_param.yml: 1 cameras, 1 board(s), 1 calibrated ===
+=== calib_param.yml: 1 camera, 1 board, 1 calibrated ===
 per-camera model: {0: 'kb'}
 
 DS-MSP rig evaluation  --  one_camera

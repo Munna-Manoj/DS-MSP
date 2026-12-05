@@ -99,12 +99,12 @@ $ ds-msp-calibrate-rig --config stereo_demo/calib_param.yml --set save_path=/tmp
   BA: rms 0.0700px iters=3 intr=fixed sparse kernel=huber
   BA: rms 0.0556px iters=5 intr=fixed sparse kernel=huber
   BA: rms 0.0554px iters=1 intr=free sparse kernel=cauchy
-=== calib_param.yml: 2 cameras, 1 board(s), 2 calibrated ===
+=== calib_param.yml: 2 cameras, 1 board, 2 calibrated ===
 per-camera model: {0: 'radtan', 1: 'radtan'}
 
 DS-MSP rig evaluation  --  stereo_demo
 
-RESULT: PROCEED   (1 cameras besides the reference: 1 ok, 0 to check, 0 to fix)
+RESULT: PROCEED   (1 camera besides the reference: 1 ok, 0 to check, 0 to fix)
 
 Where each camera is, relative to camera 0 (lengths in board units, angles in deg)
 cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
