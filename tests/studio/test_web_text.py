@@ -79,3 +79,20 @@ def test_an_export_job_page_is_under_the_export_tab():
     app = (WEB / "App.tsx").read_text(encoding="utf-8")
     assert "tabOf(" in app and 'route.page === "job" || route.page === "live"' not in app
     assert "showJobKind(" in page("JobPage.tsx")
+
+
+@pytest.mark.req("FR-UI-038")
+def test_the_terminal_conversion_is_whole_and_copyable():
+    """The Convert panel's command was one unwrapped line cut at the box edge
+    ("--output ds.js"), with nothing to copy it by."""
+    assert ts("studio/format.ts", "[m.convertCommand('radtan', null), m.convertCommand('ds', 185)]") == [
+        "ds-msp convert --lensinfo lensinfo.dsl --to radtan --output radtan.json",
+        "ds-msp convert --lensinfo lensinfo.dsl --to ds --max-fov 185 --output ds.json"]
+    lens = page("LensPrint.tsx")
+    at = lens.index("The same conversion from a terminal")
+    box = lens[at:lens.index("</div>\n    </div>", at)]
+    assert "<CopyLine text={convertCommand(" in box and "whitespace-nowrap" not in box
+    ui = page("ui.tsx")
+    copy = ui[ui.index("export function CopyLine"):]
+    assert "whitespace-pre-wrap" in copy and "[overflow-wrap:anywhere]" in copy
+    assert "overflow-x-auto" not in copy[:copy.index("</pre>")]

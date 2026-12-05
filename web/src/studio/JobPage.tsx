@@ -6,7 +6,7 @@ import { api, type JobDoc, type JobProgress, type JobState } from "./api";
 import { count, num, typicalError, when } from "./format";
 import { ExportsPanel } from "./ExportsPanel";
 import { showJobKind } from "./nav";
-import { Badge, Button, Callout, Card, ErrorBox, Loading, Note, Stat } from "./ui";
+import { Badge, Button, Callout, Card, CopyLine, ErrorBox, Loading, Note, Stat } from "./ui";
 
 const STATE: Record<JobState, { label: string; tone: "ok" | "warn" | "bad" | "info" | "plain" }> = {
   queued: { label: "Waiting", tone: "plain" },
@@ -331,17 +331,5 @@ function LogView({ lines, follow }: { lines: string[]; follow: boolean }) {
       className="font-studio-mono text-[11px] leading-relaxed bg-s-sunken border border-s-rule rounded-lg p-3 overflow-auto max-h-96 whitespace-pre-wrap break-words">
       {lines.join("\n")}
     </pre>
-  );
-}
-
-function CopyLine({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex gap-2 items-stretch min-w-0">
-      <pre className="flex-1 min-w-0 font-studio-mono text-xs bg-s-sunken border border-s-rule rounded-lg px-3 py-2.5 overflow-x-auto">{text}</pre>
-      <Button onClick={() => { navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }, () => undefined); }}>
-        {copied ? "Copied" : "Copy"}
-      </Button>
-    </div>
   );
 }

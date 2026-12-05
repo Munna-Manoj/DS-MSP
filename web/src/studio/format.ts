@@ -22,6 +22,11 @@ export function count(n: number | null | undefined, word: string): string {
   return n == null ? `? ${word}s` : `${n.toLocaleString("en-US")} ${n === 1 ? word : `${word}s`}`;
 }
 
+/** The terminal command for the conversion the Convert panel runs. */
+export function convertCommand(target: string, maxFov: number | null | undefined): string {
+  return `ds-msp convert --lensinfo lensinfo.dsl --to ${target}${maxFov != null ? ` --max-fov ${maxFov}` : ""} --output ${target}.json`;
+}
+
 export function int(v: number | null | undefined): string {
   return v == null ? "—" : v.toLocaleString("en-US");
 }

@@ -1,5 +1,5 @@
 import type React from "react";
-import { Component, type ReactNode } from "react";
+import { Component, useState, type ReactNode } from "react";
 
 type Tone = "ok" | "warn" | "bad" | "info" | "plain";
 
@@ -131,6 +131,20 @@ export function Callout({ tone, title, children }: {
         {title && <div className={`font-semibold ${head}`}>{title}</div>}
         {children && <div className={`text-s-text ${title ? "mt-0.5" : ""}`}>{children}</div>}
       </div>
+    </div>
+  );
+}
+
+/** A command to run in a terminal: shown whole, wrapped at spaces (and inside a long path only
+ *  when it must be), with a button that copies it exactly. */
+export function CopyLine({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex gap-2 items-start min-w-0">
+      <pre className="flex-1 min-w-0 font-studio-mono text-[13px] bg-s-sunken border border-s-rule rounded-lg px-3 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</pre>
+      <Button onClick={() => { navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }, () => undefined); }}>
+        {copied ? "Copied" : "Copy"}
+      </Button>
     </div>
   );
 }
