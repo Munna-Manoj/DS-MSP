@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { href } from "../router";
 import { api, ApiError, type Fingerprint, type InputCheck } from "./api";
 import { bytes, int, when } from "./format";
-import { Button, Callout, Card, ErrorBox, Field, INPUT, Loading, Note } from "./ui";
+import { Breakable, Button, Callout, Card, ErrorBox, Field, INPUT, Loading, Note } from "./ui";
 
 export function RepeatPage({ id }: { id: string }) {
   const [fp, setFp] = useState<Fingerprint | null>(null);
@@ -123,13 +123,13 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
 }
 
 function Mono({ children }: { children: ReactNode }) {
-  return <code className="font-studio-mono text-[0.92em] break-all">{children}</code>;
+  return <code className="font-studio-mono text-[0.92em] break-words">{typeof children === "string" ? <Breakable text={children} /> : children}</code>;
 }
 
 function Files({ list, n }: { list: string[]; n: number }) {
   return (
-    <span className="font-studio-mono break-all">
-      {list.slice(0, 6).join(", ")}{n > 6 ? ` and ${n - 6} more` : ""}
+    <span className="font-studio-mono break-words">
+      <Breakable text={list.slice(0, 6).join(", ")} />{n > 6 ? ` and ${n - 6} more` : ""}
     </span>
   );
 }

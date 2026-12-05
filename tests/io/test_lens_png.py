@@ -32,6 +32,15 @@ def _pixels(png):
     return cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
 
 
+def _code_boxes(img):
+    """``(x, y, w, h)`` of each code's white background, top row first, left to right."""
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    n, _, st, _ = cv2.connectedComponentsWithStats((g == 255).astype(np.uint8))
+    boxes = [tuple(int(v) for v in b[:4]) for b in st[1:n]
+             if b[2] > img.shape[1] // 20 and b[3] > img.shape[1] // 20]
+    return sorted(boxes, key=lambda b: (b[1], b[0]))
+
+
 def test_payload_re_encodes_to_the_same_bytes(blob):
     assert encode(decode(blob)) == blob
 
@@ -69,10 +78,94 @@ def test_qr_screenshot_decodes_within_tested_range(blob, qr_png, scale, interp, 
     assert decode_png(cv2.imencode(".png", shot)[1].tobytes()) == blob   # chunk gone: from QR
 
 
+@pytest.mark.parametrize("crop,scale,quality", [
+    (0.02, 1.0, None),                # the reported case: 2% off every side failed even at 1x
+    (0.03, 0.5, 70),
+    (0.05, 0.6, None),
+    (0.07, 0.4, 40),                  # the edge margin, smallest scale, worst JPEG
+    (0.07, 2.0, None),
+])
+def test_qr_picture_cropped_on_every_side_decodes(blob, qr_png, crop, scale, quality):
+    """Every code keeps EDGE of the picture from each side, so an equal crop up to that much still
+    holds every code whole. Before, the code rows started 0.7% of the height from the top and a 2%
+    crop cut every code."""
+    img = _pixels(qr_png)
+    h, w = img.shape[:2]
+    dy, dx = int(h * crop), int(w * crop)
+    shot = cv2.resize(img[dy:h - dy, dx:w - dx], None, fx=scale, fy=scale,
+                      interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR)
+    if quality is not None:
+        shot = cv2.imdecode(cv2.imencode(".jpg", shot, [cv2.IMWRITE_JPEG_QUALITY, quality])[1],
+                            cv2.IMREAD_COLOR)
+    assert decode_image(shot) == blob
+
+
+def test_every_code_keeps_the_edge_margin(qr_png):
+    """The white background of every code lies at least EDGE of the height from the top and bottom
+    and EDGE of the width from the sides."""
+    from ds_msp.io.lens_png import EDGE, NPAR, NQR
+
+    img = _pixels(qr_png)
+    h, w = img.shape[:2]
+    boxes = _code_boxes(img)
+    assert len(boxes) == NQR + NPAR
+    for x, y, bw, bh in boxes:
+        assert min(y, h - y - bh) >= EDGE * h and min(x, w - x - bw) >= EDGE * w, (x, y, bw, bh)
+
+
+def test_a_picture_written_before_the_edge_margin_still_decodes():
+    """The layout changed, the code text did not: a shareable lens.png written by the earlier layout
+    (rows at the very edge, evenly spread; here a 0.45x JPEG of one) still decodes."""
+    from pathlib import Path
+
+    data = Path(__file__).parent / "data"
+    shot = cv2.imread(str(data / "lens_share_v1_layout.jpg"))
+    assert decode_image(shot) == (data / "lensinfo_v1.dsl").read_bytes()
+
+
+def test_too_few_codes_read_says_how_many_not_that_there_are_none(qr_png):
+    """A picture whose top row of codes is gone says how many codes it read; before, a picture
+    that showed codes could be told it "carries no QR codes"."""
+    img = _pixels(qr_png)
+    top = _code_boxes(img)[:5]
+    img[: max(y + bh for _x, y, _w, bh in top) + 1] = 0           # the top row of codes, erased
+    with pytest.raises(ValueError, match=r"only 5 of its 10 could be read") as e:
+        decode_image(img)
+    assert "no QR codes" not in str(e.value)
+
+
+def test_codes_all_cut_off_by_a_crop_are_not_called_missing(qr_png):
+    """Cropped well past the edge margin, every code is cut: the error says the codes look cut
+    off, not that the picture has none."""
+    img = _pixels(qr_png)
+    h, w = img.shape[:2]
+    dy, dx = int(h * 0.12), int(w * 0.12)
+    with pytest.raises(ValueError, match="look like QR codes") as e:
+        decode_image(img[dy:h - dy, dx:w - dx])
+    assert "no QR codes" not in str(e.value)
+
+
+def test_an_opencv_error_on_a_bad_patch_is_not_raised(monkeypatch, qr_png):
+    """OpenCV 5.0 raises cv2.error on some degenerate candidates (seen on a 2%-cropped picture at
+    1.5x). A failing read counts as unreadable; decoding goes on and ends in a ValueError."""
+    import ds_msp.io.lens_png as lp
+
+    class Raising:
+        def detectAndDecode(self, im):
+            raise cv2.error("degenerate candidate")
+
+        def detectAndDecodeMulti(self, im):
+            raise cv2.error("degenerate candidate")
+
+    monkeypatch.setattr(lp.cv2, "QRCodeDetector", Raising)
+    with pytest.raises(ValueError):
+        lp.decode_image(_pixels(qr_png)[:400, :400])
+
+
 def test_one_lost_code_per_parity_group_is_rebuilt(blob, qr_png):
     img = _pixels(qr_png)
-    band = (img.shape[0] - img.shape[1]) // 2
-    img[:band, : 2 * (img.shape[1] // 5)] = 0          # erase data codes 0 (even) and 1 (odd)
+    for x, y, bw, bh in _code_boxes(img)[:2]:           # erase data codes 0 (even) and 1 (odd)
+        img[y:y + bh, x:x + bw] = 0
     assert decode_image(img) == blob
 
 
@@ -151,3 +244,24 @@ def test_a_clipped_pinhole_lens_draws_nothing_beyond_its_valid_angle():
     r = np.hypot(xx - (ox + 321.5 * s), yy - (oy + 238.0 * s))
     r_limit = f * np.tan(np.radians(50)) * s                   # radtan radius at 50 deg, no distortion
     assert len(r) and r.max() < r_limit + 8, (r.max(), r_limit)
+
+
+@pytest.mark.parametrize("ext", [".jpg", ".webp"])
+def test_reading_a_resized_qr_screenshot_file_that_is_not_a_png(blob, qr_png, tmp_path, ext):
+    """``read_lensinfo`` (behind ``ds-msp convert --lensinfo``) opens a screenshot saved as JPEG or
+    WebP, not only one saved as PNG, as the Studio upload already does."""
+    from ds_msp.io.lensinfo import read_lensinfo
+
+    shot = cv2.resize(_pixels(qr_png), None, fx=0.6, fy=0.6, interpolation=cv2.INTER_AREA)
+    path = tmp_path / ("lens_share_small" + ext)
+    assert cv2.imwrite(str(path), shot)
+    assert encode(read_lensinfo(path)) == blob
+
+
+def test_reading_a_picture_file_without_codes_names_the_reason(art_png, tmp_path):
+    from ds_msp.io.lensinfo import read_lensinfo
+
+    path = tmp_path / "lens_small.jpg"
+    assert cv2.imwrite(str(path), cv2.resize(_pixels(art_png), None, fx=0.6, fy=0.6))
+    with pytest.raises(ValueError, match="no QR codes"):
+        read_lensinfo(path)

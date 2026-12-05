@@ -1,5 +1,6 @@
 import type React from "react";
-import { Component, type ReactNode } from "react";
+import { Component, Fragment, useState, type ReactNode } from "react";
+import { pathPieces } from "./format";
 
 type Tone = "ok" | "warn" | "bad" | "info" | "plain";
 
@@ -64,7 +65,7 @@ export function ErrorBox({ title, detail }: { title: string; detail: string }) {
   return (
     <div role="alert" className="rounded-lg border border-s-bad/40 bg-s-bad-soft text-s-bad p-4 text-sm">
       <div className="font-semibold">{title}</div>
-      <div className="font-studio-mono text-xs mt-1 break-all">{detail}</div>
+      <div className="font-studio-mono text-xs mt-1 break-words"><Breakable text={detail} /></div>
     </div>
   );
 }
@@ -131,6 +132,26 @@ export function Callout({ tone, title, children }: {
         {title && <div className={`font-semibold ${head}`}>{title}</div>}
         {children && <div className={`text-s-text ${title ? "mt-0.5" : ""}`}>{children}</div>}
       </div>
+    </div>
+  );
+}
+
+/** A command to run in a terminal: shown whole, wrapped at spaces (and inside a long path only
+ *  when it must be), with a button that copies it exactly. */
+/** A path or file name that may wrap only after a "/" or a "-", never inside a word. */
+export function Breakable({ text }: { text: string }) {
+  const parts = pathPieces(text);
+  return <>{parts.map((p, i) => <Fragment key={i}>{p}{i < parts.length - 1 && <wbr />}</Fragment>)}</>;
+}
+
+export function CopyLine({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex gap-2 items-start min-w-0">
+      <pre className="flex-1 min-w-0 font-studio-mono text-[13px] bg-s-sunken border border-s-rule rounded-lg px-3 py-2.5 whitespace-pre-wrap break-words"><Breakable text={text} /></pre>
+      <Button onClick={() => { navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }, () => undefined); }}>
+        {copied ? "Copied" : "Copy"}
+      </Button>
     </div>
   );
 }

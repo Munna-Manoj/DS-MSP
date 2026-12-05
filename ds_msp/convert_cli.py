@@ -12,8 +12,10 @@ A screenshot decodes only from a picture written with ``--qr``.
 A pinhole target (``radtan``) has no image for rays at or beyond 90 deg off the optical axis, so
 from a wide fisheye it is fitted over a central field of view only: by default the widest one
 it fits within ``--fov-tol`` px, or the one given with ``--max-fov``. What was left out is
-printed. A fit that is not plausible (RMS over a quarter of the image diagonal) is not written
-and the command exits with status 1.
+printed. A fitted parameter that ends at the edge of the model's valid range, and a fit that
+stopped at its ``--max-nfev`` evaluation cap, are printed as notes. A fit that is not plausible (RMS over a quarter of the image diagonal) is not written
+and the command exits with status 1. Bad input (a picture without QR codes, a missing file, an
+unknown model) is reported as one ``error:`` line and the command exits with status 2.
 
 With ``--to``, ``--dsl``/``--png`` write the converted lens as a lensinfo file and picture. That
 file keeps the original calibration unchanged next to the converted lens, so converting it again
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Sequence
 
@@ -78,6 +81,23 @@ def run(argv: Sequence[str] | None = None, prog: str = "ds-msp convert") -> int:
         ap.error("--qr needs --png PATH")
     if args.dsl is not None and args.target is None:
         ap.error("--dsl needs --to MODEL")
+    try:
+        return _convert(args)
+    except (ValueError, FileNotFoundError) as exc:
+        # Bad input (an unreadable picture, a missing file or folder, an unknown model) is for
+        # the user to fix: say what it is in one line. Anything else is a bug and keeps its trace.
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+def _convert(args: argparse.Namespace) -> int:
+    if args.target is not None:
+        from .models.registry import canonical_name
+
+        try:
+            canonical_name(args.target)
+        except KeyError as exc:
+            raise ValueError(exc.args[0]) from None
     from .io.lensinfo import encode, read_lensinfo
 
     from .io.lens_png import encode_png
@@ -103,6 +123,8 @@ def run(argv: Sequence[str] | None = None, prog: str = "ds-msp convert") -> int:
     for row in report.get("fov_sweep", []):
         fov = "all" if row["max_fov_deg"] is None else f"{row['max_fov_deg']:g} deg"
         print(f"  field of view {fov:>8}: {row['fit_rms_px']:.4g} px RMS over {row['n_corners']} corners")
+    for note in report.get("notes", []):
+        print("note: " + note)
     if report["warning"]:
         print(("error: " if not report["converged"] else "note: ") + report["warning"])
     if not report["converged"]:

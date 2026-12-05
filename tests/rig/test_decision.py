@@ -369,3 +369,49 @@ def test_grouping_keeps_the_set_of_levels():
            "score": float(c)} for code in list(_GROUPED) + ["audit_frame_weak"]
           for lv in ("caution", "info") for c in (1, 2)]
     assert {r["level"] for r in group_reasons(rs)} == {r["level"] for r in rs}
+
+
+def _support(frame, *, supported=True, n=36, n_supported=36, gross_by_cam=None):
+    gross_by_cam = gross_by_cam or {}
+    return {"object_id": 0, "frame_id": frame, "threshold_px": 1.5, "min_support": 0.75,
+            "supported": supported, "n_observed": n, "n_valid": n, "n_supported": n_supported,
+            "support_fraction": n_supported / n, "truncated_cost": 0.0, "gross_px": 5.0,
+            "n_gross": sum(g for g, _ in gross_by_cam.values()), "gross_by_cam": gross_by_cam}
+
+
+@pytest.mark.req("FR-RIG-018")
+def test_a_partly_misidentified_frame_is_named_even_below_the_gross_share():
+    """8 gross corners in one frame are 2% of the camera: the robust solve down-weights them
+    and the median stays clean, so the decision must name the frame rather than proceed."""
+    base = _base()
+    per_camera = dict(base["per_camera"])
+    per_camera[1] = dict(per_camera[1], n_gross=8)
+    solver = dict(base["solver"], frame_support=[
+        _support(43), _support(44, n_supported=28, gross_by_cam={"1": [8, 36]})])
+    d = decide(**_base(per_camera=per_camera, solver=solver))
+    assert d["decision"] == CAUTION and d["exit_code"] == 2
+    r = next(r for r in d["reasons"] if r["code"] == "camera_gross_corners")
+    assert r["cams"] == [1] and "frame 44 (8 of 36)" in r["what"] and "frame 44" in r["fix"]
+    assert d["headline"] == r["what"]
+
+
+@pytest.mark.req("FR-RIG-018")
+def test_frames_that_do_not_fit_are_named_and_not_reported_twice():
+    base = _base()
+    per_camera = dict(base["per_camera"])
+    per_camera[0] = dict(per_camera[0], n_gross=4)    # 1% share, all in the unsupported frame
+    solver = dict(base["solver"], frame_support=[
+        _support(7), _support(44, supported=False, n_supported=4,
+                              gross_by_cam={"0": [32, 36]})])
+    d = decide(**_base(per_camera=per_camera, solver=solver))
+    assert d["decision"] == CAUTION
+    r = next(r for r in d["reasons"] if r["code"] == "frames_unsupported")
+    assert "frame 44 (4 of 36 corners within 1.5 px)" in r["what"]
+    assert not any(r["code"] == "camera_gross_corners" for r in d["reasons"])
+
+
+def test_many_frames_are_counted_not_all_listed():
+    from ds_msp.rig.decision import MAX_FRAMES_NAMED, _frame_list
+    items = [(f, 1, 36) for f in range(MAX_FRAMES_NAMED + 3)]
+    text = _frame_list(items, lambda f: f"{f[1]} of {f[2]}")
+    assert text.count("frame ") == MAX_FRAMES_NAMED and text.endswith("and 3 more")

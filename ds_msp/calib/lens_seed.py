@@ -32,9 +32,9 @@ _MAX_POINTS = 3000
 #: Shape parameters above this count are not gridded.
 _MAX_GRID_DIMS = 2
 #: Median residual (px) above which a caller should not use a fit from
-#: :func:`calibrate_from_views` as a camera's seed. Failing it only selects the caller's slower
-#: fallback seed, so the bound is loose: fits on the real and rendered data seen so far have a
-#: median of 0.06 to 0.25 px.
+#: :func:`calibrate_from_views` as a camera's seed. Failing it only leaves the caller's other
+#: seed, so the bound is loose: fits on the real and rendered data seen so far have a median of
+#: 0.06 to 0.25 px.
 MAX_SEED_MEDIAN_PX = 5.0
 
 
@@ -222,9 +222,10 @@ def seed_from_views(cls: Type, object_points: Sequence[np.ndarray],
                     pixel_covariances: Optional[Sequence] = None) -> Optional[Dict]:
     """:func:`calibrate_from_views`, kept only when it is usable as a camera's seed.
 
-    The one per-camera lens initialization shared by the rig front end and single-camera
-    calibration. Returns ``None`` when no consistent lens is found or the fit's median exceeds
-    :data:`MAX_SEED_MEDIAN_PX`, so the caller falls back to its pinhole seed."""
+    Returns ``None`` when no consistent lens is found or the fit's median exceeds
+    :data:`MAX_SEED_MEDIAN_PX`. A passing fit can still be a wrong lens when ``fy / fx`` is far
+    from 1, so calibration compares it with the pinhole seed
+    (:func:`ds_msp.calib.camera_seed.fit_camera_views`) instead of using it alone."""
     res = calibrate_from_views(cls, object_points, pixels, width, height,
                                principal_point=principal_point, loss=loss, f_scale=f_scale,
                                max_nfev=max_nfev, pixel_covariances=pixel_covariances)

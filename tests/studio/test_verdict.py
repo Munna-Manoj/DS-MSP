@@ -130,3 +130,22 @@ def test_identical_actions_are_merged():
     assert [x["text"] for x in v["actions"]] == ["add linking frames"]
     assert v["actions"][0]["cams"] == ["1"]
     assert [r["reason"] for r in v["rig_reasons"]] == ["weakly tied to the rest of the rig"]
+
+
+@pytest.mark.req("FR-RIG-018")
+def test_frames_with_gross_corners_raise_check_and_are_named():
+    """A partly mis-identified board (gross corners in a frame that still fits) and a frame
+    that does not fit at all are both named, not left at "accept"."""
+    support = [
+        {"frame_id": 44, "supported": True, "gross_by_cam": {"1": [8, 36]}},
+        {"frame_id": 51, "supported": False, "gross_by_cam": {"2": [30, 36]}},
+        {"frame_id": 3, "supported": True, "gross_by_cam": {}},
+    ]
+    a = _acc(solver={"final_status": "CONVERGED", "numerical_failures": [],
+                     "frame_support": support})
+    v = run_verdict(REPORT, a)
+    assert v["level"] == "check" and v["cameras"]["1"]["level"] == "check"
+    texts = [x["text"] for x in v["actions"]]
+    assert any("frame 44" in t and "Camera 1" in t for t in texts)
+    assert any("frame 51" in t for t in texts)
+    assert v["cameras"]["0"]["level"] == "accept"

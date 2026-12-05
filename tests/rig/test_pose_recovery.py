@@ -242,3 +242,39 @@ def test_final_support_audit_catches_regression_after_recovery_polish(monkeypatc
     assert final[0]["supported"] and final[2]["supported"]
     with pytest.warns(RuntimeWarning, match="support"):
         _gate_solver(report, convergence_gate="warn")
+
+
+@pytest.mark.req("FR-RIG-018")
+def test_support_audit_counts_gross_corners_per_camera_in_a_supported_frame():
+    """A frame with a few relabelled corners still passes the support audit; the audit must
+    still count them, per camera, so the decision can name the frame."""
+    rig, observations = _scene()
+    obs = next(o for o in observations if o.cam_id == 1 and o.frame_id == 1)
+    obs.pts_2d[:5] += [40.0, -30.0]            # 5 corners 50 px off, the rest exact
+    records = {r["frame_id"]: r for r in frame_support(rig, observations)}
+    assert records[1]["supported"]
+    assert records[1]["n_gross"] == 5 and records[1]["gross_by_cam"] == {"1": [5, len(obs.pts_2d)]}
+    assert all(records[f]["n_gross"] == 0 and records[f]["gross_by_cam"] == {} for f in (0, 2))
+
+
+@pytest.mark.req("FR-RIG-018")
+def test_a_partly_wrong_frame_reaches_the_decision_end_to_end():
+    """Synthetic rig, one frame partly relabelled: frame support -> decide() names it."""
+    from ds_msp.rig.decision import CAUTION, decide
+    rig, observations = _scene()
+    obs = next(o for o in observations if o.cam_id == 0 and o.frame_id == 2)
+    obs.pts_2d[:4] += [40.0, -30.0]
+    support = frame_support(rig, observations)
+    per_camera = {c: {"n": sum(len(o.pts_2d) for o in observations if o.cam_id == c),
+                      "median": 0.03, "p95": 0.06, "inlier_rms": 0.03,
+                      "n_gross": 4 if c == 0 else 0} for c in rig.cameras}
+    d = decide(per_camera=per_camera, img_size={c: (640, 480) for c in rig.cameras},
+               corners_by_cam={}, shared_frames={"0-1": 3},
+               poses_cam_to_ref={c: rig.T_c_g[c] for c in rig.cameras}, ref_cam=0,
+               solver={"final_status": "CONVERGED", "numerical_failures": [],
+                       "front_end_fallbacks": {}, "frame_support": support,
+                       "unlinked_groups": []},
+               gates={}, pass_px=1.0, warn_px=3.0, components=[sorted(rig.cameras)])
+    assert d["decision"] == CAUTION
+    assert any(r["code"] == "camera_gross_corners" and "frame 2 (4 of" in r["what"]
+               for r in d["reasons"])

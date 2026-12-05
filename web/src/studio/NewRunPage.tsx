@@ -11,7 +11,7 @@ import {
 } from "./api";
 import { FolderPicker } from "./FolderPicker";
 import { readMarked, viewWords, writeMarked } from "./marks";
-import { int, num, when } from "./format";
+import { count, int, num, when } from "./format";
 import { BoardStep, PhotoThumb } from "./setup/BoardStep";
 import { CameraStep, chosenFor, lensFields, type CameraInfo, type LensMode, type Typed } from "./setup/CameraStep";
 import { choiceCard, Explain, Mono, NumberBox, Part, Step, STEP_WORD, Toggle } from "./setup/kit";
@@ -21,8 +21,8 @@ import { DetectorChoice } from "./setup/DetectorChoice";
 import { LineupStep } from "./setup/LineupStep";
 import { Settings, settingsChanged } from "./setup/Settings";
 import { StepDot, Tracker, type StepId, type TrackedStep } from "./setup/Tracker";
-import { useUnit } from "./stage/units";
-import { Button, Callout, ErrorBox, INPUT, Loading } from "./ui";
+import { chooseUnit, showRecordedUnit, useUnit } from "./stage/units";
+import { Breakable, Button, Callout, ErrorBox, INPUT, Loading } from "./ui";
 
 /** Form values for a lens check: with saved detections as the source, the photo folder is not sent. */
 function viewValues(values: Values, source: string): Values {
@@ -124,6 +124,8 @@ export function NewRunPage({ from }: { from?: string }) {
   const [preview, setPreview] = useState<ConfigCheck | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [unit, setUnit] = useUnit();
+  // a result viewed before shows its own unit; setup starts from the unit chosen here
+  useEffect(() => showRecordedUnit(null), []);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const set = useCallback((key: string, v: unknown) => {
@@ -236,6 +238,9 @@ export function NewRunPage({ from }: { from?: string }) {
     delete next.distortion_model;
     if (next.refine_structure === true && next.structure_mode == null) next.structure_mode = "free";
     delete next.refine_structure;
+    const lengthUnit = next.length_unit;
+    if (lengthUnit === "m" || lengthUnit === "cm" || lengthUnit === "mm") chooseUnit(lengthUnit);
+    delete next.length_unit;               // the unit picker of the board step sends it
     setValues(next);
     setModels(given);
     setScan(null);
@@ -294,8 +299,11 @@ export function NewRunPage({ from }: { from?: string }) {
     if (out.profile === "production") out.fix_intrinsic = true;   // strict: lens values are never computed
     const given = lensMode === "auto" ? sourcesPayload(sources, nCam) : undefined;
     if (given) out.lens_sources = given;
+    // the result records the unit of the square size, so its page shows lengths in it
+    if (unit !== "?") out.length_unit = unit;
+    else delete out.length_unit;
     return out;
-  }, [values, models, nCam, lensMode, sources]);
+  }, [values, models, nCam, lensMode, sources, unit]);
   payloadRef.current = payload;
 
   // Complete, valid typed values for every camera, or null.
@@ -381,7 +389,7 @@ export function NewRunPage({ from }: { from?: string }) {
     const picked = Array.from({ length: n }, (_, k) => (vals.camera_models as string[] | undefined)?.[k] ?? "radtan");
     for (let k = 0; k < n; k++) {
       try {
-        let a = await api.lensAdvice(viewValues({ ...vals, camera_models: picked }, source), k);
+        let a = await api.lensAdvice(viewValues({ ...vals, camera_models: picked }, source), k, choose);
         const better = choose ? chosenFor(a) : null;
         if (better && better !== picked[k]) {
           picked[k] = better;
@@ -817,8 +825,8 @@ export function NewRunPage({ from }: { from?: string }) {
                 {results.slice(0, 40).map((r) => (
                   <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 px-3 -mx-3 rounded-lg transition hover:bg-s-accent-soft/40">
                     <div className="min-w-0 mr-auto">
-                      <div className="text-base font-semibold break-all">{r.path || r.name}</div>
-                      <div className="text-[15px] text-s-muted">{when(r.created_utc)} · {int(r.n_cameras)} cameras · {(r.models ?? []).join(", ") || "—"}</div>
+                      <div className="text-base font-semibold break-words"><Breakable text={r.path || r.name} /></div>
+                      <div className="text-[15px] text-s-muted">{when(r.created_utc)} · {count(r.n_cameras, "camera")} · {(r.models ?? []).join(", ") || "—"}</div>
                     </div>
                     <a href={href({ page: "repeat", id: r.id })} className={LINK_BUTTON}>Repeat exactly</a>
                     <a href={href({ page: "new", from: r.id })} className={LINK_BUTTON}>Change something first</a>
@@ -907,7 +915,7 @@ export function NewRunPage({ from }: { from?: string }) {
                           return (
                             <li key={f.path} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                               <div className="min-w-0 mr-auto">
-                                <div className="text-[15px] font-semibold break-all">{f.name}</div>
+                                <div className="text-[15px] font-semibold break-words"><Breakable text={f.name} /></div>
                                 <div className="text-[14px] text-s-muted">{FOUND_WORDS[f.kind].what}</div>
                               </div>
                               {inUse ? <span className="text-[15px] font-medium text-s-ok">In use</span>
@@ -961,7 +969,7 @@ export function NewRunPage({ from }: { from?: string }) {
                     <ul className="grid divide-y divide-s-line mt-2">
                       {hist.runs.slice(0, 8).map((h) => (
                         <li key={h.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5 text-[15px]">
-                          <a href={href({ page: "run", id: h.id })} className="font-semibold text-s-accent hover:underline break-all">{h.name}</a>
+                          <a href={href({ page: "run", id: h.id })} className="font-semibold text-s-accent hover:underline break-words"><Breakable text={h.name} /></a>
                           <span className="text-s-muted mr-auto">{when(h.created_utc)}{h.median_px != null && ` · typical error ${num(h.median_px)} px`}</span>
                           {h.has_config && <a href={href({ page: "new", from: h.id })} className="text-s-accent underline">Use its settings</a>}
                         </li>
@@ -1094,7 +1102,7 @@ export function NewRunPage({ from }: { from?: string }) {
                     {roots.map((r, k) => <option key={r.path} value={k}>{r.path}</option>)}
                   </select>
                 </label>
-              ) : roots.length === 1 && <div className="text-[14px] text-s-muted break-words">The result is saved on the computer running Studio, in a new folder with this name, inside <span className="font-studio-mono break-all">{roots[0].path}</span></div>}
+              ) : roots.length === 1 && <div className="text-[14px] text-s-muted break-words">The result is saved on the computer running Studio, in a new folder with this name, inside <span className="font-studio-mono"><Breakable text={roots[0].path} /></span></div>}
               {anywhere && (
                 <button type="button" className="justify-self-start text-[15px] font-medium text-s-accent hover:underline cursor-pointer"
                   onClick={() => setPicker({ mode: "folder", key: "@save", title: "Save the result in" })}>Save somewhere else</button>

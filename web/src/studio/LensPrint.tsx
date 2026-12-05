@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 
 import { api, type Converted, type FovRow, type LensPrint, type LensTarget } from "./api";
 import { Segmented } from "./setup/kit";
-import { Button, Callout, Note } from "./ui";
+import { convertCommand } from "./format";
+import { Button, Callout, CopyLine, Note } from "./ui";
 
 /** The models' own names, as their papers give them. */
 export const MODEL_NAME: Record<string, string> = {
@@ -88,8 +89,10 @@ const LINK = "inline-flex items-center rounded-lg px-3.5 min-h-10 text-[15px] fo
 
 /** A lens fingerprint in full: print, identity, downloads and conversion. ``pictureSrc`` is the
  * calibration's own lens.png when there is one; otherwise the picture is drawn from the bytes. */
-export function LensPrintView({ print, pictureSrc, dslHref, title, onOpen }: {
+export function LensPrintView({ print, pictureSrc, dslHref, title, onOpen, fileName }: {
   print: LensPrint; pictureSrc?: string | null; dslHref?: string; title?: string;
+  /** The name of the file the lens was read from, for the terminal command. */
+  fileName?: string | null;
   /** Show a converted lens in place of this one (the Convert page). */
   onOpen?: (p: LensPrint) => void;
 }) {
@@ -116,7 +119,7 @@ export function LensPrintView({ print, pictureSrc, dslHref, title, onOpen }: {
             opens here. The plain lens.png keeps its data only in the file itself.
           </Note>
         </div>
-        <ConvertPanel print={print} onOpen={onOpen} />
+        <ConvertPanel print={print} onOpen={onOpen} fileName={fileName} />
       </div>
     </div>
   );
@@ -208,6 +211,7 @@ function Result({ done, sweep, busy, onUse, onOpen }: {
         <span className="font-semibold tnum">{r.fit_rms_px.toFixed(3)} px</span> RMS (95% under{" "}
         {r.p95_px.toFixed(2)} px), over {r.n_views} views, in {r.seconds.toFixed(1)} s.
       </div>
+      {(r.notes ?? []).map((n) => <Note key={n}>{n}.</Note>)}
       {limited && (
         <Callout tone="warn" title={`Valid up to ${deg(r.fit_reach_deg)} off axis${r.max_fov_deg != null ? `, a ${r.max_fov_deg}° field of view` : ""}`}>
           {r.n_left_out.toLocaleString()} of {r.n_corners_total.toLocaleString()} corners were left out
@@ -247,7 +251,7 @@ function Result({ done, sweep, busy, onUse, onOpen }: {
 }
 
 /** Convert this lens to another model with `ds-msp convert`, and download the result. */
-export function ConvertPanel({ print, onOpen }: { print: LensPrint; onOpen?: (p: LensPrint) => void }) {
+export function ConvertPanel({ print, onOpen, fileName }: { print: LensPrint; onOpen?: (p: LensPrint) => void; fileName?: string | null }) {
   const [targets, setTargets] = useState<LensTarget[] | null>(null);
   const [allowed, setAllowed] = useState(true);
   const [target, setTarget] = useState("");
@@ -275,7 +279,7 @@ export function ConvertPanel({ print, onOpen }: { print: LensPrint; onOpen?: (p:
       if (fov === undefined) setSweep(d.report.fov_sweep ?? null);
     }, (e: Error) => setError(e.message)).finally(() => setBusy(false));
   };
-  const fovArg = done?.report.fov_mode === "given" && done.report.max_fov_deg != null ? ` --max-fov ${done.report.max_fov_deg}` : "";
+  const maxFov = done?.report.fov_mode === "given" ? done.report.max_fov_deg : null;
   return (
     <div className="grid gap-3 rounded-lg border border-s-rule bg-s-sunken/60 p-4">
       <div className="grid gap-1">
@@ -297,9 +301,7 @@ export function ConvertPanel({ print, onOpen }: { print: LensPrint; onOpen?: (p:
       {done && <Result done={done} sweep={sweep} busy={busy} onUse={(f) => run(f)} onOpen={onOpen} />}
       <div className="grid gap-1">
         <div className="text-[14px] text-s-muted">The same conversion from a terminal</div>
-        <code className="block overflow-x-auto whitespace-nowrap rounded-md bg-s-surface border border-s-rule px-3 py-2 text-[13px] font-studio-mono">
-          ds-msp convert --lensinfo lensinfo.dsl --to {target}{fovArg} --output {target}.json
-        </code>
+        <CopyLine text={convertCommand(target, maxFov, fileName ?? undefined)} />
       </div>
     </div>
   );

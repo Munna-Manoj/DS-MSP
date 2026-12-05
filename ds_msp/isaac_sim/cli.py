@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Sequence
 
 from ..models.registry import _BY_NAME, canonical_name
-from ..io.camera_file import LoadedCalibration, list_cameras
+from ..io.camera_file import LoadedCalibration, error_text, list_cameras
 from .artifacts import load_calibration, model_from_params
 from .lut import export_lut
 
@@ -82,7 +82,7 @@ def run(argv: Sequence[str] | None = None, *, prog: str = "ds-msp-lut") -> int:
         try:
             found = list_cameras(args.input_path, model_name=args.model)
         except (FileNotFoundError, KeyError, TypeError, ValueError) as exc:
-            parser.error(str(exc).strip("'\""))
+            parser.error(error_text(exc))
         for cam in found:
             if cam.loaded is None:
                 print(f"{cam.camera}: cannot read: {cam.problem}")
@@ -116,7 +116,7 @@ def run(argv: Sequence[str] | None = None, *, prog: str = "ds-msp-lut") -> int:
                     (loaded, f"{loaded.source_format}:{loaded.camera} from {args.input_path}")
                 )
         except (FileNotFoundError, KeyError, TypeError, ValueError) as exc:
-            parser.error(str(exc).strip("'\""))
+            parser.error(error_text(exc))
         output_dir = args.output_dir or args.input_path.expanduser().resolve().parent / "isaac_lut"
     else:
         if not args.model:
@@ -159,7 +159,7 @@ def run(argv: Sequence[str] | None = None, *, prog: str = "ds-msp-lut") -> int:
                 overwrite=args.overwrite,
                 chunk_rows=args.chunk_rows,
             )
-        except (FileExistsError, RuntimeError, TypeError, ValueError) as exc:
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
             parser.error(str(exc))
 
         print(f"camera:    {bundle.model_name} {width}x{height} ({source})")

@@ -10,14 +10,16 @@ import { Button, Callout } from "./ui";
 export function ConvertPage() {
   const [print, setPrint] = useState<LensPrint | null>(null);
   const [name, setName] = useState("");
+  // The opened file's own name, for the terminal command; none for a pasted picture without one.
+  const [fileName, setFileName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
-  const open = useCallback((file: Blob, label: string) => {
+  const open = useCallback((file: Blob, label: string, own: string | null) => {
     setBusy(true); setError(null);
-    api.openLens(file).then((p) => { setPrint(p); setName(label); },
+    api.openLens(file).then((p) => { setPrint(p); setName(label); setFileName(own); },
       (e: Error) => setError(e.message)).finally(() => setBusy(false));
   }, []);
 
@@ -26,13 +28,13 @@ export function ConvertPage() {
     const onPaste = (e: ClipboardEvent) => {
       const item = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === "file");
       const file = item?.getAsFile();
-      if (file) { e.preventDefault(); open(file, file.name || "pasted picture"); }
+      if (file) { e.preventDefault(); open(file, file.name || "pasted picture", file.name || null); }
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, [open]);
 
-  const pick = (files: FileList | null) => { const f = files?.[0]; if (f) open(f, f.name); };
+  const pick = (files: FileList | null) => { const f = files?.[0]; if (f) open(f, f.name, f.name); };
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-8 grid gap-8">
@@ -48,8 +50,8 @@ export function ConvertPage() {
 
       {print ? (
         <div className="grid gap-4">
-          <LensPrintView print={print} title={name}
-            onOpen={(p) => { setPrint(p); setName(`Converted to ${p.model}`); window.scrollTo({ top: 0 }); }} />
+          <LensPrintView print={print} title={name} fileName={fileName}
+            onOpen={(p) => { setPrint(p); setName(`Converted to ${p.model}`); setFileName(null); window.scrollTo({ top: 0 }); }} />
           <div><Button onClick={() => { setPrint(null); setError(null); }}>Open another lens</Button></div>
         </div>
       ) : (

@@ -165,7 +165,7 @@ export function Stage({ doc, runId, cam, statuses }: {
             <Guard fallback={() => <div className="h-[360px] grid place-items-center text-[15px] text-slate-300 p-6 text-center">This browser cannot draw 3D here, for example over remote desktop or without graphics drivers. The other views and every number on this page still work.</div>}>
               <Suspense fallback={<div className="h-[360px] grid place-items-center text-sm text-slate-400">Loading the 3D view…</div>}>
                 <RigStage doc={doc} scene={scene} frame={frame} selected={camNum} from={camNum} to={other}
-                  onPick={(c) => c !== camNum && setTo(c)} wobble={wobble} unit={unit} />
+                  onPick={(c) => c !== camNum && setTo(c)} wobble={wobble} unit={unit} rig={!single} />
               </Suspense>
             </Guard>
           )}
@@ -281,7 +281,7 @@ export function Stage({ doc, runId, cam, statuses }: {
 
       {mode !== "meaning" && (
         <div className="border-t border-white/10 px-3 py-3">
-          <Timeline frames={frames} frame={frame} onFrame={setFrame} playing={playing} onPlaying={setPlaying} marked={markedHere} />
+          <Timeline frames={frames} frame={frame} onFrame={setFrame} playing={playing} onPlaying={setPlaying} marked={markedHere} rigCam={single ? null : cam} />
         </div>
       )}
 

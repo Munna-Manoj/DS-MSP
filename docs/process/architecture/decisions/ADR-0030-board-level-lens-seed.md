@@ -1,6 +1,6 @@
 # ADR-0030 — Seed lenses from printed boards with the radial constraint
 
-- **Status:** Accepted (recorded 2026-11-06)
+- **Status:** Partially superseded by [ADR-0044](ADR-0044-check-radial-seed-against-pinhole.md) (the pinhole seed is no longer only the fallback); accepted 2026-11-06
 - **Relates to:** ARC-CALIB, ARC-RIG, FR-CALIB-001, FR-CALIB-010, FR-RIG-001, FR-RIG-003
 
 ## Context

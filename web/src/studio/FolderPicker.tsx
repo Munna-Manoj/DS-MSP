@@ -3,7 +3,7 @@
 // them, the folders it was started with.
 import { useEffect, useRef, useState } from "react";
 import { api, type BrowseDoc } from "./api";
-import { Button, ErrorBox, Loading } from "./ui";
+import { Breakable, Button, ErrorBox, Loading } from "./ui";
 
 export function FolderPicker({ mode, title, start, onPick, onClose }: {
   mode: "folder" | "file";
@@ -61,8 +61,8 @@ export function FolderPicker({ mode, title, start, onPick, onClose }: {
         <div className="px-5 pt-4 pb-3 border-b border-s-rule grid gap-1">
           <h2 className="text-lg font-semibold">{title}</h2>
           <p className="text-[14px] text-s-muted">Showing the computer running Studio, which may not be the device you are using now.</p>
-          <div className="font-studio-mono text-xs text-s-muted break-all min-h-4">
-            {doc?.path ?? (anywhere ? "Places on that computer" : "Folders this Studio was started with")}
+          <div className="font-studio-mono text-xs text-s-muted break-words min-h-4">
+            <Breakable text={doc?.path ?? (anywhere ? "Places on that computer" : "Folders this Studio was started with")} />
           </div>
           {anywhere && (
             <form className="flex gap-2 mt-1.5" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) setRef(`abs:${typed.trim()}`); }}>
@@ -96,7 +96,7 @@ export function FolderPicker({ mode, title, start, onPick, onClose }: {
                   <button type="button" onClick={() => setRef(d.ref)} className={ROW}>
                     <FolderIcon />
                     <span className="font-medium text-left">{d.name}</span>
-                    <span className="ml-auto text-xs text-s-faint font-studio-mono break-all">{d.path}</span>
+                    <span className="ml-auto text-xs text-s-faint font-studio-mono break-words"><Breakable text={d.path} /></span>
                   </button>
                 </li>
               ))}
@@ -104,7 +104,7 @@ export function FolderPicker({ mode, title, start, onPick, onClose }: {
                 <li key={d.ref}>
                   <button type="button" disabled={d.locked} onClick={() => setRef(d.ref)} className={`${ROW} ${d.locked ? "opacity-50 cursor-not-allowed hover:bg-transparent" : ""}`}>
                     <FolderIcon />
-                    <span className="font-medium break-all text-left">{d.name}</span>
+                    <span className="font-medium break-words text-left"><Breakable text={d.name} /></span>
                     <span className="ml-auto text-xs text-s-faint whitespace-nowrap">
                       {d.locked ? "no permission" : d.result ? "calibration result" : d.images > 0 ? `${d.images} images` : ""}
                     </span>
@@ -115,7 +115,7 @@ export function FolderPicker({ mode, title, start, onPick, onClose }: {
                 <li key={f.path}>
                   <button type="button" onClick={() => onPick(f.path, doc.ref ?? "")} className={ROW}>
                     <FileIcon />
-                    <span className="break-all text-left">{f.name}</span>
+                    <span className="break-words text-left"><Breakable text={f.name} /></span>
                     <span className="ml-auto text-xs text-s-accent">Choose</span>
                   </button>
                 </li>

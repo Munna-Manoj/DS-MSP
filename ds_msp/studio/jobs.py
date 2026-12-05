@@ -21,6 +21,7 @@ are there: fields it does not know are ignored.
 from __future__ import annotations
 
 import json
+import math
 import os
 import queue
 import re
@@ -508,6 +509,8 @@ class JobManager:
         if job.kind == "export":
             from .exporting import summary_of
             doc["exports"] = summary_of(job.folder)
+        elif doc["has_result"]:
+            doc["errors_px"] = result_errors(job.folder)
         if job.repeat_of and job.state == "done":
             from . import replay
             k_str, _sep, rel = job.repeat_of.partition(":")
@@ -526,6 +529,20 @@ class JobManager:
             del args[k:k + 2]
         args = [a for a in args if a != "--no-webviewer"]
         return "ds-msp-calibrate-rig " + shlex.join(args)
+
+
+def result_errors(folder: Path) -> Optional[Dict[str, float]]:
+    """The reprojection error a result page leads with: the median and the 95th percentile, in
+    pixels, over every corner of every camera (``overall_errors_px`` of the report). A job page
+    shows these rather than the progress log's final RMS, so both pages give the same numbers."""
+    try:
+        overall = json.loads((Path(folder) / REPORT_FILE).read_text(encoding="utf-8")) \
+            .get("overall_errors_px") or {}
+    except (OSError, ValueError, AttributeError):
+        return None
+    out = {k: float(overall[k]) for k in ("median", "p95")
+           if isinstance(overall.get(k), (int, float)) and math.isfinite(overall[k])}
+    return out or None
 
 
 def _result_file(job: Job) -> str:

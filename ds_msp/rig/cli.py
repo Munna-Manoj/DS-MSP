@@ -136,8 +136,9 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
     res = calibrate_from_config(config_path, overrides or None, progress_path=progress_path,
                                 **bridge_opt)
     cfg = res["config"]
-    print(f"=== {os.path.basename(config_path)}: {cfg.number_camera} cameras, "
-          f"{cfg.number_board} board(s), {len(res['rig'].cameras)} calibrated ===")
+    print(f"=== {os.path.basename(config_path)}: {cfg.number_camera} camera"
+          f"{'s' if cfg.number_camera != 1 else ''}, {cfg.number_board} board"
+          f"{'s' if cfg.number_board != 1 else ''}, {len(res['rig'].cameras)} calibrated ===")
     print(f"per-camera model: {res['models']}")
     html_path = report_path or (os.path.join(cfg.save_path, "report.html") if cfg.save_path
                                 else None)
@@ -406,7 +407,9 @@ def _main():
         except FileExistsError:
             ap.error("strict camera-group calibration needs a new --save-dir")
     bridge_opt = {"bridge_graph": args.bridge_graph} if args.bridge_graph != "legacy" else {}
-    print(f"=== {scn.name}: {len(scn.cam_ids)} cameras, {len(scn.object_obs)} object-obs ===")
+    n_cam = len(scn.cam_ids)
+    print(f"=== {scn.name}: {n_cam} camera{'s' if n_cam != 1 else ''}, "
+          f"{len(scn.object_obs)} object-obs ===")
     print(f"model spec: {spec}")
     image_root = os.path.join(args.scenario, "Images") if args.save_reprojection else None
     with rpt.Stage("calibrating", verbose=not args.quiet):

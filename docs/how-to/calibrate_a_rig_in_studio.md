@@ -200,8 +200,7 @@ If the run stops without a result, the page shows the reason at the top and the 
 below it. A board description that does not match the target reads:
 
 ```text
-The calibration board was not found in any image under /path/to/my_rig/Images ...
-Check the board description (number_x_square x number_y_square = 9 x 7 squares, 1 board(s)) ...
+ERROR: the calibration board was not found in any image under /path/to/my_rig/Images (camera folders Cam_001, ...). Check the board description (number_x_square x number_y_square = 9 x 7 squares, 1 board): it must match the printed target, a ChArUco board with 6x6 markers
 ```
 
 ## Run again without a bad photo

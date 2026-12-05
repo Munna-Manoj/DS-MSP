@@ -8,12 +8,12 @@ import { api, ApiError, type ExportCheckRow, type ExportSource, type ExportSpec,
 import { ldcVerdict } from "./ExportsPanel";
 import { LensViewer, type CamTone } from "./LensViewer";
 import { FolderPicker } from "./FolderPicker";
-import { num } from "./format";
+import { count, num } from "./format";
 import { LENSES, lensFields } from "./setup/CameraStep";
 import { choiceCard, Explain, Mono, Part, Range, Segmented, Step, Toggle, type StepState } from "./setup/kit";
 import { SizeBoxes, SPACING } from "./setup/Settings";
 import { Tracker, type TrackedStep } from "./setup/Tracker";
-import { Badge, Button, Callout, ErrorBox, INPUT } from "./ui";
+import { Breakable, Badge, Button, Callout, ErrorBox, INPUT } from "./ui";
 
 type Start = "file" | "result" | "typed";
 type Id = "source" | "cameras" | "targets" | "start";
@@ -229,8 +229,8 @@ export function ExportPage({ from }: { from?: string }) {
                   <div className="grid gap-2 sm:grid-cols-2">
                     {results.map((r) => (
                       <button key={r.id} type="button" onClick={() => setResultId(r.id)} className={`${choiceCard(resultId === r.id)} text-left px-4 py-3 grid gap-0.5`}>
-                        <span className="font-semibold break-all">{r.name}</span>
-                        <span className="text-[14px] text-s-muted">{r.n_cameras ?? "?"} cameras · {(r.models ?? []).join(", ")}</span>
+                        <span className="font-semibold break-words"><Breakable text={r.name} /></span>
+                        <span className="text-[14px] text-s-muted">{count(r.n_cameras, "camera")} · {(r.models ?? []).join(", ")}</span>
                       </button>
                     ))}
                   </div>
@@ -354,7 +354,7 @@ export function ExportPage({ from }: { from?: string }) {
                     {roots.map((r, k) => <option key={r.path} value={k}>{r.path}</option>)}
                   </select>
                 </label>
-              ) : roots.length === 1 && <div className="text-[14px] text-s-muted break-words">Saved on the computer running Studio, in a new folder with this name, inside <span className="font-studio-mono break-all">{roots[0].path}</span>: <Mono>ldc</Mono>, <Mono>isaac_lut</Mono> and <Mono>exports.json</Mono>.</div>}
+              ) : roots.length === 1 && <div className="text-[14px] text-s-muted break-words">Saved on the computer running Studio, in a new folder with this name, inside <span className="font-studio-mono"><Breakable text={roots[0].path} /></span>: <Mono>ldc</Mono>, <Mono>isaac_lut</Mono> and <Mono>exports.json</Mono>.</div>}
             </Part>
             {cutOff.length > 0 && (
               <Callout tone="warn" title="Some meshes would be cut off">

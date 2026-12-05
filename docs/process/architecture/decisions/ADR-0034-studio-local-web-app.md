@@ -1,6 +1,6 @@
 # ADR-0034 — DS-MSP Studio is a local web app shipped in the wheel
 
-- **Status:** Accepted (recorded 2026-11-08)
+- **Status:** Partially superseded by [ADR-0045](ADR-0045-pick-standard-lens-by-fit.md) (the Measure my lenses limitation: the pick no longer goes by width alone); accepted 2026-11-08
 - **Relates to:** ARC-UI, FR-UI-001, FR-UI-002, FR-UI-003
 
 ## Context

@@ -352,7 +352,7 @@ export function BoardStep({ values, set, defaults, photos, payload, check, onChe
           {check && check.found > 0 && (
             <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
               {check.cameras.map((c) => (
-                <PhotoThumb key={c.index} src={api.thumbUrl(photos.root, c.index, c.sample?.photo ?? 0, photos.prefix)}
+                <PhotoThumb key={c.index} src={api.thumbUrl(photos.root, c.index, c.sample?.photo ?? c.shown ?? 0, photos.prefix)}
                   width={c.sample?.width} height={c.sample?.height} corners={c.sample?.corners} boards={c.sample?.boards} tone={c.found > 0 ? "ok" : "bad"}
                   caption={<><b className="font-semibold">{c.folder}</b><span className={`block ${c.found > 0 ? "text-s-ok" : "text-s-bad"} font-medium`}>
                     {c.found > 0 ? `${c.corners_max} of ${c.corners_of} corners found` : `not found in ${c.tried} photos`}</span>

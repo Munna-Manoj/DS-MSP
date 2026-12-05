@@ -19,8 +19,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-from ..calib.camera_seed import (fit_lens_seeded, fit_pinhole_seeded, model_aware_seed,
-                                 paraxial_focal, robust_pinhole)
+from ..calib.camera_seed import (fit_camera_views, model_aware_seed, paraxial_focal,
+                                 robust_pinhole)
 from ..core.contracts import CameraModel
 from ..core.numerics import max_or_nan
 from ..models.radtan import RadTanModel
@@ -144,14 +144,6 @@ def _board_views(objs, obs, min_points: int = 8):
     return points, pixels, covs
 
 
-def _fit_from_boards(model_cls, objs, obs, w, h, init_K_cam, loss, f_scale, max_nfev):
-    """Fit from printed boards with the lens-independent seed; ``None`` if it does not apply
-    (stage 1 of :mod:`ds_msp.calib.camera_seed`, on board-level views)."""
-    points, pixels, covs = _board_views(objs, obs)
-    return fit_lens_seeded(model_cls, points, pixels, covs, w, h, init_K_cam, loss, f_scale,
-                           max_nfev)
-
-
 def _fit_one_camera(model_cls, objs, obs, w, h, init_K_cam, loss, f_scale, max_nfev):
     """One camera's independent intrinsic pre-calibration — the front-end's parallelizable
     unit of work (no dependency on any other camera). Returns ``dict(model=.., cls=..)``,
@@ -161,17 +153,21 @@ def _fit_one_camera(model_cls, objs, obs, w, h, init_K_cam, loss, f_scale, max_n
     map (see :func:`_obs_points`) so a camera that observes several objects still pools all its
     board views into one intrinsic fit.
 
+    Both seeds of :mod:`ds_msp.calib.camera_seed` run: the radial seed on board-level views
+    (:func:`_board_views`) and the pinhole seed on the views with 6+ points; the lower median on
+    the board-level views is kept (:func:`~ds_msp.calib.camera_seed.fit_camera_views`).
+
     ``fit`` in the result records how the model was obtained: the chosen candidate's solver
-    ``status``, ``rms_px`` and ``excluded`` count, and ``fallback`` -- ``None`` for a fitted model,
+    ``status``, ``rms_px`` and ``excluded`` count, ``seed`` (``"radial_boards"`` or ``"pinhole"``),
+    and ``fallback`` -- ``None`` for a fitted model,
     ``"no_correspondences"`` when fewer than 3 views survive the seed (the model-aware seed is
     used unfitted), ``"focal_collapse"`` when every candidate failed the focal check or had a
     non-finite RMS (seed focal, neutral distortion; the global BA fits the rest)."""
-    fitted = _fit_from_boards(model_cls, objs, obs, w, h, init_K_cam, loss, f_scale, max_nfev)
-    if fitted is not None:
-        return fitted
+    points, pixels, covs = _board_views(objs, obs)
     ge6 = [o for o in obs if len(o.point_rows) >= 6]   # views usable for intrinsics
-    return fit_pinhole_seeded(
-        model_cls, [_obs_points(objs, o).astype(np.float64) for o in ge6],
+    return fit_camera_views(
+        model_cls, points, pixels, covs,
+        [_obs_points(objs, o).astype(np.float64) for o in ge6],
         [o.pts_2d.astype(np.float64) for o in ge6], [o.pixel_covariances for o in ge6],
         w, h, init_K_cam, loss, f_scale, max_nfev)
 
@@ -320,8 +316,10 @@ def make_bundle_front_end(model_spec, *, loss: str = "soft_l1", f_scale: float =
                 fx, fy = feff[cam_id]
                 # A board-level fit stands on known target geometry; a rig median cannot correct it,
                 # and across mixed lenses the median is meaningless (it would reset a correct lens).
+                # A pinhole seed that beat the radial seed on the board views is one too.
                 if (cam_id not in seeded and len(raw) >= 2
                         and r["fit"].get("seed") != "radial_boards"
+                        and "seed_median_px" not in r["fit"]
                         and (abs(fx - med_fx) > 0.25 * med_fx
                              or abs(fy - med_fy) > 0.25 * med_fy)):
                     w, h = img_size[cam_id]
@@ -579,7 +577,7 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
     fe = front_end or make_bundle_front_end(RadTanModel)
     cameras = fe(objects_by_id, obs_by_cam, img_size)
     if verbose:
-        print(f"[front-end] calibrated {len(cameras)} cameras")
+        print(f"[front-end] calibrated {len(cameras)} camera{'s' if len(cameras) != 1 else ''}")
 
     # 2. camera-group covisibility -> extrinsics init (T_c_g; ref cam = identity)
     if bridge_graph not in ("legacy", "strict"):
