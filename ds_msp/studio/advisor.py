@@ -18,6 +18,12 @@ import numpy as np
 
 #: Below this horizontal field of view an ordinary (radial-tangential) lens type is suggested.
 STANDARD_LENS_MAX_FOV_DEG = 100.0
+#: At or above it, the ordinary lens type is still suggested when its typical error is at most
+#: this factor times the fisheye lens type's on the same views. On five rendered 25-camera rigs,
+#: standard lenses 106 to 109 degrees wide gave 0.65 to 0.98 times the fisheye error and
+#: fisheye lenses 3.3 to 38 times (125 cameras, 12 views each); a fisheye type on those
+#: standard lenses moved the worst camera of a rig by up to 10 mm.
+STANDARD_TIE_RATIO = 1.1
 #: A lens type "does not fit" when its typical error exceeds the flexible lens's by this factor
 #: and by this many pixels.
 MISFIT_RATIO = 2.5
@@ -84,6 +90,7 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
     pixels, one entry per board per photo). ``where`` names the views in the messages.
 
     Returns ``verdict`` (``"ok"``, ``"misfit"``, ``"caution"`` or ``"unknown"``), a ``message``,
+    ``pick`` (the type Studio sets when asked to choose, :func:`_pick`; ``None``: leave it),
     the measured field of view (``fov_h_deg`` across the image width, ``measured_to_deg`` the
     largest angle a detected corner reached), the typical error of the flexible lens
     (``reference_px``) and of the chosen one (``chosen_px``), and ``suggested``."""
@@ -92,7 +99,7 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
     chosen = canonical_name(chosen)
     out: Dict[str, Any] = {"views": len(object_points), "chosen": chosen, "verdict": "unknown",
                            "suggested": None, "fov_h_deg": None, "measured_to_deg": None,
-                           "reference_px": None, "chosen_px": None}
+                           "reference_px": None, "chosen_px": None, "pick": None}
     if len(object_points) < MIN_VIEWS:
         out["message"] = (f"The board was found in {len(object_points)} of the {where}; "
                           f"{MIN_VIEWS} are needed to judge the lens.")
@@ -122,6 +129,10 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
     fit = ref if chosen == "kb" else _fit(model_class(chosen), object_points, pixels, width, height)
     chosen_px = None if fit is None else float(fit["median_px"])
     out["chosen_px"] = chosen_px
+    # A wide standard lens: the ordinary lens type fits as well as the fisheye one. The width
+    # alone does not tell the two apart near the limit, the fit does.
+    standard_fits = (wide and chosen == "radtan" and chosen_px is not None
+                     and chosen_px <= STANDARD_TIE_RATIO * out["reference_px"])
     limit = max(MISFIT_RATIO * out["reference_px"], out["reference_px"] + MISFIT_MARGIN_PX)
     reach = "" if out["measured_to_deg"] is None else f", measured out to {out['measured_to_deg']:.0f}° from its centre"
     fov_text = "of unknown width" if fov is None else f"about {fov:.0f}° wide{reach}"
@@ -145,9 +156,31 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
                               f"moved camera angles by about 1° on real rigs.")
         elif not wide and chosen != "radtan":
             out["suggested"] = chosen                 # a fisheye type on a narrow lens that fits
+        elif standard_fits:
+            out["suggested"] = "radtan"
+            out["message"] = (f"This lens is {fov_text}. The standard lens type fits it as well as a "
+                              f"fisheye lens type ({chosen_px:.2f} px against "
+                              f"{out['reference_px']:.2f} px), so Studio takes it for a standard lens.")
+        elif wide and chosen == "radtan":
+            out["suggested"] = "kb"               # fits, but clearly worse than a fisheye type
         elif wide and chosen != "kb":
             out["suggested"] = chosen
+    out["pick"] = _pick(out, wide, standard_fits)
     return out
+
+
+def _pick(advice: Dict[str, Any], wide: bool, standard_fits: bool) -> Optional[str]:
+    """The lens type Studio sets when asked to choose: a standard lens under
+    :data:`STANDARD_LENS_MAX_FOV_DEG` across, and also above it when the standard type fits as
+    well as a fisheye type (``standard_fits``); otherwise a fisheye type, keeping a fisheye type
+    the user chose when it fits."""
+    if advice["fov_h_deg"] is None:
+        return "kb" if advice["verdict"] == "misfit" else None
+    if not wide or standard_fits:
+        return "radtan"
+    if advice["verdict"] == "ok" and advice["chosen"] in ("kb", "ds", "eucm"):
+        return advice["chosen"]
+    return "kb"
 
 
 def sample_views(root_path: str, cam: int, values: Dict[str, Any], *, per_camera: int = 12,
@@ -241,6 +274,7 @@ def lens_advice(values: Dict[str, Any], cam: int) -> Dict[str, Any]:
     if size is None:
         return {"cam": cam, "views": 0, "chosen": chosen, "verdict": "unknown", "suggested": None,
                 "fov_h_deg": None, "measured_to_deg": None, "reference_px": None, "chosen_px": None,
+                "pick": None,
                 "photos_tried": tried, "source": where,
                 "message": ("This camera has no readable photos." if where == "sample photos"
                             else "The detections file has no image size for this camera.")}

@@ -471,6 +471,8 @@ export interface LensAdvice {
   verdict: "ok" | "misfit" | "caution" | "unknown"; message: string; suggested: string | null;
   fov_h_deg: number | null; measured_to_deg: number | null;
   reference_px: number | null; chosen_px: number | null;
+  /** The type Studio sets when asked to choose; null: leave it as it is. */
+  pick?: string | null;
 }
 
 export interface LensHealth {

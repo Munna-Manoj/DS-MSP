@@ -75,3 +75,12 @@ def test_result_header_names_what_its_frame_count_counts():
     page = (WEB / "studio" / "RunPage.tsx").read_text(encoding="utf-8")
     assert "cap?.n_frames)} frames" not in page
     assert '"Moments used "' in page and '"Photos used "' in page
+
+
+@pytest.mark.req("FR-UI-011")
+def test_measure_my_lenses_sets_the_type_the_measurement_picks():
+    """The page decided the type from the width alone (Fisheye at 100 degrees or wider), so a
+    wide standard lens got Fisheye whatever the fit said. The measurement's pick is used."""
+    step = (WEB / "studio" / "setup" / "CameraStep.tsx").read_text(encoding="utf-8")
+    body = step[step.index("export function chosenFor"):step.index("function AdviceLine")]
+    assert "return a.pick ?? null;" in body and "100" not in body.split("{", 1)[1]
