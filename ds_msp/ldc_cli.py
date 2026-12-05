@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 from typing import List, Sequence, Tuple
 
-from .io.camera_file import LoadedCalibration, list_cameras, load_calibration, model_from_params
+from .io.camera_file import (
+    LoadedCalibration, error_text, list_cameras, load_calibration, model_from_params,
+)
 from .ldc import export_ldc
 from .models.registry import _BY_NAME
 
@@ -89,7 +91,7 @@ def _cameras(args, parser) -> List[Tuple[str, LoadedCalibration]]:
                 for name in wanted
             ]
         except (FileNotFoundError, KeyError, TypeError, ValueError) as exc:
-            parser.error(str(exc).strip("'\""))
+            parser.error(error_text(exc))
     if not args.model:
         parser.error("provide --input, or provide --model with --params and --resolution")
     if not args.resolution:
@@ -100,7 +102,7 @@ def _cameras(args, parser) -> List[Tuple[str, LoadedCalibration]]:
     try:
         model = model_from_params(args.model, args.params or [])
     except (KeyError, TypeError, ValueError) as exc:
-        parser.error(str(exc).strip("'\""))
+        parser.error(error_text(exc))
     width, height = args.resolution
     return [(name, LoadedCalibration(model, (int(width), int(height)), "typed", name))]
 
@@ -123,7 +125,7 @@ def run(argv: Sequence[str] | None = None, *, prog: str = "ds-msp-ldc") -> int:
         try:
             found = list_cameras(args.input_path, model_name=args.model)
         except (FileNotFoundError, KeyError, TypeError, ValueError) as exc:
-            parser.error(str(exc).strip("'\""))
+            parser.error(error_text(exc))
         for cam in found:
             if cam.loaded is None:
                 print(f"{cam.camera}: cannot read: {cam.problem}")
