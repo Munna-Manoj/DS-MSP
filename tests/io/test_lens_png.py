@@ -151,3 +151,24 @@ def test_a_clipped_pinhole_lens_draws_nothing_beyond_its_valid_angle():
     r = np.hypot(xx - (ox + 321.5 * s), yy - (oy + 238.0 * s))
     r_limit = f * np.tan(np.radians(50)) * s                   # radtan radius at 50 deg, no distortion
     assert len(r) and r.max() < r_limit + 8, (r.max(), r_limit)
+
+
+@pytest.mark.parametrize("ext", [".jpg", ".webp"])
+def test_reading_a_resized_qr_screenshot_file_that_is_not_a_png(blob, qr_png, tmp_path, ext):
+    """``read_lensinfo`` (behind ``ds-msp convert --lensinfo``) opens a screenshot saved as JPEG or
+    WebP, not only one saved as PNG, as the Studio upload already does."""
+    from ds_msp.io.lensinfo import read_lensinfo
+
+    shot = cv2.resize(_pixels(qr_png), None, fx=0.6, fy=0.6, interpolation=cv2.INTER_AREA)
+    path = tmp_path / ("lens_share_small" + ext)
+    assert cv2.imwrite(str(path), shot)
+    assert encode(read_lensinfo(path)) == blob
+
+
+def test_reading_a_picture_file_without_codes_names_the_reason(art_png, tmp_path):
+    from ds_msp.io.lensinfo import read_lensinfo
+
+    path = tmp_path / "lens_small.jpg"
+    assert cv2.imwrite(str(path), cv2.resize(_pixels(art_png), None, fx=0.6, fy=0.6))
+    with pytest.raises(ValueError, match="no QR codes"):
+        read_lensinfo(path)
