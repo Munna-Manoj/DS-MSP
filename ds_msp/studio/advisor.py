@@ -257,15 +257,15 @@ def lens_file_health(values: Dict[str, Any], cam: int, lens_path: str) -> Dict[s
     its saved detections when ``values`` names no photo folder.
 
     With the lens held as given, each sample board view is posed on its own (robust PnP) and
-    the remaining pixel error is measured. It is compared with the error of a lens fitted to
-    the same views. A file that belongs to another camera, another image size or another lens
-    setting shows up as a large error before any calibration runs.
+    the remaining pixel error is measured. It is compared with the error of a Kannala-Brandt
+    lens fitted to the same views from both seeds (:func:`_fit`). A file that belongs to
+    another camera, another image size or another lens setting shows up as a large error before
+    any calibration runs.
 
     Returns ``verdict`` (``"ok"``, ``"misfit"`` or ``"unknown"``), ``message``, ``given_px``
     (typical error with the given lens), ``reference_px`` (with a fitted lens) and ``views``."""
     import cv2
 
-    from ..calib.lens_seed import calibrate_from_views
     from ..io.mccalib import load_camera
     from ..models.registry import model_class
     from ..ops.pose import solve_pnp_robust
@@ -308,7 +308,7 @@ def lens_file_health(values: Dict[str, Any], cam: int, lens_path: str) -> Dict[s
         errors.append(e)
     given = float(np.median(np.concatenate(errors)))
     out["given_px"] = given if np.isfinite(given) else None
-    ref = (calibrate_from_views(model_class("kb"), points, pixels, size[0], size[1])
+    ref = (_fit(model_class("kb"), points, pixels, size[0], size[1])
            if len(points) >= MIN_VIEWS else None)
     ref_px = None if ref is None or not np.isfinite(ref["median_px"]) else float(ref["median_px"])
     out["reference_px"] = ref_px

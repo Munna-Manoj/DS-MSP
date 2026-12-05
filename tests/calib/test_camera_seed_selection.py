@@ -159,3 +159,23 @@ def test_live_provisional_lens_keeps_the_better_seed(seed):
     assert prov is not None
     assert _focal_error(prov.model) < 0.03, prov.model.params
     assert prov.median_px < 0.2 and sorted(prov.poses) == [f"v{i}" for i in range(len(views))]
+
+
+@pytest.mark.req("FR-CALIB-010")
+@pytest.mark.parametrize("seed", WRONG_RADIAL)
+def test_lens_file_check_reference_keeps_the_better_seed(seed, tmp_path, monkeypatch):
+    """The Studio lens-file check compares the file with a lens fitted the same way."""
+    from ds_msp.data.observations import RigState
+    from ds_msp.io.mccalib import save_mccalib_cameras
+    from ds_msp.studio import advisor
+
+    points, pixels = _views(seed)
+    monkeypatch.setattr(advisor, "sample_views",
+                        lambda *a, **k: (points, pixels, (W, H), len(points)))
+    rig = RigState(cameras={0: TRUTH}, T_c_g={0: np.eye(4)}, ref_cam_id=0, object_poses={},
+                   objects={}, img_size={0: (W, H)})
+    path = tmp_path / "lenses.yml"
+    save_mccalib_cameras(rig, str(path))
+    out = advisor.lens_file_health({"root_path": "unused"}, 0, str(path))
+    assert out["verdict"] == "ok", out
+    assert out["reference_px"] is not None and out["reference_px"] < 0.1, out
