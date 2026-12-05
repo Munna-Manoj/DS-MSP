@@ -1,7 +1,7 @@
 import type { RunDoc } from "./api";
 import { api } from "./api";
 import { bytes, checkLine, num } from "./format";
-import { Card, Note } from "./ui";
+import { Breakable, Card, Note } from "./ui";
 
 export function TechDetails({ doc }: { doc: RunDoc }) {
   const acc = doc.acceptance;
@@ -62,8 +62,8 @@ export function TechDetails({ doc }: { doc: RunDoc }) {
             <ul className="grid gap-1 text-sm">
               {doc.files.map((f) => (
                 <li key={f.name} className="flex gap-3">
-                  <a className="font-studio-mono text-xs text-s-accent hover:underline break-all" href={api.fileUrl(doc.id, f.name)} target="_blank" rel="noreferrer">
-                    {f.name}
+                  <a className="font-studio-mono text-xs text-s-accent hover:underline break-words" href={api.fileUrl(doc.id, f.name)} target="_blank" rel="noreferrer">
+                    <Breakable text={f.name} />
                   </a>
                   <span className="ml-auto text-xs text-s-faint tnum">{bytes(f.bytes)}</span>
                 </li>
@@ -77,7 +77,7 @@ export function TechDetails({ doc }: { doc: RunDoc }) {
                 {scalar.map(([k, v]) => (
                   <div key={k} className="contents">
                     <dt className="text-s-faint">{k}</dt>
-                    <dd className="break-all">{v === null ? "—" : String(v)}</dd>
+                    <dd className="break-words"><Breakable text={v === null ? "—" : String(v)} /></dd>
                   </div>
                 ))}
               </dl>

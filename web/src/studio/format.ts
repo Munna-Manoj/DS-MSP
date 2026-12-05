@@ -17,6 +17,12 @@ export function typicalError(e: { median?: number | null; p95?: number | null } 
   return `typical error ${px(e?.median)}, 95% under ${px(e?.p95)}`;
 }
 
+/** A path or file name cut after each "/" and "-", so that it wraps only there: "/tmp/a-b" ->
+ *  ["/", "tmp/", "a-", "b"]. Joined again, the pieces are the text. */
+export function pathPieces(text: string): string[] {
+  return text.match(/[^/-]*[/-]+|[^/-]+$/g) ?? [text];
+}
+
 /** "1 camera", "3 cameras"; "? cameras" when the number is not known. */
 export function count(n: number | null | undefined, word: string): string {
   return n == null ? `? ${word}s` : `${n.toLocaleString("en-US")} ${n === 1 ? word : `${word}s`}`;

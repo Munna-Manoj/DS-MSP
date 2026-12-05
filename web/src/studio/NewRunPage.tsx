@@ -22,7 +22,7 @@ import { LineupStep } from "./setup/LineupStep";
 import { Settings, settingsChanged } from "./setup/Settings";
 import { StepDot, Tracker, type StepId, type TrackedStep } from "./setup/Tracker";
 import { useUnit } from "./stage/units";
-import { Button, Callout, ErrorBox, INPUT, Loading } from "./ui";
+import { Breakable, Button, Callout, ErrorBox, INPUT, Loading } from "./ui";
 
 /** Form values for a lens check: with saved detections as the source, the photo folder is not sent. */
 function viewValues(values: Values, source: string): Values {
@@ -817,7 +817,7 @@ export function NewRunPage({ from }: { from?: string }) {
                 {results.slice(0, 40).map((r) => (
                   <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 px-3 -mx-3 rounded-lg transition hover:bg-s-accent-soft/40">
                     <div className="min-w-0 mr-auto">
-                      <div className="text-base font-semibold break-all">{r.path || r.name}</div>
+                      <div className="text-base font-semibold break-words"><Breakable text={r.path || r.name} /></div>
                       <div className="text-[15px] text-s-muted">{when(r.created_utc)} · {count(r.n_cameras, "camera")} · {(r.models ?? []).join(", ") || "—"}</div>
                     </div>
                     <a href={href({ page: "repeat", id: r.id })} className={LINK_BUTTON}>Repeat exactly</a>
@@ -907,7 +907,7 @@ export function NewRunPage({ from }: { from?: string }) {
                           return (
                             <li key={f.path} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                               <div className="min-w-0 mr-auto">
-                                <div className="text-[15px] font-semibold break-all">{f.name}</div>
+                                <div className="text-[15px] font-semibold break-words"><Breakable text={f.name} /></div>
                                 <div className="text-[14px] text-s-muted">{FOUND_WORDS[f.kind].what}</div>
                               </div>
                               {inUse ? <span className="text-[15px] font-medium text-s-ok">In use</span>
@@ -961,7 +961,7 @@ export function NewRunPage({ from }: { from?: string }) {
                     <ul className="grid divide-y divide-s-line mt-2">
                       {hist.runs.slice(0, 8).map((h) => (
                         <li key={h.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5 text-[15px]">
-                          <a href={href({ page: "run", id: h.id })} className="font-semibold text-s-accent hover:underline break-all">{h.name}</a>
+                          <a href={href({ page: "run", id: h.id })} className="font-semibold text-s-accent hover:underline break-words"><Breakable text={h.name} /></a>
                           <span className="text-s-muted mr-auto">{when(h.created_utc)}{h.median_px != null && ` · typical error ${num(h.median_px)} px`}</span>
                           {h.has_config && <a href={href({ page: "new", from: h.id })} className="text-s-accent underline">Use its settings</a>}
                         </li>
@@ -1094,7 +1094,7 @@ export function NewRunPage({ from }: { from?: string }) {
                     {roots.map((r, k) => <option key={r.path} value={k}>{r.path}</option>)}
                   </select>
                 </label>
-              ) : roots.length === 1 && <div className="text-[14px] text-s-muted break-words">The result is saved on the computer running Studio, in a new folder with this name, inside <span className="font-studio-mono break-all">{roots[0].path}</span></div>}
+              ) : roots.length === 1 && <div className="text-[14px] text-s-muted break-words">The result is saved on the computer running Studio, in a new folder with this name, inside <span className="font-studio-mono"><Breakable text={roots[0].path} /></span></div>}
               {anywhere && (
                 <button type="button" className="justify-self-start text-[15px] font-medium text-s-accent hover:underline cursor-pointer"
                   onClick={() => setPicker({ mode: "folder", key: "@save", title: "Save the result in" })}>Save somewhere else</button>

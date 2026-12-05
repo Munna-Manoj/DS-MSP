@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { api, type IntrinsicsScan, type LensCatalogRun, type LensSource } from "../api";
 import { camName, num, when } from "../format";
-import { Button, Callout, INPUT } from "../ui";
+import { Breakable, Button, Callout, INPUT } from "../ui";
 import { choiceCard, Explain, Part, Toggle } from "./kit";
 
 export type Sources = Record<number, LensSource>;
@@ -81,7 +81,7 @@ export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBro
                   ))}
               {mode === "file" && (
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="font-studio-mono text-[13px] text-s-muted break-all flex-1 min-w-48">{s.path || "No file chosen yet"}</span>
+                  <span className="font-studio-mono text-[13px] text-s-muted break-words flex-1 min-w-48"><Breakable text={s.path || "No file chosen yet"} /></span>
                   {file && file.cameras.length > 1 && (
                     <label className="flex items-center gap-2 text-[15px]">camera in the file
                       <select className={INPUT} value={s.index ?? 0} onChange={(e) => put(k, { ...s, index: Number(e.target.value) })}>

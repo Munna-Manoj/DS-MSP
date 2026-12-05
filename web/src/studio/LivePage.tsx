@@ -12,7 +12,7 @@ import { FolderPicker } from "./FolderPicker";
 import { num } from "./format";
 import { DetectorChoice } from "./setup/DetectorChoice";
 import { choiceCard, Explain, Mono, NumberBox, Part, Step, Toggle } from "./setup/kit";
-import { Button, Callout, ErrorBox, INPUT, Loading } from "./ui";
+import { Breakable, Button, Callout, ErrorBox, INPUT, Loading } from "./ui";
 
 const MODELS = [
   { id: "kb", text: "Fisheye (Kannala-Brandt)" }, { id: "eucm", text: "EUCM" },
@@ -471,7 +471,7 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
             <span className="text-s-muted">Preview delay</span><span className="tnum">{st.stats.latency_ms != null ? `${num(st.stats.latency_ms, 0)} ms` : "—"}</span>
             <span className="text-s-muted">Image</span><span className="tnum">{st.size ? `${st.size[0]} × ${st.size[1]}` : "—"}</span>
             <span className="text-s-muted">Camera</span><span className="break-words">{st.camera.label ?? "—"}</span>
-            {st.camera.by_path && <><span className="text-s-muted">Port</span><span className="break-all font-studio-mono text-[13px]">{st.camera.by_path}</span></>}
+            {st.camera.by_path && <><span className="text-s-muted">Port</span><span className="break-words font-studio-mono text-[13px]"><Breakable text={st.camera.by_path} /></span></>}
             <span className="text-s-muted">Detector</span><span>{st.detector}</span>
             {order?.order && <><span className="text-s-muted">Pixel order</span><span>{order.order} <span className="text-s-muted">({order.pending ? "checking…" : order.how}{order.confidence ? `, margin ${num(order.confidence, 1)}` : ""})</span></span></>}
           </div>
@@ -496,7 +496,7 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
             <input className={INPUT} value={calName} onChange={(e) => setCalName(e.target.value)} />
           </label>
           <SaveIn id="live-cal-in" label="Save the result in" value={calIn} onChange={setCalIn} />
-          {calIn.trim() && calName.trim() && <div className="text-[14px] break-all">Result folder: <Mono>{joinPath(calIn.trim(), calName)}</Mono> (a new folder; an existing one is never replaced)</div>}
+          {calIn.trim() && calName.trim() && <div className="text-[14px]">Result folder: <Mono>{joinPath(calIn.trim(), calName)}</Mono> (a new folder; an existing one is never replaced)</div>}
           <label className="grid gap-1.5 text-[15px] font-semibold">Lens type
             <select className={INPUT} value={calModel} onChange={(e) => setCalModel(e.target.value)}>
               {MODELS.map((m) => <option key={m.id} value={m.id}>{m.text}</option>)}

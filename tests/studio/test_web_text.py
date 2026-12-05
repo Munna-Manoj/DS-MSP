@@ -94,7 +94,7 @@ def test_the_terminal_conversion_is_whole_and_copyable():
     assert "<CopyLine text={convertCommand(" in box and "whitespace-nowrap" not in box
     ui = page("ui.tsx")
     copy = ui[ui.index("export function CopyLine"):]
-    assert "whitespace-pre-wrap" in copy and "[overflow-wrap:anywhere]" in copy
+    assert "whitespace-pre-wrap" in copy and "<Breakable text={text} />" in copy
     assert "overflow-x-auto" not in copy[:copy.index("</pre>")]
 
 
@@ -121,3 +121,25 @@ def test_the_pair_table_counts_one_pair_in_the_singular():
     table = page("LinksTable.tsx")
     assert "pairs.length} pairs, weakest" not in table
     assert "count(pairs.length, \"pair\")}, weakest first" in table
+
+
+@pytest.mark.req("FR-UI-014")
+def test_prose_wraps_at_spaces_and_paths_only_after_a_slash_or_hyphen():
+    """The live Calibrate card read "an existing one is ne / ver replaced" and the export name
+    hint "calib-guide-f / ix": both sat in elements set to break anywhere."""
+    assert ts("studio/format.ts", "[m.pathPieces('/tmp/calib-guide-fix'), m.pathPieces('Cam_000.dsl'),"
+              " m.pathPieces('a//b--c/'), m.pathPieces('')]") == [
+        ["/", "tmp/", "calib-", "guide-", "fix"], ["Cam_000.dsl"], ["a//", "b--", "c/"], [""]]
+    studio = WEB / "studio"
+    for path in sorted(studio.rglob("*.tsx")):
+        text = path.read_text(encoding="utf-8")
+        assert "break-all" not in text, path.name
+        assert "overflow-wrap:anywhere" not in text, path.name
+    ui = page("ui.tsx")
+    assert "<wbr />" in ui[ui.index("export function Breakable"):]
+    kit = page("setup/kit.tsx")
+    assert "<Breakable text={children} />" in kit[kit.index("export function Mono"):]
+    live = page("LivePage.tsx")
+    assert '<div className="text-[14px]">Result folder: <Mono>' in live
+    for name in ("NewRunPage.tsx", "ExportPage.tsx"):
+        assert "<Breakable text={roots[0].path} />" in page(name)
