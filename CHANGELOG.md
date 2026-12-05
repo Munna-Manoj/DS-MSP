@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.29.0...v0.30.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **rig:** no live browser view opens during a rig calibration; webviewer and --no-webviewer are deprecated and ignored.
+* **rig:** the CLI exit code is the decision: 2 now means PROCEED WITH CAUTION (usable) and 3 DO NOT USE; usage errors exit 1, not 2.
+
+### Features
+
+* **rig:** one decision per calibration, with validation and what to fix ([1fde7d5](https://github.com/Munna-Manoj/DS-MSP/commit/1fde7d52c09e94dc9b54d9c2e8996d59dea473d8))
+* **rig:** one-page evaluation of every rig calibration ([dc45dc4](https://github.com/Munna-Manoj/DS-MSP/commit/dc45dc429b4bb80b7b6232d2151de26f9fc79ca7))
+* **rig:** remove the live 3D pond view ([ee0f3ec](https://github.com/Munna-Manoj/DS-MSP/commit/ee0f3ecbb007eea824dbbbdcb09b400f26c748ab))
+
+
+### Bug Fixes
+
+* **io:** read Blender ground truth in OpenCV camera axes ([9ff3a1a](https://github.com/Munna-Manoj/DS-MSP/commit/9ff3a1a58ac0327968aded4e053761307aa6f2ed))
+* **rig:** honest convergence status and TLS-consistent covariance ([4edc105](https://github.com/Munna-Manoj/DS-MSP/commit/4edc1055ffb4a9cf6ff4e256c9e5b3e8c216edf4))
+* **rig:** link cameras only through consistent frame samples ([ab744c6](https://github.com/Munna-Manoj/DS-MSP/commit/ab744c61f7fba3ea5a1f6cfc355c76a60831c5d8))
+
+
+### Documentation
+
+* remove the rig pond replay ([b4e3569](https://github.com/Munna-Manoj/DS-MSP/commit/b4e356931265a2c6d47f76807e0aef03a6924059))
+* rig calibration tutorial and reference in FastAPI style ([c0a8c35](https://github.com/Munna-Manoj/DS-MSP/commit/c0a8c3506dd591092ac34bfea7765b8392707645))
+* **rig:** read the one-page evaluation first ([2d1861b](https://github.com/Munna-Manoj/DS-MSP/commit/2d1861b13daa123e853a1b85c1b6acdc6bda78ae))
+* **rig:** real output from the current code, plain wording ([1131452](https://github.com/Munna-Manoj/DS-MSP/commit/1131452454d6e6c7dd4c4fa718c956d3cae1918d))
+
 ## [0.29.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.28.1...v0.29.0) (2026-11-29)
 
 
