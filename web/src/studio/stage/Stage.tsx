@@ -281,7 +281,7 @@ export function Stage({ doc, runId, cam, statuses }: {
 
       {mode !== "meaning" && (
         <div className="border-t border-white/10 px-3 py-3">
-          <Timeline frames={frames} frame={frame} onFrame={setFrame} playing={playing} onPlaying={setPlaying} marked={markedHere} />
+          <Timeline frames={frames} frame={frame} onFrame={setFrame} playing={playing} onPlaying={setPlaying} marked={markedHere} rigCam={single ? null : cam} />
         </div>
       )}
 

@@ -192,3 +192,15 @@ def test_physical_accuracy_states_whether_it_was_measured():
     details = page("TechDetails.tsx")
     assert "[\"Physical accuracy\", accuracyLine(acc) ?? undefined]" in details
 
+
+@pytest.mark.req("FR-UI-009")
+def test_the_rig_player_counts_moments_the_shown_camera_saw():
+    """A rig result header said "Moments used 95" while its player said "Photo 1 of 35": the
+    player steps through the moments the selected camera saw the board (35 of 95 for cam00
+    of the rig sample)."""
+    assert ts("studio/format.ts", "[m.playerWords(\"0\"), m.playerWords(null)]") == [
+        {"noun": "Moment", "where": " where cam00 sees the board"}, {"noun": "Photo", "where": ""}]
+    timeline = page("stage/Timeline.tsx")
+    assert "{words.noun} <b className=\"text-white\">{index + 1}</b> of {frames.length}{words.where}" in timeline
+    assert "Go to the worst {words.noun.toLowerCase()} (" in timeline
+    assert "rigCam={single ? null : cam}" in page("stage/Stage.tsx")

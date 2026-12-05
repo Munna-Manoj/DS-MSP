@@ -45,6 +45,13 @@ export function accuracyLine(acc: {
   return acc.accuracy_status.toLowerCase().replace(/_/g, " ");
 }
 
+/** What the capture player counts, with the result header's noun: one camera's photos, or for a
+ *  rig the moments in which the shown camera saw the board (fewer than the header's "Moments
+ *  used", which counts the moments any camera saw it). */
+export function playerWords(rigCam: string | null): { noun: string; where: string } {
+  return rigCam == null ? { noun: "Photo", where: "" } : { noun: "Moment", where: ` where ${camName(rigCam)} sees the board` };
+}
+
 /** "1 camera", "3 cameras"; "? cameras" when the number is not known. */
 export function count(n: number | null | undefined, word: string): string {
   return n == null ? `? ${word}s` : `${n.toLocaleString("en-US")} ${n === 1 ? word : `${word}s`}`;
