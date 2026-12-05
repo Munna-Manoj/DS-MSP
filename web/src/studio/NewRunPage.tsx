@@ -389,7 +389,7 @@ export function NewRunPage({ from }: { from?: string }) {
     const picked = Array.from({ length: n }, (_, k) => (vals.camera_models as string[] | undefined)?.[k] ?? "radtan");
     for (let k = 0; k < n; k++) {
       try {
-        let a = await api.lensAdvice(viewValues({ ...vals, camera_models: picked }, source), k);
+        let a = await api.lensAdvice(viewValues({ ...vals, camera_models: picked }, source), k, choose);
         const better = choose ? chosenFor(a) : null;
         if (better && better !== picked[k]) {
           picked[k] = better;

@@ -193,7 +193,7 @@ DS_FISHEYE = DoubleSphereModel(350.0, 350.0, 640.0, 480.0, -0.2, 0.6)
 def test_a_standard_lens_wider_than_100_degrees_is_picked_as_standard():
     """'Measure my lenses' picked Fisheye for every lens at 100 degrees or wider. On five
     rendered 25-camera rigs a fisheye type on their 106 to 109 degree standard lenses moved the
-    worst camera by 1.3 to 10 mm. The standard type fits such a lens as well as a fisheye type,
+    worst camera by 1.4 to 10.1 mm. The standard type fits such a lens as well as a fisheye type,
     which is what the pick now follows."""
     points, pixels = _views(WIDE_STANDARD, spread=0.6)
     out = advisor.advise_from_views(points, pixels, W, H, "radtan")
@@ -224,3 +224,17 @@ def test_the_pick_keeps_the_width_rule_under_100_degrees():
     points, pixels = _views(STANDARD, spread=0.3)
     assert advisor.advise_from_views(points, pixels, W, H, "kb")["pick"] == "radtan"
     assert advisor.advise_from_views(points[:2], pixels[:2], W, H, "radtan")["pick"] is None
+
+
+@pytest.mark.req("FR-UI-011")
+@pytest.mark.parametrize("start", ["kb", "ds"])
+def test_a_wide_standard_lens_set_to_a_fisheye_type_is_picked_as_standard(start):
+    """Measuring again after the type was set to Fisheye, or from a loaded config, judged the
+    fisheye type only, so the standard type was never fitted and the lens stayed Fisheye."""
+    points, pixels = _views(WIDE_STANDARD, spread=0.6)
+    out = advisor.advise_from_views(points, pixels, W, H, start, choose=True)
+    assert out["fov_h_deg"] >= advisor.STANDARD_LENS_MAX_FOV_DEG
+    assert out["standard_px"] <= advisor.STANDARD_TIE_RATIO * out["reference_px"]
+    assert out["pick"] == "radtan" and out["suggested"] == "radtan"
+    # without choose (typing values), the chosen type is only judged, as before
+    assert advisor.advise_from_views(points, pixels, W, H, start)["standard_px"] is None

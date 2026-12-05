@@ -1,6 +1,7 @@
 # ADR-0045 — Pick a standard lens by its fit, not by width alone
 
 - **Status:** Accepted (recorded 2026-12-05)
+- **Partially supersedes:** ADR-0034 (the remaining limitation: Measure my lenses picks Fisheye at 100° or wider)
 - **Relates to:** ARC-UI, FR-UI-011, ADR-0034
 
 ## Context
@@ -32,25 +33,33 @@ was fitted to the 12 sample views Studio uses per camera, and the median pixel e
   median.
 - On the 77 fisheye lenses, it was 3.3 to 38 times.
 
-So the pixel error separates a wide standard lens from a fisheye without overlap. Among fisheye
-types it does not separate them, and on these rigs that choice did not move the extrinsics.
+On these 125 rendered cameras, the pixel error separates a wide standard lens from a fisheye
+without overlap. Among fisheye types it does not separate them, and on these rigs that choice did
+not move the extrinsics.
 
-Six rules were scored on picks, and three of them on the calibrated rigs (worst camera, mm):
+Ten rule variants were scored on picks (`percam` fits of the 125 cameras). The baseline and three
+rules were also run through the rig calibration and scored against the truth (worst camera, mm):
 
 | Rule | S1b | S2 | S3 | S4 | S5 |
 |---|---|---|---|---|---|
 | Width only (before) | 2.36 | 10.06 | 1.62 | 1.38 | 3.13 |
-| Lowest median, 10% tie to Kannala-Brandt | 0.39 | 1.73 | — | 0.37 | 3.13 |
-| BIC on the posed residuals | 0.39 | 0.62 | 0.41 | 0.30 | — |
+| Lowest median, 10% tie to Kannala-Brandt | 0.39 | 1.73 | 0.59 | 0.37 | 3.13 |
+| BIC on the posed residuals | 0.39 | 0.62 | 0.41 | 0.30 | 3.42 |
 | Standard type when within 1.1 times the fisheye reference (chosen) | 0.39 | 0.67 | 0.23 | 0.31 | 3.13 |
 
-- The first two rules leave 9 standard lenses at Kannala-Brandt, because the two medians fall
-  within 10% of each other.
-- BIC picks Kannala-Brandt for one standard lens on S3. It also chooses among fisheye types on
-  differences of a few percent.
-- Held-out error and the lowest median with no margin behaved like these two on picks.
-- The chosen rule's picks on S3 equal the true types, and on S5 equal Fisheye, so those two
-  columns are the true-type and all-Fisheye runs.
+Standard lenses left at Kannala-Brandt, of 48, by each rule scored on picks:
+
+- Width only (the baseline): all 48.
+- Lowest median with a 10% tie margin, and held-out (3-fold) median with a 10% tie margin: 9 each,
+  whether ties go to Kannala-Brandt or to the type with fewest parameters. On those 9 lenses the
+  two medians fall within 10% of each other.
+- Held-out median with no margin, and BIC on the posed residuals: 1 each (BIC's is on S3).
+- Lowest median with no margin, and the chosen rule at a factor of 1.1 or 1.3: none.
+
+The rules without a margin, and BIC, also switch among fisheye types on differences of a few
+percent. On S5, BIC's switches among fisheye types gave 3.42 mm against 3.13 mm. The 10% margin
+rule's picks on S5, and the chosen rule's picks on S3 and S5, equal either the true types or all
+Fisheye, so those cells are the true-type and all-Fisheye runs.
 
 ## Decision
 
@@ -60,8 +69,11 @@ Six rules were scored on picks, and three of them on the calibrated rigs (worst 
 3. At 100 degrees or wider, `pick` is the standard type when its median error on the same views
    is at most 1.1 times the fisheye reference (`STANDARD_TIE_RATIO`).
 4. Otherwise `pick` is Fisheye, or the fisheye type the user chose when it fits.
-5. The page measures every lens with the standard type first. Both medians are therefore
-   available in that first measurement, and a standard lens needs no second one.
+5. When Studio picks the type (Measure my lenses), the measurement fits the standard type to a
+   wide lens whatever type the camera has at that moment, such as Fisheye from a loaded config or
+   from an earlier measurement. The pick therefore never depends on the starting type. A camera
+   still at the default standard type gets both medians from one measurement and needs no second
+   one. When values are typed in, only the chosen type is judged, as before.
 
 ## Consequences
 
@@ -71,8 +83,9 @@ Six rules were scored on picks, and three of them on the calibrated rigs (worst 
 - A wide fisheye lens is still picked as Fisheye, not as its exact type. Choosing among fisheye
   types by pixel error was not supported by these measurements, and was not needed for the
   extrinsics here.
-- Time is unchanged for lenses under 100 degrees and for fisheye lenses, which are still measured
-  twice. A wide standard lens is now measured once instead of twice.
+- Time is unchanged for lenses under 100 degrees, and for wide lenses starting at the default
+  standard type: a fisheye lens is still measured twice, and a wide standard lens now once instead
+  of twice. A wide lens that starts at a fisheye type pays one extra fit of the standard type.
 - The guide samples keep their picks:
   - the 130 degree one-camera sample: Fisheye at 0.30 px; the standard type reached 0.72 px, 2.4 times
   - the 58 to 60 degree stereo and rig samples: standard
