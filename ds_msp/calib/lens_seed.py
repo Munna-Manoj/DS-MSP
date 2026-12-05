@@ -225,7 +225,7 @@ def seed_from_views(cls: Type, object_points: Sequence[np.ndarray],
     Returns ``None`` when no consistent lens is found or the fit's median exceeds
     :data:`MAX_SEED_MEDIAN_PX`. A passing fit can still be a wrong lens when ``fy / fx`` is far
     from 1, so calibration compares it with the pinhole seed
-    (:func:`ds_msp.calib.camera_seed.best_seed`) instead of using it alone."""
+    (:func:`ds_msp.calib.camera_seed.fit_camera_views`) instead of using it alone."""
     res = calibrate_from_views(cls, object_points, pixels, width, height,
                                principal_point=principal_point, loss=loss, f_scale=f_scale,
                                max_nfev=max_nfev, pixel_covariances=pixel_covariances)

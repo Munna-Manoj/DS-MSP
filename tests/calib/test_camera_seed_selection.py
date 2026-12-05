@@ -1,10 +1,10 @@
-"""A camera's seed is the lower-median one of the radial and pinhole seeds (FR-CALIB-010).
+"""A camera's radial seed is checked against its pinhole seed (FR-CALIB-010).
 
 The radial seed rests on the radial alignment constraint (Tsai 1987), which assumes square
 pixels. On a camera with ``fy / fx = 1.33`` and a few, mildly tilted board views it can settle in
 a wrong lens at a sub-pixel median, so the earlier rule (radial seed whenever its median is under
-:data:`~ds_msp.calib.lens_seed.MAX_SEED_MEDIAN_PX`) kept a focal about twice the truth. Both seeds
-now run and the one with the lower median on the same views is kept.
+:data:`~ds_msp.calib.lens_seed.MAX_SEED_MEDIAN_PX`) kept a focal about twice the truth. The pinhole
+seed now runs as a check and replaces a radial seed that is clearly worse on the same views.
 """
 import cv2
 import numpy as np
@@ -85,13 +85,33 @@ def test_rig_front_end_camera_keeps_the_lower_median_seed():
 
 
 @pytest.mark.req("FR-CALIB-010")
-def test_tie_keeps_the_radial_seed():
-    from ds_msp.calib.camera_seed import best_seed
+def test_tie_keeps_the_radial_seed(monkeypatch):
+    """A pinhole seed that is no better than the radial one does not replace it."""
+    import ds_msp.calib.camera_seed as cs
 
-    points, pixels = _views(0)
-    rec = {"model": TRUTH, "fit": {"seed": "radial_boards"}}
-    same = {"model": TRUTH, "fit": {"seed": "pinhole"}}
-    assert best_seed([rec, same], points, pixels)["fit"]["seed"] == "radial_boards"
+    points, pixels = _views(2)                     # a set where the radial seed is right
+    radial = cs.fit_lens_seeded(RadTanModel, points, pixels, None, W, H, None, "soft_l1", 1.0,
+                                150)
+    monkeypatch.setattr(cs, "fit_pinhole_seeded", lambda *a, **k: {
+        "model": radial["model"], "cls": RadTanModel, "fit": {"fallback": None}})
+    res = fit_camera(RadTanModel, points, pixels, None, W, H)
+    assert res["fit"]["seed"] == "radial_boards"
+    scores = res["fit"]["seed_median_px"]
+    assert scores["pinhole"] == scores["radial_boards"]
+
+
+@pytest.mark.req("FR-CALIB-010")
+def test_many_views_are_checked_on_a_spread_subset():
+    """With more board views than the check uses, the wrong radial lens is still replaced."""
+    from ds_msp.calib.camera_seed import CHECK_VIEWS, spread_views
+
+    assert spread_views(5, 12) == [0, 1, 2, 3, 4]
+    pick = spread_views(40, CHECK_VIEWS)
+    assert len(pick) == CHECK_VIEWS and pick[0] == 0 and pick[-1] == 39
+    points, pixels = _views(WRONG_RADIAL[0])
+    more, more_px = _views(100, n=CHECK_VIEWS)        # well-tilted extra views
+    res = fit_camera(RadTanModel, points * 4 + more, pixels * 4 + more_px, None, W, H)
+    assert _focal_error(res["model"]) < 0.03, res["model"].params
 
 
 @pytest.mark.req("FR-CALIB-010")
