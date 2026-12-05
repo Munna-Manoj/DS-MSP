@@ -72,6 +72,42 @@ def _reason(code: str, level: str, what: str, fix: str, *, cams: Sequence[int] =
     return r
 
 
+#: At most this many frames are named in one reason; the rest are counted.
+MAX_FRAMES_NAMED = 5
+
+
+def _frame_list(items: Sequence, detail) -> str:
+    """``"frame 44 (8 of 36), frame 51 (5 of 34)"``, at most :data:`MAX_FRAMES_NAMED` named.
+    Items are frame-support records or ``(frame_id, n_gross, n)`` tuples."""
+    def fid(x):
+        return int(x["frame_id"] if isinstance(x, Mapping) else x[0])
+    parts = [f"frame {fid(x)} ({detail(x)})" for x in items[:MAX_FRAMES_NAMED]]
+    more = len(items) - MAX_FRAMES_NAMED
+    return ", ".join(parts) + (f" and {more} more" if more > 0 else "")
+
+
+def _frame_names(frames: Sequence) -> str:
+    ids = [str(int(f[0])) for f in frames[:MAX_FRAMES_NAMED]]
+    more = len(frames) - MAX_FRAMES_NAMED
+    return ("frame " if len(frames) == 1 else "frames ") + ", ".join(ids) + (
+        f" and {more} more" if more > 0 else "")
+
+
+def _gross_frames_by_cam(support: Sequence[Mapping]) -> Dict[int, List[tuple]]:
+    """``{cam: [(frame_id, n_gross, n_observed), ...]}`` from the frame-support audit, for the
+    frames that pass it (an unsupported frame has its own reason), worst first."""
+    out: Dict[int, List[tuple]] = {}
+    for r in support:
+        if not r.get("supported", True):
+            continue
+        for cam, (n_gross, n) in (r.get("gross_by_cam") or {}).items():
+            if int(n_gross) > 0:
+                out.setdefault(int(cam), []).append((int(r["frame_id"]), int(n_gross), int(n)))
+    for frames in out.values():
+        frames.sort(key=lambda f: (-f[1], f[0]))
+    return out
+
+
 # ----------------------------------------------------------------------- capture guidance
 
 
@@ -156,7 +192,7 @@ _GROUPED = {
                              "a sibling camera), or calibrate with intrinsics free, and re-run"),
     "camera_fit_weak": ("they fit loosely (median above the target)",
                         "calibrate their lenses on their own and check their worst views"),
-    "camera_gross_corners": ("more than 2% of their corners are over 5 px off (down-weighted)",
+    "camera_gross_corners": ("some of their corners are over 5 px off (down-weighted)",
                              "inspect their detection overlays and exclude bad views "
                              "(exclude_views)"),
     "lens_edge_uncertain": ("their lenses are determined at the centre but not towards the edges",
@@ -276,12 +312,18 @@ def decide(*, per_camera: Mapping[int, Mapping[str, float]],
         reasons.append(_reason(
             "lens_seeded", "caution", f"camera {c}'s starting lens is a seed, not a fit ({why})",
             f"give camera {c} a starting lens (cam_params_path) or more frames", cams=[int(c)]))
-    unsupported = [r for r in solver.get("frame_support", []) if not r.get("supported", True)]
+    support = list(solver.get("frame_support") or [])
+    unsupported = [r for r in support if not r.get("supported", True)]
     if unsupported:
+        listed = _frame_list(unsupported, lambda r: (
+            f"{int(r.get('n_supported', 0))} of {int(r.get('n_observed', 0))} corners "
+            f"within {float(r.get('threshold_px', np.nan)):.1f} px"))
         reasons.append(_reason(
             "frames_unsupported", "caution",
-            f"{len(unsupported)} board pose(s) are seen by too few corners to be checked",
+            f"{len(unsupported)} board pose(s) do not fit their corners: {listed}; a "
+            f"mis-identified board or a wrong pose, down-weighted by the robust solve",
             "add exclude_views entries for these frames or capture them again"))
+    gross_frames = _gross_frames_by_cam(support)
 
     # 2. links: cameras not connected to the reference
     unlinked: set = set()
@@ -354,13 +396,20 @@ def decide(*, per_camera: Mapping[int, Mapping[str, float]],
                 f"{irms:.2f} px (target {pass_px:.2f} / {2 * pass_px:.2f})",
                 f"calibrate camera {c}'s lens on its own and check its worst views", cams=[c],
                 score=med))
-        if share > 0.02:
+        # gross corners in a frame the support audit still passes (a partly mis-identified
+        # board) are named even below the 2% share: the robust solve hides them from the
+        # median, so they would otherwise reach no reason at all
+        frames = gross_frames.get(c, [])
+        if share > 0.02 or frames:
+            where = (f", in {_frame_list(frames, lambda f: f'{f[1]} of {f[2]}')}"
+                     if frames else "")
+            look = f" of {_frame_names(frames)}" if frames else ""
             reasons.append(_reason(
                 "camera_gross_corners", "caution",
-                f"{gross} of camera {c}'s corners ({share:.1%}) are more than 5 px off; the "
-                f"robust solve down-weights them",
-                f"inspect camera {c}'s detection overlays for mis-detected corners or bad views "
-                f"and exclude them (exclude_views)", cams=[c], score=share))
+                f"{gross} of camera {c}'s corners ({share:.1%}) are more than 5 px off{where}; "
+                f"the robust solve down-weights them",
+                f"inspect camera {c}'s detection overlays{look} for mis-detected corners or bad "
+                f"views and exclude them (exclude_views)", cams=[c], score=share))
 
     # 5. coverage (share of a camera's corners the estimate explains)
     lv = _gate_level(gates.get("coverage_gate", "warn"))
