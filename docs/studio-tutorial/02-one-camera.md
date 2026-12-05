@@ -1,33 +1,130 @@
-# One camera from a folder
+# Calibrate one camera
 
-Calibrate the lens of one camera from a folder of its board photos.
+Get the lens values of one camera from a folder of board photos. About two minutes.
 
-The folder holds the photos directly, or one subfolder. Measure one printed square of the board with a ruler before you start.
+You need:
 
-<div class="studio-steps" data-autoplay="4000" data-label="One camera in Studio">
-  <figure><img src="../../assets/studio/folder/01-start-how.webp" alt="Choose New calibration, then My photos."><figcaption>Choose New calibration, then My photos.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/02-photos-found.webp" alt="In step 1, choose the folder; Studio finds 1 camera and 58 photos and selects Intrinsics."><figcaption>In step 1, choose the folder; Studio finds 1 camera and 58 photos and selects Intrinsics.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/03-board-size.webp" alt="In step 2, Find the board in my photos fills in 7 x 7 squares; enter 0.1 metres for one square."><figcaption>In step 2, Find the board in my photos fills in 7 x 7 squares; enter 0.1 metres for one square.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/04-board-check.webp" alt="Look for this board marks 36 of 36 corners in the sample photos, with the Refined detector selected."><figcaption>Look for this board marks 36 of 36 corners in the sample photos, with the Refined detector selected.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/05-lens-measured.webp" alt="In step 3, Measure my lenses reports 129 degrees wide, so the lens type is Fisheye, and it fits at 0.25 px."><figcaption>In step 3, Measure my lenses reports 129 degrees wide, so the lens type is Fisheye, and it fits at 0.25 px.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/06-doubtful-results.webp" alt="In step 4, Give it to me with warnings is selected, so a result is always written."><figcaption>In step 4, Give it to me with warnings is selected, so a result is always written.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/07-more-settings.webp" alt="Step 5 is optional; the limit for ignoring a corner stays at 3.0 pixels."><figcaption>Step 5 is optional; the limit for ignoring a corner stays at 3.0 pixels.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/08-name-and-start.webp" alt="In step 6, name the calibration one_camera_demo and choose Start calibration."><figcaption>In step 6, name the calibration one_camera_demo and choose Start calibration.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/09-job-done.webp" alt="The job page ends with Proceed: every check passed; choose Open the result."><figcaption>The job page ends with Proceed: every check passed; choose Open the result.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/10-result-verdict.webp" alt="The result opens with Your camera is calibrated, typical error 0.31 px, 95% under 0.93 px."><figcaption>The result opens with Your camera is calibrated, typical error 0.31 px, 95% under 0.93 px.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/11-result-photos.webp" alt="On your photos, dots mark found corners and rings mark where the calibration expects them; this photo lands within 0.26 px."><figcaption>On your photos, dots mark found corners and rings mark where the calibration expects them; this photo lands within 0.26 px.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/12-result-camera-card.webp" alt="The camera card lists 58 photos used, 1,954 corners and the Kannala-Brandt lens values."><figcaption>The camera card lists 58 photos used, 1,954 corners and the Kannala-Brandt lens values.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/13-result-straightened.webp" alt="The straightened view shows a photo as taken beside the same photo with the lens distortion removed."><figcaption>The straightened view shows a photo as taken beside the same photo with the lens distortion removed.</figcaption></figure>
-  <figure><img src="../../assets/studio/folder/14-result-lens-fingerprint.webp" alt="The lens fingerprint holds the Kannala-Brandt values and a Convert to another model button."><figcaption>The lens fingerprint holds the Kannala-Brandt values and a Convert to another model button.</figcaption></figure>
+- A folder of 20 to 60 photos of the board, all from this camera.
+- The size of one printed square, measured with a ruler.
+
+The screenshots use the sample folder of 58 photos of a 7 x 7 ChArUco board with 0.1 m squares.
+
+## Step 1: Start Studio
+
+<div class="termy">
+
+```console
+$ pip install "ds-msp[ui]"
+$ ds-msp studio
+DS-MSP Studio: http://127.0.0.1:8765/?token=...
+Press Ctrl+C to stop.
+```
+
 </div>
 
-## What the result tells you
+Studio opens in your browser. Click **New calibration**.
 
-The result reports 0.31 px typical error with 95% of corners under 0.93 px, over 58 photos and
-1,954 corners. The lens measured 129 degrees wide, which is why Fisheye was chosen; the check
-in step 3 showed it fitting at 0.25 px.
+![The New calibration tab in the top bar](../assets/studio/guide/one/01-new-calibration.webp){ .shot }
 
-The job page and the result page report different error numbers for the same run. Quote the one
-on the result page.
+## Step 2: Choose My photos
 
-Next: [Stereo pair](03-stereo.md).
+![The My photos card on the New calibration page](../assets/studio/guide/one/02-my-photos.webp){ .shot }
+
+## Step 3: Pick the photo folder
+
+Click **Choose the photo folder**.
+
+![The Choose the photo folder button](../assets/studio/guide/one/03-choose-folder.webp){ .shot }
+
+Paste the folder path <span class="mk">1</span>, press **Go**, then click **Use this folder** <span class="mk">2</span>.
+
+![The folder dialog with the path typed in and the Use this folder button](../assets/studio/guide/one/04-use-this-folder.webp){ .shot }
+
+Check that Studio says **Found 1 camera and 58 photos** <span class="mk">1</span>, then click **Next: Board** <span class="mk">2</span>.
+
+![Found 1 camera and 58 photos, and the Next: Board button](../assets/studio/guide/one/05-photos-found.webp){ .shot }
+
+## Step 4: Describe the board
+
+Click **Find the board in my photos**. Studio reads the board type and the number of squares from your photos.
+
+![The Find the board in my photos button](../assets/studio/guide/one/06-find-board.webp){ .shot }
+
+Check the square count <span class="mk">1</span>. Type the size of one square and pick the unit <span class="mk">2</span>.
+
+![7 squares across and down, square size 0.1 metres](../assets/studio/guide/one/07-board-size.webp){ .shot }
+
+Studio marks the corners it finds in a few sample photos. Here: **36 of 36 corners found**.
+
+![The board was found in all 4 sample photos, 36 of 36 corners](../assets/studio/guide/one/08-board-check.webp){ .shot }
+
+Click **Next: Lenses**.
+
+## Step 5: Measure the lens
+
+Click **Measure my lenses**.
+
+![The Measure my lenses button](../assets/studio/guide/one/09-measure-lenses.webp){ .shot }
+
+Studio measures how wide the lens sees <span class="mk">1</span> and picks the lens type <span class="mk">2</span>. Here: 129 degrees wide, so **Fisheye**.
+
+![129 degrees wide, this type fits at 0.25 px, lens type Fisheye](../assets/studio/guide/one/10-lenses-measured.webp){ .shot }
+
+Click **Next** twice to skip steps 4 and 5. Their defaults suit a first calibration.
+
+## Step 6: Name it and start
+
+Type a name <span class="mk">1</span> and click **Start calibration** <span class="mk">2</span>.
+
+![The name field and the Start calibration button](../assets/studio/guide/one/11-name-and-start.webp){ .shot }
+
+The job page shows progress. When it ends, click **Open the result**.
+
+![Proceed: every check passed, and the Open the result button](../assets/studio/guide/one/13-job-done.webp){ .shot }
+
+## Step 7: Read the result
+
+![Your camera is calibrated, typical error 0.31 px, 95% under 0.93 px](../assets/studio/guide/one/14-result-verdict.webp){ .shot }
+
+Green means the camera is ready to use. Typical error 0.31 px, 95% of corners under 0.93 px.
+
+The result folder holds the lens values in `calibrated_cameras_data.yml`, and a lens file in
+`lensinfo/` that the [export](06-export-ldc-lut.md) and [convert](08-convert.md) guides use.
+
+## The same run from a terminal
+
+Studio saved its settings as `calib_param.yml` in the result folder. Run that file to repeat
+the calibration without the browser:
+
+<div class="termy">
+
+```console
+$ ds-msp-calibrate-rig --config one_camera/calib_param.yml
+[front-end] calibrated 1 cameras
+=== calib_param.yml: 1 cameras, 1 board(s), 1 calibrated ===
+per-camera model: {0: 'kb'}
+
+RESULT: PROCEED   (0 cameras besides the reference: 0 ok, 0 to check, 0 to fix)
+
+Accuracy
+  fit to the images:  median 0.31 px, 95% 0.93 px over all cameras
+
+What to do
+  nothing: the calibration can be used as it is
+```
+
+</div>
+
+## Recap
+
+| Step | Click | You should see |
+|---|---|---|
+| 1 | `ds-msp studio`, then **New calibration** | Studio in the browser |
+| 2 | **My photos** | Six setup steps |
+| 3 | **Choose the photo folder**, **Use this folder** | Found 1 camera and 58 photos |
+| 4 | **Find the board in my photos**, type the square size | 36 of 36 corners found |
+| 5 | **Measure my lenses** | 129° wide, Fisheye |
+| 6 | **Start calibration**, **Open the result** | Proceed |
+| 7 | | Your camera is calibrated, 0.31 px |
+
+Next: [Calibrate a stereo pair](03-stereo.md).

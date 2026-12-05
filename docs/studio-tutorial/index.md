@@ -1,32 +1,37 @@
-# Studio tutorial
+# Studio and command-line guides
 
-DS-MSP Studio is a web app that runs on your own machine and runs the same calibration as the
-command line. You set it up in a browser, watch it run and read the result on one page.
+Each guide is one task, step by step: what to click, what you should see, and the same task
+as a terminal command.
 
-## Install and start
+## Install and start Studio
 
 <div class="termy">
 
 ```console
 $ pip install "ds-msp[ui]"
-$ ds-msp studio --no-browser
+$ ds-msp studio
 DS-MSP Studio: http://127.0.0.1:8765/?token=...
 Press Ctrl+C to stop.
 ```
 
 </div>
 
-Without options, Studio uses port 8765 and opens your browser. The link holds an access key, so
-use it as printed. [Reference](reference.md) lists every option.
+Studio opens in your browser. On a remote machine, add `--no-browser` and open the printed link,
+access key included. [Reference](reference.md) lists every option.
 
-## Pick your case
+## Calibrate
 
-| You have | Page |
+| You have | Guide |
 |---|---|
-| Live: one camera attached now, photos taken as you go | [Live capture](01-live.md) |
-| One camera: a folder of its photos | [One camera](02-one-camera.md) |
-| Stereo: two cameras | [Stereo pair](03-stereo.md) |
-| Rig: three or more cameras | [Rig](04-rig.md) |
+| One camera, photos taken live as you go | [Live capture](01-live.md) |
+| One camera, a folder of photos | [One camera](02-one-camera.md) |
+| Two cameras | [Stereo pair](03-stereo.md) |
+| Three or more cameras | [Rig](04-rig.md) |
 
-After any of these, [Results, Export and Convert](05-after-calibration.md) cover what to do with
-the result. Robot rig is not available in this release; its tile reads "Not yet available here".
+## Use the result
+
+| You want | Guide |
+|---|---|
+| A TI LDC mesh or an Isaac Sim LUT | [Export LDC and LUT](06-export-ldc-lut.md) |
+| A picture of the lens that carries the calibration | [Lens picture, with and without QR](07-lens-picture.md) |
+| The same lens in another camera model | [Convert](08-convert.md) |

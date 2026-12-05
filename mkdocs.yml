@@ -115,7 +115,7 @@ markdown_extensions:
 
 extra_css:
   - css/termynal.css
-  - css/studio-steps.css
+  - css/guide.css
   - stylesheets/extra.css
 
 extra_javascript:
@@ -123,7 +123,6 @@ extra_javascript:
   - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
   - js/termynal.js
   - js/custom.js
-  - js/studio-steps.js
 
 # Provisional nav using CURRENT files only -- gets replaced/expanded phase by phase as
 # docs/learn/ is reorganized (a dedicated Explanation section), a How-to cookbook is authored,
@@ -162,13 +161,15 @@ nav:
           - Decision: rig/reference/decision.md
           - Pose convention: rig/reference/pose-convention.md
           - Gates and profiles: rig/reference/gates-profiles.md
-  - Studio tutorial:
+  - Studio guides:
       - studio-tutorial/index.md
-      - 1 · Live capture: studio-tutorial/01-live.md
-      - 2 · One camera: studio-tutorial/02-one-camera.md
-      - 3 · Stereo pair: studio-tutorial/03-stereo.md
-      - 4 · Rig: studio-tutorial/04-rig.md
-      - 5 · After calibration: studio-tutorial/05-after-calibration.md
+      - Live capture: studio-tutorial/01-live.md
+      - One camera: studio-tutorial/02-one-camera.md
+      - Stereo pair: studio-tutorial/03-stereo.md
+      - Rig: studio-tutorial/04-rig.md
+      - Export LDC and LUT: studio-tutorial/06-export-ldc-lut.md
+      - Lens picture: studio-tutorial/07-lens-picture.md
+      - Convert: studio-tutorial/08-convert.md
       - Reference: studio-tutorial/reference.md
   - How-to:
       - how-to/README.md

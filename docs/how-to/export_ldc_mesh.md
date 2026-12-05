@@ -279,7 +279,7 @@ re-deriving the rectified frame your keypoint pipeline shares.
 ## Write files for every camera
 
 `ds-msp export` writes an LDC mesh and an Isaac Sim lens LUT for every camera of a calibration
-result. The [Studio Export page](../studio-tutorial/05-after-calibration.md) and a calibration with
+result. The [Studio Export page](../studio-tutorial/06-export-ldc-lut.md) and a calibration with
 the files turned on write the same ones. The folder looks like this:
 
 | Path | Holds |

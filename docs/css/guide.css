@@ -1,0 +1,36 @@
+/* Step-by-step guides: framed screenshots and number markers that match the red badges drawn
+   on the screenshots. */
+.md-typeset img.shot {
+  display: block;
+  margin: .6rem 0 1.4rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .08);
+}
+.md-typeset .mk {
+  display: inline-block;
+  min-width: 1.35em;
+  height: 1.35em;
+  padding: 0 .2em;
+  border-radius: 50%;
+  background: #e5484d;
+  color: #fff;
+  font: 700 .72rem/1.35em var(--md-text-font-family, system-ui), sans-serif;
+  text-align: center;
+  vertical-align: .12em;
+}
+.md-typeset h2[id^="step-"] {
+  margin-top: 2.2rem;
+  padding-top: .9rem;
+  border-top: 1px solid var(--md-default-fg-color--lightest);
+}
+
+/* Long output lines wrap inside the animated terminal instead of being cut off. */
+.md-typeset [data-termynal] span {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+/* A command stays on one line (a hyphen in --flag must not start a new line); the terminal
+   scrolls sideways when a command is longer than the box. */
+.md-typeset [data-termynal] { overflow-x: auto; }
+.md-typeset [data-termynal] span[data-ty="input"] { white-space: pre; }
