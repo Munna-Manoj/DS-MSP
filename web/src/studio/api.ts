@@ -613,6 +613,11 @@ export interface ConvertReport {
   reach_deg: number; fit_reach_deg: number; max_fov_deg: number | null;
   fov_mode: "all" | "auto" | "given"; fov_tol_px: number; perspective: boolean;
   fov_sweep?: FovRow[]; converged: boolean; warning: string | null; seconds: number;
+  /** Fitted parameters that end at a bound of the model's valid range. */
+  at_bounds?: { param: string; value: number; bound: number; side: "lower" | "upper"; lower: number; upper: number }[];
+  nfev?: number; max_nfev?: number; hit_max_nfev?: boolean;
+  /** One plain sentence per parameter at a bound and for a fit stopped on its evaluation cap. */
+  notes?: string[];
 }
 export interface Converted {
   model: string; source_model: string; params: number[]; param_names: string[];

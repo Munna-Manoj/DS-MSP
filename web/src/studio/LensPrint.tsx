@@ -208,6 +208,7 @@ function Result({ done, sweep, busy, onUse, onOpen }: {
         <span className="font-semibold tnum">{r.fit_rms_px.toFixed(3)} px</span> RMS (95% under{" "}
         {r.p95_px.toFixed(2)} px), over {r.n_views} views, in {r.seconds.toFixed(1)} s.
       </div>
+      {(r.notes ?? []).map((n) => <Note key={n}>{n}.</Note>)}
       {limited && (
         <Callout tone="warn" title={`Valid up to ${deg(r.fit_reach_deg)} off axis${r.max_fov_deg != null ? `, a ${r.max_fov_deg}° field of view` : ""}`}>
           {r.n_left_out.toLocaleString()} of {r.n_corners_total.toLocaleString()} corners were left out
