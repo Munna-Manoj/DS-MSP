@@ -34,9 +34,15 @@ export function count(n: number | null | undefined, word: string): string {
   return n == null ? `? ${word}s` : `${n.toLocaleString("en-US")} ${n === 1 ? word : `${word}s`}`;
 }
 
-/** The terminal command for the conversion the Convert panel runs. */
-export function convertCommand(target: string, maxFov: number | null | undefined): string {
-  return `ds-msp convert --lensinfo lensinfo.dsl --to ${target}${maxFov != null ? ` --max-fov ${maxFov}` : ""} --output ${target}.json`;
+/** One word for a POSIX shell: as it is when it holds only safe characters, else in single quotes. */
+export function shellWord(s: string): string {
+  return /^[A-Za-z0-9_.,/+=:@%-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`;
+}
+
+/** The terminal command for the conversion the Convert panel runs, on the file the lens was read
+ *  from (lensinfo.dsl when it did not come from a named file). */
+export function convertCommand(target: string, maxFov: number | null | undefined, file = "lensinfo.dsl"): string {
+  return `ds-msp convert --lensinfo ${shellWord(file)} --to ${target}${maxFov != null ? ` --max-fov ${maxFov}` : ""} --output ${target}.json`;
 }
 
 /** One check of a result for the technical details: its outcome, with what its setting

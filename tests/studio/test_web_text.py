@@ -154,3 +154,22 @@ def test_the_measure_button_shows_it_runs_until_every_lens_is_measured():
         "Measure my lenses", "Measuring the lenses…", "Measuring the lenses…", "Measure again"]
     step = page("setup/CameraStep.tsx")
     assert "busy={measuring}>{measureLabel(measuring, measured.length)}</Button>" in step
+
+
+@pytest.mark.req("FR-ADAPT-003", "FR-UI-038")
+def test_the_terminal_conversion_names_the_file_that_was_opened():
+    """The command always said --lensinfo lensinfo.dsl, whatever file the lens came from."""
+    got = ts("studio/format.ts", "[m.convertCommand(\"ds\", null, \"Cam_000.dsl\"),"
+             " m.convertCommand(\"kb\", null, \"lens_share_small.jpg\"),"
+             " m.convertCommand(\"ds\", null, \"my lens (2).png\"), m.convertCommand(\"ds\", null, \"it's.dsl\"),"
+             " m.convertCommand(\"ds\", null)]")
+    assert got == [
+        "ds-msp convert --lensinfo Cam_000.dsl --to ds --output ds.json",
+        "ds-msp convert --lensinfo lens_share_small.jpg --to kb --output kb.json",
+        "ds-msp convert --lensinfo 'my lens (2).png' --to ds --output ds.json",
+        "ds-msp convert --lensinfo 'it'\\''s.dsl' --to ds --output ds.json",
+        "ds-msp convert --lensinfo lensinfo.dsl --to ds --output ds.json"]
+    lens = page("LensPrint.tsx")
+    assert "convertCommand(target, maxFov, fileName ?? undefined)" in lens
+    assert "fileName={fileName}" in page("ConvertPage.tsx")
+    assert "fileName={shown.dsl.split(\"/\").pop()}" in page("LensPrints.tsx")
