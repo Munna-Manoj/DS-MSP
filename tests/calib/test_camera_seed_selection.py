@@ -145,3 +145,17 @@ def test_board_level_models_keep_the_better_seed(seed):
                     pts_2d=uv) for i, uv in enumerate(pixels)]
     models = _board_level_models(obs, {0: BOARD}, {0: (W, H)}, {0: RadTanModel})
     assert _focal_error(models[0]) < 0.03, models[0].params
+
+
+@pytest.mark.req("FR-CALIB-010")
+@pytest.mark.parametrize("seed", WRONG_RADIAL)
+def test_live_provisional_lens_keeps_the_better_seed(seed):
+    """The live Studio session's quick lens is seeded the same way."""
+    from ds_msp.studio.live.guidance import View, fit_provisional
+
+    points, pixels = _views(seed)
+    views = [View(name=f"v{i}", ids=np.arange(len(BOARD)), uv=uv) for i, uv in enumerate(pixels)]
+    prov = fit_provisional(views, BOARD, W, H, "kb")
+    assert prov is not None
+    assert _focal_error(prov.model) < 0.03, prov.model.params
+    assert prov.median_px < 0.2 and sorted(prov.poses) == [f"v{i}" for i in range(len(views))]

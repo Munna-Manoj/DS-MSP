@@ -244,7 +244,9 @@ def fit_lens_seeded(model_cls, points: Sequence[np.ndarray], pixels: Sequence[np
                     ) -> Optional[Dict]:
     """Stage 1 of the shared seed: the lens-independent radial seed on printed-board views
     (``points[i]`` exact up to that view's pose). ``None`` when fewer than 3 views are given, the
-    seed does not apply, or its median exceeds ``max_median_px`` (``None``: no limit)."""
+    seed does not apply, or its median exceeds ``max_median_px`` (``None``: no limit). Besides
+    ``model``/``cls``/``fit`` the record keeps the fit's ``view_indices`` and per-view ``poses``
+    (``(rvec, tvec)``)."""
     if len(points) < 3:
         return None
     pp = None if init_K is None else (float(init_K[0, 2]), float(init_K[1, 2]))
@@ -259,7 +261,8 @@ def fit_lens_seeded(model_cls, points: Sequence[np.ndarray], pixels: Sequence[np
                      "median_px": float(res["median_px"]),
                      "excluded": res.get("excluded", 0), "fallback": None,
                      "seed": "radial_boards", "views": len(res["view_indices"]),
-                     "basins": res["basins"]})
+                     "basins": res["basins"]},
+                view_indices=res["view_indices"], poses=res["poses"])
 
 
 def posed_errors(model: CameraModel, points: Sequence[np.ndarray],
