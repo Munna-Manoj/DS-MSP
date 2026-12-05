@@ -4,7 +4,7 @@ import { api, type ExportSummary, type RunDoc } from "./api";
 import { ExportsPanel } from "./ExportsPanel";
 import { RunLensPrints } from "./LensPrints";
 import { CameraDetail } from "./CameraDetail";
-import { int, kindOf, px, when } from "./format";
+import { int, kindOf, typicalError, when } from "./format";
 import { LinksTable } from "./LinksTable";
 import { PrecisionCard } from "./PrecisionCard";
 import { cameraStatus, camIds, STATE_TONE, type CamStatus } from "./status";
@@ -127,8 +127,7 @@ function Banner({ doc, statuses }: { doc: RunDoc; statuses: CamStatus[] }) {
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h2 className={`text-lg font-semibold ${ink}`}>{v?.headline ?? "Calibration result"}</h2>
         <span className="text-sm text-s-muted">
-          {statuses.length === 1 ? (ready ? "Camera ready" : "Camera needs attention") : `${ready} of ${statuses.length} cameras ready`} · typical error {px(doc.report.overall_errors_px?.median)}, 95% under{" "}
-          {px(doc.report.overall_errors_px?.p95)}
+          {statuses.length === 1 ? (ready ? "Camera ready" : "Camera needs attention") : `${ready} of ${statuses.length} cameras ready`} · {typicalError(doc.report.overall_errors_px)}
         </span>
       </div>
       {(v?.rig_reasons ?? []).map((r) => (

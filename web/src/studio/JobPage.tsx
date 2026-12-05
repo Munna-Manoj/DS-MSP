@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { href } from "../router";
 import { api, type JobDoc, type JobProgress, type JobState } from "./api";
-import { num, when } from "./format";
+import { num, typicalError, when } from "./format";
 import { ExportsPanel } from "./ExportsPanel";
 import { Badge, Button, Callout, Card, ErrorBox, Loading, Note, Stat } from "./ui";
 
@@ -134,7 +134,7 @@ export function JobPage({ id }: { id: string }) {
                  title={job.exit_code === 0 ? "Proceed: every check passed"
                    : job.exit_code === 2 ? "Proceed with caution"
                    : job.exit_code === 3 ? "Do not use this result" : "The calibration finished"}>
-          {p.final_rms != null && <>The worst camera's typical error is {num(p.final_rms)} px. </>}
+          {job.errors_px && <>Result: {typicalError(job.errors_px)}. </>}
           {job.exit_code === 0 ? <>Open the result for the per-camera detail.</>
             : <>The report lists what to fix, camera by camera.</>}
         </Callout>

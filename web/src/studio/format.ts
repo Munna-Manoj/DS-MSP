@@ -10,6 +10,13 @@ export function px(v: number | null | undefined, digits = 2): string {
   return v == null ? "—" : `${num(v, digits)} px`;
 }
 
+/** The error a result leads with, worded the same on the job page and the result page: the
+ *  median reprojection error and its 95th percentile over every corner of every camera
+ *  (``overall_errors_px`` of the report). */
+export function typicalError(e: { median?: number | null; p95?: number | null } | null | undefined): string {
+  return `typical error ${px(e?.median)}, 95% under ${px(e?.p95)}`;
+}
+
 export function int(v: number | null | undefined): string {
   return v == null ? "—" : v.toLocaleString("en-US");
 }

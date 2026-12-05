@@ -392,6 +392,9 @@ export interface JobDoc extends JobBrief {
   repeat?: RepeatCompare;
   /** An export job's exports.json, once written. */
   exports?: ExportSummary | null;
+  /** A finished calibration's median and 95th-percentile reprojection error, as its result
+   *  page shows them; null when the report does not hold them. */
+  errors_px?: { median?: number; p95?: number } | null;
 }
 
 export interface LdcRow {
