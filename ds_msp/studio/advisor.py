@@ -33,35 +33,38 @@ LOSS, F_SCALE, MAX_NFEV = "soft_l1", 1.0, 150
 def _fit(cls, object_points: Sequence[np.ndarray], pixels: Sequence[np.ndarray], width: int,
          height: int) -> Optional[Dict[str, Any]]:
     """Lens type ``cls`` fitted to the views from both of the calibration's seeds, keeping the
-    lower median error: ``None`` when neither gives a finite fit.
+    lower median error on the same views (:func:`ds_msp.calib.camera_seed.fit_camera_views`):
+    ``{"model", "median_px", ...}``, or ``None`` when no seed gives a finite fit. A pinhole seed
+    is refined on every view first, so its median is that of these views.
 
-    The radial seed (:func:`~ds_msp.calib.lens_seed.calibrate_from_views`) rests on the radial
-    alignment constraint (Tsai 1987), which holds only for square pixels. With ``fy / fx`` far
-    from 1 it finds no lens or a wrong one (0.53 px against 0.05 px on a camera of the 5-camera
-    sample rig, fy / fx = 1.33), so the pinhole seed (:func:`~ds_msp.calib.camera_seed.
-    fit_pinhole_seeded`), which fits ``fx`` and ``fy`` separately, is tried as well."""
+    The radial seed rests on the radial alignment constraint (Tsai 1987), which holds only for
+    square pixels. With ``fy / fx`` far from 1 it finds no lens or a wrong one (0.53 px against
+    0.05 px on a camera of the 5-camera sample rig, fy / fx = 1.33), so the pinhole seed, which
+    fits ``fx`` and ``fy`` separately, is tried as well. Unlike a calibration, a radial fit is
+    not dropped for a large median here, and any lower median wins: the check reports the
+    lowest error the lens type reaches."""
     from ..calib.bundle import calibrate
-    from ..calib.camera_seed import fit_pinhole_seeded
-    from ..calib.lens_seed import calibrate_from_views
+    from ..calib.camera_seed import fit_camera_views
 
-    fits = [calibrate_from_views(cls, object_points, pixels, width, height, loss=LOSS,
-                                 f_scale=F_SCALE, max_nfev=MAX_NFEV)]
-    usable = [i for i, x in enumerate(object_points) if len(x) >= 6]
-    if len(usable) >= MIN_VIEWS:
-        X = [np.asarray(object_points[i], float) for i in usable]
-        uv = [np.asarray(pixels[i], float) for i in usable]
-        try:
-            seed = fit_pinhole_seeded(cls, X, uv, None, width, height, None, LOSS, F_SCALE,
-                                      MAX_NFEV)
-            if seed["fit"]["fallback"] is None:
-                # refit on every usable view, so its median is comparable with the radial one
-                fits.append(calibrate(seed["model"], X, uv, [np.ones(len(x), bool) for x in X],
-                                      loss=LOSS, f_scale=F_SCALE, max_nfev=MAX_NFEV,
-                                      multi_start=False))
-        except (np.linalg.LinAlgError, ValueError):
-            pass
-    fits = [f for f in fits if f is not None and np.isfinite(f["median_px"])]
-    return min(fits, key=lambda f: f["median_px"]) if fits else None
+    X = [np.asarray(x, float) for x in object_points]
+    uv = [np.asarray(u, float) for u in pixels]
+    usable = [i for i, x in enumerate(X) if len(x) >= 6]
+    try:
+        best = fit_camera_views(cls, X, uv, None, [X[i] for i in usable], [uv[i] for i in usable],
+                                None, width, height, None, LOSS, F_SCALE, MAX_NFEV,
+                                max_radial_median_px=None, replace_below=1.0)
+    except (np.linalg.LinAlgError, ValueError):
+        return None
+    if best["fit"]["fallback"] is not None:
+        return None
+    if best["fit"]["seed"] == "radial_boards":
+        return {"model": best["model"], "median_px": best["fit"]["median_px"]}
+    try:   # the pinhole seed refined on every view, so its median is that of these views
+        res = calibrate(best["model"], X, uv, [np.ones(len(x), bool) for x in X], loss=LOSS,
+                        f_scale=F_SCALE, max_nfev=MAX_NFEV, multi_start=False)
+    except (np.linalg.LinAlgError, ValueError):
+        return None
+    return res if np.isfinite(res["median_px"]) else None
 
 
 def _field_angle(model, uv: np.ndarray) -> np.ndarray:
@@ -254,15 +257,15 @@ def lens_file_health(values: Dict[str, Any], cam: int, lens_path: str) -> Dict[s
     its saved detections when ``values`` names no photo folder.
 
     With the lens held as given, each sample board view is posed on its own (robust PnP) and
-    the remaining pixel error is measured. It is compared with the error of a lens fitted to
-    the same views. A file that belongs to another camera, another image size or another lens
-    setting shows up as a large error before any calibration runs.
+    the remaining pixel error is measured. It is compared with the error of a Kannala-Brandt
+    lens fitted to the same views from both seeds (:func:`_fit`). A file that belongs to
+    another camera, another image size or another lens setting shows up as a large error before
+    any calibration runs.
 
     Returns ``verdict`` (``"ok"``, ``"misfit"`` or ``"unknown"``), ``message``, ``given_px``
     (typical error with the given lens), ``reference_px`` (with a fitted lens) and ``views``."""
     import cv2
 
-    from ..calib.lens_seed import calibrate_from_views
     from ..io.mccalib import load_camera
     from ..models.registry import model_class
     from ..ops.pose import solve_pnp_robust
@@ -305,7 +308,7 @@ def lens_file_health(values: Dict[str, Any], cam: int, lens_path: str) -> Dict[s
         errors.append(e)
     given = float(np.median(np.concatenate(errors)))
     out["given_px"] = given if np.isfinite(given) else None
-    ref = (calibrate_from_views(model_class("kb"), points, pixels, size[0], size[1])
+    ref = (_fit(model_class("kb"), points, pixels, size[0], size[1])
            if len(points) >= MIN_VIEWS else None)
     ref_px = None if ref is None or not np.isfinite(ref["median_px"]) else float(ref["median_px"])
     out["reference_px"] = ref_px

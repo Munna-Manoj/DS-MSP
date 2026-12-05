@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 
 import ds_msp.calib.camera_seed as cs
-import ds_msp.rig.calibrate as rc
 from ds_msp.models.double_sphere import DoubleSphereModel
 from ds_msp.models.kb import KannalaBrandtModel
 from ds_msp.models.radtan import RadTanModel
@@ -34,9 +33,9 @@ def _count_calibrate_single_calls(model_name, model_factory, n_frame=10, seed=0)
         calls["n"] += 1
         return orig(*a, **kw)
 
-    # The two-start step is the fallback for when the board-level fit does not apply.
+    # Only the pinhole seed's two-start step is counted, so the radial seed is switched off.
     with patch.object(cs, "_calibrate_single", side_effect=counting), \
-            patch.object(rc, "_fit_from_boards", return_value=None):
+            patch.object(cs, "fit_lens_seeded", return_value=None):
         fe = make_bundle_front_end(model_name)
         fe(obj, obs_by_cam, img)
     return calls["n"]

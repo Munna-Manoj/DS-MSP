@@ -32,7 +32,7 @@ from typing import Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-from ..calib.lens_seed import MAX_SEED_MEDIAN_PX, calibrate_from_views
+from ..calib.camera_seed import fit_camera_views
 from ..heap import release_free_heap
 from ..detect.charuco import (BoardSpec, _frame_id_from_name, _validate_frame_association,
                               _validate_frame_names, board_object_points,
@@ -258,8 +258,11 @@ def _board_level_models(board_obs: List[BoardObs], board_points: Dict[int, np.nd
     """Each camera's native lens fitted to its printed-board views, without a pinhole bootstrap.
 
     The boards' own shape is the only geometry used, so this is valid before any inter-board pose
-    exists, and it uses no pinhole bearing, which does not exist past 90 degrees. Cameras without
-    a consistent fit are left out and take the bootstrap path."""
+    exists. The radial seed uses no pinhole bearing, which does not exist past 90 degrees; it is
+    checked against the pinhole seed, which replaces it when clearly better
+    (:func:`~ds_msp.calib.camera_seed.fit_camera_views`), as the radial constraint assumes square
+    pixels. Cameras without a radial fit under the 5 px check are left out and take the
+    bootstrap path."""
     from ..models.registry import model_class
     by_cam: Dict[int, List[BoardObs]] = defaultdict(list)
     for o in board_obs:
@@ -272,11 +275,14 @@ def _board_level_models(board_obs: List[BoardObs], board_points: Dict[int, np.nd
         spec = model_spec[cam]
         cls = spec if isinstance(spec, type) else model_class(spec)
         w, h = img_size[cam]
-        res = calibrate_from_views(cls, [board_points[o.board_id][o.corner_ids].astype(np.float64)
-                                         for o in lst],
-                                   [o.pts_2d.astype(np.float64) for o in lst], w, h)
-        if (res is not None and np.isfinite(res["median_px"])
-                and res["median_px"] <= MAX_SEED_MEDIAN_PX):
+        X = [board_points[o.board_id][o.corner_ids].astype(np.float64) for o in lst]
+        uv = [o.pts_2d.astype(np.float64) for o in lst]
+        try:
+            res = fit_camera_views(cls, X, uv, None, X, uv, None, w, h, None, "soft_l1", 1.0, 150,
+                                   pinhole_alone=False)
+        except (np.linalg.LinAlgError, ValueError):
+            res = None
+        if res is not None and res["fit"].get("fallback") is None:
             out[cam] = res["model"]
     return out
 

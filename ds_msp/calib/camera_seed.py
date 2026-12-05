@@ -1,21 +1,23 @@
 """One camera's from-scratch intrinsic initialization, shared by every calibration entry point.
 
-The rig front end (:mod:`ds_msp.rig.calibrate`) and single-camera calibration
-(:mod:`ds_msp.calib.single_camera`) both seed a camera with the same two stages, in order:
+The rig front end (:mod:`ds_msp.rig.calibrate`), single-camera calibration
+(:mod:`ds_msp.calib.single_camera`) and the Studio lens check (:mod:`ds_msp.studio.advisor`) seed
+a camera with the same two stages:
 
-1. :func:`ds_msp.calib.lens_seed.seed_from_views` -- a lens-independent radial seed whose shape
-   basins are enumerated before refinement;
-2. if that does not apply, :func:`fit_pinhole_seeded` -- a robust pinhole pre-calibration,
-   the model's own closed-form shape solve on GNC-TLS pose inliers, a two-start refine and a
-   focal-collapse guard.
+1. :func:`fit_lens_seeded` -- a lens-independent radial seed whose shape basins are enumerated
+   before refinement (:func:`ds_msp.calib.lens_seed.calibrate_from_views`);
+2. :func:`fit_pinhole_seeded` -- a robust pinhole pre-calibration, the model's own closed-form
+   shape solve on GNC-TLS pose inliers, a two-start refine and a focal-collapse guard.
 
-Keeping both stages here means a one-camera calibration follows the same steps as each camera
-of a rig. The code moved here unchanged from ``ds_msp.rig.calibrate``.
+Both run, and :func:`fit_camera_views` keeps the one with the lower median error on the same
+views. The radial seed assumes square pixels (Tsai 1987), so on its own it can keep a wrong lens
+when ``fy / fx`` is far from 1. Keeping both stages here means a one-camera calibration follows the
+same steps as each camera of a rig.
 """
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -25,7 +27,7 @@ from ..geometry.resection import gnc_pnp_bearings, intrinsics_seed
 from ..models.radtan import RadTanModel
 from ..models.registry import seed_from_K as _seed_from_K
 from .bundle import calibrate as _calibrate_single
-from .lens_seed import seed_from_views
+from .lens_seed import MAX_SEED_MEDIAN_PX, calibrate_from_views
 
 
 def robust_pinhole(objpts, imgpts, w, h):
@@ -216,39 +218,182 @@ def fit_pinhole_seeded(model_cls, points: Sequence[np.ndarray], pixels: Sequence
                      "fallback": "focal_collapse"})
 
 
+#: Most single-board views the pinhole seed is fitted on, and both seeds are scored on, when it
+#: checks a radial seed (:func:`fit_camera_views`). The pinhole fit costs time linear in the
+#: views; it is most of a camera's seed time.
+CHECK_VIEWS = 12
+#: The pinhole seed replaces the radial seed only when its median is below this fraction of the
+#: radial median. Where both seeds reach the same lens their medians differ by well under 1%
+#: (0.3% at most on the guide samples), and a wrong radial lens is several times worse
+#: (0.17 to 0.61 px against about 0.04 px on the sample rig); the tie goes to the radial seed.
+REPLACE_BELOW = 0.9
+
+
+def spread_views(n: int, k: Optional[int]) -> List[int]:
+    """``min(n, k)`` indices spread evenly over ``range(n)``, first and last included; all of
+    them when ``k`` is ``None``. Deterministic."""
+    if k is None or n <= k:
+        return list(range(n))
+    return sorted({int(round(i)) for i in np.linspace(0, n - 1, k)})
+
+
 def fit_lens_seeded(model_cls, points: Sequence[np.ndarray], pixels: Sequence[np.ndarray],
                     covariances: Optional[Sequence], w: int, h: int,
                     init_K: Optional[np.ndarray], loss: str, f_scale: float,
-                    max_nfev: int) -> Optional[Dict]:
+                    max_nfev: int, *, max_median_px: Optional[float] = MAX_SEED_MEDIAN_PX
+                    ) -> Optional[Dict]:
     """Stage 1 of the shared seed: the lens-independent radial seed on printed-board views
-    (``points[i]`` exact up to that view's pose). ``None`` when fewer than 3 views are given or
-    the seed does not apply, so the caller runs :func:`fit_pinhole_seeded`."""
+    (``points[i]`` exact up to that view's pose). ``None`` when fewer than 3 views are given, the
+    seed does not apply, or its median exceeds ``max_median_px`` (``None``: no limit). Besides
+    ``model``/``cls``/``fit`` the record keeps the fit's ``view_indices`` and per-view ``poses``
+    (``(rvec, tvec)``)."""
     if len(points) < 3:
         return None
     pp = None if init_K is None else (float(init_K[0, 2]), float(init_K[1, 2]))
-    res = seed_from_views(model_cls, points, pixels, w, h, principal_point=pp, loss=loss,
-                          f_scale=f_scale, max_nfev=max_nfev, pixel_covariances=covariances)
-    if res is None:
+    res = calibrate_from_views(model_cls, points, pixels, w, h, principal_point=pp, loss=loss,
+                               f_scale=f_scale, max_nfev=max_nfev, pixel_covariances=covariances)
+    if res is None or not np.isfinite(res["median_px"]):
+        return None
+    if max_median_px is not None and res["median_px"] > max_median_px:
         return None
     return dict(model=res["model"], cls=model_cls,
                 fit={"status": res["status"], "rms_px": float(res["rms_px"]),
+                     "median_px": float(res["median_px"]),
                      "excluded": res.get("excluded", 0), "fallback": None,
                      "seed": "radial_boards", "views": len(res["view_indices"]),
-                     "basins": res["basins"]})
+                     "basins": res["basins"]},
+                view_indices=res["view_indices"], poses=res["poses"])
+
+
+def posed_errors(model: CameraModel, points: Sequence[np.ndarray],
+                 pixels: Sequence[np.ndarray]) -> np.ndarray:
+    """Pixel error of every point with the lens held as ``model`` and each view posed on its own.
+
+    Each view's pose comes from deterministic GNC-TLS on the bearings ``model`` gives its pixels
+    (:func:`~ds_msp.geometry.resection.gnc_pnp_bearings`, in the model's local pixel metric), and
+    every point of the view is then projected; a point the lens cannot project, or a view that
+    cannot be posed, counts as an infinite error. The lens is not refined, so two seeds are
+    compared as they are."""
+    errs = []
+    for X, uv in zip(points, pixels):
+        X = np.asarray(X, np.float64)
+        uv = np.asarray(uv, np.float64)
+        e = np.full(len(X), np.inf)
+        rays, ok = model.unproject(uv)
+        rays = np.asarray(rays, float).reshape(-1, 3)
+        ok = np.asarray(ok, bool).ravel() & np.isfinite(rays).all(axis=1)
+        if ok.sum() >= 6:
+            unit = rays[ok] / np.linalg.norm(rays[ok], axis=1, keepdims=True)
+            _, J_point, _, valid = model.project_jacobian(unit)
+            whiteners, metric_ok = projection_bearing_whiteners(unit, J_point, valid)
+            rows = np.flatnonzero(ok)[metric_ok]
+            T, _inl = (gnc_pnp_bearings(X[rows], unit[metric_ok], whiteners=whiteners[metric_ok])
+                       if len(rows) >= 6 else (None, None))
+            if T is not None:
+                pred, valid = model.project(X @ T[:3, :3].T + T[:3, 3])
+                valid = np.asarray(valid, bool).ravel()
+                e[valid] = np.linalg.norm(np.asarray(pred, float)[valid] - uv[valid], axis=1)
+        errs.append(e)
+    return np.concatenate(errs) if errs else np.empty(0)
+
+
+def _median(errors: np.ndarray) -> float:
+    return float(np.median(errors)) if len(errors) else float("inf")
+
+
+def fit_camera_views(model_cls, board_points: Sequence[np.ndarray],
+                     board_pixels: Sequence[np.ndarray], board_covariances: Optional[Sequence],
+                     points: Sequence[np.ndarray], pixels: Sequence[np.ndarray],
+                     covariances: Optional[Sequence], w: int, h: int,
+                     init_K: Optional[np.ndarray], loss: str, f_scale: float, max_nfev: int,
+                     *, max_radial_median_px: Optional[float] = MAX_SEED_MEDIAN_PX,
+                     check_views: Optional[int] = -1,
+                     replace_below: float = REPLACE_BELOW,
+                     pinhole_alone: bool = True) -> Optional[Dict]:
+    """One camera's seed: the radial seed checked against the pinhole seed, the lower median
+    error kept. ``board_*`` are the single-board views (8+ points each) and
+    ``points``/``pixels``/``covariances`` the views with 6+ points. Deterministic.
+
+    The radial seed (:func:`fit_lens_seeded`) rests on the radial alignment constraint (Tsai
+    1987), which assumes square pixels, so with ``fy / fx`` far from 1 it can settle in a wrong
+    lens at a sub-pixel median that its 5 px check (``max_radial_median_px``; ``None``: none)
+    passes. The pinhole seed (:func:`fit_pinhole_seeded`) fits ``fx`` and ``fy`` separately.
+
+    1. No radial seed: the pinhole seed on every 6+ point view is the camera's seed, or, with
+       ``pinhole_alone=False``, the result is ``None``.
+    2. Otherwise both seeds are compared on the same views ``A``: every board view when there
+       are at most ``check_views`` (default :data:`CHECK_VIEWS`; ``None``: no limit), else that
+       many spread over them. With all views, the pinhole seed is fitted on the 6+ point views;
+       with a spread subset, it is fitted on ``A``.
+    3. Each lens is held fixed and scored by :func:`posed_errors` on ``A``; the radial seed is
+       kept unless the pinhole median is below ``replace_below`` (default
+       :data:`REPLACE_BELOW`) times the radial one.
+    4. A pinhole seed that wins on a subset is fitted again on every 6+ point view and must win
+       again against the radial seed as fitted, scored on every board view. A subset fit can
+       look better than it is on its own views when the lens type does not suit the lens.
+
+    Returns ``dict(model=.., cls=.., fit=..)``: the winning seed as fitted (the radial record as
+    fitted on every board view), with ``fit["seed"]`` and, when compared,
+    ``fit["seed_median_px"]``. ``fit["fallback"]`` is set only when no seed fitted."""
+    radial = fit_lens_seeded(model_cls, board_points, board_pixels, board_covariances, w, h,
+                             init_K, loss, f_scale, max_nfev, max_median_px=max_radial_median_px)
+    if radial is None:
+        if not pinhole_alone:
+            return None
+        only = fit_pinhole_seeded(model_cls, points, pixels, covariances, w, h, init_K, loss,
+                                  f_scale, max_nfev)
+        if only["fit"]["fallback"] is None:
+            only["fit"]["seed"] = "pinhole"
+        return only
+    n = len(board_points)
+    keep = spread_views(n, CHECK_VIEWS if check_views == -1 else check_views)
+    subset = len(keep) < n
+    XA = [board_points[i] for i in keep]
+    UA = [board_pixels[i] for i in keep]
+    CA = None if board_covariances is None else [board_covariances[i] for i in keep]
+    try:
+        pinhole = (fit_pinhole_seeded(model_cls, XA, UA, CA, w, h, init_K, loss, f_scale,
+                                      max_nfev) if subset else
+                   fit_pinhole_seeded(model_cls, points, pixels, covariances, w, h, init_K, loss,
+                                      f_scale, max_nfev))
+    except (np.linalg.LinAlgError, ValueError):
+        return radial
+    if pinhole["fit"]["fallback"] is not None:
+        return radial
+    pinhole["fit"]["seed"] = "pinhole"
+    scores = {"radial_boards": _median(posed_errors(radial["model"], XA, UA)),
+              "pinhole": _median(posed_errors(pinhole["model"], XA, UA))}
+    best = radial
+    if scores["pinhole"] < replace_below * scores["radial_boards"]:
+        best = pinhole
+        if subset:   # confirm with the pinhole seed on every view, scored on every board view
+            best = radial
+            try:
+                full = fit_pinhole_seeded(model_cls, points, pixels, covariances, w, h, init_K,
+                                          loss, f_scale, max_nfev)
+            except (np.linalg.LinAlgError, ValueError):
+                full = None
+            if full is not None and full["fit"]["fallback"] is None:
+                full["fit"]["seed"] = "pinhole"
+                scores = {"radial_boards": _median(posed_errors(radial["model"], board_points,
+                                                                board_pixels)),
+                          "pinhole": _median(posed_errors(full["model"], board_points,
+                                                          board_pixels))}
+                if scores["pinhole"] < replace_below * scores["radial_boards"]:
+                    best = full
+    return dict(best, fit=dict(best["fit"], seed_median_px=scores))
 
 
 def fit_camera(model_cls, points: Sequence[np.ndarray], pixels: Sequence[np.ndarray],
                covariances: Optional[Sequence], w: int, h: int, *,
                init_K: Optional[np.ndarray] = None, loss: str = "soft_l1",
                f_scale: float = 1.0, max_nfev: int = 150, min_board_points: int = 8) -> Dict:
-    """One camera's intrinsic pre-calibration from single-board views: stage 1, else stage 2 --
-    the steps the rig front end runs per camera. Returns ``dict(model=.., cls=.., fit=..)``."""
+    """One camera's intrinsic pre-calibration from single-board views, the steps the rig front
+    end runs per camera (:func:`fit_camera_views`). Returns ``dict(model=.., cls=.., fit=..)``."""
     covs = [None] * len(points) if covariances is None else list(covariances)
     board = [i for i, x in enumerate(points) if len(x) >= min_board_points]
-    fitted = fit_lens_seeded(model_cls, [points[i] for i in board], [pixels[i] for i in board],
-                             [covs[i] for i in board], w, h, init_K, loss, f_scale, max_nfev)
-    if fitted is not None:
-        return fitted
     ge6 = [i for i, x in enumerate(points) if len(x) >= 6]
-    return fit_pinhole_seeded(model_cls, [points[i] for i in ge6], [pixels[i] for i in ge6],
-                              [covs[i] for i in ge6], w, h, init_K, loss, f_scale, max_nfev)
+    return fit_camera_views(model_cls, [points[i] for i in board], [pixels[i] for i in board],
+                            [covs[i] for i in board], [points[i] for i in ge6],
+                            [pixels[i] for i in ge6], [covs[i] for i in ge6], w, h, init_K,
+                            loss, f_scale, max_nfev)
