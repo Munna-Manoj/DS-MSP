@@ -45,3 +45,10 @@ def test_a_view_that_fails_to_draw_does_not_blank_the_page():
     assert stage.index("<Guard") < stage.index("<RigStage") < stage.index("</Guard>")
     app = (WEB / "App.tsx").read_text(encoding="utf-8")
     assert app.index("<Guard") < app.index("<NewRunPage") < app.index("</Guard>")
+
+
+
+@pytest.mark.req("FR-UI-014")
+def test_board_check_thumbnail_is_a_photo_that_was_checked():
+    step = (WEB / "studio" / "setup" / "BoardStep.tsx").read_text(encoding="utf-8")
+    assert "c.sample?.photo ?? c.shown ?? 0" in step
