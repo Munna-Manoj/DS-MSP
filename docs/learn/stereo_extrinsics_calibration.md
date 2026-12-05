@@ -63,23 +63,23 @@ $ python examples/06_stereo_extrinsics_tumvi.py --stride 8
 Detecting AprilGrid in 55 synced stereo pairs ...
   55 frames with >=6 tags in both cameras
 Calibrating each camera ...
-  cam0 fx,fy,cx,cy = [190.99 190.98 254.96 256.84]
-  cam1 fx,fy,cx,cy = [190.39 190.36 252.64 254.98]
+  cam0 fx,fy,cx,cy = [190.99 190.98 254.96 256.85]
+  cam1 fx,fy,cx,cy = [190.4  190.37 252.64 254.98]
 
 Stereo extrinsics  T_cam1_cam0  (from 55 frames)
-  mine       baseline  101.27 mm   t = [-101.25   -1.93   -1.02]
+  mine       baseline  101.23 mm   t = [-101.2    -1.92   -1.02]
   published  baseline  101.09 mm   t = [-101.06   -1.98   -1.18]
 
-  rotation error      : 0.060 deg
-  translation error   : 0.25 mm
+  rotation error      : 0.062 deg
+  translation error   : 0.22 mm
   per-frame spread     : rot RMS 0.10 deg, t std [0.8 0.8 0.7] mm
 ```
 
 </div>
 
 That last block is the result. Starting from raw footage, the recovered `T_cam1_cam0` matches
-the published reference to **0.060° in rotation** and **0.25 mm in translation** — baseline
-101.27 mm vs 101.09 mm, about 0.2% off.
+the published reference to **0.062° in rotation** and **0.22 mm in translation** — baseline
+101.23 mm vs 101.09 mm, about 0.2% off.
 
 The rest of the chapter walks through how those numbers appear, one step at a time.
 
@@ -87,8 +87,11 @@ The rest of the chapter walks through how those numbers appear, one step at a ti
 `--stride 8` keeps every 8th synced pair (55 frames here), so the per-camera bundle adjustment
 finishes in well under a minute.
 
-A smaller stride uses more frames and shifts the numbers slightly — the values above are the
-`--stride 8` run. If you quote a number, quote the stride that produced it.
+The result depends on the stride: `--stride 4` (the script default, 109 frames) gives 0.066°
+and 0.23 mm, and `--stride 2` (218 frames) gives 0.072° and 0.25 mm.
+
+Every number on this page is from the `--stride 8` run. If you quote a number, quote the
+stride that produced it.
 ///
 
 ## 2. The mental model: the shared board cancels out
@@ -265,10 +268,10 @@ loads the extrinsic from the camchain and diffs the two transforms with `relativ
 ```python
 published = load_kalibr_extrinsics(CAMCHAIN, cam="cam1")   # 4x4 T_cn_cnm1 = T_cam1_cam0
 err = relative_pose_error(rig["T"], published)
-print(round(err["rot_deg"], 3))    # -> 0.060   rotation angle between the two, deg
-print(round(err["trans_mm"], 2))   # -> 0.25    translation difference, mm
+print(round(err["rot_deg"], 3))    # -> 0.062   rotation angle between the two, deg
+print(round(err["trans_mm"], 2))   # -> 0.22    translation difference, mm
 
-print(round(np.linalg.norm(rig["t"]) * 1000, 2))            # -> 101.27  my baseline, mm
+print(round(np.linalg.norm(rig["t"]) * 1000, 2))            # -> 101.23  my baseline, mm
 print(round(np.linalg.norm(published[:3, 3]) * 1000, 2))    # -> 101.09  published baseline, mm
 ```
 
@@ -276,7 +279,7 @@ print(round(np.linalg.norm(published[:3, 3]) * 1000, 2))    # -> 101.09  publish
 rotations (how far you'd have to rotate one to match the other), and `trans_mm`, the Euclidean
 distance between the two translation vectors.
 
-**0.060° and 0.25 mm** — recovered from raw footage, matching a published reference to a
+**0.062° and 0.22 mm** — recovered from raw footage, matching a published reference to a
 sixteenth of a degree.
 
 ### Rotation vs. translation: the scale trade-off
@@ -285,10 +288,10 @@ The critical scale subtlety — the one thing readers get wrong — is this:
 
 | Quantity | Source | Why it matters |
 |---|---|---|
-| **Rotation (0.060°)** | Comes from *directions* only; never needs metric size. | Unconditional. It would hold even if you'd guessed the tag size wrong by 10%. |
-| **Translation (0.25 mm / ~0.2%)** | Carries the scale you assumed (`tag_size=0.088`). Get that wrong by 1% and every distance scales by 1%. | Proof that 88 mm is the right tag size *and* a proxy for overall measurement fidelity. |
+| **Rotation (0.062°)** | Comes from *directions* only; never needs metric size. | Unconditional. It would hold even if you'd guessed the tag size wrong by 10%. |
+| **Translation (0.22 mm / ~0.2%)** | Carries the scale you assumed (`tag_size=0.088`). Get that wrong by 1% and every distance scales by 1%. | Proof that 88 mm is the right tag size *and* a proxy for overall measurement fidelity. |
 
-This is why the example phrases the result as "rotation to a sixteenth of a degree, baseline to ~0.2%": the two numbers are trustworthy for *different* reasons and speak to different kinds of error.
+This is why the result is phrased as "rotation to a sixteenth of a degree, baseline to ~0.2%": the two numbers are trustworthy for *different* reasons and speak to different kinds of error.
 
 ## Recap
 
@@ -297,8 +300,8 @@ published reference. Here is what you achieved:
 
 | Quantity | Recovered (`--stride 8`) | Published | Agreement |
 |---|---|---|---|
-| Rotation | — | — | **0.060°** error |
-| Baseline | 101.27 mm | 101.09 mm | **0.25 mm** (~0.2%) |
+| Rotation | — | — | **0.062°** error |
+| Translation | baseline 101.23 mm | baseline 101.09 mm | **0.22 mm** error (~0.2%) |
 | Per-frame spread | rot <abbr title="Root Mean Square">RMS</abbr> 0.10°, t std ~0.8 mm | — | self-consistency |
 
 The mechanism, in one line: **synced cameras share the board, so per frame
