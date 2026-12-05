@@ -598,12 +598,13 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     @app.post("/api/photos/lens-advice")
     def photos_lens_advice(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
         """Measure one camera's field of view on a few photos, or on saved detections when no
-        photo folder is set, and say whether the lens type chosen for it fits them."""
+        photo folder is set, and say whether the lens type chosen for it fits them. With
+        ``choose``, the type Studio picks is worked out whatever type the camera has now."""
         from .advisor import lens_advice
         _manager()
         values = _values_with_views(body)
         try:
-            return lens_advice(values, int(body.get("cam", 0)))
+            return lens_advice(values, int(body.get("cam", 0)), choose=bool(body.get("choose")))
         except (ValueError, RuntimeError) as exc:
             raise HTTPException(400, f"could not check this lens: {exc}") from None
 

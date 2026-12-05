@@ -84,3 +84,13 @@ def test_measure_my_lenses_sets_the_type_the_measurement_picks():
     step = (WEB / "studio" / "setup" / "CameraStep.tsx").read_text(encoding="utf-8")
     body = step[step.index("export function chosenFor"):step.index("function AdviceLine")]
     assert "return a.pick ?? null;" in body and "100" not in body.split("{", 1)[1]
+
+
+@pytest.mark.req("FR-UI-011")
+def test_measure_my_lenses_asks_for_the_pick_whatever_the_current_type():
+    """With a camera already set to Fisheye, the first measurement judged Fisheye only and the
+    pick could not become Standard."""
+    page = (WEB / "studio" / "NewRunPage.tsx").read_text(encoding="utf-8")
+    assert "camera_models: picked }, source), k, choose);" in page
+    api = (WEB / "studio" / "api.ts").read_text(encoding="utf-8")
+    assert '"api/photos/lens-advice", { values, cam, choose }' in api

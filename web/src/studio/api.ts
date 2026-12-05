@@ -470,7 +470,7 @@ export interface LensAdvice {
   cam: number; views: number; chosen: string;
   verdict: "ok" | "misfit" | "caution" | "unknown"; message: string; suggested: string | null;
   fov_h_deg: number | null; measured_to_deg: number | null;
-  reference_px: number | null; chosen_px: number | null;
+  reference_px: number | null; chosen_px: number | null; standard_px?: number | null;
   /** The type Studio sets when asked to choose; null: leave it as it is. */
   pick?: string | null;
 }
@@ -734,7 +734,7 @@ export const api = {
   job: (id: string) => getJSON<JobDoc>(`api/job?id=${encodeURIComponent(id)}`),
   startJob: (root: number, name: string, values: Values, reuse?: string | null) =>
     postJSON<JobDoc>("api/jobs", { root, name, values, reuse: reuse ?? undefined }),
-  lensAdvice: (values: Values, cam: number) => postJSON<LensAdvice>("api/photos/lens-advice", { values, cam }),
+  lensAdvice: (values: Values, cam: number, choose = false) => postJSON<LensAdvice>("api/photos/lens-advice", { values, cam, choose }),
   lensHealth: (values: Values, cam: number) => postJSON<LensHealth>("api/photos/lens-health", { values, cam }),
   captureHistory: (values: Values) => postJSON<CaptureHistory>("api/capture/history", { values }),
   cancelJob: (id: string) => postJSON<{ id: string; state: JobState }>("api/job/cancel", { id }),

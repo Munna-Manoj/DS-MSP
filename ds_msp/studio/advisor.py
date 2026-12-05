@@ -22,7 +22,7 @@ STANDARD_LENS_MAX_FOV_DEG = 100.0
 #: this factor times the fisheye lens type's on the same views. On five rendered 25-camera rigs,
 #: standard lenses 106 to 109 degrees wide gave 0.65 to 0.98 times the fisheye error and
 #: fisheye lenses 3.3 to 38 times (125 cameras, 12 views each); a fisheye type on those
-#: standard lenses moved the worst camera of a rig by up to 10 mm.
+#: standard lenses moved the worst camera of a rig by 1.4 to 10.1 mm (ADR-0045).
 STANDARD_TIE_RATIO = 1.1
 #: A lens type "does not fit" when its typical error exceeds the flexible lens's by this factor
 #: and by this many pixels.
@@ -84,10 +84,12 @@ def _field_angle(model, uv: np.ndarray) -> np.ndarray:
 
 
 def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.ndarray],
-                      width: int, height: int, chosen: str, *, where: str = "sample photos"
-                      ) -> Dict[str, Any]:
+                      width: int, height: int, chosen: str, *, where: str = "sample photos",
+                      choose: bool = False) -> Dict[str, Any]:
     """Judge lens type ``chosen`` for one camera from board views (3-D board points and their
-    pixels, one entry per board per photo). ``where`` names the views in the messages.
+    pixels, one entry per board per photo). ``where`` names the views in the messages. With
+    ``choose`` (Studio is picking the type), the standard lens type is also fitted to a wide lens
+    whatever ``chosen`` is, so ``pick`` does not depend on the type the camera had before.
 
     Returns ``verdict`` (``"ok"``, ``"misfit"``, ``"caution"`` or ``"unknown"``), a ``message``,
     ``pick`` (the type Studio sets when asked to choose, :func:`_pick`; ``None``: leave it),
@@ -99,7 +101,8 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
     chosen = canonical_name(chosen)
     out: Dict[str, Any] = {"views": len(object_points), "chosen": chosen, "verdict": "unknown",
                            "suggested": None, "fov_h_deg": None, "measured_to_deg": None,
-                           "reference_px": None, "chosen_px": None, "pick": None}
+                           "reference_px": None, "chosen_px": None, "standard_px": None,
+                           "pick": None}
     if len(object_points) < MIN_VIEWS:
         out["message"] = (f"The board was found in {len(object_points)} of the {where}; "
                           f"{MIN_VIEWS} are needed to judge the lens.")
@@ -131,8 +134,13 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
     out["chosen_px"] = chosen_px
     # A wide standard lens: the ordinary lens type fits as well as the fisheye one. The width
     # alone does not tell the two apart near the limit, the fit does.
-    standard_fits = (wide and chosen == "radtan" and chosen_px is not None
-                     and chosen_px <= STANDARD_TIE_RATIO * out["reference_px"])
+    standard_px = chosen_px if chosen == "radtan" else None
+    if wide and chosen != "radtan" and choose:
+        std = _fit(model_class("radtan"), object_points, pixels, width, height)
+        standard_px = None if std is None else float(std["median_px"])
+    out["standard_px"] = standard_px
+    standard_fits = (wide and standard_px is not None
+                     and standard_px <= STANDARD_TIE_RATIO * out["reference_px"])
     limit = max(MISFIT_RATIO * out["reference_px"], out["reference_px"] + MISFIT_MARGIN_PX)
     reach = "" if out["measured_to_deg"] is None else f", measured out to {out['measured_to_deg']:.0f}° from its centre"
     fov_text = "of unknown width" if fov is None else f"about {fov:.0f}° wide{reach}"
@@ -165,6 +173,11 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
             out["suggested"] = "kb"               # fits, but clearly worse than a fisheye type
         elif wide and chosen != "kb":
             out["suggested"] = chosen
+    if standard_fits and chosen != "radtan":
+        out["suggested"] = "radtan"
+        out["message"] += (f" The standard lens type fits it as well as a fisheye lens type "
+                           f"({standard_px:.2f} px against {out['reference_px']:.2f} px), so Studio "
+                           f"takes it for a standard lens.")
     out["pick"] = _pick(out, wide, standard_fits)
     return out
 
@@ -265,20 +278,21 @@ def _views(values: Dict[str, Any], cam: int):
     raise ValueError("neither a photo folder nor a detections file is set")
 
 
-def lens_advice(values: Dict[str, Any], cam: int) -> Dict[str, Any]:
+def lens_advice(values: Dict[str, Any], cam: int, *, choose: bool = False) -> Dict[str, Any]:
     """:func:`advise_from_views` for camera ``cam`` of the photo folder (``root_path``) or the
-    detections file (``keypoints_path``) in ``values``, with the lens type the form holds."""
+    detections file (``keypoints_path``) in ``values``, with the lens type the form holds;
+    ``choose`` as there."""
     models = list(values.get("camera_models") or [])
     chosen = str(models[cam] if cam < len(models) else (models[-1] if models else "radtan"))
     points, pixels, size, tried, where = _views(values, cam)
     if size is None:
         return {"cam": cam, "views": 0, "chosen": chosen, "verdict": "unknown", "suggested": None,
                 "fov_h_deg": None, "measured_to_deg": None, "reference_px": None, "chosen_px": None,
-                "pick": None,
+                "standard_px": None, "pick": None,
                 "photos_tried": tried, "source": where,
                 "message": ("This camera has no readable photos." if where == "sample photos"
                             else "The detections file has no image size for this camera.")}
-    out = advise_from_views(points, pixels, size[0], size[1], chosen, where=where)
+    out = advise_from_views(points, pixels, size[0], size[1], chosen, where=where, choose=choose)
     if tried and not points and where == "saved detections":
         out["message"] = ("The saved detections name corners this board description does not "
                           "have. Set the board exactly as it was when they were found.")
