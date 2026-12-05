@@ -94,7 +94,7 @@ def test_the_terminal_conversion_is_whole_and_copyable():
     assert "<CopyLine text={convertCommand(" in box and "whitespace-nowrap" not in box
     ui = page("ui.tsx")
     copy = ui[ui.index("export function CopyLine"):]
-    assert "whitespace-pre-wrap" in copy and "[overflow-wrap:anywhere]" in copy
+    assert "whitespace-pre-wrap" in copy and "<Breakable text={text} />" in copy
     assert "overflow-x-auto" not in copy[:copy.index("</pre>")]
 
 
@@ -112,3 +112,95 @@ def test_technical_details_give_a_check_s_outcome_not_its_setting():
     details = page("TechDetails.tsx")
     assert '["Lens check", acc?.lens_gate]' not in details
     assert "checkLine(acc?.lens_gate, acc?.lens" in details and "checkLine(acc?.crossval_gate, acc?.crossval" in details
+
+
+@pytest.mark.req("FR-UI-022")
+def test_the_pair_table_counts_one_pair_in_the_singular():
+    """A stereo result read "1 pairs, weakest first" above its pair table."""
+    assert ts("studio/format.ts", "[m.count(1, \"pair\"), m.count(3, \"pair\")]") == ["1 pair", "3 pairs"]
+    table = page("LinksTable.tsx")
+    assert "pairs.length} pairs, weakest" not in table
+    assert "count(pairs.length, \"pair\")}, weakest first" in table
+
+
+@pytest.mark.req("FR-UI-014")
+def test_prose_wraps_at_spaces_and_paths_only_after_a_slash_or_hyphen():
+    """The live Calibrate card read "an existing one is ne / ver replaced" and the export name
+    hint "calib-guide-f / ix": both sat in elements set to break anywhere."""
+    assert ts("studio/format.ts", "[m.pathPieces('/tmp/calib-guide-fix'), m.pathPieces('Cam_000.dsl'),"
+              " m.pathPieces('a//b--c/'), m.pathPieces('')]") == [
+        ["/", "tmp/", "calib-", "guide-", "fix"], ["Cam_000.dsl"], ["a//", "b--", "c/"], [""]]
+    studio = WEB / "studio"
+    for path in sorted(studio.rglob("*.tsx")):
+        text = path.read_text(encoding="utf-8")
+        assert "break-all" not in text, path.name
+        assert "overflow-wrap:anywhere" not in text, path.name
+    ui = page("ui.tsx")
+    assert "<wbr />" in ui[ui.index("export function Breakable"):]
+    kit = page("setup/kit.tsx")
+    assert "<Breakable text={children} />" in kit[kit.index("export function Mono"):]
+    live = page("LivePage.tsx")
+    assert '<div className="text-[14px]">Result folder: <Mono>' in live
+    for name in ("NewRunPage.tsx", "ExportPage.tsx"):
+        assert "<Breakable text={roots[0].path} />" in page(name)
+
+
+@pytest.mark.req("FR-UI-011")
+def test_the_measure_button_shows_it_runs_until_every_lens_is_measured():
+    """The button read "Measure again" as soon as the first of two lenses was measured, while
+    the second was still being measured."""
+    assert ts("studio/format.ts", "[m.measureLabel(false, 0), m.measureLabel(true, 0),"
+              " m.measureLabel(true, 1), m.measureLabel(false, 2)]") == [
+        "Measure my lenses", "Measuring the lenses…", "Measuring the lenses…", "Measure again"]
+    step = page("setup/CameraStep.tsx")
+    assert "busy={measuring}>{measureLabel(measuring, measured.length)}</Button>" in step
+
+
+@pytest.mark.req("FR-ADAPT-003", "FR-UI-038")
+def test_the_terminal_conversion_names_the_file_that_was_opened():
+    """The command always said --lensinfo lensinfo.dsl, whatever file the lens came from."""
+    got = ts("studio/format.ts", "[m.convertCommand(\"ds\", null, \"Cam_000.dsl\"),"
+             " m.convertCommand(\"kb\", null, \"lens_share_small.jpg\"),"
+             " m.convertCommand(\"ds\", null, \"my lens (2).png\"), m.convertCommand(\"ds\", null, \"it's.dsl\"),"
+             " m.convertCommand(\"ds\", null)]")
+    assert got == [
+        "ds-msp convert --lensinfo Cam_000.dsl --to ds --output ds.json",
+        "ds-msp convert --lensinfo lens_share_small.jpg --to kb --output kb.json",
+        "ds-msp convert --lensinfo 'my lens (2).png' --to ds --output ds.json",
+        "ds-msp convert --lensinfo 'it'\\''s.dsl' --to ds --output ds.json",
+        "ds-msp convert --lensinfo lensinfo.dsl --to ds --output ds.json"]
+    lens = page("LensPrint.tsx")
+    assert "convertCommand(target, maxFov, fileName ?? undefined)" in lens
+    assert "fileName={fileName}" in page("ConvertPage.tsx")
+    assert "fileName={shown.dsl.split(\"/\").pop()}" in page("LensPrints.tsx")
+
+
+@pytest.mark.req("FR-UI-004", "FR-RIG-024")
+def test_physical_accuracy_states_whether_it_was_measured():
+    """A result with no reference poses read "Physical accuracy: not accepted" next to "Every
+    check passed": accuracy_status is NOT_ACCEPTED whenever nothing was evaluated."""
+    got = ts("studio/format.ts", "[m.accuracyLine({accuracy_status: \"NOT_ACCEPTED\", accuracy_evaluation_status: \"NOT_EVALUATED\"}),"
+             " m.accuracyLine({accuracy_status: \"PASS\", accuracy_evaluation_status: \"EVALUATED\", limit_checks: {all_pass: true}}),"
+             " m.accuracyLine({accuracy_status: \"NOT_ACCEPTED\", accuracy_evaluation_status: \"EVALUATED\", limit_checks: {all_pass: false}}),"
+             " m.accuracyLine({accuracy_status: \"NOT_ACCEPTED\", accuracy_evaluation_status: \"EVALUATED\", limit_checks: {status: \"NOT_CONFIGURED\", all_pass: null}}),"
+             " m.accuracyLine({accuracy_status: \"NOT_ACCEPTED\"}), m.accuracyLine(undefined)]")
+    assert got == ["not measured (no reference poses given)",
+                   "passed (within the limits, against reference poses)",
+                   "not accepted (outside the limits, against reference poses)",
+                   "measured against reference poses (no limits given)",
+                   "not accepted", None]
+    details = page("TechDetails.tsx")
+    assert "[\"Physical accuracy\", accuracyLine(acc) ?? undefined]" in details
+
+
+@pytest.mark.req("FR-UI-009")
+def test_the_rig_player_counts_moments_the_shown_camera_saw():
+    """A rig result header said "Moments used 95" while its player said "Photo 1 of 35": the
+    player steps through the moments the selected camera saw the board (35 of 95 for cam00
+    of the rig sample)."""
+    assert ts("studio/format.ts", "[m.playerWords(\"0\"), m.playerWords(null)]") == [
+        {"noun": "Moment", "where": " where cam00 sees the board"}, {"noun": "Photo", "where": ""}]
+    timeline = page("stage/Timeline.tsx")
+    assert "{words.noun} <b className=\"text-white\">{index + 1}</b> of {frames.length}{words.where}" in timeline
+    assert "Go to the worst {words.noun.toLowerCase()} (" in timeline
+    assert "rigCam={single ? null : cam}" in page("stage/Stage.tsx")

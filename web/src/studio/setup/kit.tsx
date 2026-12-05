@@ -4,7 +4,7 @@
 // anything that can be clicked has a border or a solid colour and reacts to the pointer.
 import { useEffect, useState, type ReactNode } from "react";
 
-import { INPUT } from "../ui";
+import { Breakable, INPUT } from "../ui";
 
 /** Where a step stands. A number is always shown; this only sets its colour and its word. */
 export type StepState = "done" | "todo" | "warn" | "fix" | "usual" | "waiting";
@@ -187,5 +187,5 @@ export function KeyTag({ name }: { name: string }) {
 }
 
 export function Mono({ children }: { children: ReactNode }) {
-  return <code className="font-studio-mono text-[0.92em] bg-s-sunken rounded px-1 py-0.5">{children}</code>;
+  return <code className="font-studio-mono text-[0.92em] bg-s-sunken rounded px-1 py-0.5 break-words">{typeof children === "string" ? <Breakable text={children} /> : children}</code>;
 }

@@ -14,7 +14,7 @@ import { BoardFlatness, BowFinding } from "./BoardFlatness";
 import { TechDetails } from "./TechDetails";
 import { Undistorted } from "./Undistorted";
 import { Stage } from "./stage/Stage";
-import { Badge, Card, ErrorBox, Loading, Note } from "./ui";
+import { Breakable, Badge, Card, ErrorBox, Loading, Note } from "./ui";
 
 export function RunPage({ id, cam }: { id: string; cam?: string }) {
   const [doc, setDoc] = useState<RunDoc | null>(null);
@@ -80,8 +80,8 @@ function TitleRow({ doc, runId }: { doc: RunDoc; runId: string }) {
     <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
       <div className="grid gap-1 min-w-0">
         <a href={href({ page: "runs" })} className="text-xs text-s-accent hover:underline">← All results</a>
-        <h1 className="text-2xl font-semibold break-all flex flex-wrap items-center gap-3">
-          {doc.summary.path || doc.name}
+        <h1 className="text-2xl font-semibold break-words flex flex-wrap items-center gap-3">
+          <span className="min-w-0"><Breakable text={doc.summary.path || doc.name} /></span>
           <Badge tone="info">{kindOf(cap?.n_cameras ?? doc.report.intrinsics?.length).short}</Badge>
         </h1>
       </div>
@@ -157,7 +157,7 @@ function SetAside({ doc }: { doc: RunDoc }) {
           <Note>The solver left these out because they disagreed with the rest.</Note>
           <ul className="grid gap-1 text-sm font-studio-mono">
             {rej.slice(0, 50).map((r, i) => (
-              <li key={i} className="break-all">{Object.entries(r).map(([k, v]) => `${k} ${String(v)}`).join(" · ")}</li>
+              <li key={i} className="break-words">{Object.entries(r).map(([k, v]) => `${k} ${String(v)}`).join(" · ")}</li>
             ))}
           </ul>
           {rej.length > 50 && <Note>And {rej.length - 50} more, listed in calibration_acceptance.json.</Note>}

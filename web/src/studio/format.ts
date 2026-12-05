@@ -17,14 +17,55 @@ export function typicalError(e: { median?: number | null; p95?: number | null } 
   return `typical error ${px(e?.median)}, 95% under ${px(e?.p95)}`;
 }
 
+/** A path or file name cut after each "/" and "-", so that it wraps only there: "/tmp/a-b" ->
+ *  ["/", "tmp/", "a-", "b"]. Joined again, the pieces are the text. */
+export function pathPieces(text: string): string[] {
+  return text.match(/[^/-]*[/-]+|[^/-]+$/g) ?? [text];
+}
+
+/** The lens-measuring button: running until every camera's lens is done, then "Measure again"
+ *  once at least one was measured. */
+export function measureLabel(measuring: boolean, nMeasured: number): string {
+  return measuring ? "Measuring the lenses…" : nMeasured ? "Measure again" : "Measure my lenses";
+}
+
+/** Physical accuracy as the run found it: measured against reference poses (GroundTruth.yml)
+ *  and within or outside the limits, or not measured. ``accuracy_status`` alone is NOT_ACCEPTED
+ *  whenever nothing was measured, so it is read with ``accuracy_evaluation_status``. */
+export function accuracyLine(acc: {
+  accuracy_status?: string | null; accuracy_evaluation_status?: string | null;
+  limit_checks?: { status?: string; all_pass?: boolean | null } | null;
+} | null | undefined): string | null {
+  if (!acc?.accuracy_status) return null;
+  if (acc.accuracy_status === "PASS") return "passed (within the limits, against reference poses)";
+  if (acc.accuracy_evaluation_status === "NOT_EVALUATED") return "not measured (no reference poses given)";
+  if (acc.accuracy_evaluation_status === "EVALUATED")
+    return acc.limit_checks?.all_pass === false ? "not accepted (outside the limits, against reference poses)"
+      : "measured against reference poses (no limits given)";
+  return acc.accuracy_status.toLowerCase().replace(/_/g, " ");
+}
+
+/** What the capture player counts, with the result header's noun: one camera's photos, or for a
+ *  rig the moments in which the shown camera saw the board (fewer than the header's "Moments
+ *  used", which counts the moments any camera saw it). */
+export function playerWords(rigCam: string | null): { noun: string; where: string } {
+  return rigCam == null ? { noun: "Photo", where: "" } : { noun: "Moment", where: ` where ${camName(rigCam)} sees the board` };
+}
+
 /** "1 camera", "3 cameras"; "? cameras" when the number is not known. */
 export function count(n: number | null | undefined, word: string): string {
   return n == null ? `? ${word}s` : `${n.toLocaleString("en-US")} ${n === 1 ? word : `${word}s`}`;
 }
 
-/** The terminal command for the conversion the Convert panel runs. */
-export function convertCommand(target: string, maxFov: number | null | undefined): string {
-  return `ds-msp convert --lensinfo lensinfo.dsl --to ${target}${maxFov != null ? ` --max-fov ${maxFov}` : ""} --output ${target}.json`;
+/** One word for a POSIX shell: as it is when it holds only safe characters, else in single quotes. */
+export function shellWord(s: string): string {
+  return /^[A-Za-z0-9_.,/+=:@%-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`;
+}
+
+/** The terminal command for the conversion the Convert panel runs, on the file the lens was read
+ *  from (lensinfo.dsl when it did not come from a named file). */
+export function convertCommand(target: string, maxFov: number | null | undefined, file = "lensinfo.dsl"): string {
+  return `ds-msp convert --lensinfo ${shellWord(file)} --to ${target}${maxFov != null ? ` --max-fov ${maxFov}` : ""} --output ${target}.json`;
 }
 
 /** One check of a result for the technical details: its outcome, with what its setting

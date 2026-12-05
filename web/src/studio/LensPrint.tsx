@@ -89,8 +89,10 @@ const LINK = "inline-flex items-center rounded-lg px-3.5 min-h-10 text-[15px] fo
 
 /** A lens fingerprint in full: print, identity, downloads and conversion. ``pictureSrc`` is the
  * calibration's own lens.png when there is one; otherwise the picture is drawn from the bytes. */
-export function LensPrintView({ print, pictureSrc, dslHref, title, onOpen }: {
+export function LensPrintView({ print, pictureSrc, dslHref, title, onOpen, fileName }: {
   print: LensPrint; pictureSrc?: string | null; dslHref?: string; title?: string;
+  /** The name of the file the lens was read from, for the terminal command. */
+  fileName?: string | null;
   /** Show a converted lens in place of this one (the Convert page). */
   onOpen?: (p: LensPrint) => void;
 }) {
@@ -117,7 +119,7 @@ export function LensPrintView({ print, pictureSrc, dslHref, title, onOpen }: {
             opens here. The plain lens.png keeps its data only in the file itself.
           </Note>
         </div>
-        <ConvertPanel print={print} onOpen={onOpen} />
+        <ConvertPanel print={print} onOpen={onOpen} fileName={fileName} />
       </div>
     </div>
   );
@@ -249,7 +251,7 @@ function Result({ done, sweep, busy, onUse, onOpen }: {
 }
 
 /** Convert this lens to another model with `ds-msp convert`, and download the result. */
-export function ConvertPanel({ print, onOpen }: { print: LensPrint; onOpen?: (p: LensPrint) => void }) {
+export function ConvertPanel({ print, onOpen, fileName }: { print: LensPrint; onOpen?: (p: LensPrint) => void; fileName?: string | null }) {
   const [targets, setTargets] = useState<LensTarget[] | null>(null);
   const [allowed, setAllowed] = useState(true);
   const [target, setTarget] = useState("");
@@ -299,7 +301,7 @@ export function ConvertPanel({ print, onOpen }: { print: LensPrint; onOpen?: (p:
       {done && <Result done={done} sweep={sweep} busy={busy} onUse={(f) => run(f)} onOpen={onOpen} />}
       <div className="grid gap-1">
         <div className="text-[14px] text-s-muted">The same conversion from a terminal</div>
-        <CopyLine text={convertCommand(target, maxFov)} />
+        <CopyLine text={convertCommand(target, maxFov, fileName ?? undefined)} />
       </div>
     </div>
   );

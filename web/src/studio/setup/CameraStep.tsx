@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 
 import { api, type IntrinsicsScan, type LensAdvice, type LensHealth } from "../api";
-import { int, num } from "../format";
-import { Button, Callout } from "../ui";
+import { int, measureLabel, num } from "../format";
+import { Breakable, Button, Callout } from "../ui";
 import { choiceCard, Explain, Part, Segmented } from "./kit";
 
 export const LENSES: { id: string; label: string; short: string; hint: string }[] = [
@@ -133,7 +133,7 @@ export function CameraStep({ cameras, models, setModel, setAll, advice, onMeasur
               It measures how wide each lens sees on a few of your {measureWhat} and picks the type that fits. A few seconds per camera.
             </div>
           </div>
-          <Button kind="primary" onClick={onMeasure} busy={measuring}>{measured.length ? "Measure again" : "Measure my lenses"}</Button>
+          <Button kind="primary" onClick={onMeasure} busy={measuring}>{measureLabel(measuring, measured.length)}</Button>
         </div>
       )}
       {finished && !measuring && (
@@ -228,7 +228,7 @@ export function CameraStep({ cameras, models, setModel, setAll, advice, onMeasur
           <>
             {lensMode === "typed" ? <Callout tone="ok" title="Your values are complete">Each camera is being checked against your {measureWhat}. They are saved with the result.</Callout> : <Callout tone="ok" title={`Using ${lens.path.split("/").pop()}`}>
               It holds lens values for {lens.cameras.length} camera{lens.cameras.length === 1 ? "" : "s"}. The lens types of the cameras above were set from it, and each camera's values are checked against your {measureWhat} below.
-              <span className="block font-studio-mono text-[13px] text-s-muted break-all mt-1">{lens.path}</span>
+              <span className="block font-studio-mono text-[13px] text-s-muted break-words mt-1"><Breakable text={lens.path} /></span>
             </Callout>}
             <ul className="grid gap-2">
               {lens.cameras.slice(0, 30).map((c) => {

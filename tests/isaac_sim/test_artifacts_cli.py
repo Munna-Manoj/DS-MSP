@@ -113,3 +113,18 @@ def test_cli_exports_every_camera_of_a_rig_result_by_default(tmp_path, capsys):
     assert run_lut_cli(["--input", str(path), "--camera", "camera_1", "--output-dir",
                         str(tmp_path / "one"), *small]) == 0
     assert len(list((tmp_path / "one").glob("*_isaac_lut.json"))) == 1
+
+
+def test_cli_reports_an_output_folder_it_cannot_create(tmp_path, capsys):
+    blocker = tmp_path / "a_file"
+    blocker.write_text("")
+    args = [
+        "--model", "ds", "--resolution", "64", "48", "--params",
+        "30", "30", "32", "24", "0.1", "0.6", "--texture-size", "8", "6",
+        "--output-dir", str(blocker / "lut"),
+    ]
+    with pytest.raises(SystemExit) as done:
+        run_lut_cli(args)
+    assert done.value.code == 2
+    err = capsys.readouterr().err
+    assert "error:" in err and "Not a directory" in err and "Traceback" not in err

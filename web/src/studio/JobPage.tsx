@@ -6,7 +6,7 @@ import { api, type JobDoc, type JobProgress, type JobState } from "./api";
 import { count, num, typicalError, when } from "./format";
 import { ExportsPanel } from "./ExportsPanel";
 import { showJobKind } from "./nav";
-import { Badge, Button, Callout, Card, CopyLine, ErrorBox, Loading, Note, Stat } from "./ui";
+import { Breakable, Badge, Button, Callout, Card, CopyLine, ErrorBox, Loading, Note, Stat } from "./ui";
 
 const STATE: Record<JobState, { label: string; tone: "ok" | "warn" | "bad" | "info" | "plain" }> = {
   queued: { label: "Waiting", tone: "plain" },
@@ -86,8 +86,8 @@ export function JobPage({ id }: { id: string }) {
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <div className="grid gap-1 min-w-0">
           <a href={href({ page: "runs" })} className="text-xs text-s-accent hover:underline">← All results</a>
-          <h1 className="text-2xl font-semibold break-all flex flex-wrap items-center gap-3">
-            {job.name} <Badge tone={st.tone}>{st.label}</Badge>
+          <h1 className="text-2xl font-semibold break-words flex flex-wrap items-center gap-3">
+            <span className="min-w-0"><Breakable text={job.name} /></span> <Badge tone={st.tone}>{st.label}</Badge>
           </h1>
           <p className="text-s-muted text-sm">Started {when(job.started_utc ?? job.created_utc)}</p>
         </div>
