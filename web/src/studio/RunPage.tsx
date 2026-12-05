@@ -15,6 +15,7 @@ import { TechDetails } from "./TechDetails";
 import { Undistorted } from "./Undistorted";
 import { Stage } from "./stage/Stage";
 import { Breakable, Badge, Card, ErrorBox, Loading, Note } from "./ui";
+import { recordedUnit, showRecordedUnit } from "./stage/units";
 
 export function RunPage({ id, cam }: { id: string; cam?: string }) {
   const [doc, setDoc] = useState<RunDoc | null>(null);
@@ -25,6 +26,11 @@ export function RunPage({ id, cam }: { id: string; cam?: string }) {
     setError(null);
     api.run(id).then(setDoc, (e: Error) => setError(e.message));
   }, [id]);
+
+  // lengths in the unit the result records; a result without one keeps this browser's choice
+  useEffect(() => {
+    if (doc) showRecordedUnit(recordedUnit(doc));
+  }, [doc]);
 
   const statuses = useMemo(() => (doc ? camIds(doc).map((c) => cameraStatus(doc, c)) : []), [doc]);
 

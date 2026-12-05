@@ -263,16 +263,51 @@ def _check_requested_model(model: CameraModel, model_name: str | None) -> None:
         )
 
 
+#: What a calibration input should be, named in every "not a calibration file" error.
+EXPECTED_INPUT = ("give a calibration YAML or JSON, such as calibrated_cameras_data.yml "
+                  "from a calibration result")
+
+
+def _not_calibration(source: Path, why: str) -> ValueError:
+    return ValueError(f"{source.name} is not a calibration file ({why}); {EXPECTED_INPUT}")
+
+
+def _read_text(source: Path) -> str:
+    raw = source.read_bytes()
+    if b"\0" in raw[:4096]:
+        raise _not_calibration(source, "it is a binary file, not text")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise _not_calibration(source, "it is a binary file, not text") from None
+
+
+def error_text(exc: BaseException) -> str:
+    """The message of a reader error as written, without the quotes ``KeyError`` adds."""
+    if isinstance(exc, KeyError) and len(exc.args) == 1:
+        return str(exc.args[0])
+    return str(exc)
+
+
 def _is_mccalib(source: Path) -> bool:
     text_prefix = source.read_bytes()[:4096].decode("utf-8", errors="ignore")
     return "%YAML:1.0" in text_prefix or "camera_0:" in text_prefix
 
 
 def _read_mapping(source: Path) -> Mapping:
+    text = _read_text(source)
     if source.suffix.lower() == ".json":
-        data = json.loads(source.read_text())
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise _not_calibration(source, f"it is not valid JSON, line {exc.lineno}") from None
     else:
-        data = yaml.safe_load(source.read_text())
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as exc:
+            mark = getattr(exc, "problem_mark", None)
+            where = f", line {mark.line + 1}" if mark is not None else ""
+            raise _not_calibration(source, f"it is not valid YAML{where}") from None
     if not isinstance(data, Mapping):
         raise ValueError(f"camera artifact root in {source} must be a mapping")
     return data
@@ -385,10 +420,11 @@ def list_cameras(path: str | Path, *, model_name: str | None = None) -> list[Cam
             loaded = load_calibration(source, camera=key, model_name=model_name)
             found.append(CameraInFile(key, loaded, None))
         except (KeyError, TypeError, ValueError) as exc:
-            found.append(CameraInFile(key, None, str(exc).strip("'\"")))
+            found.append(CameraInFile(key, None, error_text(exc)))
     return found
 
 
 __all__ = [
-    "CameraInFile", "LoadedCalibration", "list_cameras", "load_calibration", "model_from_params",
+    "EXPECTED_INPUT", "CameraInFile", "LoadedCalibration", "error_text", "list_cameras",
+    "load_calibration", "model_from_params",
 ]

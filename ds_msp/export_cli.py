@@ -12,7 +12,9 @@ from pathlib import Path
 from typing import List, Sequence
 
 from .exports import SUMMARY_FILE, ExportCamera, LdcSettings, LutSettings, write_exports
-from .io.camera_file import LoadedCalibration, list_cameras, load_calibration, model_from_params
+from .io.camera_file import (
+    LoadedCalibration, error_text, list_cameras, load_calibration, model_from_params,
+)
 
 
 def build_parser(prog: str = "ds-msp export") -> argparse.ArgumentParser:
@@ -81,7 +83,7 @@ def _cameras(args, parser) -> List[ExportCamera]:
                                               model_name=args.model, resolution=resolution))
                       for name in wanted]
         except (FileNotFoundError, KeyError, TypeError, ValueError) as exc:
-            parser.error(str(exc).strip("'\""))
+            parser.error(error_text(exc))
         source_file = args.input_path.name
     else:
         if not args.model or not args.params:
@@ -93,7 +95,7 @@ def _cameras(args, parser) -> List[ExportCamera]:
         try:
             model = model_from_params(args.model, args.params)
         except (KeyError, TypeError, ValueError) as exc:
-            parser.error(str(exc).strip("'\""))
+            parser.error(error_text(exc))
         name = (args.camera or ["cam0"])[0]
         w, h = args.resolution
         loaded = [(name, LoadedCalibration(model, (int(w), int(h)), "typed", name))]

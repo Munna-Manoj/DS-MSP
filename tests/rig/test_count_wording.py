@@ -70,3 +70,44 @@ def test_evaluation_counts_one_camera_besides_the_reference():
            "metrics": {"accuracy": {"ground_truth": {"status": "NOT_EVALUATED"}}}}
     page = render_evaluation(rep, None, None)
     assert "(1 camera besides the reference: 1 ok, 0 to check, 0 to fix)" in page
+
+
+@pytest.mark.req("FR-RIG-002")
+@pytest.mark.parametrize("n_board, words", [(1, "9 x 7 squares, 1 board)"),
+                                            (2, "9 x 7, 9 x 7 squares, 2 boards)")])
+def test_board_not_found_message_counts_boards(n_board, words):
+    cfg = SimpleNamespace(boards=[SimpleNamespace(n_x=9, n_y=7)] * n_board, number_board=n_board,
+                          keypoints_path="", root_path="Images", cam_prefix="Cam_")
+    message = calib_param._no_board_message(cfg)
+    assert words in message
+    assert "(s)" not in message
+
+
+@pytest.mark.req("FR-RIG-034")
+@pytest.mark.parametrize("left_out, words", [
+    ("1:4", "[exclude] left out 1 view or board: 1:4"),
+    ("1:4,0:2", "[exclude] left out 2 views or boards: 0:2, 1:4"),
+])
+def test_exclude_line_counts_views(monkeypatch, capsys, left_out, words):
+    obs = [SimpleNamespace(cam_id=c, frame_id=f, object_id=0) for c in (0, 1) for f in range(6)]
+    cfg = SimpleNamespace(exclude_views=left_out.split(","), number_board=1, boards=[None],
+                          verbose=True, number_camera=2, cam_prefix="Cam_", save_path="")
+    monkeypatch.setattr(calib_param, "load_config", lambda *a, **k: cfg)
+    monkeypatch.setattr(calib_param, "single_board_object", lambda _b: SimpleNamespace(object_id=0))
+    monkeypatch.setattr(calib_param, "_detect_obs", lambda *a, **k: (obs, {0: (64, 48)}))
+    from ds_msp.rig import exclude
+
+    def drop(object_obs, _objects, unmatched):
+        keys = {(c, f) for c, f, _ in unmatched}
+        return [o for o in object_obs if (o.cam_id, o.frame_id) not in keys], set(unmatched)
+
+    monkeypatch.setattr(exclude, "drop_object_obs", drop)
+
+    class _StopAtScene:
+        def bind_scene(self, *_a):
+            raise _Stop
+
+    monkeypatch.setattr("ds_msp.rig.progress.NullProgress", _StopAtScene)
+    with pytest.raises(_Stop):
+        calib_param.calibrate_from_config("calib_param.yml", progress_path=None)
+    assert words + "\n" in capsys.readouterr().out

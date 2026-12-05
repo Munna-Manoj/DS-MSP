@@ -88,6 +88,8 @@ export interface PairSigma {
 }
 
 export interface Report {
+  /** Unit of the square size (m, cm or mm) when the config named it. */
+  length_unit?: string;
   fit?: { level: Level; message: string; basis?: string };
   capture?: { n_cameras: number; ref_cam_id: number; n_objects: number; n_frames: number;
     n_observations: number; n_corners: number };

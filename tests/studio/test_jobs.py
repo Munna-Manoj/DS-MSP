@@ -252,3 +252,21 @@ def test_a_result_is_repeated_from_its_fingerprint(keypoints, tmp_path):
     bad = c.post("/api/jobs/repeat", headers=SEND, json={"id": "0:original", "root": 0, "name": "repeat"})
     assert bad.status_code == 400 and "already exists" in bad.json()["detail"]
     assert replay.fingerprint(root / "capture")["ok"] is False
+
+
+@pytest.mark.req("FR-UI-001")
+def test_the_unit_chosen_at_setup_is_recorded_in_the_result(keypoints):
+    """The board step sends the unit of the square size as length_unit: the written config,
+    the report and the result document the page reads all carry it."""
+    root, values = keypoints
+    c = TestClient(create_app([str(root)]))
+    started = c.post("/api/jobs", headers=SEND,
+                     json={"root": 0, "name": "in_metres", "values": {**values, "length_unit": "m"}})
+    assert started.status_code == 200, started.text
+    done = _wait(lambda: c.get("/api/job", params={"id": "0:in_metres"}).json(),
+                 lambda d: d["state"] not in ("queued", "running"))
+    assert done["state"] == "done", done["log"][-5:]
+    assert 'length_unit: "m"' in (root / "in_metres" / "calib_param.yml").read_text()
+    run = c.get("/api/run", params={"id": "0:in_metres"}).json()
+    assert run["report"]["length_unit"] == "m"
+    assert run["manifest"]["configuration"]["resolved"]["length_unit"] == "m"
