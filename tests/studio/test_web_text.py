@@ -225,3 +225,19 @@ def test_a_result_shows_lengths_in_the_unit_it_records():
     setup = page("NewRunPage.tsx")
     assert 'if (unit !== "?") out.length_unit = unit;' in setup
     assert "showRecordedUnit(null)" in setup
+
+
+@pytest.mark.req("FR-UI-009")
+def test_the_3d_caption_names_a_moment_on_a_rig_and_a_photo_for_one_camera():
+    """The rig player steps through moments, but the 3D caption still said "the target was in
+    the selected photo". A rig caption now says "moment"; one camera keeps "photo"."""
+    got = ts("studio/format.ts", "[m.boardCaption(true, true), m.boardCaption(false, true),"
+             " m.boardCaption(true, false), m.boardCaption(false, false)]")
+    assert got == [
+        "The boards are where the target was in the selected moment, each outlined in its colour.",
+        "The boards are where the target was in the selected photo, each outlined in its colour.",
+        "No board position is recorded for this moment.",
+        "No board position is recorded for this photo."]
+    stage = page("stage/RigStage.tsx")
+    assert "boardCaption(rig, !!board)" in stage and "in the selected photo" not in stage
+    assert "rig={!single}" in page("stage/Stage.tsx")

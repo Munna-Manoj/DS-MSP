@@ -52,6 +52,15 @@ export function playerWords(rigCam: string | null): { noun: string; where: strin
   return rigCam == null ? { noun: "Photo", where: "" } : { noun: "Moment", where: ` where ${camName(rigCam)} sees the board` };
 }
 
+/** The 3D view's caption for the boards, with the player's noun: the selected moment of a
+ *  rig, or the selected photo of one camera. */
+export function boardCaption(rig: boolean, board: boolean): string {
+  const noun = playerWords(rig ? "0" : null).noun.toLowerCase();
+  return board
+    ? `The boards are where the target was in the selected ${noun}, each outlined in its colour.`
+    : `No board position is recorded for this ${noun}.`;
+}
+
 /** "1 camera", "3 cameras"; "? cameras" when the number is not known. */
 export function count(n: number | null | undefined, word: string): string {
   return n == null ? `? ${word}s` : `${n.toLocaleString("en-US")} ${n === 1 ? word : `${word}s`}`;

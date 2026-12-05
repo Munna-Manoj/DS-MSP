@@ -7,7 +7,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { DoubleSide, type Group } from "three";
 import type { RunDoc, SceneDoc } from "../api";
-import { camName } from "../format";
+import { boardCaption, camName } from "../format";
 import { cameraStatus, camIds } from "../status";
 import { boardColor, boardName } from "./boards";
 import { length, type Unit } from "./units";
@@ -80,9 +80,11 @@ function CameraNode({ centre, segs, color, width, sigmaPos, sigmaRad, wobble, se
   );
 }
 
-export default function RigStage({ doc, scene, frame, selected, from, to, onPick, wobble, unit }: {
+export default function RigStage({ doc, scene, frame, selected, from, to, onPick, wobble, unit, rig }: {
   doc: RunDoc; scene: SceneDoc | null; frame: number | null; selected: number;
   from: number; to: number | null; onPick: (cam: number) => void; wobble: number; unit: Unit;
+  /** A rig steps through moments; one camera through photos. */
+  rig: boolean;
 }) {
   const cams = useMemo(() => {
     const ext = doc.report.extrinsics ?? [];
@@ -217,7 +219,7 @@ export default function RigStage({ doc, scene, frame, selected, from, to, onPick
       </Canvas>
       <div className="absolute bottom-2 left-2 right-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-300 pointer-events-none">
         <span>Drag to turn, scroll to zoom.{cams.list.length > 1 ? " Click a camera to measure to it." : ""}</span>
-        {board ? <span>The boards are where the target was in the selected photo, each outlined in its colour.</span> : <span>No board position is recorded for this photo.</span>}
+        <span>{boardCaption(rig, !!board)}</span>
       </div>
     </div>
   );
