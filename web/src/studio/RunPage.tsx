@@ -87,7 +87,10 @@ function TitleRow({ doc, runId }: { doc: RunDoc; runId: string }) {
       </div>
       <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-s-muted ml-auto">
         <div><dt className="inline text-s-faint">Created </dt><dd className="inline">{when(doc.summary.created_utc)}</dd></div>
-        <div><dt className="inline text-s-faint">Photos </dt><dd className="inline tnum">{int(cap?.n_frames)} frames</dd></div>
+        {/* capture.n_frames counts the moments with a board pose: those where a camera found the board */}
+        <div title="Moments in which at least one camera found the board; each is used in the calibration">
+          <dt className="inline text-s-faint">{(cap?.n_cameras ?? 1) > 1 ? "Moments used " : "Photos used "}</dt><dd className="inline tnum">{int(cap?.n_frames)}</dd>
+        </div>
         <div><dt className="inline text-s-faint">Lens </dt><dd className="inline">{models.join(", ") || "—"}</dd></div>
       </dl>
       <div className="flex flex-wrap gap-2">

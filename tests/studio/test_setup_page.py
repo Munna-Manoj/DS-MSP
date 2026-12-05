@@ -65,3 +65,13 @@ def test_measured_lenses_summary_names_the_cameras_it_could_not_measure():
     assert "unmeasured.length" in box and "Could not measure ${unmeasured" in box
     assert 'tone={unmeasured.length ?' in box
     assert "Each camera below now has the type" not in box.split("unmeasured.length ?")[0]
+
+
+
+@pytest.mark.req("FR-UI-001")
+def test_result_header_names_what_its_frame_count_counts():
+    """capture.n_frames is the number of moments with a board pose (95 of the 99 moments of the
+    5-camera sample rig), not the number of photos."""
+    page = (WEB / "studio" / "RunPage.tsx").read_text(encoding="utf-8")
+    assert "cap?.n_frames)} frames" not in page
+    assert '"Moments used "' in page and '"Photos used "' in page
