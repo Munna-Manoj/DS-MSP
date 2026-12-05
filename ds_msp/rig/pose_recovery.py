@@ -16,6 +16,7 @@ import numpy as np
 from ..core.numerics import NumericalError
 from ..ops.pose import solve_pnp, solve_pnp_robust
 from . import bundle
+from .report import GROSS_PX
 from .types import ObjectObs, RigState
 
 
@@ -49,30 +50,50 @@ def _summary(errors: np.ndarray, valid: np.ndarray, threshold: float) -> dict:
 
 
 def frame_support(rig: RigState, object_obs: List[ObjectObs], *,
-                  threshold_px: float = 3.0, min_support: float = 0.75) -> List[dict]:
+                  threshold_px: float = 3.0, min_support: float = 0.75,
+                  gross_px: float = GROSS_PX) -> List[dict]:
     """Audit the returned rig without changing it or selecting new poses.
 
     Report every nonempty observed object-frame, including already supported ones.
     Missing poses/models and invalid projections count against support. Fractions
     pool corners across cameras; they are training support, not an uncertainty
     estimate or a guarantee that each camera independently supports the pose.
+
+    Each record also counts the frame's gross corners (at or past ``gross_px``, the
+    report's gross-outlier line; invalid projections count as gross): ``n_gross`` in
+    total and ``gross_by_cam`` = ``{cam: [n_gross, n_observed]}`` for every camera
+    with at least one. A robust solve down-weights these corners, so the global
+    median does not show them; the decision names the frames instead.
     """
     if not np.isfinite(threshold_px) or threshold_px <= 0:
         raise ValueError("threshold_px must be finite and positive")
     if not np.isfinite(min_support) or not 0 < min_support <= 1:
         raise ValueError("min_support must be in (0, 1]")
+    if not np.isfinite(gross_px) or gross_px <= 0:
+        raise ValueError("gross_px must be finite and positive")
     by_frame: Dict[Tuple[int, int], List[ObjectObs]] = defaultdict(list)
     for obs in object_obs:
         if len(obs.point_rows):
             by_frame[(obs.object_id, obs.frame_id)].append(obs)
     records = []
     for key in sorted(by_frame):
-        errors, valid = _frame_errors(rig, by_frame[key], rig.object_poses.get(key))
+        pose = rig.object_poses.get(key)
+        errors, valid = _frame_errors(rig, by_frame[key], pose)
         summary = _summary(errors, valid, threshold_px)
+        gross_by_cam: Dict[str, List[int]] = {}
+        for obs in by_frame[key]:
+            err, _ = _frame_errors(rig, [obs], pose)
+            n_gross = int(np.sum(err >= gross_px))
+            if n_gross:
+                prev = gross_by_cam.get(str(obs.cam_id), [0, 0])
+                gross_by_cam[str(obs.cam_id)] = [prev[0] + n_gross, prev[1] + len(err)]
         records.append({"object_id": key[0], "frame_id": key[1],
                         "threshold_px": threshold_px, "min_support": min_support,
                         "supported": summary["support_fraction"] >= min_support,
-                        **summary})
+                        **summary,
+                        "gross_px": gross_px,
+                        "n_gross": int(np.sum(errors >= gross_px)),
+                        "gross_by_cam": gross_by_cam})
     return records
 
 
