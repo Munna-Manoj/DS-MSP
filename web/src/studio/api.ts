@@ -677,8 +677,9 @@ export const api = {
   liveStop: (id: string) => postJSON<LiveStatus>("api/live/stop", { id }),
   liveExisting: (name: string, saveIn: string | null) =>
     getJSON<LiveExisting>(`api/live/existing?name=${encodeURIComponent(name)}${saveIn ? `&save_in=${encodeURIComponent(saveIn)}` : ""}`),
-  liveCalibrate: (id: string, name: string, model: string, saveIn: string | null) =>
-    postJSON<JobDoc>("api/live/calibrate", { id, name, model, save_in: saveIn }),
+  /** ``frames``: the saved views the page shows; only those are calibrated. */
+  liveCalibrate: (id: string, name: string, model: string, saveIn: string | null, frames: string[]) =>
+    postJSON<JobDoc>("api/live/calibrate", { id, name, model, save_in: saveIn, frames }),
   health: () =>
     getJSON<{ ok: boolean; version: string; api_version: number; can_run?: boolean }>("api/health"),
   schema: () => getJSON<ConfigSchema>("api/schema/rig-config"),

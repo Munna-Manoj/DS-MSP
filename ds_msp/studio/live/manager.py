@@ -423,21 +423,34 @@ class LiveManager:
             s.stop()
 
     def calibrate(self, sid: str, jobs, root: int, name: str, model: Optional[str] = None,
-                  parent: str = ""):
+                  parent: str = "", frames: Optional[Sequence[str]] = None):
         """Stop the session and start the normal one-camera rig job on its frames folder, the
         result in ``<roots[root]>/<parent>/<name>``. The result folder gets
-        :data:`CAPTURE_SOURCE`: the camera and the capture folder it was made from."""
+        :data:`CAPTURE_SOURCE`: the camera and the capture folder it was made from.
+
+        ``frames`` names the saved views the page showed when Calibrate was pressed; only those
+        are calibrated. Auto-keep can save another view between the page's last refresh and
+        the click: that view stays in the capture folder, is listed as not calibrated, and is
+        not used, so the result has the number of photos the button named."""
         from .. import lineup
 
         s = self.get(sid)
         s.stop()
-        if len(s.views) < 3:
+        saved = [v.name for v in s.views]
+        chosen = saved if frames is None else [str(f) for f in frames]
+        gone = [f for f in chosen if f not in saved]
+        if gone:
+            raise LiveError(f"{len(gone)} of the photos shown {'was' if len(gone) == 1 else 'were'} "
+                            f"deleted since. Check the saved photos and calibrate again.", 409)
+        if len(chosen) < 3:
             raise LiveError("Save at least 3 views before calibrating.")
+        later = [n for n in saved if n not in set(chosen)]
         model = str(model or s.model).lower()
         if model not in MODELS:
             raise LiveError(f"lens model must be one of {', '.join(MODELS)}")
         try:
-            staged = lineup.stage(s.folder, [FRAMES_DIR], self.work_root)
+            staged = lineup.stage_files(s.folder, FRAMES_DIR, chosen, self.work_root) if later \
+                else lineup.stage(s.folder, [FRAMES_DIR], self.work_root)
         except ValueError as exc:
             raise LiveError(str(exc)) from None
         values = {**s.values, "root_path": str(staged), "number_camera": 1,
@@ -445,7 +458,7 @@ class LiveManager:
         job = jobs.submit(root, name, values, parent)
         doc = {"schema": "ds_msp.live_capture_source.v1", "camera_label": s.camera.get("label"),
                "camera": dict(s.camera), "capture_folder": str(s.folder),
-               "capture_name": s.name, "frames": len(s.views),
+               "capture_name": s.name, "frames": len(chosen), "not_calibrated": later,
                "image_size": list(s.size) if s.size else None,
                "mode": s.source_info.get("mode"), "source": s.source_info.get("kind"),
                "sessions": list(s.history), "model": model}
