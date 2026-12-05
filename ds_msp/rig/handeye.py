@@ -16,7 +16,7 @@ from typing import Dict, List, Optional
 import numpy as np
 
 from ..core.lie import so3_log
-from .averaging import average_rotation, average_translation
+from .averaging import average_rotation, average_translation, robust_average_transform
 
 
 def _rot_angle_deg(R: np.ndarray) -> float:
@@ -95,16 +95,39 @@ def _tsai_solve(motions_a: List[np.ndarray], motions_b: List[np.ndarray],
     return X
 
 
+def _paired_motions(poses_a, poses_b, idx, labels=None):
+    """Relative motions between consecutive entries of ``idx``. With ``labels`` (one
+    hashable per pose: which object each side observed), a motion is only formed between
+    poses with equal labels -- a "motion" between two different targets is not a rigid-body
+    motion of the rig. The order of ``idx`` is kept within each label."""
+    if labels is None:
+        chains = [list(idx)]
+    else:
+        by: Dict = {}
+        for i in idx:
+            by.setdefault(labels[i], []).append(i)
+        chains = list(by.values())
+    Ma, Mb = [], []
+    for ch in chains:
+        for u, v in zip(ch[:-1], ch[1:]):
+            Ma.append(poses_a[v] @ np.linalg.inv(poses_a[u]))
+            Mb.append(poses_b[v] @ np.linalg.inv(poses_b[u]))
+    return Ma, Mb
+
+
 def handeye_bootstrap(poses_a: List[np.ndarray], poses_b: List[np.ndarray], *,
                       nb_cluster: int = 20, nb_pick: int = 6, nb_it: int = 200,
-                      gate_deg: float = 15.0, seed: int = 0) -> Optional[np.ndarray]:
+                      gate_deg: float = 15.0, seed: int = 0,
+                      pair_labels: Optional[list] = None) -> Optional[np.ndarray]:
     """Estimate ``T_b_a`` (group-a-ref -> group-b-ref) from paired absolute object poses
     ``poses_a[i]`` / ``poses_b[i]`` (object->camera 4x4) observed in the same frame.
+    ``pair_labels[i]`` (optional) identifies the target pair behind sample ``i``; motions are
+    then only formed between samples with the same label.
     Returns ``None`` when the motions have too little rotation to identify ``T_b_a``.
     """
     n = len(poses_a)
     if n < 3:
-        return _single_handeye(poses_a, poses_b)
+        return _single_handeye(poses_a, poses_b, pair_labels)
     feats = np.array([np.r_[Ta[:3, 3], Tb[:3, 3]] for Ta, Tb in zip(poses_a, poses_b)], float)
     k = min(nb_cluster, n)
     labels = _kmeans(feats, k, np.random.default_rng([seed, 1]))
@@ -119,9 +142,8 @@ def handeye_bootstrap(poses_a: List[np.ndarray], poses_b: List[np.ndarray], *,
         sel = [int(rng.choice(by_cluster[c])) for c in clusters]
         if len(sel) < 3:
             continue
-        # relative motions between consecutive selected poses
-        Ma_list = [poses_a[v] @ np.linalg.inv(poses_a[u]) for u, v in zip(sel[:-1], sel[1:])]
-        Mb_list = [poses_b[v] @ np.linalg.inv(poses_b[u]) for u, v in zip(sel[:-1], sel[1:])]
+        # relative motions between consecutive selected poses (same target only)
+        Ma_list, Mb_list = _paired_motions(poses_a, poses_b, sel, pair_labels)
         X = _tsai_solve(Ma_list, Mb_list)
         if X is None:
             continue
@@ -136,22 +158,19 @@ def handeye_bootstrap(poses_a: List[np.ndarray], poses_b: List[np.ndarray], *,
         R = average_rotation(Rs)
         t = average_translation(np.array(ts))
     else:
-        return _single_handeye(poses_a, poses_b)
+        return _single_handeye(poses_a, poses_b, pair_labels)
     T = np.eye(4)
     T[:3, :3] = R
     T[:3, 3] = t
     return T
 
 
-def _single_handeye(poses_a, poses_b) -> Optional[np.ndarray]:
-    """Fallback solve over all consecutive motions (no RANSAC clustering); ``None`` when
-    the motions do not identify the transform."""
+def _single_handeye(poses_a, poses_b, labels=None) -> Optional[np.ndarray]:
+    """Fallback solve over all consecutive (same-target) motions (no RANSAC clustering);
+    ``None`` when the motions do not identify the transform."""
     if len(poses_a) < 2:
         return None
-    Ma = [poses_a[v] @ np.linalg.inv(poses_a[u])
-          for u, v in zip(range(len(poses_a) - 1), range(1, len(poses_a)))]
-    Mb = [poses_b[v] @ np.linalg.inv(poses_b[u])
-          for u, v in zip(range(len(poses_b) - 1), range(1, len(poses_b)))]
+    Ma, Mb = _paired_motions(poses_a, poses_b, range(len(poses_a)), labels)
     return _tsai_solve(Ma, Mb)
 
 
@@ -162,15 +181,21 @@ def link_groups(groups: List[List[int]], extr: Dict[int, np.ndarray],
 
     Each group's cameras keep their intra-group ``T_c_g`` (relative to the group's own
     reference). We estimate the transform from each non-base group's reference camera to
-    the base group's reference camera via hand-eye on the object motion seen by both,
+    the base group's reference camera via hand-eye on the object motion seen by each group,
     then re-base every camera in that group. Returns a flat ``{cam: T_c_g0}``.
 
     ``he_approach`` mirrors MC-Calib's config key: ``0`` = the robust bootstrap
     (cluster + RANSAC Tsai, ``handeye_bootstrap``); ``1`` = the traditional single Tsai
     solve over all motions (``_single_handeye``).
 
-    A group that cannot be linked (fewer than 3 frames shared with the base group's reference
-    camera, or motions without enough rotation) keeps its own frame as the guess, i.e. its
+    Object poses are taken from every camera of a group, lifted into the group's reference
+    frame through its intra-group extrinsic and robust-averaged per (frame, object); a sample
+    pairs the two groups' poses of one frame, and motions are only formed between samples of
+    the same (base object, group object) pair, so different targets are never mixed into one
+    motion sequence.
+
+    A group that cannot be linked (fewer than 3 usable frames shared with the base group, or
+    motions without enough rotation) keeps its own frame as the guess, i.e. its
     reference camera is placed at the base reference. That is a placeholder, not an estimate,
     so it raises a ``RuntimeWarning``. ``report``, when given, gets one entry per linked group:
     ``{"group", "common_frames", "method", "linked"}``.
@@ -181,30 +206,62 @@ def link_groups(groups: List[List[int]], extr: Dict[int, np.ndarray],
     if bridge_graph != "legacy":
         raise ValueError("bridge_graph must be 'legacy' or 'strict'")
     solve = (handeye_bootstrap if int(he_approach) == 0 else
-             (lambda pa, pb: _single_handeye(pa, pb)))
+             (lambda pa, pb, pair_labels=None: _single_handeye(pa, pb, pair_labels)))
     base = groups[0]
-    base_ref = base[0]
     out = {c: extr[c].copy() for c in base}
 
-    # object pose per (group-ref camera, frame), needed to pair motions across groups
-    def ref_poses(group):
-        """``(ref_cam, {frame_id: T_c_o})`` for ``group``'s reference (first) camera."""
-        ref = group[0]
-        poses = {}
+    def group_poses(group):
+        """``{(frame_id, object_id): T_gref_o}``: every member camera's object pose lifted
+        into the group's reference frame (``inv(T_c_gref) @ T_c_o``), robust-averaged when
+        several members see the same (frame, object)."""
+        members = set(group)
+        lifted: Dict = {}
         for o in object_obs:
-            if o.cam_id == ref and o.T_c_o is not None:
-                poses[o.frame_id] = o.T_c_o
-        return ref, poses
+            if o.cam_id in members and o.T_c_o is not None and o.cam_id in extr:
+                P = np.linalg.inv(extr[o.cam_id]) @ o.T_c_o
+                if np.isfinite(P).all():
+                    key = (o.frame_id, getattr(o, "object_id", 0))
+                    lifted.setdefault(key, []).append((o.cam_id, P))
+        poses = {}
+        for key, items in lifted.items():
+            items.sort(key=lambda p: p[0])
+            poses[key] = (items[0][1] if len(items) == 1 else
+                          robust_average_transform([P for _, P in items]))
+        return poses
 
-    base_ref, base_poses = ref_poses(base)
+    def paired(pa_by, pb_by):
+        """Same-frame sample pairs ``(frame, object_a, object_b)``; the label is the object
+        pair, so motions never mix targets on either side."""
+        fa: Dict = {}
+        for f, oid in pa_by:
+            fa.setdefault(f, []).append(oid)
+        fb: Dict = {}
+        for f, oid in pb_by:
+            fb.setdefault(f, []).append(oid)
+        keys = [(f, oa, ob) for f in sorted(fa.keys() & fb.keys())
+                for oa in sorted(fa[f]) for ob in sorted(fb[f])]
+        return keys
+
+    base_poses = group_poses(base)
     for group in groups[1:]:
-        gref, gposes = ref_poses(group)
-        common = sorted(set(base_poses) & set(gposes))
+        gposes = group_poses(group)
+        keys = paired(base_poses, gposes)
+        common = sorted({f for f, _, _ in keys})
+        labels = [(oa, ob) for _, oa, ob in keys]
+        # a target pair seen in a single frame forms no motion; leave it out
+        support: Dict = {}
+        for lab in labels:
+            support[lab] = support.get(lab, 0) + 1
+        usable = [i for i, lab in enumerate(labels) if support[lab] >= 2]
         T_gref_baseref = None
-        if len(common) >= 3:
-            pa = [base_poses[f] for f in common]
-            pb = [gposes[f] for f in common]
-            T_gref_baseref = solve(pa, pb)                     # base-ref -> g-ref
+        if len(usable) >= 3:
+            pa = [base_poses[(keys[i][0], keys[i][1])] for i in usable]
+            pb = [gposes[(keys[i][0], keys[i][2])] for i in usable]
+            lab = [labels[i] for i in usable]
+            if len(set(lab)) == 1:
+                T_gref_baseref = solve(pa, pb)                 # base-ref -> g-ref
+            else:
+                T_gref_baseref = solve(pa, pb, pair_labels=lab)
         if report is not None:
             report.append({"group": [int(c) for c in group], "common_frames": len(common),
                            "method": "bootstrap" if int(he_approach) == 0 else "tsai",

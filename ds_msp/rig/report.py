@@ -651,8 +651,10 @@ def _intrinsics_data(rig: RigState, covariance: Optional[Dict]) -> List[Dict]:
 
 
 def _extrinsics_data(rig: RigState, covariance: Optional[Dict]) -> List[Dict]:
-    """Per-camera extrinsics relative to the reference camera: full ``T_c_ref``, camera
-    center in the ref frame, baseline, rotation angle/axis (``so3_log``, manifold-correct),
+    """Per-camera extrinsics relative to the reference camera: full ``T_c_ref`` (reference ->
+    camera) and ``T_ref_c`` (camera -> reference, the pose written to
+    ``calibrated_cameras_data.yml``), camera center in the ref frame, baseline, and the rotation
+    angle/axis of ``T_ref_c`` (``so3_log``, manifold-correct; the same convention as the centre),
     and — when a covariance report is provided — 1-sigma rotation/translation summaries
     (RSS over the three tangent axes; per-axis values are in the JSON)."""
     ref = rig.ref_cam_id
@@ -662,12 +664,15 @@ def _extrinsics_data(rig: RigState, covariance: Optional[Dict]) -> List[Dict]:
     for c in sorted(rig.T_c_g):
         T = rig.T_c_g[c] @ T_ref_inv
         R, t = T[:3, :3], T[:3, 3]
-        w = so3_log(R)
+        w = so3_log(R.T)                 # camera -> reference, like center and the YAML pose
         ang = float(np.degrees(np.linalg.norm(w)))
         axis = (w / np.linalg.norm(w)).tolist() if np.linalg.norm(w) > 1e-12 else [0.0, 0.0, 0.0]
         center = (-R.T @ t)
         std = clustered.get(c, {}).get("extrinsic_std")
         entry = {"cam_id": c, "is_ref": bool(c == ref), "T_c_ref": T.tolist(),
+                "T_ref_c": np.linalg.inv(T).tolist(),
+                "pose_convention": "camera -> reference (orientation and centre of the camera "
+                                   "in the reference camera frame)",
                 "center_in_ref": center.tolist(), "baseline": float(np.linalg.norm(center)),
                 "rot_deg": ang, "rot_axis": axis,
                 "rot_sigma_deg_rss": None, "trans_sigma_rss": None,
@@ -732,10 +737,13 @@ def full_report_data(rig: RigState, scn, models: Dict[int, str],
                      covariance: Optional[Dict] = None,
                      provenance: Optional[Dict] = None,
                      output_files: Optional[Dict] = None,
-                     detector: Optional[Dict] = None) -> Dict:
+                     detector: Optional[Dict] = None,
+                     decision: Optional[Dict] = None,
+                     validation: Optional[Dict] = None,
+                     lens_consistency: Optional[Dict] = None) -> Dict:
     """Assemble the complete, JSON-safe calibration deliverable: capture summary, fit verdict,
     per-camera error distributions, calibrated intrinsics/extrinsics (with 1-sigma
-    uncertainties when ``covariance`` is given), trust layer (audit + certificate),
+    uncertainties when ``covariance`` is given), checks (audit + certificate),
     reference comparisons, the detector settings (``detector``, e.g. ``{"charuco_detector": "refined"}``),
     and the list of written output files. This dict is the single
     source both the terminal report and the persisted ``.txt``/``.json`` render from."""
@@ -748,6 +756,9 @@ def full_report_data(rig: RigState, scn, models: Dict[int, str],
     return _jsonify({
         "report": "DS-MSP rig calibration",
         "scenario": getattr(scn, "name", ""),
+        "decision": decision,
+        "validation": validation,
+        "lens_consistency": lens_consistency,
         # ``verdict`` is retained for one compatibility cycle. It is a training-reprojection
         # fit verdict, never an independent claim about intrinsic/extrinsic accuracy.
         "fit": {"level": level, "message": message,
@@ -833,6 +844,9 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     L.append("=" * 78)
     L.append(f"{title}{('  --  ' + scen) if scen else ''}")
     L.append("=" * 78)
+    if data.get("decision"):
+        L.extend(render_decision(data["decision"], data.get("per_camera_errors_px") or {},
+                                 color=color))
     cap = data["capture"]
     L.append(f"cameras: {cap['n_cameras']} (reference cam {cap['ref_cam_id']})   "
              f"objects: {cap['n_objects']}   frames: {cap['n_frames']}   "
@@ -869,7 +883,7 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
                  "median / inl_rms before accepting the calibration.")
     v = data.get("fit") or data.get("verdict", {"level": "FAIL", "message": "missing fit"})
     badge = _c(_COLOR.get(v["level"], "0"), f" {v['level']} ", enabled=color)
-    L.append(f"training-fit verdict:{badge} {v['message']}")
+    L.append(f"reprojection fit (training data only):{badge} {v['message']}")
     L.append("")
 
     # --- calibrated intrinsics ---------------------------------------------------------
@@ -910,7 +924,7 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     L.append("")
 
     # --- trust layer -------------------------------------------------------------------
-    L.append("-- trust layer --")
+    L.append("-- checks: observability and optimality --")
     if data.get("audit"):
         L.append(render_audit(data["audit"], color=color))
     else:
@@ -1007,13 +1021,52 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     return "\n".join(L)
 
 
-def write_report_files(save_dir: str, data: Dict) -> Dict[str, str]:
+_DECISION_COLOR = {"PROCEED": "32", "PROCEED_WITH_CAUTION": "33", "DO_NOT_USE": "31"}
+_DECISION_TEXT = {"PROCEED": "PROCEED", "PROCEED_WITH_CAUTION": "PROCEED WITH CAUTION",
+                  "DO_NOT_USE": "DO NOT USE"}
+
+
+def render_decision(decision: Dict, per_cam: Dict, *, color: bool = False) -> List[str]:
+    """The decision block that opens the report: one verdict line, the numbered list of what to
+    fix (blocking first), and a compact per-camera status table."""
+    d = decision["decision"]
+    L = [_c(_DECISION_COLOR[d], f"DECISION: {_DECISION_TEXT[d]}", enabled=color)
+         + f"   (exit code {decision['exit_code']})",
+         f"  {decision['headline']}", ""]
+    todo = [r for r in decision["reasons"] if r["level"] in ("block", "caution")]
+    if todo:
+        L.append("-- what to fix --")
+        for i, r in enumerate(todo, 1):
+            tag = "MUST FIX" if r["level"] == "block" else "check"
+            L.append(f"{i:>2}. [{tag}] {r['what']}")
+            L.append(f"      -> {r['fix']}")
+        L.append("")
+    notes = [r for r in decision["reasons"] if r["level"] == "info"]
+    if notes:
+        L.append("-- notes --")
+        for r in notes:
+            L.append(f"  - {r['what']}  ({r['fix']})")
+        L.append("")
+    cams = decision.get("cameras") or {}
+    if cams:
+        L.append(f"{'cam':>4} {'status':8} {'median px':>9} {'p95 px':>7} {'>5px':>6}")
+        for c in sorted(cams, key=int):
+            s = per_cam.get(c) or per_cam.get(int(c)) or {}
+            L.append(f"{c:>4} {cams[c]:8} {_fmt(s.get('median')):>9} {_fmt(s.get('p95')):>7} "
+                     f"{s.get('n_gross', 0):>6}")
+        L.append("")
+    return L
+
+
+def write_report_files(save_dir: str, data: Dict, *, refused: bool = False) -> Dict[str, str]:
     """Persist the deliverable next to the calibration output: the terminal report verbatim
     (minus ANSI color) as ``calibration_report.txt`` and the full machine-readable data as
     ``calibration_report.json``. Returns ``{"report_txt": path, "report_json": path}``."""
     os.makedirs(save_dir, exist_ok=True)
-    txt_path = os.path.join(save_dir, "calibration_report.txt")
-    json_path = os.path.join(save_dir, "calibration_report.json")
+    # a refused run never overwrites the report of a previously accepted calibration
+    stem = "calibration_refused_report" if refused else "calibration_report"
+    txt_path = os.path.join(save_dir, f"{stem}.txt")
+    json_path = os.path.join(save_dir, f"{stem}.json")
     with open(txt_path, "w") as f:
         f.write(render_full_report(data, color=False) + "\n")
     with open(json_path, "w") as f:

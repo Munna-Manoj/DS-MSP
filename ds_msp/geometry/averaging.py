@@ -8,7 +8,7 @@ antipodal sign fix tests ``q[3] < 0``.
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Tuple
 
 import numpy as np
 
@@ -135,6 +135,29 @@ def robust_average_transform(Ts: List[np.ndarray], *, iters: int = 3) -> np.ndar
             break
         keep = new_keep
     return est
+
+
+def consensus_average_transform(Ts: List[np.ndarray], *, rot_tol: float, trans_tol: float,
+                                iters: int = 3) -> Tuple[np.ndarray, float]:
+    """:func:`robust_average_transform` plus the **consensus fraction** of its estimate.
+
+    The fused transform is exactly ``robust_average_transform(Ts, iters=iters)``. The
+    consensus fraction is the share of samples within an *absolute* gate of it: geodesic
+    rotation deviation ``<= rot_tol`` (rad) **and** translation deviation ``<= trans_tol``
+    (scene units). The robust estimator's own MAD gate is relative to the sample spread,
+    so on samples that agree on nothing (e.g. cameras whose frame ids are offset, so every
+    "simultaneous" pair is really two different instants) it degrades to a plain average
+    and returns a transform that no sample supports; the absolute consensus exposes that.
+    Returns ``(T, fraction)``; an empty input returns ``(identity, 0.0)``.
+    """
+    Ts = [np.asarray(T, float) for T in Ts]
+    if not Ts:
+        return np.eye(4), 0.0
+    est = robust_average_transform(Ts, iters=iters)
+    Re, te = est[:3, :3], est[:3, 3]
+    ok = [(_rot_angle(Re, T[:3, :3]) <= rot_tol)
+          and (float(np.linalg.norm(T[:3, 3] - te)) <= trans_tol) for T in Ts]
+    return est, float(np.mean(ok))
 
 
 def mean_transform(Ts: List[np.ndarray]) -> np.ndarray:

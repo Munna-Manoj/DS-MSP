@@ -23,10 +23,8 @@ def _scenario_cli(tmp_path, monkeypatch, cameras):
                         pose=np.eye(4), model_name="radtan")},
     )
     monkeypatch.setattr(cli, "load_scenario", lambda _: scenario)
-    monkeypatch.setattr("ds_msp.rig.web3d.WebLive3DAnimator",
-                        lambda **_: SimpleNamespace(bind_scene=lambda *args: None))
     monkeypatch.setattr(sys, "argv", ["ds-msp-calibrate-rig", str(tmp_path),
-                                     "--fix-intrinsics", "--quiet", "--no-webviewer"])
+                                     "--fix-intrinsics", "--quiet"])
     return scenario
 
 
@@ -60,7 +58,7 @@ def test_scenario_cli_rejects_missing_camera_intrinsics(tmp_path, monkeypatch, c
     _scenario_cli(tmp_path, monkeypatch, {})
     with pytest.raises(SystemExit) as exc:
         cli.main()
-    assert exc.value.code == 2
+    assert exc.value.code == 1
     assert "missing cameras: [0]" in capsys.readouterr().err
 
 
@@ -68,5 +66,5 @@ def test_scenario_cli_rejects_missing_calibrated_file(tmp_path, monkeypatch, cap
     monkeypatch.setattr(sys, "argv", ["ds-msp-calibrate-rig", str(tmp_path), "--fix-intrinsics"])
     with pytest.raises(SystemExit) as exc:
         cli.main()
-    assert exc.value.code == 2
+    assert exc.value.code == 1
     assert "needs Results/calibrated_cameras_data.yml" in capsys.readouterr().err

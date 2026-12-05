@@ -1,8 +1,10 @@
 """Truth-referenced SE(3) and task-space metrics for calibrated camera rigs.
 
-The calibration estimator stores world-to-camera transforms ``T_c_g``.  MC-Calib and its
-Blender ``GroundTruth.yml`` store camera-to-world poses, so public entry points make that
-conversion explicit before forming gauge-invariant, all-pair relative transforms.
+The calibration estimator stores world-to-camera transforms ``T_c_g``.  MC-Calib's
+``calibrated_cameras_data.yml`` stores camera-to-world poses; its Blender ``GroundTruth.yml``
+is read as world-to-camera (OpenCV axes, see ``io.mccalib._load_groundtruth``). Public entry
+points make the convention explicit before forming gauge-invariant, all-pair relative
+transforms.
 
 Baseline length is retained as one diagnostic.  It is never treated as full pose accuracy:
 the same length can hide a wrong translation direction or rotation.

@@ -138,3 +138,17 @@ def test_calib_bundle_adjust_signature_accepts_noise_bound():
     sig = inspect.signature(bundle_adjust)
     assert "noise_bound" in sig.parameters
     assert sig.parameters["noise_bound"].default is None
+
+
+@pytest.mark.slow  # full multi-board calibration, about 20 s; runs in the nightly slow tier
+def test_final_rigid_board_stage_keeps_the_high_breakdown_solve():
+    """Regression: the multi-board stage (d) ran a MAD-auto-scale Cauchy refine after the
+    GNC-TLS stage, so the returned rig lost the TLS inlier set under majority contamination."""
+    obj, obs, img, gt, _ = make_rig(n_cam=3, n_frame=30, noise_px=0.3, seed=0,
+                                    multi_board=True, outlier_frac=0.55, outlier_px=12.0)
+    rig = calibrate_rig(obj, obs, img, fix_intrinsics=False, noise_bound=0.3,
+                        structure_mode="rigid")
+    final = rig.solver_report["stages"][-1]
+    assert final["stage"].startswith("d_rigid") or final["stage"].startswith("e_")
+    assert final["status"] == "CONVERGED"
+    assert _worst_err(rig, gt) < 1.0

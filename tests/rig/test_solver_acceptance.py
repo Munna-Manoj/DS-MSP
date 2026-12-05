@@ -90,7 +90,7 @@ def test_non_converged_final_stage_warns_by_default_and_refuses_when_asked(tmp_p
     with pytest.raises(RuntimeError, match="convergence gate refused"):
         pipeline.calibrate_scenario(scn, "radtan", fix_intrinsics=True, init_cameras=models,
                                     save_dir=str(tmp_path / "refused"), convergence_gate="refuse")
-    assert not (tmp_path / "refused").exists()
+    assert [p.name for p in (tmp_path / "refused").iterdir()] == ["calibration_refused.json"]
     scn, models = _scenario()
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)

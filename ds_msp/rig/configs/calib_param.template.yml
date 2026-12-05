@@ -11,7 +11,7 @@
 # Relative paths resolve against THIS file's directory. Override any value on the CLI:
 #   --set root_path=/abs/Images --set save_path=/abs/out --set camera_models=kb,kb,radtan
 #
-# Boolean fields (fix_intrinsic, save_detection, save_reprojection, verbose, webviewer) are
+# Boolean fields (fix_intrinsic, save_detection, save_reprojection, verbose) are
 # true/false, and MUST be quoted ("true"/"false") -- the underlying YAML parser has no native
 # boolean type and misreads an *unquoted* true/false as a nested mapping if its trailing comment
 # happens to contain a ":" (a real, verified parser quirk, not a style preference). Quoting is
@@ -91,8 +91,7 @@ camera_params_file_name: ""         # output cameras filename; "" => calibrated_
 # --- DS-MSP EXTENSION ---
 # object_path: "None"      # pre-built fused 3D object (calibrated_objects_data.yml); "None"/absent => reconstruct from detections
 # verbose: "true"           # print per-stage progress as calibration runs (default true) // false => silent
-# webviewer: "true"         # launch the live browser 3D view (default true); independent of `verbose`,
-                             # e.g. a headless/CI run wants webviewer: false but often still wants verbose: true
+# webviewer                 # deprecated and ignored: the live 3D view was removed (still accepted)
 # Accuracy is evaluated only against an independent GroundTruth.yml when one is available.
 # This profile declares the physical unit, operating-volume ROI, required pairs, and limits.
 # Generate one with: ds-msp-calibrate-rig --init-accuracy-profile accuracy_profile.json

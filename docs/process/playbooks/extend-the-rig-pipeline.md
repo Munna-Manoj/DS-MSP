@@ -6,7 +6,7 @@
 > (`FR-RIG-* ↔ ARC-RIG ↔ code ↔ test ↔ release`) intact.
 >
 > For **using** the rig to calibrate a real capture (data layout, config fields, running it) see the
-> user guide [`docs/RIG_CALIBRATION_GUIDE.md`](../../RIG_CALIBRATION_GUIDE.md). For a brand-new
+> tutorial [`docs/rig/tutorial/`](../../rig/tutorial/index.md). For a brand-new
 > top-level pipeline or capability, use [add-a-pipeline-capability](add-a-pipeline-capability.md)
 > instead. This playbook is for evolving the *existing* rig pipeline.
 
@@ -59,7 +59,7 @@ rig requirement, release-gated on real-data validation).
    test module) and mark each with `@pytest.mark.req("FR-RIG-...")`. The marker *is* the
    bidirectional REQ↔test link the traceability tool discovers. Real-data accuracy claims go in a
    `realdata`-marked test and make the requirement `release_gated` ([ADR-0006](../architecture/decisions/ADR-0006-synthetic-real-release-gate.md)).
-6. **Docs.** Update the user guide [`docs/RIG_CALIBRATION_GUIDE.md`](../../RIG_CALIBRATION_GUIDE.md)
+6. **Docs.** Update the tutorial [`docs/rig/tutorial/`](../../rig/tutorial/index.md)
    (fields/behaviour table) and, if a public entry point changed, [`interfaces.md`](../srs/interfaces.md).
 7. **Verify & gate.** `pytest -m "not slow"` (and the slow rig suite for math changes), `ruff`,
    `lint-imports` (6 contracts kept), `python tools/check_traceability.py --check`,
@@ -75,5 +75,5 @@ rig requirement, release-gated on real-data validation).
 - [ ] MC-Calib parity kept; new keys honoured-or-marked-extension; output schema unchanged
 - [ ] template(s) + `--init-*` flag updated and CI-guaranteed to parse
 - [ ] `integration` tests with `@pytest.mark.req(...)` (+ `realdata` if release-gated)
-- [ ] RIG_CALIBRATION_GUIDE.md (+ interfaces.md if public API) updated
+- [ ] docs/rig/reference/ (+ interfaces.md if public API) updated
 - [ ] DoD + `check_traceability --check` + tree-hygiene + publish_guard green

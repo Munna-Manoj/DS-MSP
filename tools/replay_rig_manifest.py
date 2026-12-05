@@ -80,8 +80,6 @@ def replay_args(recorded: list[str], output: str) -> list[str]:
     args.extend(["--report", os.path.join(output, "report.html")])
     if "--quiet" not in args:
         args.append("--quiet")
-    if "--no-webviewer" not in args:
-        args.append("--no-webviewer")
     return args
 
 

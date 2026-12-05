@@ -111,6 +111,7 @@ def profile():
         "required_pairs":[[0,1]], "limits":{"rotation_error_deg_max":.1, "relative_translation_error_max":.001}})
 
 
+@pytest.mark.req("FR-RIG-040")
 def test_observability_refusal_does_not_create_or_overwrite_output(tmp_path, monkeypatch):
     rig, obs = fixture()
     monkeypatch.setattr(pipeline, "calibrate_rig", lambda *a, **kw: rig)
@@ -121,7 +122,9 @@ def test_observability_refusal_does_not_create_or_overwrite_output(tmp_path, mon
     with pytest.raises(RuntimeError, match="observability audit refused"):
         pipeline.calibrate_scenario(scenario(rig, obs), "radtan", audit_gate="refuse", save_dir=str(tmp_path))
     assert sentinel.read_text() == "previous accepted parameters"
-    assert len(list(tmp_path.iterdir())) == 1
+    # a refusal writes only its decision record, never calibration outputs
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["calibrated_cameras_data.yml",
+                                                          "calibration_refused.json"]
 
 
 def test_accuracy_gate_requires_independent_truth_and_passing_limits(tmp_path, monkeypatch):
@@ -130,7 +133,7 @@ def test_accuracy_gate_requires_independent_truth_and_passing_limits(tmp_path, m
     with pytest.raises(RuntimeError, match="accuracy gate refused"):
         pipeline.calibrate_scenario(scenario(rig, obs), "radtan", audit_gate="off", accuracy_gate="refuse",
                                     accuracy_profile=profile(), save_dir=str(tmp_path))
-    assert not list(tmp_path.iterdir())
+    assert [p.name for p in tmp_path.iterdir()] == ["calibration_refused.json"]
     scn = scenario(rig, obs, truth=True)
     result = pipeline.calibrate_scenario(scn, "radtan", audit_gate="off", accuracy_gate="refuse",
                                          accuracy_profile=profile(), save_dir=str(tmp_path))

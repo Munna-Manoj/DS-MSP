@@ -59,5 +59,5 @@ def test_model_flags_with_config_are_an_error_not_silently_ignored(tmp_path, mon
     monkeypatch.setattr(sys, "argv", ["ds-msp-calibrate-rig", "--config", str(cfg), *flag])
     with pytest.raises(SystemExit) as e:
         cli.main()
-    assert e.value.code == 2
+    assert e.value.code == 1  # usage error; 2 means PROCEED WITH CAUTION
     assert "camera_models" in capsys.readouterr().err

@@ -52,7 +52,7 @@ Scenario_1 `given` config directly reproduces that row of the summary table belo
 <div class="termy">
 
 ```console
-$ ds-msp-calibrate-rig --config Blender_Images/configs/Scenario_1.given.yml --quiet --no-webviewer
+$ ds-msp-calibrate-rig --config Blender_Images/configs/Scenario_1.given.yml --quiet
 === Scenario_1.given.yml: 2 cameras, 3 board(s), 2 calibrated ===
 per-camera model: {0: 'radtan', 1: 'radtan'}
 worst baseline error vs GroundTruth : 0.012%

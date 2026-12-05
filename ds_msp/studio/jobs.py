@@ -380,7 +380,7 @@ class JobManager:
             command = [self.python, "-m", "ds_msp.export_cli", *cli_args]
         else:
             command = [self.python, "-m", "ds_msp.rig.cli", *cli_args,
-                       "--no-webviewer", "--progress-file", str(folder / PROGRESS_FILE)]
+                       "--progress-file", str(folder / PROGRESS_FILE)]
         job = Job(id=self._id(folder), name=folder.name, state="queued", created_utc=_now(),
                   command=command, repeat_of=repeat_of, reused_from=reused_from, kind=kind,
                   folder=folder)

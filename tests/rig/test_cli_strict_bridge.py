@@ -32,8 +32,6 @@ def test_strict_rig_config_preserves_previous_outputs(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("flag", [[], ["--bridge-graph", "strict"]])
 def test_scenario_routes_strict_and_creates_only_fresh_dir(monkeypatch, tmp_path, flag):
-    from ds_msp.rig import web3d
-
     monkeypatch.setattr(
         sys,
         "argv",
@@ -48,7 +46,6 @@ def test_scenario_routes_strict_and_creates_only_fresh_dir(monkeypatch, tmp_path
     )
     scn = NS(object=None, object_obs=[], name="stub", cam_ids=[0])
     monkeypatch.setattr(cli, "load_scenario", lambda *a: scn)
-    monkeypatch.setattr(web3d, "WebLive3DAnimator", lambda *a, **kw: NS(bind_scene=lambda *a: None))
 
     class Stop(Exception):
         pass

@@ -14,6 +14,7 @@ nobody has to rediscover them.
 | `opencv-python` | `>= 4.7,<5.1` | 4.7 - 5.0 | `cv2.aruco.CharucoDetector` exists only from 4.7; later 5.x releases remain excluded until their coordinate convention is measured. |
 | `numpy` | -- | 1.26 / 2.x | Math foundation. |
 | `scipy` | -- | 1.11+ | Optional layers only (`calib`/`rig` solvers never require it in `core`). |
+| `pymdown-extensions` (docs extra) | `>= 10,<12` | 11.0.2 | 12.3 breaks the strict docs build (below). |
 
 ## Known per-version behavioral caveats
 
@@ -42,6 +43,14 @@ A specific OpenCV build was observed to mis-decode ChArUco corner ids on a corre
 resecting to a plausible-but-wrong pose with a low per-board residual. Down-weighting
 alone hides this; the pipeline therefore reports `inlier_rms`/`n_gross` and offers an
 opt-in `reproj_gate_px` hard gate. See ADR-0013 and FR-RIG-018.
+
+### pymdown-extensions 12: the docs site does not build
+
+With `pymdown-extensions` 12.3 (and Markdown 3.10.3, mkdocstrings 1.0.6, mkdocstrings-python
+2.0.9), `mkdocs build --strict` aborts on the first API reference page with
+`TypeError: Highlight.__init__() missing 1 required positional argument: 'md'`. With 11.0.2 and
+everything else unchanged, the same tree builds. The `docs` extra is therefore pinned to
+`pymdown-extensions>=10,<12`. This affects only building the documentation, not the library.
 
 ## Reporting a new instance
 

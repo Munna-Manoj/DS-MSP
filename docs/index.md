@@ -45,9 +45,9 @@ Jacobians for bundle adjustment. Swap the camera, not the code.
   the library's own docstrings.
 - :material-camera-iris: **[Calibrate a camera](CALIBRATE_GUIDE.md)** — config-driven,
   `ds-msp-calibrate`.
-- :material-camera-burst: **[Calibrate a rig](RIG_CALIBRATION_GUIDE.md)** — multi-camera,
+- :material-camera-burst: **[Calibrate a rig](rig/tutorial/index.md)** — multi-camera,
   `ds-msp-calibrate-rig`.
-- :material-shield-check: **[Reproduce a rig result](how-to/reproduce_rig_calibration.md)** — verify
+- :material-shield-check: **[Reproduce a rig result](rig/reference/output-files.md#run-manifest-and-replay)** — verify
   inputs, replay safely, and retain attributable calibration evidence.
 - :material-swap-horizontal: **[Multi-model library & conversion](MULTI_MODEL.md)** — calibrate
   in one model, convert to any other, no re-shooting.

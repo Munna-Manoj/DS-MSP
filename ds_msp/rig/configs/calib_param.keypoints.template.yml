@@ -25,7 +25,7 @@
 # The keypoints file is MC-Calib's exact `detected_keypoints_data.yml` schema, so a file produced
 # by MC-Calib itself is also accepted here (and vice-versa).
 #
-# Boolean fields (fix_intrinsic, save_detection, save_reprojection, verbose, webviewer) are
+# Boolean fields (fix_intrinsic, save_detection, save_reprojection, verbose) are
 # true/false, and MUST be quoted ("true"/"false") -- see calib_param.template.yml's header
 # for why (a real cv2.FileStorage parser quirk, not a style preference).
 # =============================================================================
@@ -88,4 +88,4 @@ save_reprojection: "false"          # overlays need raw images (root_path); off 
 camera_params_file_name: ""         # "" => calibrated_cameras_data.yml
 
 # --- DS-MSP EXTENSION ---
-# webviewer: "true"         # launch the live browser 3D view (default true); independent of `verbose`
+# webviewer                 # deprecated and ignored: the live 3D view was removed (still accepted)

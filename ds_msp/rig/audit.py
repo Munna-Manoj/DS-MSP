@@ -67,6 +67,64 @@ def _column_labels(rig: RigState, *, fix_intrinsics: bool) -> List[Tuple]:
     return labels
 
 
+def camera_components(rig: RigState, object_obs: List[ObjectObs]) -> List[List[int]]:
+    """Connected components of the camera / object-pose co-observation graph, as sorted camera
+    lists, the reference camera's component first.
+
+    A component without the reference camera has no shared view with it, so moving all its
+    cameras and the object poses only they see by one rigid transform ``S`` leaves every
+    residual unchanged (residuals depend on ``T_c T_k`` only): each such component adds
+    exactly 6 null directions to ``H``. Those are named from the graph, not from eigenvectors:
+    any rotation of a repeated null eigenspace is an equally valid eigenbasis, so labels read
+    from individual eigenvectors depend on the LAPACK basis."""
+    parent: Dict = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for c in rig.cameras:
+        find(("c", c))
+    for o in object_obs:
+        a, b = find(("c", o.cam_id)), find(("k", (o.object_id, o.frame_id)))
+        if a != b:
+            parent[a] = b
+    groups: Dict = {}
+    for c in rig.cameras:
+        groups.setdefault(find(("c", c)), []).append(c)
+    comps = [sorted(g) for g in groups.values()]
+    comps.sort(key=lambda g: (rig.ref_cam_id not in g, g[0]))
+    return comps
+
+
+def _component_columns(labels: List[Tuple], cams: List[int], object_obs: List[ObjectObs]
+                       ) -> np.ndarray:
+    """Columns moved by the rigid gauge of a camera component: its cameras' extrinsics and the
+    object poses seen only by those cameras."""
+    cs = set(cams)
+    seen: Dict = {}
+    for o in object_obs:
+        seen.setdefault((o.object_id, o.frame_id), set()).add(o.cam_id)
+    keys = {k for k, v in seen.items() if v <= cs}
+    return np.array([j for j, lab in enumerate(labels)
+                     if (lab[0] == "cam_extr" and lab[1] in cs)
+                     or (lab[0] == "obj_pose" and lab[1] in keys)], int)
+
+
+def _disconnected_message(g: List[int], ref: int, n_shared: Optional[int]) -> str:
+    one = len(g) == 1
+    who = f"camera {g[0]}" if one else f"cameras {', '.join(map(str, g))}"
+    tail = f" ({n_shared} frame(s) shared with any camera)" if n_shared is not None else ""
+    return (f"{who} {'shares' if one else 'share'} no view with the rest of the rig: no chain "
+            f"of frames links {'it' if one else 'them'} to reference camera {ref}, so "
+            f"{'its' if one else 'their'} pose relative to the rig is undetermined{tail}. "
+            f"Capture frames where {'this camera' if one else 'one of these cameras'} and a "
+            f"linked camera see the board at the same time")
+
+
 #: Share of the reference field angle beyond which a corner lies in the periphery band (the
 #: ``0.8 R`` of :func:`ds_msp.core.observability.radial_occupancy`, taken over angle).
 PERIPHERY_RHO = 0.8
@@ -412,6 +470,22 @@ def _merge_frame_findings(findings: List[Dict]) -> List[Dict]:
     return rest + merged
 
 
+def _dedupe_findings(findings: List[Dict]) -> List[Dict]:
+    """One finding per (kind, camera(s), parameters, frames): several null directions can name
+    the same weakness (e.g. four directions of one camera's extrinsic). The count is kept in
+    ``n_directions`` and the smallest ratio in ``ratio``."""
+    out: Dict[Tuple, Dict] = {}
+    for f in findings:
+        key = (f["kind"], f.get("cam"), tuple(f.get("cams") or ()), tuple(f.get("params") or ()),
+               tuple(f.get("frames") or ()))
+        if key in out:
+            out[key]["n_directions"] += 1
+            out[key]["ratio"] = min(out[key]["ratio"], f["ratio"])
+        else:
+            out[key] = dict(f, n_directions=1)
+    return list(out.values())
+
+
 def _lowest_eigenvectors(A: np.ndarray, k: int) -> np.ndarray:
     """The ``k`` lowest eigenvectors of the symmetric ``A`` (LAPACK ``syevr`` on that index
     range), forming ``n x k`` vectors instead of ``n x n``. Destroys ``A``.
@@ -530,8 +604,27 @@ def audit_rig(rig: RigState, object_obs: List[ObjectObs], *,
     lam_next = float(ew["eigvals"][n_all]) if len(ew["eigvals"]) > n_all else None
     pi = variance_proportions(ew["weak"], lam_next)
     findings = []
+    # Cameras with no chain of shared views to the reference: 6 null directions each, named
+    # from the co-observation graph. The critical directions carrying their energy (> 0.9 on
+    # the union of those components' columns; basis-invariant because the union's gauge
+    # subspace is) are accounted for by these findings and not named again one by one.
+    comps = camera_components(rig, object_obs)
+    detached = ([g for g in comps if rig.ref_cam_id not in g] if rig.ref_cam_id in rig.cameras
+                else [])
+    skip = set()
+    if detached:
+        cols = np.concatenate([_component_columns(labels, g, object_obs) for g in detached])
+        on = sorted(((float(np.sum(np.asarray(w["energy"])[cols])), k)
+                     for k, w in enumerate(ew["weak"]) if w["ratio"] < tau_rel), reverse=True)
+        skip = {k for e, k in on[:6 * len(detached)] if e > 0.9}
+        for g in detached:
+            n_sh = _coobservation_count(object_obs, g[0]) if len(g) == 1 else None
+            findings.append({"kind": "disconnected_component", "cam": g[0] if len(g) == 1 else None,
+                             "cams": g, "frames": None, "params": (), "ratio": 0.0,
+                             "variance_share": [],
+                             "message": _disconnected_message(g, rig.ref_cam_id, n_sh)})
     for k, wdir in enumerate(ew["weak"]):
-        if wdir["ratio"] >= tau_rel:
+        if wdir["ratio"] >= tau_rel or k in skip:
             continue
         share = [labels[j] for j in np.flatnonzero(pi[:, k] > 0.5)] if pi.size else []
         f = _name_direction(wdir["energy"], labels, ew["pairs"], coverage, object_obs,
@@ -542,7 +635,7 @@ def audit_rig(rig: RigState, object_obs: List[ObjectObs], *,
         f["ratio"] = wdir["ratio"]
         f["variance_share"] = [f"{lab[0]}:{lab[1]}:{lab[2]}" for lab in share[:12]]
         findings.append(f)
-    findings = _merge_frame_findings(findings)
+    findings = _dedupe_findings(_merge_frame_findings(findings))
     gauge_ok = not any(f["kind"] == "global_gauge" for f in findings)
 
     soft = []
@@ -552,6 +645,7 @@ def audit_rig(rig: RigState, object_obs: List[ObjectObs], *,
 
     named_pairs = [(labels[i], labels[j], corr) for i, j, corr in ew["pairs"]]
     return {"cond": ew["cond"], "cond_raw": ew["cond_raw"], "n_weak": len(critical),
+           "components": comps,
            "n_soft": len(soft), "gap": ew["gap"], "gauge_ok": gauge_ok,
            "findings": findings, "soft": soft, "coverage": coverage,
            "pairs": named_pairs}

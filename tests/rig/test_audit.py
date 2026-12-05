@@ -95,8 +95,45 @@ def test_gauge_positive_control_fires_exactly_six_global_gauge_findings():
     a = audit_rig(dataclasses.replace(rig, ref_cam_id=-1), obs)
     assert not a["gauge_ok"]
     gauge = [f for f in a["findings"] if f["kind"] == "global_gauge"]
-    assert len(gauge) == 6
+    # the six modes are one weakness: reported once, with the directions counted
+    assert sum(f["n_directions"] for f in gauge) == 6
     assert all(f["ratio"] < 1e-10 for f in gauge)
+
+
+def _detached_rig(n_cam, detached, seed=1):
+    """A rig whose cameras ``detached`` see only the second half of the frames and the others
+    only the first half: no chain of shared views links the two camera groups."""
+    obj, obs, img_size, gt_ext, gt_models = make_rig(n_cam=n_cam, n_frame=24, noise_px=0.05,
+                                                     seed=seed)
+    from ds_msp.rig.pose_init import estimate_pose_ransac
+    poses = {}
+    for o in obs:
+        key = (o.object_id, o.frame_id)
+        if key not in poses and o.cam_id == 0:
+            T = estimate_pose_ransac(gt_models[0], obj.pts_3d[o.point_rows], o.pts_2d)
+            poses[key] = np.linalg.inv(gt_ext[0]) @ (T[0] if isinstance(T, tuple) else T)
+    frames = sorted({k[1] for k in poses})
+    late = set(frames[len(frames) // 2:])
+    obs = [o for o in obs if (o.object_id, o.frame_id) in poses
+           and ((o.frame_id in late) == (o.cam_id in detached))]
+    rig = RigState(cameras=gt_models, T_c_g=gt_ext, ref_cam_id=0, object_poses=poses,
+                   objects={0: obj}, img_size=img_size)
+    return rig, obs
+
+
+@pytest.mark.req("FR-RIG-041")
+@pytest.mark.parametrize("n_cam,detached", [(3, (2,)), (4, (2, 3))])
+def test_detached_cameras_are_named_from_the_view_graph(n_cam, detached):
+    """Regression: a camera group with no shared view to the reference adds 6 null directions;
+    naming them eigenvector by eigenvector depended on the LAPACK basis (a two-camera group
+    came out as six global gauge findings and gauge_ok False). They are one finding."""
+    rig, obs = _detached_rig(n_cam, detached)
+    a = audit_rig(rig, obs, fix_intrinsics=True)
+    det = [f for f in a["findings"] if f["kind"] == "disconnected_component"]
+    assert [f["cams"] for f in det] == [list(detached)]
+    assert a["gauge_ok"]
+    assert not any(f["kind"] in ("global_gauge", "extrinsic_weak") for f in a["findings"])
+    assert a["components"][0][0] == 0 and a["components"][1] == list(detached)
 
 
 @pytest.mark.req("FR-RIG-021")

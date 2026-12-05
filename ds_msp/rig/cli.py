@@ -43,38 +43,42 @@ import dataclasses
 import importlib.resources
 import os
 import sys
+import warnings
 
 from ..io.mccalib import load_scenario
 from . import provenance as prov
 from . import report as rpt
 from .accuracy import load_accuracy_profile
-from .pipeline import calibrate_scenario, random_model_assignment
+from .pipeline import CalibrationRefused, calibrate_scenario, random_model_assignment
 
 
 def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_path,
                           audit=None, certificate=None, covariance=None, metrics=None,
                           output_paths=None, manifest=None, lens=None, crossval=None,
-                          detector=None):
+                          detector=None, decision=None, validation=None,
+                          lens_consistency=None, refused=False, acceptance=None,
+                          length_unit=None):
     """Shared tail for both entry points: assemble the full calibration deliverable ONCE
     (:func:`ds_msp.rig.report.full_report_data` — capture summary, error distributions +
     training-fit verdict, calibrated intrinsics/extrinsics with 1σ when covariance is on,
-    trust layer,
+    checks (audit + certificate),
     reference comparisons, output listing), print it to the terminal, and persist the
     identical content as ``calibration_report.txt`` + ``calibration_report.json`` beside
     the MC-Calib output (plus the interactive HTML digital twin). Returns the process exit
-    code (0 PASS/WARN, 1 FAIL) for the training-fit gate. Accuracy-profile limit checks are
-    reported separately and do not yet alter process exit semantics. The audit never changes
-    the exit code — ``audit_gate: refuse`` (the hard
-    form) raises upstream instead; likewise a NOT-CERTIFIED certificate is inconclusive by
-    construction and never fails the run."""
+    code of the decision (:func:`ds_msp.rig.decision.decide`): 0 PROCEED, 2 PROCEED WITH
+    CAUTION, 3 DO NOT USE (1 is left for errors). Without a decision (older callers) it falls
+    back to the training-fit verdict: 0 PASS/WARN, 1 FAIL. A refused run (``refused``) writes
+    ``calibration_refused_report.*`` so an accepted report in the same folder is kept."""
     per_cam, overall = rpt.camera_and_overall_stats(rig, scn.object_obs)
     level, message = rpt.verdict(overall, pass_px=pass_px, warn_px=warn_px)
     files = dict(output_paths or {})
     if save_dir:
         files.setdefault("mccalib_output_dir", save_dir)
-        files["calibration_report_txt"] = os.path.join(save_dir, "calibration_report.txt")
-        files["calibration_report_json"] = os.path.join(save_dir, "calibration_report.json")
-        files["calibration_manifest_json"] = os.path.join(save_dir, prov.MANIFEST_NAME)
+        stem = "calibration_refused_report" if refused else "calibration_report"
+        files["calibration_report_txt"] = os.path.join(save_dir, f"{stem}.txt")
+        files["calibration_report_json"] = os.path.join(save_dir, f"{stem}.json")
+        files["calibration_manifest_json"] = os.path.join(
+            save_dir, "calibration_refused_manifest.json" if refused else prov.MANIFEST_NAME)
     if html_path:
         files["interactive_html"] = html_path
     if manifest is None:
@@ -83,20 +87,37 @@ def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_
                                 metrics=metrics, audit=audit, certificate=certificate,
                                 lens=lens, crossval=crossval,
                                 covariance=covariance, provenance=prov.summary(manifest),
-                                output_files=files, detector=detector)
+                                output_files=files, detector=detector, decision=decision,
+                                validation=validation, lens_consistency=lens_consistency)
+    if length_unit:
+        data["length_unit"] = length_unit
+    page = None
+    if save_dir and not refused:
+        from .evaluation import EVALUATION_NAME, render_evaluation
+        page = render_evaluation(data, acceptance, length_unit)
+        files["evaluation_txt"] = os.path.join(save_dir, EVALUATION_NAME)
     print()
-    print(rpt.render_full_report(data))
-    if html_path:
+    # the terminal shows the one-page evaluation; the full report is saved beside it
+    print(page if page is not None else rpt.render_full_report(data))
+    if html_path and not refused:
         rpt.write_html_report(html_path, rig, scn, models, per_cam, overall, level, message,
                               metrics=metrics)
         print(f"\ninteractive report: {html_path}  (open in any browser, no server needed)")
     if save_dir:
-        paths = rpt.write_report_files(save_dir, data)
-        manifest_path = prov.write_manifest(
-            files["calibration_manifest_json"], manifest, {**files, **paths})
-        print(f"report saved: {paths['report_txt']}  +  {paths['report_json']}")
+        paths = rpt.write_report_files(save_dir, data, refused=refused)
+        if page is not None:
+            with open(files["evaluation_txt"], "w") as f:
+                f.write(page + "\n")
+            paths["evaluation_txt"] = files["evaluation_txt"]
+        manifest_path = prov.write_manifest(files["calibration_manifest_json"], manifest,
+                                            {**files, **paths})
+        print(f"report saved: {paths['report_txt']}  +  {paths['report_json']}"
+              + (f"  +  {paths['evaluation_txt']}" if "evaluation_txt" in paths else ""))
         print(f"run manifest: {manifest_path}")
-        print(_studio_hint(save_dir))
+        if not refused:
+            print(_studio_hint(save_dir))
+    if decision is not None:
+        return int(decision["exit_code"])
     return 0 if level in ("PASS", "WARN") else 1
 
 
@@ -147,7 +168,12 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
                                  output_paths=res.get("paths"), manifest=manifest,
                                  detector={"charuco_detector": cfg.charuco_detector,
                                            "legacy": bool(cfg.charuco_legacy)},
-                                 lens=res.get("lens"), crossval=res.get("crossval"))
+                                 lens=res.get("lens"), crossval=res.get("crossval"),
+                                 decision=res.get("decision"), validation=res.get("validation"),
+                                 lens_consistency=res.get("lens_consistency"),
+                                 refused=bool(res.get("refused")),
+                                 acceptance=res.get("acceptance"),
+                                 length_unit=cfg.length_unit or None)
     res["exit_code"] = code
     return res
 
@@ -206,6 +232,19 @@ def main():
     except StrictBridgeRefusal as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
+    except (ValueError, FileNotFoundError) as exc:
+        # the data or the configuration cannot be calibrated (e.g. a camera whose frames do not
+        # match the others): say why in one line instead of a stack trace
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+class _Parser(argparse.ArgumentParser):
+    """Usage errors exit 1 (errors), not argparse's 2, which means PROCEED WITH CAUTION here."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(1, f"{self.prog}: error: {message}\n")
 
 
 def _main():
@@ -220,11 +259,12 @@ def _main():
     Raises
     ------
     SystemExit
-        On calibration completion (exit code 0 on PASS/WARN, 1 on FAIL) and on CLI
-        usage errors (e.g. neither a scenario nor ``--config`` given, or a
-        ``--models`` list that doesn't match the rig's camera count).
+        On calibration completion with the decision's exit code -- 0 PROCEED, 2 PROCEED WITH
+        CAUTION, 3 DO NOT USE -- and with 1 on errors and CLI usage errors (e.g. neither a
+        scenario nor ``--config`` given, or a ``--models`` list that doesn't match the rig's
+        camera count).
     """
-    ap = argparse.ArgumentParser(description=__doc__,
+    ap = _Parser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("scenario", nargs="?", help="path to a Blender_Images/Scenario_* directory")
     ap.add_argument("--config", help="MC-Calib calib_param.yml — drive the whole run from it")
@@ -256,7 +296,7 @@ def _main():
     ap.add_argument("--quiet", action="store_true",
                     help="suppress live per-stage progress (only the final report prints)")
     ap.add_argument("--no-webviewer", action="store_true",
-                    help="don't launch the live browser 3D view (independent of --quiet)")
+                    help="deprecated and ignored: the live 3D view was removed")
     ap.add_argument("--progress-file", metavar="PATH", default=None,
                     help="with --config: also write progress as JSON lines to PATH (stages, "
                          "detection counts, solver iterations), for programs that follow a run")
@@ -272,10 +312,28 @@ def _main():
                     help=f"median-px bar for a PASS verdict (default {rpt.DEFAULT_PASS_PX})")
     ap.add_argument("--warn-px", type=float, default=rpt.DEFAULT_WARN_PX,
                     help=f"median-px bar for a WARN (above this is FAIL) (default {rpt.DEFAULT_WARN_PX})")
+    ap.add_argument("--evaluate", metavar="DIR",
+                    help="print the one-page evaluation of a saved result folder and exit with "
+                         "its decision's exit code (no calibration is run)")
+    ap.add_argument("--length-unit", choices=("m", "cm", "mm"), default=None,
+                    help="unit of square_size, so the evaluation shows millimetres "
+                         "(config: length_unit)")
     ap.add_argument("--bridge-graph", choices=("legacy", "strict"), default="legacy",
                     help="rigid camera-group bridge mode; strict refuses unsupported or weak "
                          "bridges and requires a new output directory (default: legacy)")
     args = ap.parse_args()
+    if args.no_webviewer:                   # accepted for one release so old scripts run
+        from .calib_param import VIEW_REMOVED
+        warnings.warn(f"--no-webviewer: {VIEW_REMOVED}", FutureWarning, stacklevel=2)
+
+    if args.evaluate:
+        import json as _json
+
+        from .evaluation import evaluate_result_dir
+        print(evaluate_result_dir(args.evaluate, args.length_unit))
+        with open(os.path.join(args.evaluate, "calibration_report.json")) as f:
+            code = ((_json.load(f).get("decision") or {}).get("exit_code"))
+        raise SystemExit(int(code) if code is not None else 0)
 
     if args.init_config or args.init_intrinsics or args.init_accuracy_profile:
         import shutil
@@ -303,8 +361,6 @@ def _main():
         sets = list(args.set or [])
         if args.quiet:
             sets.append("verbose=false")
-        if args.no_webviewer:
-            sets.append("webviewer=false")
         res = _run_config(args.config, sets, pass_px=args.pass_px, warn_px=args.warn_px,
                           report_path=args.report or None, progress_path=args.progress_file,
                           **({"bridge_graph": args.bridge_graph}
@@ -321,12 +377,9 @@ def _main():
         ap.error("--fix-intrinsics needs Results/calibrated_cameras_data.yml "
                  "with calibrated intrinsics for every observed camera")
 
-    # Launch the live view before loading the scenario, not once its geometry already exists
-    # -- see WebLive3DAnimator's class docstring for why (this mirrors the --config entry
-    # point's ordering for consistency, even though this path's keypoints are usually
-    # pre-baked rather than freshly detected, so there's less silent time here to fill).
-    from .web3d import WebLive3DAnimator
-    animator = WebLive3DAnimator(verbose=not (args.quiet or args.no_webviewer))
+    # No progress receiver in scenario mode; terminal progress is printed separately.
+    from .progress import NullProgress
+    animator = NullProgress()
 
     scn = load_scenario(args.scenario)
     accuracy_profile = (load_accuracy_profile(args.accuracy_profile)
@@ -357,10 +410,15 @@ def _main():
     print(f"model spec: {spec}")
     image_root = os.path.join(args.scenario, "Images") if args.save_reprojection else None
     with rpt.Stage("calibrating", verbose=not args.quiet):
-        res = calibrate_scenario(scn, spec, fix_intrinsics=args.fix_intrinsics,
-                                 init_cameras=init_cameras, save_dir=save_dir,
-                                 image_root=image_root, verbose=not args.quiet,
-                                 on_iter=animator, accuracy_profile=accuracy_profile, **bridge_opt)
+        try:
+            res = calibrate_scenario(scn, spec, fix_intrinsics=args.fix_intrinsics,
+                                     init_cameras=init_cameras, save_dir=save_dir,
+                                     image_root=image_root, verbose=not args.quiet,
+                                     on_iter=animator, accuracy_profile=accuracy_profile,
+                                     pass_px=args.pass_px, warn_px=args.warn_px, **bridge_opt)
+        except CalibrationRefused as exc:
+            res = exc.result
+            res["refused"] = exc.reasons
     m = res["metrics"]
     animator.finish(res["rig"], rms=m["max_rms_px"])
 
@@ -404,8 +462,13 @@ def _main():
                                  certificate=res.get("certificate"),
                                  covariance=res.get("covariance"), metrics=m,
                                  output_paths=res.get("paths"), manifest=manifest,
-                                 lens=res.get("lens"), crossval=res.get("crossval"))
-    if args.studio:
+                                 lens=res.get("lens"), crossval=res.get("crossval"),
+                                 decision=res.get("decision"), validation=res.get("validation"),
+                                 lens_consistency=res.get("lens_consistency"),
+                                 refused=bool(res.get("refused")),
+                                 acceptance=res.get("acceptance"),
+                                 length_unit=args.length_unit)
+    if args.studio and not res.get("refused"):
         _open_studio(save_dir, args.studio_port)
     raise SystemExit(code)
 

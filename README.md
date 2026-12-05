@@ -241,11 +241,11 @@ vector/direction, and exact p50/p95/max displacement over the declared physical 
 Blender tables' **0.16%** number measured baseline length only and must not be read as full pose
 accuracy. A full-pose Scenario 1 rerun demonstrates why: the since-removed DS+ model from scratch showed only
 0.0084% baseline-length error but 2.41° rotation error and 425 mm p95 displacement over a 1–10 m ROI.
-→ [Rig guide](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/RIG_CALIBRATION_GUIDE.md) · [Blender evaluation](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/RIG_BLENDER_EVALUATION.md)
+→ [Rig tutorial](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/rig/tutorial/index.md) · [Blender evaluation](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/RIG_BLENDER_EVALUATION.md)
 
 Every persisted rig run also writes `calibration_manifest.json`, tying the result to exact code,
 configuration, source-file and effective-input hashes, numerical environment, and output hashes.
-Use the [reproducibility guide](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/how-to/reproduce_rig_calibration.md)
+Use the [run manifest reference](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/rig/reference/output-files.md#run-manifest-and-replay)
 to verify inputs or reproduce a run without overwriting the original.
 
 ### Read a rig result in DS-MSP Studio

@@ -297,10 +297,11 @@ Setting up and running a calibration (FR-UI-007, FR-UI-008; absent under `--read
   `calib_param.yml` (uploaded text, or the one in a result folder), with `unknown` keys listed.
   For a result folder without one, the config its manifest records is read with the recorded
   `--set` values applied, only when it lies under a root; `changed` says that file no longer has
-  the recorded SHA-256. `save_path` and `webviewer` are left out.
+  the recorded SHA-256. `save_path` and the ignored `webviewer` key are left out.
 - `POST /api/jobs` `{root, name, values}`: creates `<root>/<name>/`, writes `calib_param.yml`
   there and queues `python -m ds_msp.rig.cli --config <that file> --no-webviewer --progress-file
-  ...`. `GET /api/jobs`, `GET /api/job?id=` (state, progress summary, last output lines) and
+  ...` (`--no-webviewer` is accepted and ignored, ADR-0043). `GET /api/jobs`,
+  `GET /api/job?id=` (state, progress summary, last output lines) and
   `POST /api/job/cancel` `{id}` follow and stop it. States: `queued`, `running`, `done`,
   `failed`, `cancelled`, `interrupted`. Jobs run one at a time.
 

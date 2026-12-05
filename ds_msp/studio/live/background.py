@@ -152,8 +152,7 @@ class BackgroundCalibration:
         env = dict(os.environ, PYTHONUNBUFFERED="1")
         env["PYTHONPATH"] = os.pathsep.join(
             [package_home] + [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p])
-        command = [sys.executable, "-m", "ds_msp.rig.cli", "--config", str(config),
-                   "--no-webviewer"]
+        command = [sys.executable, "-m", "ds_msp.rig.cli", "--config", str(config)]
         log = open(out / "run.log", "wb")
         try:
             proc = subprocess.Popen(command, cwd=out, stdout=log, stderr=subprocess.STDOUT,
@@ -176,8 +175,10 @@ class BackgroundCalibration:
         seconds = time.monotonic() - r.started
         res = None
         try:
-            if code != 0:
-                raise ValueError(f"exit code {code}")
+            # 0 PROCEED and 2 PROCEED WITH CAUTION leave a usable result; 3 DO NOT USE does not
+            if code not in (0, 2):
+                raise ValueError("the calibration says its result must not be used (exit code 3)"
+                                 if code == 3 else f"exit code {code}")
             model, stats = read_result(r.folder / "result")
             res = Result(r.run, r.views, model, stats, _now(), seconds, str(r.folder))
             self.error = None
