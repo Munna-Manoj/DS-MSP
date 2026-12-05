@@ -8,7 +8,7 @@ import { Breakable, Button, Callout } from "../ui";
 import { choiceCard, Explain, Part, Segmented } from "./kit";
 
 export const LENSES: { id: string; label: string; short: string; hint: string }[] = [
-  { id: "radtan", label: "Standard lens", short: "Standard", hint: "ordinary lenses, also wide ones it fits as well as Fisheye" },
+  { id: "radtan", label: "Standard lens", short: "Standard", hint: "ordinary lenses, and wide ones that fit it as well as Fisheye" },
   { id: "kb", label: "Fisheye", short: "Fisheye", hint: "wide-angle and fisheye lenses; the safe choice for them" },
   { id: "ds", label: "Fisheye, double sphere", short: "Double sphere", hint: "fisheye lenses, also beyond 180°" },
   { id: "eucm", label: "Fisheye, EUCM", short: "EUCM", hint: "fisheye lenses, when your other software expects EUCM" },
