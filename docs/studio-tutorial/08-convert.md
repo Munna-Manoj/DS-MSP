@@ -26,11 +26,11 @@ Here: `Cam_000.dsl`. Studio shows the lens, **Kannala-Brandt**, and the file nam
 
 Click **RadTan** <span class="mk">1</span>, then **Convert to Pinhole, radial-tangential** <span class="mk">2</span>.
 
-![The RadTan choice and the Convert to Pinhole, radial-tangential button](../assets/studio/guide/convert/03-pick-radtan.webp){ .shot }
+![The RadTan choice, the Convert to Pinhole, radial-tangential button and the terminal command with its Copy button](../assets/studio/guide/convert/03-pick-radtan.webp){ .shot }
 
 ## Step 4: Read the result
 
-Check that Studio says **Pinhole, radial-tangential fits the stored views to 0.964 px RMS (95% under 1.63 px), over 58 views** <span class="mk">1</span>.
+Check that Studio says **Pinhole, radial-tangential fits the stored views to 0.964 px RMS (95% under 1.63 px), over 58 views** <span class="mk">1</span>. Under **The same conversion from a terminal**, **Copy** copies the command.
 
 ![The fit line and the values: fx 1003.81, fy 1003.72, cx 1275.74, cy 874.87, k1 -0.1440, k2 0.01549, p1 0.00001722, p2 0.00006213, k3 -0.0006408](../assets/studio/guide/convert/04-result.webp){ .shot }
 
@@ -100,7 +100,7 @@ From the QR picture resized to 60% and saved as JPEG, and from the padded 50% co
 
 ```console
 $ ds-msp convert --lensinfo lens_share_small.jpg --to radtan --output cam_radtan_small.json
-kb -> radtan  (2592x1800, 58 views, 1954 corners, 0.13 s)
+kb -> radtan  (2592x1800, 58 views, 1954 corners, 0.14 s)
 fit: 0.964 px RMS, median 0.795, 95% under 1.634 px; up to 67.0 deg off axis
 params: 1003.81, 1003.72, 1275.74, 874.867, -0.144045, 0.0154911, 1.7222e-05, 6.21285e-05, -0.000640838
 wrote cam_radtan_small.json

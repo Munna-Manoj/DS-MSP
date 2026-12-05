@@ -79,15 +79,15 @@ Name the result <span class="mk">1</span> and click **Calibrate 24 photos** <spa
 
 ![The result name field and the Calibrate button](../assets/studio/guide/live/10-calibrate.webp){ .shot }
 
-The job page shows progress. When it ends, click **Open the result** <span class="mk">1</span>. Check that Studio says **Proceed: every check passed** <span class="mk">2</span>.
+The job page shows progress. When it ends, check that Studio says **Proceed: every check passed** and **Result: typical error 0.28 px, 95% under 0.74 px** <span class="mk">2</span>, then click **Open the result** <span class="mk">1</span>.
 
-![Proceed: every check passed, and the Open the result button](../assets/studio/guide/live/11-job-done.webp){ .shot }
+![Proceed: every check passed, Result: typical error 0.28 px, 95% under 0.74 px, and the Open the result button](../assets/studio/guide/live/11-job-done.webp){ .shot }
 
 ## Step 10: Read the result
 
-Check that Studio says **Your camera is calibrated**: typical error 0.28 px, 95% under 0.73 px.
+Check that Studio says **Your camera is calibrated**: typical error 0.28 px, 95% under 0.74 px. The header says **Photos used 24**, the number on the Calibrate button.
 
-![Your camera is calibrated, typical error 0.28 px, 95% under 0.73 px](../assets/studio/guide/live/12-result-verdict.webp){ .shot }
+![Your camera is calibrated, typical error 0.28 px, 95% under 0.74 px, Photos used 24](../assets/studio/guide/live/12-result-verdict.webp){ .shot }
 
 The result folder is like any other: it holds `calibrated_cameras_data.yml` and a lens file in `lensinfo/` for [export](06-export-ldc-lut.md) and [convert](08-convert.md).
 
@@ -101,9 +101,9 @@ Live capture needs a camera and the browser. The photos it saved are an ordinary
 $ ds-msp-calibrate-rig --config live_demo_calib/calib_param.yml
 [front-end] calibrated 1 cameras
 [groups] 1 group(s): [[0]]
-  BA: rms 0.4260px iters=12 intr=fixed sparse kernel=huber
-  BA: rms 0.4260px iters=1 intr=fixed sparse kernel=huber
-  BA: rms 0.4077px iters=1 intr=free sparse kernel=cauchy
+  BA: rms 0.4310px iters=12 intr=fixed sparse kernel=huber
+  BA: rms 0.4309px iters=1 intr=fixed sparse kernel=huber
+  BA: rms 0.4119px iters=1 intr=free sparse kernel=cauchy
 === calib_param.yml: 1 cameras, 1 board(s), 1 calibrated ===
 per-camera model: {0: 'kb'}
 
@@ -117,7 +117,7 @@ cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
   +-pos, +-rot: 1-sigma of the pose from this capture (precision).
 
 Accuracy
-  fit to the images:  median 0.28 px, 95% 0.73 px over all cameras
+  fit to the images:  median 0.28 px, 95% 0.74 px over all cameras
   precision: not computed (uncertainty_gate off)
   repeatability: not checked (name a second capture in validate_config)
   against independent truth: not supplied
@@ -142,7 +142,7 @@ Full details: calibration_report.txt
 | 6 | Move the board | 81% of the image |
 | 7 | | 11 of 60 kept by itself |
 | 8 | | Enough views by every measure here |
-| 9 | **Calibrate 24 photos**, **Open the result** | Proceed: every check passed |
-| 10 | | Your camera is calibrated, 0.28 px |
+| 9 | **Calibrate 24 photos**, **Open the result** | Result: typical error 0.28 px, 95% under 0.74 px |
+| 10 | | Your camera is calibrated, 0.28 px, Photos used 24 |
 
 Next: [Calibrate one camera from a folder](02-one-camera.md).

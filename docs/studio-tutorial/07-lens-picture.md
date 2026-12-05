@@ -61,8 +61,8 @@ Check the sizes:
 ```console
 $ wc -c lens.png lens_share.png
  869934 lens.png
-2277421 lens_share.png
-3147355 total
+2286560 lens_share.png
+3156494 total
 ```
 
 </div>
@@ -74,7 +74,7 @@ The pictures Studio downloaded are byte for byte the same as these two files.
 | Step | Click (or command) | You should see |
 |---|---|---|
 | 1 | Open the result, scroll to **Lens fingerprint** | Kannala-Brandt, 657 bytes |
-| 2 | **Download lens.png**, **Download a picture to share** | `lens.png` 869,934 bytes, `lens_share.png` 2,277,421 bytes |
+| 2 | **Download lens.png**, **Download a picture to share** | `lens.png` 869,934 bytes, `lens_share.png` 2,286,560 bytes |
 | 3 | Look at both | QR codes above and below only on the shared one |
 | CLI | `ds-msp convert ... --png lens.png [--qr]` | `wrote lens.png` / `wrote lens_share.png (with QR codes)` |
 

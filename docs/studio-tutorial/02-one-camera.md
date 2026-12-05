@@ -66,9 +66,9 @@ Click **Measure my lenses**.
 
 ![The Measure my lenses button](../assets/studio/guide/one/09-measure-lenses.webp){ .shot }
 
-Studio measures how wide the lens sees <span class="mk">1</span> and picks the lens type <span class="mk">2</span>. Here: 129 degrees wide, so **Fisheye**.
+Studio picks the lens type <span class="mk">1</span> from how wide the lens sees <span class="mk">2</span>. Here: 130 degrees wide, so **Fisheye**.
 
-![129 degrees wide, this type fits at 0.25 px, lens type Fisheye](../assets/studio/guide/one/10-lenses-measured.webp){ .shot }
+![Lens type Fisheye, 130 degrees wide, this type fits at 0.30 px](../assets/studio/guide/one/10-lenses-measured.webp){ .shot }
 
 Click **Next** twice to skip steps 4 and 5. Their defaults suit a first calibration.
 
@@ -78,9 +78,9 @@ Type a name <span class="mk">1</span> and click **Start calibration** <span clas
 
 ![The name field and the Start calibration button](../assets/studio/guide/one/11-name-and-start.webp){ .shot }
 
-The job page shows progress. When it ends, click **Open the result**.
+The job page shows progress. When it ends, check that Studio says **Result: typical error 0.31 px, 95% under 0.93 px** <span class="mk">2</span>, then click **Open the result** <span class="mk">1</span>.
 
-![Proceed: every check passed, and the Open the result button](../assets/studio/guide/one/13-job-done.webp){ .shot }
+![Proceed: every check passed, Result: typical error 0.31 px, 95% under 0.93 px, and the Open the result button](../assets/studio/guide/one/13-job-done.webp){ .shot }
 
 ## Step 7: Read the result
 
@@ -101,16 +101,37 @@ the calibration without the browser:
 ```console
 $ ds-msp-calibrate-rig --config one_camera/calib_param.yml
 [front-end] calibrated 1 cameras
+[groups] 1 group(s): [[0]]
+  BA: rms 0.4904px iters=19 intr=fixed sparse kernel=huber
+  BA: rms 0.4904px iters=1 intr=fixed sparse kernel=huber
+  BA: rms 0.4777px iters=1 intr=free sparse kernel=cauchy
 === calib_param.yml: 1 cameras, 1 board(s), 1 calibrated ===
 per-camera model: {0: 'kb'}
 
+DS-MSP rig evaluation  --  one_camera
+
 RESULT: PROCEED   (0 cameras besides the reference: 0 ok, 0 to check, 0 to fix)
+
+Where each camera is, relative to camera 0 (lengths in board units, angles in deg)
+cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
+  0  ref              0       0       0       0    0.0 |               | 0.31
+  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
 
 Accuracy
   fit to the images:  median 0.31 px, 95% 0.93 px over all cameras
+  precision: not computed (uncertainty_gate off)
+  repeatability: not checked (name a second capture in validate_config)
+  against independent truth: not supplied
 
 What to do
   nothing: the calibration can be used as it is
+
+Full details: calibration_report.txt
+
+interactive report: /tmp/calibration/one_camera/report.html  (open in any browser, no server needed)
+report saved: /tmp/calibration/one_camera/calibration_report.txt  +  /tmp/calibration/one_camera/calibration_report.json  +  /tmp/calibration/one_camera/evaluation.txt
+run manifest: /tmp/calibration/one_camera/calibration_manifest.json
+view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/one_camera"
 ```
 
 </div>
@@ -123,8 +144,8 @@ What to do
 | 2 | **My photos** | Six setup steps |
 | 3 | **Choose the photo folder**, **Use this folder** | Found 1 camera and 58 photos |
 | 4 | **Find the board in my photos**, type the square size | 36 of 36 corners found |
-| 5 | **Measure my lenses** | 129° wide, Fisheye |
-| 6 | **Start calibration**, **Open the result** | Proceed |
+| 5 | **Measure my lenses** | 130° wide, Fisheye |
+| 6 | **Start calibration**, **Open the result** | Result: typical error 0.31 px, 95% under 0.93 px |
 | 7 | | Your camera is calibrated, 0.31 px |
 
 Next: [Calibrate a stereo pair](03-stereo.md).

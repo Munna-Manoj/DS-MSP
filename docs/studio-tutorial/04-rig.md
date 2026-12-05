@@ -36,9 +36,9 @@ Click **Find the board in my photos**. Check the square count <span class="mk">1
 
 ![5 squares across and down, square size 0.192 metres](../assets/studio/guide/rig/05-board-size.webp){ .shot }
 
-Studio looks for the board in sample photos of each camera. It says **The board was found in 5 of 20 sample photos**.
+Studio looks for the board in sample photos of each camera. It says **The board was found in 20 of 90 sample photos**. Every camera shows **16 of 16 corners found**.
 
-![The board found in 5 of 20 sample photos, with Cam_001 and Cam_005 not found in 4 photos each](../assets/studio/guide/rig/06-board-check.webp){ .shot }
+![The board found in 20 of 90 sample photos, 16 of 16 corners in each of the five cameras](../assets/studio/guide/rig/06-board-check.webp){ .shot }
 
 Click **Next: Lenses**.
 
@@ -48,9 +48,9 @@ Click **Measure my lenses**.
 
 ![The Measure my lenses button](../assets/studio/guide/rig/07-measure-lenses.webp){ .shot }
 
-Check that Studio says **Measured 1 of 5 lenses**. Every camera stays on **Standard lens**.
+Check that Studio says **Measured 5 of 5 lenses** and **They see about 60° across**. Every camera stays on **Standard lens**.
 
-![Measured 1 of 5 lenses, the camera types set to Standard lens](../assets/studio/guide/rig/08-lenses-measured.webp){ .shot }
+![Measured 5 of 5 lenses, they see about 60 degrees across](../assets/studio/guide/rig/08-lenses-measured.webp){ .shot }
 
 Click **Next** three times to skip the doubtful-results and settings steps. Their defaults suit a first calibration.
 
@@ -62,13 +62,13 @@ Type a name <span class="mk">1</span> and click **Start calibration** <span clas
 
 ## Step 7: Open the result
 
-The job page shows progress. When it ends, check that Studio says **Proceed: every check passed** <span class="mk">2</span>, then click **Open the result** <span class="mk">1</span>.
+The job page shows progress. When it ends, check that Studio says **Proceed: every check passed** and **Result: typical error 0.04 px, 95% under 0.11 px** <span class="mk">2</span>, then click **Open the result** <span class="mk">1</span>.
 
-![Proceed: every check passed, and the Open the result button](../assets/studio/guide/rig/10-job-done.webp){ .shot }
+![Proceed: every check passed, Result: typical error 0.04 px, 95% under 0.11 px, and the Open the result button](../assets/studio/guide/rig/10-job-done.webp){ .shot }
 
 ## Step 8: Read the verdict
 
-Check that Studio says **Your rig is calibrated**: 5 of 5 cameras ready, typical error 0.04 px, 95% under 0.11 px.
+Check that Studio says **Your rig is calibrated**: 5 of 5 cameras ready, typical error 0.04 px, 95% under 0.11 px. The header says **Moments used 95**.
 
 ![Your rig is calibrated, 5 of 5 cameras ready, typical error 0.04 px, 95% under 0.11 px](../assets/studio/guide/rig/11-result-verdict.webp){ .shot }
 
@@ -80,7 +80,7 @@ Open the tab **The rig in 3D**. Click a camera <span class="mk">1</span> to meas
 
 ## Step 10: Check how well the cameras agree
 
-Open **All the numbers**. The table lists all 10 camera pairs, weakest first. The weakest is **cam02 and cam04**, at least ±0.054° and ±0.0025 in position (square-size units).
+Open **All the numbers**. The table lists all 10 camera pairs, weakest first. The weakest is **cam02 and cam04**, **at least ±0.055°** and **at least ±2.51 mm**.
 
 ![How well cameras agree table with the weakest pair marked](../assets/studio/guide/rig/13-camera-links.webp){ .shot }
 
@@ -143,13 +143,13 @@ The same typical error as Studio's result page: median 0.04 px.
 | 1 | **New calibration** | The setup page |
 | 2 | **My photos** | Six setup steps |
 | 3 | **Choose the photo folder**, **Use this folder** | Found 5 cameras and 495 photos |
-| 4 | **Find the board in my photos**, type the square size | 5 of 20 sample photos |
-| 5 | **Measure my lenses** | Measured 1 of 5 lenses |
+| 4 | **Find the board in my photos**, type the square size | 20 of 90 sample photos, 16 of 16 corners |
+| 5 | **Measure my lenses** | Measured 5 of 5 lenses, about 60° |
 | 6 | **Start calibration** | Name rig_demo |
-| 7 | **Open the result** | Proceed: every check passed |
-| 8 | | Your rig is calibrated, 0.04 px |
+| 7 | **Open the result** | Result: typical error 0.04 px, 95% under 0.11 px |
+| 8 | | Your rig is calibrated, 0.04 px, Moments used 95 |
 | 9 | **The rig in 3D** | cam03 is 1.00 m from cam00, turned 14.98° |
-| 10 | **All the numbers** | 10 pairs, weakest cam02 and cam04, at least ±0.054° |
+| 10 | **All the numbers** | 10 pairs, weakest cam02 and cam04, at least ±0.055°, ±2.51 mm |
 | terminal | `ds-msp-calibrate-rig --config rig_demo/calib_param.yml` | RESULT: PROCEED |
 
 Next: [Export LDC and LUT](06-export-ldc-lut.md).

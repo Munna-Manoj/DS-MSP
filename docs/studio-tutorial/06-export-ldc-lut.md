@@ -20,7 +20,7 @@ Click **Export** in the top bar.
 
 ## Step 3: Pick the result
 
-Click the result <span class="mk">1</span>. Check that Studio says **1 camera found in a mccalib file**, then click **Next: Cameras** <span class="mk">2</span>.
+Click the result <span class="mk">1</span> (**one_camera**, **1 camera · kb**). Check that Studio says **1 camera found in a mccalib file**, then click **Next: Cameras** <span class="mk">2</span>.
 
 ![The one_camera result chosen and the Next: Cameras button](../assets/studio/guide/export/03-pick-result.webp){ .shot }
 
