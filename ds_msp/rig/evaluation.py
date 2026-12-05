@@ -97,7 +97,7 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
     out = [f"DS-MSP rig evaluation{('  --  ' + name) if name else ''}", ""]
     words = _DECISION.get(decision.get("decision"), decision.get("decision") or "no decision")
     count = f"{len(ok)} ok, {len(check)} to check, {len(fix)} to fix"
-    out.append(f"RESULT: {words}   ({len(others)} cameras besides the reference: {count})")
+    out.append(f"RESULT: {words}   ({len(others)} camera{'s' if len(others) != 1 else ''} besides the reference: {count})")
     if fix:
         out.append(f"  do not use cameras {', '.join(map(str, fix))} until fixed (see 'What to do')")
     out.append("")

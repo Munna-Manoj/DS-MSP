@@ -579,7 +579,7 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
     fe = front_end or make_bundle_front_end(RadTanModel)
     cameras = fe(objects_by_id, obs_by_cam, img_size)
     if verbose:
-        print(f"[front-end] calibrated {len(cameras)} cameras")
+        print(f"[front-end] calibrated {len(cameras)} camera{'s' if len(cameras) != 1 else ''}")
 
     # 2. camera-group covisibility -> extrinsics init (T_c_g; ref cam = identity)
     if bridge_graph not in ("legacy", "strict"):
