@@ -82,6 +82,9 @@ export interface AuditFinding {
 export interface PairSigma {
   rotation_sigma_deg: number | null;
   centre_sigma: number | null;
+  /** The same, widened for the number of frames (Student-t), as the uncertainty gate uses. */
+  rotation_sigma_deg_t?: number | null;
+  centre_sigma_t?: number | null;
 }
 
 export interface Report {

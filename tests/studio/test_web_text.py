@@ -21,6 +21,8 @@ def ts(module: str, expr: str):
                        timeout=60)
     if r.returncode and "ERR_UNKNOWN_FILE_EXTENSION" in r.stderr:
         pytest.skip("this Node cannot read TypeScript")
+    if r.returncode and "Cannot find package" in r.stderr:
+        pytest.skip("the web dependencies are not installed (npm ci in web/)")
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 
@@ -39,3 +41,18 @@ def test_the_job_page_and_the_result_page_give_the_same_error():
     job, run = page("JobPage.tsx"), page("RunPage.tsx")
     assert "typicalError(job.errors_px)" in job and "final_rms" not in job
     assert "typicalError(doc.report.overall_errors_px)" in run
+
+
+@pytest.mark.req("FR-UI-001", "FR-UI-009")
+def test_pair_uncertainty_is_in_one_unit_on_the_whole_result_page():
+    """The 3D panel and the pair table show the same position 1-sigma in the same unit: the
+    unit chosen once for the square size is shared by every view of the page."""
+    got = ts("studio/stage/units.ts",
+             "[m.currentUnit(), (m.chooseUnit('m'), m.currentUnit()), m.length(0.000883, m.currentUnit()),"
+             " m.length(0.000883, '?'), m.unitNote('m'), m.unitNote('?')]")
+    assert got[:4] == ["?", "m", "0.88 mm", "0.0009 units"]
+    assert got[4] is None and "square size" in got[5]
+    table = page("LinksTable.tsx")
+    assert "useUnit()" in table and "length(p.pos, unit)" in table
+    # the same (Student-t widened) 1-sigma the 3D panel and the decision use
+    assert "centre_sigma_t ?? " in table and "rotation_sigma_deg_t ?? " in table
