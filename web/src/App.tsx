@@ -1,5 +1,6 @@
 import { lazy, Suspense, useSyncExternalStore, type ReactNode } from "react";
 import { href, useRoute, type Route } from "./router";
+import { ConvertLivePage } from "./convert/ConvertLivePage";
 import { ConvertPage } from "./studio/ConvertPage";
 import { ExportPage } from "./studio/ExportPage";
 import { JobPage } from "./studio/JobPage";
@@ -33,7 +34,7 @@ export function App() {
         {route.page === "job" && (__HAS_SERVER__ ? <JobPage id={route.id} /> : <NoServer />)}
         {route.page === "repeat" && (__HAS_SERVER__ ? <RepeatPage id={route.id} /> : <NoServer />)}
         {route.page === "export" && (__HAS_SERVER__ ? <ExportPage key={route.from ?? ""} from={route.from} /> : <NoServer />)}
-        {route.page === "convert" && (__HAS_SERVER__ ? <ConvertPage /> : <NoServer />)}
+        {route.page === "convert" && (__HAS_SERVER__ ? <ConvertPage /> : <ConvertLivePage />)}
        </Guard>
       </div>
     </div>
@@ -70,7 +71,7 @@ function Header({ route }: { route: Route }) {
           {tab({ page: "runs" }, "Results", current === "runs")}
           {__HAS_SERVER__ && tab({ page: "new" }, "New calibration", current === "new")}
           {__HAS_SERVER__ && tab({ page: "export" }, "Export", current === "export")}
-          {__HAS_SERVER__ && tab({ page: "convert" }, "Convert", current === "convert")}
+          {tab({ page: "convert" }, "Convert", current === "convert")}
           {tab({ page: "learn" }, "Learn", current === "learn")}
         </nav>
         <a
