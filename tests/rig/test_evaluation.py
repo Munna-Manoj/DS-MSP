@@ -154,3 +154,28 @@ def test_what_to_do_keeps_the_whole_reason_and_wraps_long_lines():
     assert all(len(line) <= 100 for line in todo)
     joined = " ".join(line.strip() for line in todo)
     assert f"1. [check] {what} -> {fix}" == joined
+
+
+@pytest.mark.parametrize("gate, words", [
+    ("warn", "precision: not applicable (one camera, no pose relative to another camera)"),
+    ("off", "precision: not applicable (one camera, no pose relative to another camera)"),
+])
+def test_one_camera_precision_line_does_not_blame_the_gate(gate, words):
+    # uncertainty_gate defaults to warn; a one-camera run has no camera pair to give a
+    # 1-sigma for, which is not the same as the gate being off.
+    rep = _report(validation=False)
+    rep["extrinsics"] = rep["extrinsics"][:1]
+    rep["decision"].update(decision="PROCEED", cameras={"0": "ok"}, reasons=[])
+    acc = {"uncertainty_gate": gate, "extrinsic_uncertainty": {"pairs": {}}}
+    page = render_evaluation(rep, acc, "m")
+    assert words in page and "uncertainty_gate off" not in page
+
+
+@pytest.mark.parametrize("gate, words", [
+    ("off", "precision: not computed (uncertainty_gate off)"),
+    ("warn", "precision: not computed (no camera-pair uncertainty in the result)"),
+])
+def test_multi_camera_precision_line_names_the_gate_only_when_it_is_off(gate, words):
+    rep = _report(validation=False)
+    page = render_evaluation(rep, {"uncertainty_gate": gate}, "m")
+    assert words in page

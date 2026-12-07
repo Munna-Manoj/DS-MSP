@@ -167,8 +167,12 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
         worst = max(others, key=lambda r: r["sigma_rot_deg"] or 0)
         out.append(f"  precision (1-sigma): position {min(sp):.1f}-{max(sp):.1f} {lu}, "
                    f"rotation {min(sr):.3f}-{max(sr):.3f} deg (loosest: camera {worst['cam']})")
-    else:
+    elif not others:
+        out.append("  precision: not applicable (one camera, no pose relative to another camera)")
+    elif (acceptance or {}).get("uncertainty_gate") == "off":
         out.append("  precision: not computed (uncertainty_gate off)")
+    else:
+        out.append("  precision: not computed (no camera-pair uncertainty in the result)")
     if has_repeat:
         checked = [r for r in others if r["repeat_status"] in ("pass", "fail")]
         good = [r for r in checked if r["repeat_status"] == "pass"]
