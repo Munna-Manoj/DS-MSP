@@ -1,5 +1,21 @@
 # Two-view geometry on bearing vectors — derivations, proofs, and numerical notes
 
+Derive the epipolar constraint, the essential matrix and the pose recovery on unit bearing vectors, so they hold for rays past 90 degrees where a pinhole model stops.
+
+![60 random points around camera 1, 28 of them behind its image plane; the epipolar residual is 2.8e-17 for all of them](../assets/guide/two-view-rays.webp){ .shot }
+
+The figure is a synthetic pair with a 20 degree rotation. Every point, in front or behind the image plane, satisfies $f_2^\top E f_1 = 0$ to 2.8e-17, and `recover_pose` returns the rotation with 0.0 degrees of error. To check the claims on this page yourself:
+
+<div class="termy">
+
+```console
+$ pytest tests/mvg/test_two_view.py -q
+...............                                                          [100%]
+15 passed in 0.21s
+```
+
+</div>
+
 Formal companion to [`ds_msp/mvg/two_view.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/mvg/two_view.py). Every
 claim here is checked by a named test in [`tests/mvg/test_two_view.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/tests/mvg/test_two_view.py),
 so the math and the code can't drift.
