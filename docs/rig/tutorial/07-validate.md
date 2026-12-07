@@ -1,6 +1,10 @@
 # 7. Validate
 
-This page calibrates on one capture and checks the poses against a second capture.
+Calibrate on one capture and check the poses against a second capture.
+
+![Rotation difference per camera between two captures, as shot and with two camera folders swapped](../../assets/guide/rig-validate.webp){ .shot }
+
+The green bars are Step 2: all four cameras differ by under 0.005 degrees. The red bars are Step 3: swapping two folders moves cameras 1 and 3 by about 30 degrees.
 
 You need `rig_data/` and `calib_param.yml` from [page 1](01-install-and-data.md).
 

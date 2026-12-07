@@ -9,10 +9,18 @@ in a rig ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/proces
 Double Sphere**, so the EUCM⁺ and DS⁺ rows here can no longer be reproduced verbatim — they were
 captured from earlier versions of the script.
 
-> **Run alongside this:** `python examples/10_evaluating_camera_models.py` (core install
-> only). This page applies the [model-evaluation framework](choosing_a_camera_model.md) to a
-> real question that was live at the time: should we ship EUCM⁺ as a default, and does DS⁺ beat
-> the standard model? Read this, then read the printed numbers.
+This page applies the [model-evaluation framework](choosing_a_camera_model.md) to a real
+question that was live at the time: should we ship EUCM⁺ as a default, and does DS⁺ beat the
+standard model? `python examples/10_evaluating_camera_models.py` runs the current EUCM and Double
+Sphere version of the framework.
+
+![Median reprojection error of four models on three lenses, from the table below](../assets/guide/case-study-medians.webp){ .shot }
+
+The figure plots the table below. It is a historical record: EUCM⁺ and DS⁺ are no longer in the
+library, so those two bars cannot be re-run. One caution from the current framework run: EUCM's
+fit on the demanding lens depends on its bounds and start (5.83, 2.18 and 2.61 px for three
+settings of the same fit, see diagnostic D of the [framework page](choosing_a_camera_model.md)),
+so read the EUCM column as the result of the fits that were run, not as the limit of EUCM.
 
 The library ships two **extended** wide-<abbr title="Field Of View — the angular extent of the
 scene a lens captures.">FOV</abbr> models — **DS⁺** and **EUCM⁺**.
@@ -58,7 +66,7 @@ They corroborate, but the reproducible anchor for everything on this page is the
 | lens | KB (8p) | EUCM (6p) | EUCM⁺ (9p) | DS⁺ (9p) | note |
 |---|---|---|---|---|---|
 | TUM-VI 169° (benign) | 0.082 | 0.083 | 0.082 | 0.082 | all tie |
-| Industrial 158° full-FOV | 0.285 | 2.096 | 0.311 | 0.224 | DS⁺ best, EUCM fails |
+| Industrial 158° full-FOV | 0.285 | 2.096 | 0.311 | 0.224 | DS⁺ best, EUCM 2.096 px |
 | Industrial 158° inner-field | 0.366 | 0.659 | 0.607 | 0.365 | DS⁺ ties KB |
 
 ---

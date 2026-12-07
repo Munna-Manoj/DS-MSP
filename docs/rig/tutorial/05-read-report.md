@@ -1,6 +1,10 @@
 # 5. Read the report
 
-This page reads the one-page evaluation, finds the sections of the full report and explains what a pose means.
+Read the one-page evaluation, find the sections of the full report and learn what a pose means.
+
+![Studio's result page for the same rig: the verdict, the error and the camera table](../../assets/studio/guide/rig/11-result-verdict.webp){ .shot }
+
+Studio shows the same evaluation as a page. This page reads it in the terminal.
 
 You need the `out/` folder from [page 4](04-full-rig.md).
 

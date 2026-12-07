@@ -1,19 +1,44 @@
 # Is this camera model right for *my* lens and task?
 
-> **Run alongside this:** `python examples/10_evaluating_camera_models.py`
-> (core install only — no dataset needed; it builds two ground-truth lenses for you).
-> Read this, then read the printed numbers.
+Pick a camera model from six measurements on your lens, not from reputation or parameter count.
+
+![Radius error of the best EUCM and Double Sphere fits against a Kannala-Brandt lens, for a mild and a demanding lens](../assets/guide/choose-profile.webp){ .shot }
+
+The figure is diagnostic A on two lenses. Both candidates fit the mild lens to under 0.1 px. On the demanding lens, the best fit `convert()` finds still has an error of tens of px in the outer field.
+
+You need `pip install ds-msp` and the repo's `examples/` folder. No dataset is needed: the script builds two ground-truth lenses. To measure your own lens in the browser, Studio's **Measure my lenses** step fits each model type and reports the error ([guide](../studio-tutorial/02-one-camera.md)).
+
+## Step 1: Run the diagnostics
+
+<div class="termy">
+
+```console
+$ python examples/10_evaluating_camera_models.py
+Is this camera model right for *my* lens and task?  A measurable framework.
+
+==========================================================================
+LENS = BENIGN  (512x512, ~170° FOV, KB ground truth)
+==========================================================================
+A. CAPACITY  — convert KB ground truth -> model, in-FOV reprojection RMS (px)
+     eucm      (6p)  RMS =   0.0878
+     ds        (6p)  RMS =   0.0847
+...
+```
+
+</div>
+
+The run takes 2 s. Read the six blocks below next to the printed numbers.
 
 Almost everyone picks a camera model the wrong way: by **reputation** ("everyone uses
 Kannala-Brandt") or by **parameter count** ("more parameters must be more accurate").
 
 Both heuristics fail often enough to quietly ruin a calibration.
 
-Measured, not assumed: fit the same 6-parameter EUCM model to two different lenses and it swings
-from 0.24 px RMS on a mild ~170° lens to 6.62 px on a ~158° lens with a strong θ⁵ bend
+Measured, not assumed: fit the same 6-parameter EUCM model to two different lenses and the error
+swings from 0.09 px RMS on a mild ~170° lens to 5.83 px on a ~158° lens with a strong θ⁵ bend
 (diagnostic A, below).
 
-The *same* model is a great choice on one lens and a capacity wall on the other.
+The *same* model fits one lens closely and the other poorly.
 
 This page gives you the alternative: **derive the choice from measurements.**
 
@@ -36,8 +61,8 @@ ground truth, so the "right answer" is known exactly):
 and score two candidates against each — **EUCM** and **Double Sphere** (6 params each) — with
 **KB** itself as the reference.
 
-The headline result, which no rule-of-thumb predicts: *the same model is a great choice on
-one lens and a poor one on the other.*
+The headline result, which no rule-of-thumb predicts: *the same model fits one lens closely and
+the other poorly.*
 
 Only the diagnostics tell you which.
 
@@ -60,10 +85,12 @@ Every diagnostic below is a property of that family of curves and that projectio
 
 ---
 
-## A. CAPACITY — can the model even represent my lens?
+## A. CAPACITY — how closely can the model follow my lens?
 
-**Question.** Is my lens's `r(θ)` *inside* the candidate's family at all? If not, no amount of
-optimization will help — you're projecting onto a surface that doesn't contain the target.
+**Question.** How close does the best curve in the candidate's family come to my lens's `r(θ)`?
+The residual of the best fit found is the measurement. A large residual says the fit has not
+reached the lens; whether the family could get closer from another start is a separate question
+(diagnostic D shows why it matters).
 
 **How.** Fit the candidate to a known-good reference of the same lens over your
 <abbr title="Field Of View — the angular extent of the scene a lens captures.">FOV</abbr> and
@@ -75,17 +102,21 @@ candidate, bounded to the lens FOV, and prints in-FOV
 <div class="termy">
 
 ```console
-$ python examples/10_evaluating_camera_models.py
-# (excerpt — diagnostic A, in-FOV RMS per candidate)
-DEMANDING lens (~158°):    eucm 6.62 px    ds 15.69 px
-BENIGN   lens (~170°):     eucm 0.24 px    ds 0.28 px
+$ python examples/10_evaluating_camera_models.py | grep -A2 "^A\."
+A. CAPACITY  — convert KB ground truth -> model, in-FOV reprojection RMS (px)
+     eucm      (6p)  RMS =   0.0878
+     ds        (6p)  RMS =   0.0847
+--
+A. CAPACITY  — convert KB ground truth -> model, in-FOV reprojection RMS (px)
+     eucm      (6p)  RMS =   5.8283
+     ds        (6p)  RMS =  11.9114
 ```
 
 </div>
 
-**Read it.** RMS ≫ 0.1 px means the family *cannot bend like this lens* — a capacity wall, not
-a tuning problem. Both sphere models hit that wall on the demanding lens (6.6 and 15.7 px); on
-the benign lens both stay within 0.3 px of KB.
+**Read it.** The first pair is the benign lens, the second the demanding one. On the benign lens
+both sphere models stay within 0.1 px of KB. On the demanding lens the fits end at 5.8 and 11.9 px.
+These are the errors of the best fits this run found, not a limit of either model.
 
 **The subtlety that bites everyone — measure capacity over *your* FOV.** On real calibration
 corners, which mostly land in the inner field (TUM-VI corners: median 35°, 88% within 55°), the
@@ -111,10 +142,11 @@ the squared sensitivities). The **condition number** `σ_max/σ_min` is the head
 <div class="termy">
 
 ```console
-$ python examples/10_evaluating_camera_models.py
-# (excerpt — diagnostic B, shape-Jacobian Gram condition number)
-DEMANDING:  eucm cond 7.0e2   ds cond 1.6e1
-BENIGN:     eucm cond 1.2e3   ds cond 1.4e1
+$ python examples/10_evaluating_camera_models.py | grep "cond ="
+     eucm      cond = 9.20e+02   singular values = [11793002.98    12824.07]   [alpha,beta]
+     ds        cond = 6.11e+01   singular values = [5321542.86   87077.17]   [xi,alpha]
+     eucm      cond = 7.81e+02   singular values = [3.12e+08 3.99e+05]   [alpha,beta]
+     ds        cond = 2.18e+01   singular values = [7.25e+08 3.32e+07]   [xi,alpha]
 ```
 
 </div>
@@ -126,12 +158,14 @@ BENIGN:     eucm cond 1.2e3   ds cond 1.4e1
   unidentifiable.
 - **cond ~10¹⁵⁺ = numerically rank-deficient** — a true redundancy.
 
-Both are healthy. Double Sphere's two shape parameters are almost independent (cond ~15);
-EUCM's are well pinned too (cond ~10³), but its β moves the curve much like α does (diagnostic C).
+The first two lines are the benign lens, the last two the demanding one. All four are in the
+healthy band. Double Sphere's two shape parameters are close to independent (cond 61 and 22);
+EUCM's are well pinned too (cond 920 and 781), but its β moves the curve much like α does
+(diagnostic C).
 
 **The smallest singular value, not the parameter count, tells you the effective DOF.** Good
-conditioning says nothing about capacity: both models are well conditioned, and both fail
-diagnostic A on the demanding lens.
+conditioning says nothing about the fit error: both models are well conditioned, and both end
+far from KB in diagnostic A on the demanding lens.
 
 ---
 
@@ -147,10 +181,11 @@ shape columns. The **residual fraction** left outside that span is how much *new
 <div class="termy">
 
 ```console
-$ python examples/10_evaluating_camera_models.py
-# (excerpt — diagnostic C, added-parameter collinearity with the existing shape columns)
-DEMANDING:  eucm beta: |cos|=0.996  residual 8.9%    ds alpha: |cos|=0.881  residual 47.3%
-BENIGN:     eucm beta: |cos|=0.994  residual 10.8%   ds alpha: |cos|=0.816  residual 57.8%
+$ python examples/10_evaluating_camera_models.py | grep "cos with prev"
+     eucm      beta : |cos with prev|=0.9940  residual outside span(others)=10.912%
+     ds        alpha: |cos with prev|=0.9252  residual outside span(others)=37.941%
+     eucm      beta : |cos with prev|=0.9962  residual outside span(others)=8.711%
+     ds        alpha: |cos with prev|=0.9088  residual outside span(others)=41.732%
 ```
 
 </div>
@@ -158,9 +193,9 @@ BENIGN:     eucm beta: |cos|=0.994  residual 10.8%   ds alpha: |cos|=0.816  resi
 **Read it.** Residual < 1% ⇒ the parameter is *nearly redundant* (collinear with one it
 already has) — it adds conditioning trouble (diagnostic B) for almost no capacity.
 
-Neither second parameter is redundant. Double Sphere's α keeps about half its signal outside
-the span of ξ. EUCM's β keeps 9–11%: a real contribution, but it overlaps strongly with α, which
-is why EUCM's conditioning (B) is one to two orders of magnitude worse than Double Sphere's.
+Neither second parameter is redundant. Double Sphere's α keeps 38% to 42% of its signal outside
+the span of ξ. EUCM's β keeps 9% to 11%: a real contribution, but it overlaps strongly with α,
+which is why EUCM's conditioning (B) is about 15 to 35 times worse than Double Sphere's.
 
 A poorly-designed extra parameter shows up here as <1% residual, collinear with what the
 model already has. The [EUCM⁺ case study](case_study_eucmplus_dsplus_kb.md) is a real, measured
@@ -172,32 +207,42 @@ data.**
 
 ---
 
-## D. CONSTRAINTS — is a bound hiding the real story?
+## D. CONSTRAINTS — is a bound or the start hiding the real story?
 
-**Question.** When a model fits poorly, is it a true capacity wall, or just a *bound* you
-imposed (e.g. EUCM's conventional `α ≤ 1`) clipping a parameter that wants to run free?
+**Question.** When a model fits poorly, is it the *bound* you imposed (e.g. EUCM's conventional
+`α ≤ 1`) clipping a parameter that wants to run free, or something else, such as the start of the
+fit?
 
-**How.** Relax the bound and refit. If the residual drops, the bound was the problem; if it
-barely moves, the limit is real capacity. The example raises EUCM's α ceiling:
+**How.** Relax the bound and refit. If the residual drops, the bound was part of the problem.
+A family with a larger bound contains the smaller one, so the error can only go down as the bound
+grows, if the fit finds the best curve. The example raises EUCM's α ceiling:
 
 <div class="termy">
 
 ```console
-$ python examples/10_evaluating_camera_models.py
-# (excerpt — diagnostic D, demanding lens, EUCM's alpha ceiling swept)
-DEMANDING:  EUCM α≤1 → 6.62 px    α≤3 → 4.70 px    α≤8 → 4.70 px    (KB, 4 shape DOF → 0.00)
+$ python examples/10_evaluating_camera_models.py | grep "EUCM alpha<="
+     EUCM alpha<=  1.0   RMS =   0.0878   (fitted alpha=0.601)
+     EUCM alpha<=  3.0   RMS =   0.0878   (fitted alpha=0.601)
+     EUCM alpha<=  8.0   RMS =   0.0878   (fitted alpha=0.601)
+     EUCM alpha<=  1.0   RMS =   5.8283   (fitted alpha=1.000)
+     EUCM alpha<=  3.0   RMS =   2.1779   (fitted alpha=3.000)
+     EUCM alpha<=  8.0   RMS =   2.6137   (fitted alpha=5.717)
 ```
 
 </div>
 
-**Read it.** Unbounding α helps a little (6.6→4.7) but plateaus far from zero, so EUCM's
-failure on this lens is **a real lack of radial capacity at any bound**, not the α≤1 clip. KB
-fits exactly here only because the ground truth is itself a KB lens; on a real lens of this
-kind, KB's four radial DOF are the reason to choose it.
+**Read it.** The first three lines are the benign lens: the bound does not matter, the fit sits
+at α = 0.601. The last three are the demanding lens. Raising the ceiling from 1 to 3 cuts the
+error from 5.83 to 2.18 px, so the α ≤ 1 clip was part of the problem. Raising it to 8 gives
+**2.61 px, worse than at 3**, although the α ≤ 8 family contains the α ≤ 3 one. So the α ≤ 8 fit
+did not reach the best curve of its family: the numbers here are upper bounds on what EUCM can
+reach, set by the start and the optimizer, and they do not measure the model's limit.
 
-This is the diagnostic that keeps you *honest*: it's tempting to dismiss an extra parameter as
-"just compensating for a bound," and sometimes that's true — this test is how you find out
-instead of assuming.
+KB fits exactly here only because the ground truth is itself a KB lens.
+
+This is the diagnostic that keeps you *honest*: it's tempting to explain a poor fit by the model
+("not enough parameters") before checking the bound and the start. A fit that gets worse when
+its search space grows is the sign to look at the start first.
 
 ---
 
@@ -216,20 +261,21 @@ not its parameter count, sets the bill.
 | Double Sphere | two square roots (closed form) | about as fast as EUCM; valid beyond 180° |
 | KB | **Newton iteration** (no closed form) | exact to machine precision, data-dependent latency, can fail to converge at the rim |
 
-Measured (demanding lens, 160k-px unproject):
+Measured on this machine (160k-px unproject; timings vary by machine and load):
 
 <div class="termy">
 
 ```console
-$ python examples/10_evaluating_camera_models.py
-# (excerpt — diagnostic E, demanding lens, 160k-px unproject)
-kb 33 ms   eucm 9 ms   ds 13 ms
-round-trip all ≈ 6e-14 px or better (machine-precision class)
+$ python examples/10_evaluating_camera_models.py | grep -A3 "model      project"
+     model      project ms  unproject ms  roundtrip px  valid%
+     kb                6.4          11.4       5.7e-14   100.0
+     eucm              1.9           3.0       2.8e-14   100.0
+     ds                2.4           4.0       2.8e-14   100.0
 ```
 
 </div>
 
-**Correction worth internalizing:** KB's Newton converges to *machine precision* (≈6e-14), so
+**Correction worth internalizing:** KB's Newton converges to *machine precision* (5.7e-14 here), so
 "iterative" does **not** mean "approximate" — it means *variable-latency and occasionally
 non-convergent*, which is the real reason to prefer a closed form on a GPU or in an autodiff
 graph, not accuracy.
@@ -250,9 +296,8 @@ periphery-heavy:
 <div class="termy">
 
 ```console
-$ python examples/10_evaluating_camera_models.py
-# (excerpt — diagnostic F, implicit angular weight of pixel-uniform sampling)
-inner half-FOV (θ < 40°) carries 24% of the fit weight;  outer half carries 76%.
+$ python examples/10_evaluating_camera_models.py | grep "inner half-FOV"
+     inner half-FOV (θ< 40°) carries 24.2% of the fit weight;  outer half 75.8%
 ```
 
 </div>
@@ -274,10 +319,10 @@ Run the six in order; each one's answer tells you whether the next even matters:
 
 #### The four checks, in order
 
-1. **A (capacity, over *your* FOV).** RMS ≫ 0.1 px → reject; the family can't bend like your
-   lens. (EUCM on the demanding lens.)
-2. **D (constraints).** Borderline capacity? Relax bounds and re-check before blaming the
-   family.
+1. **A (fit error, over *your* FOV).** RMS ≫ 0.1 px → this candidate does not follow your
+   lens with this fit. (EUCM on the demanding lens: 5.83 px.)
+2. **D (constraints and start).** A large error? Relax the bounds and refit from other starts
+   before blaming the family.
 3. **B (identifiability) + C (redundancy).** Among models that fit, prefer the one whose
    parameters are *all* pinned (low cond, no near-null singular value) and whose every term
    adds real DOF (high residual-outside-span). A model that ties on capacity but has a near-
@@ -289,9 +334,9 @@ Run the six in order; each one's answer tells you whether the next even matters:
 
 The output you should be able to defend is not "I used model X because it's standard."
 
-It's this: "on *my* lens over *my* FOV, X has the capacity (A: 0.09 px), all parameters
-identifiable (B: cond 7e3), no redundant term (C: 5% min residual), and the cheapest unproject
-my task can use (E)."
+It's this: "on *my* lens over *my* FOV, X fits to 0.09 px (A), all parameters are
+identifiable (B: cond 9.2e2), no term is redundant (C: 10.9% residual outside the span), and its
+unproject costs 3.0 ms per 160k pixels (E)." Those are the numbers of the benign lens above.
 
 That sentence is a *measurement*, and it's the whole point of this curriculum.
 
@@ -301,9 +346,8 @@ That sentence is a *measurement*, and it's the whole point of this curriculum.
 2. In diagnostic A, sweep `max_fov_deg` from your inner field out to the full FOV and watch
    EUCM's RMS climb. At what angle does it cross your error budget? That angle is the honest
    edge of "EUCM is enough."
-3. Add **UCM** (1 shape param) to the candidate list. Diagnostic B should show it perfectly
-   conditioned but A should show it failing both lenses — the cleanest "well-conditioned but
-   no capacity" example.
+3. Add **UCM** (1 shape param) to the candidate list and read A and B for it. Compare its
+   conditioning with its fit error on both lenses.
 
 **See it applied, with an honest good-and-bad verdict:**
 [A fair fight — EUCM⁺ vs DS⁺ vs Kannala-Brandt](case_study_eucmplus_dsplus_kb.md) (historical —

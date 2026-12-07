@@ -1,8 +1,10 @@
 # Rig calibration tutorial
 
-This tutorial calibrates a rig of cameras from board photos. Each run ends in one decision, use the result or do not, and the report says what to capture when the answer is no.
+Calibrate a rig of cameras from board photos. Each run ends in one decision, use the result or do not, and the report says what to capture when the answer is no.
 
-You need Python and about 30 minutes. The outputs shown were produced by running these commands on the Scenario_2 data.
+![Camera poses of the sample rig, shown in Studio's 3D view](../../assets/studio/guide/rig/12-rig-3d.webp){ .shot }
+
+You need Python and about 30 minutes. The outputs shown were produced by running these commands on the Scenario_2 data. To click through the same job in the browser, follow the [Studio rig guide](../../studio-tutorial/04-rig.md).
 
 ```mermaid
 flowchart LR
