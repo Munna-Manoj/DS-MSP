@@ -86,7 +86,7 @@ Open **All the numbers**. The table lists the one pair: **cam00 and cam01**, **a
 
 The result folder holds the lens values and camera positions in `calibrated_cameras_data.yml`, one lens file per camera in `lensinfo/`, and `calib_param.yml`, the settings Studio used.
 
-## The same stereo pair from a terminal
+## From the command line
 
 Run the saved settings without the browser. Here `save_path` is pointed at a separate folder so the Studio result stays as it is:
 
@@ -132,6 +132,10 @@ view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/stereo_cli"
 </div>
 
 The same typical error as Studio's result page: median 0.04 px.
+
+## Use case
+
+Use case: two cameras mounted on one bar that must know where one sits from the other. Studio gives the distance and turn (here 700 mm and 0.01°) and how well the pair agrees (here at least ±0.20 mm).
 
 ## Recap
 

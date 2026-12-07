@@ -30,7 +30,7 @@ The plain picture is the print alone. The shared one has five QR codes above and
 
 The plain picture works only as the original file. The one with QR codes also opens from a screenshot or a resized copy.
 
-## The same files from a terminal
+## From the command line
 
 Write the plain picture:
 
@@ -68,6 +68,10 @@ $ wc -c lens.png lens_share.png
 </div>
 
 The pictures Studio downloaded are byte for byte the same as these two files.
+
+## Use case
+
+Use case: send a calibrated lens to a colleague as one picture. With QR codes it still opens after a screenshot or a resize, and the receiver does not need your photos.
 
 ## Recap
 

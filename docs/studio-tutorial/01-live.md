@@ -91,7 +91,7 @@ Check that Studio says **Your camera is calibrated**: typical error 0.28 px, 95%
 
 The result folder is like any other: it holds `calibrated_cameras_data.yml` and a lens file in `lensinfo/` for [export](06-export-ldc-lut.md) and [convert](08-convert.md).
 
-## The same calibration from a terminal
+## From the command line
 
 Live capture needs a camera and the browser. The photos it saved are an ordinary folder, so calibrating them again needs no camera (the `[detect]` progress lines and the report-path lines are left out here):
 
@@ -129,6 +129,10 @@ Full details: calibration_report.txt
 ```
 
 </div>
+
+## Use case
+
+Use case: a new camera sits on the bench and you have no photos yet. Start Studio next to it, hold the board in view, and stop when every check is ticked. Here that took 24 photos and gave a typical error of 0.28 px.
 
 ## Recap
 

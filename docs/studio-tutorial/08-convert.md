@@ -64,7 +64,7 @@ The result page has the same panel under **Lens fingerprint**. Click **RadTan** 
 
 ![The Convert to another model panel on the result page, RadTan chosen](../assets/studio/guide/convert/10-result-page-panel.webp){ .shot }
 
-## The same from a terminal
+## From the command line
 
 From the lens file:
 
@@ -123,6 +123,10 @@ error: no valid lensinfo payload in this image: this picture carries no QR codes
 ```
 
 </div>
+
+## Use case
+
+Use case: your software wants RadTan, the lens was calibrated as Kannala-Brandt, and the photos are gone. Convert from the lens file or the lens picture. Here the fit is 0.964 px RMS, 95% under 1.63 px, over 58 views.
 
 ## Recap
 

@@ -66,7 +66,7 @@ The files are in the folder you named, under the folder Studio saves results in:
 - `isaac_lut/`: two EXR files, a manifest and a USD camera
 - `exports.json`
 
-## The same export from a terminal
+## From the command line
 
 One command writes both. Point `--input` at the result's `calibrated_cameras_data.yml`:
 
@@ -131,6 +131,10 @@ kb_2592x1800_538ed95f589c_ray_exit_position.exr
 ```
 
 </div>
+
+## Use case
+
+Use case: a camera is going onto a TI Jacinto board, or into Isaac Sim. Export both files from the one calibration. Here the mesh is Usable at a typical error of 0.047 px, worst 0.13 px.
 
 ## Recap
 

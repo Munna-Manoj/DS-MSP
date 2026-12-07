@@ -91,7 +91,7 @@ Green means the camera is ready to use. Typical error 0.31 px, 95% of corners un
 The result folder holds the lens values in `calibrated_cameras_data.yml`, and a lens file in
 `lensinfo/` that the [export](06-export-ldc-lut.md) and [convert](08-convert.md) guides use.
 
-## The same run from a terminal
+## From the command line
 
 Studio saved its settings as `calib_param.yml` in the result folder. Run that file to repeat
 the calibration without the browser:
@@ -135,6 +135,10 @@ view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/one_camera"
 ```
 
 </div>
+
+## Use case
+
+Use case: you shot a folder of board photos of one lens and now need its values. Calibrate once and read the verdict. The same result then feeds the next guides: an [LDC mesh or LUT](06-export-ldc-lut.md) for hardware, or a [conversion](08-convert.md) to the camera model your software expects. Here 58 photos gave a typical error of 0.31 px.
 
 ## Recap
 
