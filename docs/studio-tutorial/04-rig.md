@@ -86,7 +86,7 @@ Open **All the numbers**. The table lists all 10 camera pairs, weakest first. Th
 
 The result folder holds the lens values and camera positions in `calibrated_cameras_data.yml`, one lens file per camera in `lensinfo/`, and `calib_param.yml`, the settings Studio used.
 
-## The same rig from a terminal
+## From the command line
 
 Run the saved settings without the browser. Here `save_path` is pointed at a separate folder so the Studio result stays as it is:
 
@@ -136,6 +136,85 @@ view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/rig_cli"
 
 The same typical error as Studio's result page: median 0.04 px.
 
+### Check it against a second capture
+
+The result above says `repeatability: not checked`. Studio does not check a second capture yet, and its result page says **Not validated with a second capture**. The command line does.
+
+A fit to the images shows that the data agree with themselves. A second capture of the same rig shows whether a new calibration puts the cameras in the same places. Name it in `validate_config`.
+
+The sample has one recording, so this run splits it: odd-numbered photos go to `session_a`, even-numbered ones to `session_b`. This is the other half of the same recording, not a new day. It catches mistakes such as swapped cameras. It cannot show that the rig stayed fixed over time. For that, use a capture taken another day.
+
+<div class="termy">
+
+```console
+$ for c in 1 2 3 4 5; do mkdir -p session_a/Cam_00$c session_b/Cam_00$c; done
+$ for f in photos/rig/Cam_*/*.png; do n=$(basename $f .png); c=$(basename $(dirname $f)); if [ $((10#$n % 2)) -eq 1 ]; then cp $f session_a/$c/; else cp $f session_b/$c/; fi; done
+$ sed -e 's#^root_path:.*#root_path: "session_a"#' -e 's#^save_path:.*#save_path: "out_a"#' rig_demo/calib_param.yml > calib_a.yml
+$ sed -e 's#^root_path:.*#root_path: "session_b"#' -e 's#^save_path:.*#save_path: "out_b"#' rig_demo/calib_param.yml > calib_b.yml
+$ ds-msp-calibrate-rig --config calib_a.yml --set validate_config=calib_b.yml --quiet > a.log
+$ echo $?
+0
+$ grep "agree" out_a/calibration_report.txt
+  - all 4 camera poses agree with the second capture within both sessions' uncertainty (median difference 0.0002181)  (no action)
+$ ds-msp-calibrate-rig --evaluate out_a --length-unit m
+DS-MSP rig evaluation  --  rig
+
+RESULT: PROCEED   (4 cameras besides the reference: 4 ok, 0 to check, 0 to fix)
+
+Where each camera is, relative to camera 0 (lengths in mm, angles in deg)
+cam  status           x       y       z    dist   turn |  +-pos  +-rot | 2nd pos    rot      | fit px
+  0  ref              0       0       0       0    0.0 |               |                     | 0.05
+  1  ok             992       0    -163    1005   15.0 |    0.6  0.032 |     0.2  0.003 pass | 0.04
+  2  ok            1908       0    -497    1971   30.1 |    1.1  0.045 |     0.2  0.004 pass | 0.04
+  3  ok            -992      -0    -161    1005   15.0 |    1.2  0.060 |     0.3  0.005 pass | 0.04
+  4  ok           -1934      -0    -509    2000   30.0 |    2.2  0.069 |     0.5  0.002 pass | 0.03
+  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
+  2nd pos, rot: how far the camera lands when the rig is calibrated again (repeatability);
+  'fail' means further than the +- of both captures allows.
+
+Accuracy
+  fit to the images:  median 0.04 px, 95% 0.11 px over all cameras
+  precision (1-sigma): position 0.6-2.2 mm, rotation 0.032-0.069 deg (loosest: camera 4)
+  repeatability (2nd capture): 4 of 4 cameras agree, within 0.5 mm / 0.005 deg
+  against independent truth: not supplied
+
+What to do
+  nothing: the calibration can be used as it is
+
+Full details: calibration_report.txt
+```
+
+</div>
+
+All four camera poses agree. The `2nd pos` and `rot` columns show how far each camera lands in the second capture, at most 0.5 mm and 0.005°. The `repeatability` line replaces `not checked`.
+
+To see the check fail, swap the folders `Cam_002` and `Cam_004` in a copy of the second capture, as a wiring mistake would:
+
+<div class="termy">
+
+```console
+$ cp -r session_b session_bad && mv session_bad/Cam_002 session_bad/tmp && mv session_bad/Cam_004 session_bad/Cam_002 && mv session_bad/tmp session_bad/Cam_004
+$ sed -e 's#session_b#session_bad#' -e 's#out_b#out_bad#' calib_b.yml > calib_bad.yml
+$ ds-msp-calibrate-rig --config calib_a.yml --set save_path=out_a_bad --set validate_config=calib_bad.yml --quiet > bad.log
+$ echo $?
+3
+$ sed -n 4,5p out_a_bad/calibration_report.txt
+DECISION: DO NOT USE   (exit code 3)
+  cameras 1, 3: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera 1 by 30.011 deg / 1.983 (rotation d^2 1013714.1, centre d^2 113924243.2 > 19.6)
+$ ds-msp-calibrate-rig --evaluate out_a_bad --length-unit m | grep -A2 "repeatability (2nd"
+  repeatability (2nd capture): 2 of 4 cameras agree, within 0.9 mm / 0.013 deg
+    camera 3 moved 30.016 deg / 1983.5 mm between captures
+    camera 1 moved 30.011 deg / 1983.3 mm between captures
+```
+
+</div>
+
+The verdict changes to DO NOT USE and the exit code to 3. Cameras 2 and 4 pass; the folders `Cam_002` and `Cam_004` are cameras 1 and 3 in the report. Add `validate_config` to the config file and every run is checked. The full rig tutorial covers this in [Validate](../rig/tutorial/07-validate.md).
+
+## Use case
+
+Use case: several cameras on one frame, such as a vehicle or a robot. Calibrate, read the verdict, and when the frame may have been touched, calibrate again from a new capture and compare, as above. Here 5 cameras gave a typical error of 0.04 px.
+
 ## Recap
 
 | Step | Click (or command) | You should see |
@@ -151,5 +230,6 @@ The same typical error as Studio's result page: median 0.04 px.
 | 9 | **The rig in 3D** | cam03 is 1.00 m from cam00, turned 14.98° |
 | 10 | **All the numbers** | 10 pairs, weakest cam02 and cam04, at least ±0.055°, ±2.51 mm |
 | terminal | `ds-msp-calibrate-rig --config rig_demo/calib_param.yml` | RESULT: PROCEED |
+| validate | `--set validate_config=calib_b.yml` | 4 of 4 cameras agree, within 0.5 mm / 0.005° |
 
 Next: [Export LDC and LUT](06-export-ldc-lut.md).
