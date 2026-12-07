@@ -26,6 +26,28 @@ Looking for the "why" behind a proof or a derivation, not a hands-on walkthrough
 in [**Explanation**](../explain/README.md) — kept separate so this track stays runnable
 end to end.
 
+## Step 1: Run one example
+
+The track starts with a script, not a page. This one needs only the core install and no dataset:
+
+<div class="termy">
+
+```console
+$ uv pip install -e .
+$ python examples/07_fov_and_validity.py
+Double Sphere model  (xi=0.183, alpha=0.809)
+  w2 (half-space coefficient) = 0.3967
+  max valid incidence angle   = 113.4 deg   (numeric check: 113.3 deg)
+  => the model accepts a field of view up to 227 deg — well beyond a 180 deg hemisphere.
+...
+```
+
+</div>
+
+A model with `z > 0` as its validity test would stop at 180 degrees. This one reaches **227**.
+[Chapter 3](03_projection_validity.md) explains the number. To calibrate your own camera now, go
+to [Calibrate a single camera](../CALIBRATE_GUIDE.md) or the [Studio guides](../studio-tutorial/index.md).
+
 ## Who this is for
 Aspiring 3D-vision researchers, applied-perception engineers, and developers who know
 some Python + linear algebra and want to *actually understand* (not just call) camera

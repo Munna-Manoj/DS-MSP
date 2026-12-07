@@ -1,7 +1,10 @@
 # Stereo extrinsics — recovering a rig's camera-to-camera transform
 
-> **Run alongside this:** `python examples/06_stereo_extrinsics_tumvi.py --stride 8`
-> (after the [setup](README.md#setup-once)). Read this, then read the printed numbers.
+Recover the rigid transform between two synced cameras from a shared board, and check it against the published value: **0.062 degrees** of rotation and **0.22 mm** of translation.
+
+![Synchronized stereo views of the AprilGrid](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/stereo_pair.gif)
+
+Run `python examples/06_stereo_extrinsics_tumvi.py --stride 8` (after the [setup](README.md#setup-once)) and read the printed numbers next to this page. The same transform for a rig of any size is what `ds-msp-calibrate-rig` solves; see the [rig tutorial](../rig/tutorial/index.md) or the [Studio stereo guide](../studio-tutorial/03-stereo.md).
 
 **On this page**
 - §1: Run the example and interpret the results
