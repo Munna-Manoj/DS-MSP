@@ -79,6 +79,20 @@ def evaluation_rows(report: Dict, acceptance: Optional[Dict], unit: Optional[str
             "repeat_status": v.get("status"),
             "fit_median_px": (errors.get(str(c)) or errors.get(c) or {}).get("median"),
         })
+    # A camera the decision judged but that has no pose in the result (e.g. it found the board
+    # in none of its images) still gets a row, so the counts and the table agree with the result.
+    posed = {r["cam"] for r in rows}
+    for key in sorted(status, key=int):
+        c = int(key)
+        if c in posed:
+            continue
+        rows.append({
+            "cam": c, "is_ref": c == ref, "status": _STATUS.get(status[key], "-"),
+            "x": None, "y": None, "z": None, "distance": None, "turn_deg": None,
+            "sigma_pos": None, "sigma_rot_deg": None, "repeat_pos": None,
+            "repeat_rot_deg": None, "repeat_status": None,
+            "fit_median_px": (errors.get(key) or errors.get(c) or {}).get("median"),
+        })
     return rows
 
 

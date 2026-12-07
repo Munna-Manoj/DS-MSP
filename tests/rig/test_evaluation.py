@@ -119,3 +119,18 @@ def test_length_unit_config_key_is_checked(tmp_path):
     assert _length_unit_field({"length_unit": "M"}, None) == "m"
     with pytest.raises(ValueError):
         _length_unit_field({"length_unit": "feet"}, None)
+
+
+def test_cameras_without_a_pose_are_counted_with_the_cameras_to_fix():
+    # Two cameras found no board (camera_no_data): they have a decision status but no pose.
+    # The summary count has to include them, or it reads "4 ok, 0 to fix" under DO NOT USE.
+    rep = _report(validation=False)
+    rep["decision"]["cameras"] = {"0": "ok", "1": "ok", "2": "ok", "3": "block", "4": "block"}
+    rep["decision"]["reasons"] = [
+        {"level": "block", "cams": [c], "what": f"camera {c} found the board in none of its "
+         "images and is missing from the result", "fix": f"check camera {c}'s images"}
+        for c in (3, 4)]
+    page = render_evaluation(rep, _ACCEPTANCE, "m")
+    assert "(4 cameras besides the reference: 2 ok, 0 to check, 2 to fix)" in page
+    assert "do not use cameras 3, 4 until fixed" in page
+    assert _row(page, 3)[:3] == ["3", "FIX", "-"]
