@@ -1,10 +1,19 @@
 # Export a calibrated camera to Isaac Sim
 
-Use this recipe when an Isaac Sim camera must reproduce the same projection as a
-camera calibrated by DS-MSP. The exporter works through the common
-`CameraModel.project`/`unproject` interface, so there is no model-specific renderer code.
+Write a lens look-up table (LUT) so an Isaac Sim camera reproduces the same projection as a camera calibrated by DS-MSP.
 
-## Generate the LUT during calibration
+![The Isaac Sim preview in Studio: the test room as the LUT camera renders it](../assets/studio/guide/export/09-preview-lut.webp){ .shot }
+
+The exporter works through the common `CameraModel.project` and `unproject` interface, so there is no model-specific renderer code.
+
+You need:
+
+- A calibrated camera: a calibration result, a camchain, or typed lens values. DS, UCM, EUCM, KB and RadTan are supported.
+- `pip install ds-msp`. Isaac Sim is needed only for Steps 4 and 5.
+
+The commands run on the sample calibration of 58 photos (2592 x 1800, Kannala-Brandt). To click through the same export, follow the [Studio export guide](../studio-tutorial/06-export-ldc-lut.md).
+
+## Step 1: Generate the LUT while calibrating
 
 Add the optional block to `calib_config.yml`:
 
@@ -42,43 +51,47 @@ wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_41ff25a6f52b_isaac_lut.j
 
 </div>
 
-For a one-off run, use flags instead. This run passes `--lut-texture-size 648 450`, a quarter of
-the 2592x1800 image in each dimension, so the textures are small. The manifest records
-`nominal_resolution` 2592x1800 and `texture_resolution` 648x450.
+For a one-off run, use flags instead. This run passes `--lut-texture-size 648 450`, a quarter of the 2592 x 1800 image in each dimension, so the textures are small. The manifest records `nominal_resolution` 2592 x 1800 and `texture_resolution` 648 x 450.
 
 <div class="termy">
 
 ```console
-$ ds-msp-calibrate ./images --board charuco --rows 6 --cols 6 --square-size 0.1 --model kb --save-dir ./results --isaac-lut --lut-texture-size 648 450 --quiet
-=== charuco / kb: 58 images, 2592x1800 ===
-
-board: charuco   model: kb   images: 58/58 detected
-     n    mean  median     p95     max     rms
-----------------------------------------------
-  1954   0.547   0.264   1.860  21.357   1.287
-
-training-fit verdict: PASS  median 0.264px, p95 1.860px <= 1.00/3.00px
-Physical accuracy: NOT_EVALUATED (requires independent metric validation).
-
-wrote ./results/camchain.yaml
-wrote results/intrinsics.json
-wrote results/lensinfo.dsl (657 B)
-wrote ./results/lens.png
+$ ds-msp-calibrate ./images --board charuco --rows 6 --cols 6 --square-size 0.1 --model kb --save-dir ./results --isaac-lut --lut-texture-size 648 450 --quiet | tail -1
 wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_6068e5b24d4b_isaac_lut.json
 ```
 
 </div>
 
-`--lut-texture-size WIDTH HEIGHT` is for a quick lower-resolution test. For final
-rendering, use a LUT at least as large as the render product; a smaller texture adds
-interpolation error.
+`--lut-texture-size WIDTH HEIGHT` is for a quick lower-resolution test. For final rendering, use a LUT at least as large as the render product; a smaller texture adds interpolation error.
 
-## Generate from an existing artifact
+## Step 2: Generate from an existing result
 
-Kalibr/DS-MSP camchains, MC-Calib `calibrated_cameras_data.yml`, COLMAP `cameras.txt`,
-nerfstudio `transforms.json`, model JSON/YAML, and a previous DS-MSP LUT manifest are accepted.
-Without `--camera`, every camera in the file is exported; `--camera` chooses one and can be
-repeated:
+Kalibr and DS-MSP camchains, MC-Calib `calibrated_cameras_data.yml`, COLMAP `cameras.txt`, nerfstudio `transforms.json`, model JSON or YAML, and a previous DS-MSP LUT manifest are accepted. List the cameras a file holds, then export one:
+
+<div class="termy">
+
+```console
+$ ds-msp lut --path ./res/calibrated_cameras_data.yml --list-cameras
+camera_0: radtan 1824x1376
+camera_1: radtan 1824x1376
+camera_2: radtan 1824x1376
+camera_3: radtan 1824x1376
+camera_4: radtan 1824x1376
+$ ds-msp lut --path ./res/calibrated_cameras_data.yml --camera camera_3 --output-dir ./isaac_lut_cam3
+camera:    radtan 1824x1376 (mccalib:camera_3 from res/calibrated_cameras_data.yml)
+LUT size:  1824x1376
+ray enter: isaac_lut_cam3/radtan_1824x1376_b44274b3d890_ray_enter_direction.exr
+ray exit:  isaac_lut_cam3/radtan_1824x1376_b44274b3d890_ray_exit_position.exr
+manifest:  isaac_lut_cam3/radtan_1824x1376_b44274b3d890_isaac_lut.json
+USD camera:isaac_lut_cam3/radtan_1824x1376_b44274b3d890_camera.usda
+max round-trip error: 4.329e-13 px
+```
+
+</div>
+
+Check the last line: the **max round-trip error** is 4.329e-13 px. The exporter checks `project(unproject(pixel))` on the valid sensor domain and refuses to write a bundle above `1e-5` px.
+
+Without `--camera`, every camera in the file is exported; `--camera` chooses one and can be repeated. For several cameras with `--stem`, each file name gets the camera name appended. A single camchain works the same way:
 
 <div class="termy">
 
@@ -95,45 +108,7 @@ max round-trip error: 6.650e-13 px
 
 </div>
 
-<div class="termy">
-
-```console
-$ ds-msp-lut --path ./Results/calibrated_cameras_data.yml --camera camera_3 --output-dir ./isaac_lut_cam3
-camera:    kb 2592x1800 (mccalib:camera_3 from Results/calibrated_cameras_data.yml)
-LUT size:  2592x1800
-ray enter: isaac_lut_cam3/kb_2592x1800_e55dd1248450_ray_enter_direction.exr
-ray exit:  isaac_lut_cam3/kb_2592x1800_e55dd1248450_ray_exit_position.exr
-manifest:  isaac_lut_cam3/kb_2592x1800_e55dd1248450_isaac_lut.json
-USD camera:isaac_lut_cam3/kb_2592x1800_e55dd1248450_camera.usda
-max round-trip error: 1.201e-12 px
-```
-
-</div>
-
-<div class="termy">
-
-```console
-$ ds-msp lut --path ./Results/calibrated_cameras_data.yml --list-cameras
-camera_0: kb 2592x1800
-camera_1: kb 2592x1800
-$ ds-msp lut --path ./Results/calibrated_cameras_data.yml --list-cameras
-camera_0: kb 2592x1800
-camera_1: kb 2592x1800
-camera_2: kb 2592x1800
-camera_3: kb 2592x1800
-camera_4: radtan 1920x1080
-camera_5: radtan 1920x1080
-camera_6: kb 640x480
-camera_7: kb 640x480
-```
-
-</div>
-
-For several cameras with `--stem`, each file name gets the camera name appended. To write LUTs
-and LDC meshes together, for every camera of a rig result, see
-[Write files for every camera](export_ldc_mesh.md#write-files-for-every-camera).
-
-`ds-msp --lut ...` is an alias for `ds-msp lut ...`.
+To write LUTs and LDC meshes together for every camera of a rig result, see [Write files for every camera](export_ldc_mesh.md#write-files-for-every-camera). `ds-msp --lut ...` is an alias for `ds-msp lut ...`.
 
 Older MC-Calib artifacts may not state their exact camera family. Supply it explicitly:
 
@@ -141,7 +116,7 @@ Older MC-Calib artifacts may not state their exact camera family. Supply it expl
 ds-msp --lut --path ./camera.yml --model ds --camera 0 --resolution 2592 1800
 ```
 
-## Generate directly from parameters
+## Step 3: Generate from typed lens values
 
 List the exact parameter order for every installed model:
 
@@ -159,7 +134,7 @@ Available camera models (ordered --params):
 
 </div>
 
-Named parameters are easiest to audit:
+Named parameters are the easiest to audit:
 
 <div class="termy">
 
@@ -176,61 +151,11 @@ max round-trip error: 7.007e-13 px
 
 </div>
 
-Ordered values are also accepted in the order printed by `--list-models`:
+Ordered values in the order printed by `--list-models` give the same files (the same hash `8c3390055a45`): `--params 999.98 999.17 1271.98 878.03 0.18 0.62`. `--param` is accepted as a singular alias for `--params`.
 
-<div class="termy">
+## Step 4: Load it in Isaac Sim
 
-```console
-$ ds-msp lut --model ds --resolution 2592 1800 --params 999.98 999.17 1271.98 878.03 0.18 0.62 --output-dir ./isaac_lut_ordered
-camera:    ds 2592x1800 (explicit parameters)
-LUT size:  2592x1800
-ray enter: isaac_lut_ordered/ds_2592x1800_8c3390055a45_ray_enter_direction.exr
-ray exit:  isaac_lut_ordered/ds_2592x1800_8c3390055a45_ray_exit_position.exr
-manifest:  isaac_lut_ordered/ds_2592x1800_8c3390055a45_isaac_lut.json
-USD camera:isaac_lut_ordered/ds_2592x1800_8c3390055a45_camera.usda
-max round-trip error: 7.007e-13 px
-```
-
-</div>
-
-`--param` is accepted as a singular alias for `--params`.
-
-The same commands support `radtan`, `kb`, `ucm`, `eucm`, and `ds`.
-
-## What the output contains
-
-Each content-addressed bundle contains:
-
-- `*_ray_enter_direction.exr`: RGB float32, image NDC to RTX camera-local XYZ ray;
-- `*_ray_exit_position.exr`: RGB float32, with RG holding ray-to-image NDC and B unused;
-- `*_isaac_lut.json`: model parameters, dimensions, checksums, validation numbers, and the
-  exact USD attribute names;
-- `*_camera.usda`: a Camera prim with `OmniLensDistortionLutAPI` already authored.
-
-DS-MSP writes the EXRs with its own scanline OpenEXR writer (`ds_msp.isaac_sim.exr`, ZIP
-compressed, verified against the reference OpenEXR library), so no OpenEXR-enabled OpenCV
-build is required.
-
-The calibration principal point is baked into both textures. Therefore the generated USD
-sets `opticalCenter` to half the nominal width/height, as NVIDIA requires, rather than
-applying `cx,cy` a second time.
-
-Two conventions matter for geometric accuracy:
-
-- **Pixel centres.** DS-MSP pixel coordinates are integers at pixel centres, so pixel `i`
-  maps to NDC `(i + 0.5) / width`.
-- **Field of view.** RTX discards every ray outside the camera's `fthetaMaxFov` cone, which
-  defaults to 200°. The exporter writes `fthetaMaxFov` to cover the widest valid ray of the
-  model, so a lens seeing more than 100° off-axis keeps its outer field.
-
-Manifests before format v2 had neither: renders were shifted by about (−0.5, −0.5) px and
-lost the field beyond 100°. They are refused; regenerate them with `--overwrite`. Model
-parameters in an old manifest can still be rebaked (`ds-msp lut --path old_manifest.json`).
-
-## Load it in Isaac Sim
-
-The quickest no-code path is to add/reference the generated `*_camera.usda` in the stage,
-then position that Camera prim.
+The quickest no-code path is to add or reference the generated `*_camera.usda` in the stage, then position that Camera prim.
 
 To assign a manifest to an existing camera from Isaac's Script Editor:
 
@@ -246,33 +171,42 @@ apply_lut_manifest(
 )
 ```
 
-The manifest and EXRs must be on the machine running Isaac Sim. A WebRTC client displays
-the remote application but does not make local client paths visible to the server.
+The manifest and EXRs must be on the machine running Isaac Sim. A WebRTC client displays the remote application but does not make local client paths visible to the server.
 
-## Validate in the target Isaac Sim build
+## Step 5: Validate in your Isaac Sim build
 
-LUT support is an RTX renderer capability, so validate both schema loading and rendered
-distortion in the exact Isaac/Kit build used for an experiment. DS-MSP includes a bounded
-headless validator that loads every manifest in a directory, checks both assets, renders an
-asymmetric scene, and compares each result with a pinhole baseline:
+LUT support is an RTX renderer capability, so validate both schema loading and rendered distortion in the exact Isaac and Kit build used for an experiment. DS-MSP includes a bounded headless validator that loads every manifest in a directory, checks both assets, renders an asymmetric scene, and compares each result with a pinhole baseline:
 
 ```bash
 DS_MSP_ISAAC_LUT_MANIFEST_DIR=/absolute/server/path/to/luts \
-DS_MSP_ISAAC_LUT_OUTPUT_DIR=/tmp/ds_msp_lut_test \
+DS_MSP_ISAAC_LUT_OUTPUT_DIR=./lut_report \
   isaacsim isaacsim.exp.full --no-window \
   --exec tools/verify_isaac_lut_in_kit.py
 ```
 
-Inspect `report.json` and the PNG captures in the output directory. Every model shipped
-with DS-MSP has also passed this validator on Isaac Sim 6.0.1.0 / Kit 110.1.2.
+Inspect `report.json` and the PNG captures in the output directory. Every model shipped with DS-MSP has also passed this validator on Isaac Sim 6.0.1.0 / Kit 110.1.2.
 
-That validator shows that the LUT loads and distorts the image. It does not measure where a
-point lands. For geometric accuracy, render small emissive points along rays unprojected
-from known pixels, and compare their centroids with those pixels. On Isaac Sim 6.0.1 /
-RTX 5090 with format v2, KB, double-sphere, UCM, EUCM and RadTan LUT cameras matched to
-0.05–0.08 px median (0.66 px worst point). Every point rendered out to 120° off-axis. A
-point within about 1° of a model's own validity limit (double sphere: 122°) can be lost,
-because the ray-exit texture interpolates across the edge of the model's domain.
+That validator shows that the LUT loads and distorts the image. It does not measure where a point lands. For geometric accuracy, render small emissive points along rays unprojected from known pixels, and compare their centroids with those pixels. On Isaac Sim 6.0.1 / RTX 5090 with format v2, KB, double-sphere, UCM, EUCM and RadTan LUT cameras matched to 0.05 to 0.08 px median (0.66 px worst point). Every point rendered out to 120 degrees off axis. A point within about 1 degree of a model's own validity limit (double sphere: 122 degrees) can be lost, because the ray-exit texture interpolates across the edge of the model's domain.
+
+## What the output contains
+
+Each content-addressed bundle contains:
+
+- `*_ray_enter_direction.exr`: RGB float32, image NDC to RTX camera-local XYZ ray;
+- `*_ray_exit_position.exr`: RGB float32, with RG holding ray-to-image NDC and B unused;
+- `*_isaac_lut.json`: model parameters, dimensions, checksums, validation numbers, and the exact USD attribute names;
+- `*_camera.usda`: a Camera prim with `OmniLensDistortionLutAPI` already authored.
+
+For the 2592 x 1800 sample at full size, the two EXRs are about 45 MB and 34 MB. DS-MSP writes them with its own scanline OpenEXR writer (`ds_msp.isaac_sim.exr`, ZIP compressed, verified against the reference OpenEXR library), so no OpenEXR-enabled OpenCV build is required.
+
+The calibration principal point is baked into both textures. Therefore the generated USD sets `opticalCenter` to half the nominal width and height, as NVIDIA requires, rather than applying `cx, cy` a second time.
+
+Two conventions matter for geometric accuracy:
+
+- **Pixel centres.** DS-MSP pixel coordinates are integers at pixel centres, so pixel `i` maps to NDC `(i + 0.5) / width`.
+- **Field of view.** RTX discards every ray outside the camera's `fthetaMaxFov` cone, which defaults to 200 degrees. The exporter writes `fthetaMaxFov` to cover the widest valid ray of the model, so a lens seeing more than 100 degrees off axis keeps its outer field.
+
+Manifests before format v2 had neither: renders were shifted by about (-0.5, -0.5) px and lost the field beyond 100 degrees. They are refused; regenerate them with `--overwrite`. Model parameters in an old manifest can still be rebaked (`ds-msp lut --path old_manifest.json`).
 
 ## Python API
 
@@ -283,7 +217,9 @@ bundle = export_lut(camera_model, 2592, 1800, "./isaac_lut")
 print(bundle.manifest)
 ```
 
-Generation checks `project(unproject(pixel))` on the valid sensor domain and refuses to
-write a bundle when the maximum error exceeds `1e-5` pixels. Invalid input pixels use RTX's
-documented `(0, 0, +1)` ray sentinel; non-projectable directions in the exit map are placed
-off-screen rather than incorrectly mapped to pixel `(0, 0)`.
+Generation checks `project(unproject(pixel))` on the valid sensor domain and refuses to write a bundle when the maximum error exceeds `1e-5` pixels. Invalid input pixels use RTX's documented `(0, 0, +1)` ray sentinel; non-projectable directions in the exit map are placed off-screen rather than incorrectly mapped to pixel `(0, 0)`.
+
+## Related
+
+- [Export a TI LDC mesh](export_ldc_mesh.md): the on-chip counterpart, written by the same `ds-msp export` command.
+- [Studio export guide](../studio-tutorial/06-export-ldc-lut.md): the same files from the browser, with a preview.
