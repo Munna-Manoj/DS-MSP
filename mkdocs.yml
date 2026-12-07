@@ -190,6 +190,7 @@ nav:
       - Projection validity & FOV: explain/projection_validity_and_fov.md
   - Reference:
       - reference/index.md
+      - Python recipes and verified numbers: reference/python-recipes.md
       - Core (CameraModel contract): reference/core.md
       - Camera models: reference/models.md
       - Calibration: reference/calib.md
