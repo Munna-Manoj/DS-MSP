@@ -134,3 +134,23 @@ def test_cameras_without_a_pose_are_counted_with_the_cameras_to_fix():
     assert "(4 cameras besides the reference: 2 ok, 0 to check, 2 to fix)" in page
     assert "do not use cameras 3, 4 until fixed" in page
     assert _row(page, 3)[:3] == ["3", "FIX", "-"]
+
+
+def test_what_to_do_keeps_the_whole_reason_and_wraps_long_lines():
+    # A link_uncertain reason carries "; limit ..." inside its parenthesis: it was cut at the
+    # "; " to "(1-sigma" with no limit and no closing bracket. The full text must survive,
+    # wrapped rather than clipped.
+    what = ("camera 1's pose is known to 0.030 deg / 0.0005168 (1-sigma; limit 0.02 deg / "
+            "0.0005)")
+    fix = ("capture about 19 more frames where camera 1 and camera 0/2 both see the board; vary "
+           "the board distance (near and far) in the shared views; tilt the board 20-40 degrees "
+           "about both of its axes")
+    rep = _report(validation=False)
+    rep["decision"].update(decision="PROCEED_WITH_CAUTION", cameras={"0": "ok", "1": "caution",
+                                                                     "2": "ok"})
+    rep["decision"]["reasons"] = [{"level": "caution", "cams": [1], "what": what, "fix": fix}]
+    page = render_evaluation(rep, _ACCEPTANCE, "m")
+    todo = page.split("\nWhat to do\n")[1].split("\n\n")[0].splitlines()
+    assert all(len(line) <= 100 for line in todo)
+    joined = " ".join(line.strip() for line in todo)
+    assert f"1. [check] {what} -> {fix}" == joined

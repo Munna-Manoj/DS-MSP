@@ -16,6 +16,7 @@ It is rendered only from the data the run already saves (``calibration_report.js
 import json
 import math
 import os
+import textwrap
 from typing import Dict, List, Optional, Tuple
 
 EVALUATION_NAME = "evaluation.txt"
@@ -41,8 +42,18 @@ def _turn_deg(T: List[List[float]]) -> float:
     return math.degrees(math.acos(max(-1.0, min(1.0, (tr - 1.0) / 2.0))))
 
 
+# Width of the "What to do" lines. Long reasons and fixes are wrapped, never cut.
+_WIDTH = 96
+
+
 def _first_sentence(text: str) -> str:
-    return text.split(". Worst")[0].split("; ")[0].rstrip(".")
+    """The reason without its trailing "Worst: ..." sentence (the full text is in the report)."""
+    return text.split(". Worst")[0].rstrip(".")
+
+
+def _wrapped(text: str, first: str, rest: str) -> List[str]:
+    return textwrap.wrap(text, _WIDTH, initial_indent=first, subsequent_indent=rest,
+                         break_long_words=False, break_on_hyphens=False) or [first.rstrip()]
 
 
 def _num(v, fmt: str, missing: str = "-") -> str:
@@ -189,9 +200,10 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
     if not reasons:
         out.append("  nothing: the calibration can be used as it is")
     for i, r in enumerate(reasons[:5], 1):
-        out.append(f"  {i}. [{_LEVEL.get(r['level'], r['level'])}] {_first_sentence(r.get('what', ''))}")
+        out += _wrapped(f"[{_LEVEL.get(r['level'], r['level'])}] {_first_sentence(r.get('what', ''))}",
+                        f"  {i}. ", "     ")
         if r.get("fix"):
-            out.append(f"     -> {r['fix']}")
+            out += _wrapped(r["fix"], "     -> ", "        ")
     if len(reasons) > 5:
         out.append(f"  ... and {len(reasons) - 5} more in calibration_report.txt")
     out.append("")
