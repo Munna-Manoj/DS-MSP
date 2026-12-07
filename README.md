@@ -10,10 +10,10 @@ Calibrate a fisheye camera, stereo pair or multi-camera rig, find out whether th
 
 - **A verdict, not just an error.** Every rig calibration ends in PROCEED, PROCEED WITH CAUTION or DO NOT USE, and names the cameras, frames and image regions to fix.
 - **Error bars on the rig.** Every camera pair gets a 1σ rotation (°) and position (mm). On 8 real datasets, 97% of split-half differences fell within 2σ (95% expected); random error only.
-- **Change the lens model later, without the images.** A file of at most 1 KB, or a picture that survives screenshots, resizing and JPEG, converts to another model within 1% of recalibrating (174 of 174 runs on 4 real fisheyes, worst +0.52%).
-- **From calibration to hardware, error measured.** TI Jacinto LDC meshes: median 0.051 px over 184 cameras. Isaac Sim lens LUTs: 0.05–0.08 px median out to 120°.
+- **Change the lens model later, without the images.** A file of at most 1 KB, or a picture with QR codes (`--qr`) that survives screenshots, resizing and JPEG, converts to another model within 1% of recalibrating (all 174 fair runs on 4 real fisheyes, worst +0.52%).
+- **From calibration to hardware, error measured.** TI Jacinto LDC meshes: median 0.051 px, worst 3.10 px, over 184 cameras (150 of them rendered). Isaac Sim lens LUTs: 0.05–0.08 px median out to 120°.
 
-![DS-MSP Studio: a rig in 3D with its measured position and angle uncertainty](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/docs/assets/studio/guide/rig/12-rig-3d.webp)
+![DS-MSP Studio: a rig in 3D with its measured position and angle uncertainty](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/docs/assets/studio/rig-3d-hero.webp)
 
 ```bash
 pip install ds-msp                 # core library
@@ -22,7 +22,7 @@ pip install "ds-msp[ui]"           # + DS-MSP Studio
 ds-msp studio                      # local browser app: guided capture, calibrate, verdict, export, convert
 ```
 
-Five lens models (`kb`, `ds`, `eucm`, `ucm`, `radtan`) sit behind one API, one per camera if you like. Step-by-step: [Studio guides](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/studio-tutorial/index.md).
+Five lens models (`kb`, `ds`, `eucm`, `ucm`, `radtan`) sit behind one API, one per camera in a rig. Step-by-step: [Studio guides](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/studio-tutorial/index.md).
 
 ---
 
