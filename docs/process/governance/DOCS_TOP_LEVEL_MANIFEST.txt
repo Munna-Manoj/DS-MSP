@@ -23,6 +23,7 @@ RIG_OUTLIER_BENCHMARK.md
 ROADMAP.md
 WRITING_GUIDE.md
 index.md
+llms.txt
 
 # --- directories (own governance: mkdocs build, docs_src coverage, or -- for research/ --
 #     .gitignore) ---

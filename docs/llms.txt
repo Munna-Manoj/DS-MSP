@@ -1,0 +1,75 @@
+# DS-MSP
+
+> DS-MSP is a Python library and set of command-line tools for calibrating and using fisheye and wide-angle cameras. It provides five camera models (Kannala-Brandt, Double Sphere, EUCM, UCM and radial-tangential), single-camera, stereo and multi-camera rig calibration from ChArUco, checkerboard or AprilGrid photos, a pass or fail verdict with reasons (PROCEED, PROCEED WITH CAUTION, DO NOT USE), conversion of a lens between models, and export of TI LDC meshes and Isaac Sim lens LUTs. Install with `pip install ds-msp`; extras are `ds-msp[calib]` (AprilGrid) and `ds-msp[ui]` (the Studio browser interface). Commands: `ds-msp`, `ds-msp-calibrate-rig`, `ds-msp-calibrate`, `ds-msp-ldc`, `ds-msp-lut`. Step-by-step task files for coding assistants are in the `skills/` folder of the repository, indexed by `AGENTS.md`.
+
+## Agent skills
+
+- [AGENTS.md](https://github.com/Munna-Manoj/DS-MSP/blob/main/AGENTS.md): Task index with one line per task, and a pointer to the contributor rules.
+- [Skills folder](https://github.com/Munna-Manoj/DS-MSP/tree/main/skills): One SKILL.md per task: install, calibrate a camera, stereo pair, rig, read results, convert a lens, export LDC, export Isaac Sim LUT, Python API, troubleshoot.
+
+## Start here
+
+- [Home](https://munna-manoj.github.io/DS-MSP/): What DS-MSP does and how to install it.
+- [Studio and command-line guides](https://munna-manoj.github.io/DS-MSP/studio-tutorial/): One page per task, with the Studio steps and the same task as a terminal command.
+- [Calibrate one camera](https://munna-manoj.github.io/DS-MSP/studio-tutorial/02-one-camera/): A folder of board photos to lens values.
+- [Calibrate a stereo pair](https://munna-manoj.github.io/DS-MSP/studio-tutorial/03-stereo/): Two cameras, their lenses and the pose between them.
+- [Calibrate a camera rig](https://munna-manoj.github.io/DS-MSP/studio-tutorial/04-rig/): Five cameras and the pose of each.
+
+## Rig calibration tutorial
+
+- [Tutorial index](https://munna-manoj.github.io/DS-MSP/rig/tutorial/): The eight-page path from install to export.
+- [Install and data](https://munna-manoj.github.io/DS-MSP/rig/tutorial/01-install-and-data/): Folder layout and the config file.
+- [Full rig](https://munna-manoj.github.io/DS-MSP/rig/tutorial/04-full-rig/): Calibrate all cameras and read their poses.
+- [Read the report](https://munna-manoj.github.io/DS-MSP/rig/tutorial/05-read-report/): What each line of the report means.
+- [Weak links](https://munna-manoj.github.io/DS-MSP/rig/tutorial/06-weak-links/): Strengthen a pose that is known only loosely.
+- [Validate](https://munna-manoj.github.io/DS-MSP/rig/tutorial/07-validate/): Check the poses against a second capture.
+- [Export](https://munna-manoj.github.io/DS-MSP/rig/tutorial/08-export/): Load a camera in Python, write LDC meshes and LUTs.
+
+## Rig reference
+
+- [Command line](https://munna-manoj.github.io/DS-MSP/rig/reference/cli/): Every flag of `ds-msp-calibrate-rig` and its exit codes.
+- [Config keys](https://munna-manoj.github.io/DS-MSP/rig/reference/config-keys/): Every key of the calibration config file.
+- [Output files](https://munna-manoj.github.io/DS-MSP/rig/reference/output-files/): Every file a run writes and the JSON keys inside.
+- [Decision](https://munna-manoj.github.io/DS-MSP/rig/reference/decision/): The verdict rule and every reason code with its fix.
+- [Pose convention](https://munna-manoj.github.io/DS-MSP/rig/reference/pose-convention/): Which way each pose matrix maps.
+- [Gates and profiles](https://munna-manoj.github.io/DS-MSP/rig/reference/gates-profiles/): Which checks warn, refuse or stay off.
+
+## Lens conversion and export
+
+- [Lens picture](https://munna-manoj.github.io/DS-MSP/studio-tutorial/07-lens-picture/): Write lens.png, plain or with QR codes.
+- [Convert a lens](https://munna-manoj.github.io/DS-MSP/studio-tutorial/08-convert/): From a .dsl file or picture to another model, no photos needed.
+- [Export LDC and LUT](https://munna-manoj.github.io/DS-MSP/studio-tutorial/06-export-ldc-lut/): TI LDC mesh and Isaac Sim LUT.
+- [Convert between models](https://munna-manoj.github.io/DS-MSP/how-to/convert_between_models/): The Python route.
+- [Convert from a lensinfo](https://munna-manoj.github.io/DS-MSP/how-to/convert_with_lensinfo/): The lensinfo route in Python.
+- [Export an LDC mesh](https://munna-manoj.github.io/DS-MSP/how-to/export_ldc_mesh/): Mesh options and checks.
+- [Export an Isaac Sim camera LUT](https://munna-manoj.github.io/DS-MSP/how-to/export_isaac_sim_lut/): LUT options and checks.
+
+## Python how-to
+
+- [Calibrate any model](https://munna-manoj.github.io/DS-MSP/how-to/calibrate_any_model/): Calibrate kb, ds, eucm, ucm or radtan from your own correspondences.
+- [Read and write Kalibr YAML](https://munna-manoj.github.io/DS-MSP/how-to/read_write_kalibr/): Move a camera in and out of Kalibr.
+- [Solve PnP on a fisheye](https://munna-manoj.github.io/DS-MSP/how-to/solve_pnp_on_fisheye/): Pose from points on a wide-angle lens.
+- [Undistort images](https://munna-manoj.github.io/DS-MSP/how-to/undistort_images/): Remove lens distortion from images.
+
+## Concepts
+
+- [Choosing a camera model](https://munna-manoj.github.io/DS-MSP/explain/choosing_a_camera_model/): Which of the five models to use.
+- [Are two models the same camera?](https://munna-manoj.github.io/DS-MSP/explain/are_two_models_the_same_camera/): What a conversion preserves.
+- [Projection validity and field of view](https://munna-manoj.github.io/DS-MSP/explain/projection_validity_and_fov/): Where a model projects correctly.
+- [Fisheye and camera models](https://munna-manoj.github.io/DS-MSP/learn/01_fisheye_and_camera_models/): First chapter of the guided course.
+- [The Double Sphere model](https://munna-manoj.github.io/DS-MSP/learn/02_double_sphere_model/): Derivation and use.
+
+## API reference
+
+- [Reference index](https://munna-manoj.github.io/DS-MSP/reference/): Public Python surface.
+- [Camera models](https://munna-manoj.github.io/DS-MSP/reference/models/): The five model classes.
+- [Core contract](https://munna-manoj.github.io/DS-MSP/reference/core/): The CameraModel interface.
+- [Rig calibration](https://munna-manoj.github.io/DS-MSP/reference/rig/): Rig API.
+- [Model conversion](https://munna-manoj.github.io/DS-MSP/reference/adapt/): Conversion API.
+- [I/O](https://munna-manoj.github.io/DS-MSP/reference/io/): Kalibr, MC-Calib, COLMAP and nerfstudio readers and writers.
+
+## Optional
+
+- [Compatibility](https://munna-manoj.github.io/DS-MSP/COMPATIBILITY/): Tested dependency versions and known per-version caveats.
+- [Roadmap](https://munna-manoj.github.io/DS-MSP/ROADMAP/): Planned work.
+- [Source repository](https://github.com/Munna-Manoj/DS-MSP): Code, issues and releases.
