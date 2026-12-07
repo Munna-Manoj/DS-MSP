@@ -1,0 +1,79 @@
+---
+name: ds-msp-stereo-pair
+description: Calibrate a stereo pair (two cameras) with ds-msp-calibrate-rig or Studio to get both lenses and where camera 1 sits from camera 0. Use when the user has two synchronized cameras and photos of one board.
+---
+
+# Calibrate a stereo pair
+
+## Inputs from the user
+
+- A parent folder with `Cam_001` and `Cam_002`. Photos taken at the same moment have the same
+  file name in both folders. At least 10 frames where both cameras see the board.
+- Board squares across and down, and the length of one square with its unit.
+- A camera model per camera (`radtan` for ordinary lenses, `kb`, `ds`, `eucm`, `ucm` for fisheye).
+- `ds-msp` from `main` (see `skills/ds-msp-install/SKILL.md`, section on the verdict).
+
+## Steps
+
+Write `stereo.yml` (sample: 99 photos per camera of a 5 x 5 ChArUco board, 0.192 m squares):
+
+```yaml
+%YAML:1.0
+number_x_square: 5
+number_y_square: 5
+length_square: 0.04
+length_marker: 0.03
+number_board: 1
+square_size: 0.192
+length_unit: "m"
+number_camera: 2
+camera_models: ["radtan"]
+root_path: "stereo_data"
+save_path: "out_stereo"
+```
+
+`length_square` and `length_marker` are the sizes in the board's own generation units. `camera_models`
+with one entry applies to all cameras; give two entries for different models.
+
+```console
+$ ds-msp-calibrate-rig --config stereo.yml --quiet
+```
+
+Real output, trimmed:
+
+```console
+=== stereo.yml: 2 cameras, 1 board, 2 calibrated ===
+RESULT: PROCEED   (1 camera besides the reference: 1 ok, 0 to check, 0 to fix)
+cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
+  0  ref              0       0       0       0    0.0 |               | 0.04
+  1  ok             700      -0      -0     700    0.0 |    0.2  0.011 | 0.04
+  fit to the images:  median 0.04 px, 95% 0.10 px over all cameras
+  precision (1-sigma): position 0.2-0.2 mm, rotation 0.011-0.011 deg (loosest: camera 1)
+What to do
+  nothing: the calibration can be used as it is
+```
+
+The run took about 5 seconds. Camera 1 is 700 mm from camera 0 and turned 0.0 degrees. Camera 0
+is the reference: every pose is relative to it. Pose convention: `docs/rig/reference/pose-convention.md`.
+
+## Studio
+
+`ds-msp studio --root . --port 8899 --token demo --no-browser`, then New calibration, My photos,
+Choose the photo folder (Studio says "Found 2 cameras and 198 photos"), Find the board in my photos,
+Measure my lenses, Start calibration. Guide: `docs/studio-tutorial/03-stereo.md`.
+
+## Check success
+
+- `RESULT: PROCEED`, exit code 0, and the baseline matches the physical distance within the
+  `+-pos` precision. A baseline that is off by centimetres means a wrong `square_size`.
+- `ds-msp-calibrate-rig --evaluate out_stereo` prints the same one-page evaluation again.
+- A stereo pair has one link only. To check it against a second capture, use
+  `validate_config` as in `skills/ds-msp-rig/SKILL.md`.
+
+## Common errors
+
+- `camera N found the board in none of its images`: `number_camera` is larger than the folders,
+  or that camera's photos do not show the board. Result is DO NOT USE.
+- Few shared frames: the pose is weak (`link_uncertain`, `camera_not_linked`). Capture more
+  frames where both cameras see the board, tilted 20 to 40 degrees.
+- Other verdict reasons: `skills/ds-msp-troubleshoot/SKILL.md`.
