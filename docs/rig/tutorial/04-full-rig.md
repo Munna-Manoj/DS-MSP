@@ -1,6 +1,10 @@
 # 4. Full rig
 
-This page calibrates all five cameras together and reads their poses.
+Calibrate all five cameras together and read their poses. The browser version is the [Studio rig guide](../../studio-tutorial/04-rig.md).
+
+![The five calibrated cameras seen from above, with their optical axes](../../assets/guide/rig-top-view.webp){ .shot }
+
+The figure is drawn from the poses this page produces: cameras 1 and 2 on one side of camera 0, cameras 3 and 4 on the other.
 
 You need the folder and config from [page 1](01-install-and-data.md).
 

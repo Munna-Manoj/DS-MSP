@@ -1,6 +1,10 @@
 # 8. Export
 
-This page loads a camera in Python and writes meshes and look-up tables for hardware and simulators.
+Load a camera in Python and write meshes and look-up tables for hardware and simulators.
+
+![The export preview in Studio: the corrected image from a TI LDC mesh](../../assets/studio/guide/export/08-preview-ldc.webp){ .shot }
+
+The browser version is the [Studio export guide](../../studio-tutorial/06-export-ldc-lut.md).
 
 You need the `out/` folder from [page 4](04-full-rig.md).
 

@@ -2,8 +2,40 @@
 
 Everything a run writes into its results folder: `save_path` in a config run, `--save-dir`
 (default `<scenario>/Results_dsmsp`) in a scenario run. `<prefix>` is `cam_prefix`
-(default `Cam_`). Listing verified by running a 3-camera synthetic calibration and listing the
-folder; rows marked *config* come from the code path named in the Source column.
+(default `Cam_`).
+
+This is the folder after the 5-camera run of the [tutorial](../tutorial/04-full-rig.md):
+
+<div class="termy">
+
+```console
+$ ds-msp-calibrate-rig --config calib_param.yml --quiet > rig.log
+$ ls out
+calibrated_cameras_data.yml
+calibrated_objects_data.yml
+calibrated_objects_pose_data.yml
+calibration_acceptance.json
+calibration_manifest.json
+calibration_report.json
+calibration_report.txt
+detected_keypoints_data.yml
+diagnostics
+evaluation.txt
+intrinsics
+lensinfo
+report.html
+reprojection_error_data.yml
+```
+
+</div>
+
+Start with three files:
+
+- `calibration_report.txt`, the decision and the tables ([read it](../tutorial/05-read-report.md)).
+- `calibrated_cameras_data.yml`, the lenses and the poses ([load a camera](../tutorial/08-export.md)).
+- `report.html`, the same result as an interactive page that opens in any browser.
+
+The table below was checked against this run. Rows marked *config* come from the code path named in the Source column.
 
 ## Accepted run
 

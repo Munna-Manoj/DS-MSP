@@ -1,6 +1,10 @@
 # 6. Weak links
 
-This page finds the camera pair that holds the rig together least well and shows what to capture to fix it.
+Find the camera pair that holds the rig together least well and see what to capture to fix it.
+
+![The link graph before and after thinning the shared frames of cameras 3 and 4](../../assets/guide/rig-links.webp){ .shot }
+
+The left graph is the full capture. The right graph is the capture of Step 2 below, with 3 shared frames between cameras 3 and 4. Studio draws the same links under [Camera links](../../studio-tutorial/04-rig.md).
 
 You need `rig_data/` and `calib_param.yml` from [page 1](01-install-and-data.md) and the `out/` folder from [page 4](04-full-rig.md).
 
@@ -73,7 +77,7 @@ Copy `rig_data/` again to `rig_cut/` and delete 15 images of `rig_cut/Cam_005`: 
 <div class="termy">
 
 ```console
-$ ds-msp-calibrate-rig --config calib_param.yml --set root_path=rig_cut --set save_path=out_cut --quiet > cut.log
+$ ds-msp-calibrate-rig --config calib_param.yml --set root_path=rig_cut --set save_path=out_cut --quiet > cut.log 2>&1
 $ echo $?
 3
 $ sed -n 4,9p out_cut/calibration_report.txt

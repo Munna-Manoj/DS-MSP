@@ -1,6 +1,10 @@
 # 1. Install and data
 
-This page installs the tool, sets up a folder of board images and writes the config file.
+Install the tool, set up a folder of board images and write the config file.
+
+![Four of the sample photos: the board seen by cameras 1 and 2 in one frame, and by cameras 3 and 4 in another](../../assets/guide/rig-photos.webp){ .shot }
+
+The photos are `Cam_002` and `Cam_003` of frame 00098, and `Cam_004` and `Cam_005` of frame 00099. Each frame shows the board to two neighbouring cameras at most. That is why a rig of five links by chains of frames. The Studio guide does the same setup with a [folder picker](../../studio-tutorial/04-rig.md).
 
 ## Step 1: install
 
