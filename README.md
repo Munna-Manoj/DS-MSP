@@ -1,6 +1,6 @@
 # DS-MSP
 
-**Double Sphere & Multi-model Spherical-camera Platform** — one interface to calibrate, convert, and reason about every wide-FOV camera model, from a single lens to a full rig.
+Calibrate a fisheye camera, stereo pair or multi-camera rig, find out whether the result is safe to use, and take it to hardware.
 
 [![PyPI](https://img.shields.io/pypi/v/ds-msp)](https://pypi.org/project/ds-msp/)
 [![CI](https://github.com/Munna-Manoj/DS-MSP/actions/workflows/ci.yml/badge.svg)](https://github.com/Munna-Manoj/DS-MSP/actions/workflows/ci.yml)
@@ -8,23 +8,21 @@
 [![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Munna-Manoj/DS-MSP/blob/main/LICENSE)
 [![Live demo](https://img.shields.io/badge/%E2%96%B6%20live%20demo-interactive%20studio-6e8bff)](https://munna-manoj.github.io/DS-MSP/studio/)
 
-A clean, tested, OpenCV-compatible Python platform for wide-FOV (fisheye / omnidirectional) cameras.
+- **A verdict, not just an error.** Every rig calibration ends in PROCEED, PROCEED WITH CAUTION or DO NOT USE, and names the cameras, frames and image regions to fix.
+- **Error bars on the rig.** Every camera pair gets a 1σ rotation (°) and position (mm). On 8 real datasets, 97% of split-half differences fell within 2σ (95% expected); random error only.
+- **Change the lens model later, without the images.** A file of at most 1 KB, or a picture that survives screenshots, resizing and JPEG, converts to another model within 1% of recalibrating (174 of 174 runs on 4 real fisheyes, worst +0.52%).
+- **From calibration to hardware, error measured.** TI Jacinto LDC meshes: median 0.051 px over 184 cameras. Isaac Sim lens LUTs: 0.05–0.08 px median out to 120°.
 
-One interface covers calibration, model conversion, 3D geometry, multi-camera rigs, and hardware export — so you can swap camera models in a single line and convert between them without re-shooting images.
-
-![Double Sphere image formation — 3D points traced through two spheres onto the z=1 plane and the physical sensor](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/double_sphere_pipeline.gif)
-
-> *The namesake **Double Sphere** model in motion: each 3D point is traced through two spheres and projected to the fisheye image. Cross-checked against the library itself (`std = 2e-16`).* **[Drive it live →](https://munna-manoj.github.io/DS-MSP/studio/)**
-
----
-
-## Install
+![DS-MSP Studio: a rig in 3D with its measured position and angle uncertainty](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/docs/assets/studio/guide/rig/12-rig-3d.webp)
 
 ```bash
 pip install ds-msp                 # core library
 pip install "ds-msp[calib]"        # + AprilGrid detector
-pip install "ds-msp[ui]"           # + DS-MSP Studio: set up, run and read rig calibrations in a browser
+pip install "ds-msp[ui]"           # + DS-MSP Studio
+ds-msp studio                      # local browser app: guided capture, calibrate, verdict, export, convert
 ```
+
+Five lens models (`kb`, `ds`, `eucm`, `ucm`, `radtan`) sit behind one API, one per camera if you like. Step-by-step: [Studio guides](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/studio-tutorial/index.md).
 
 ---
 
@@ -39,6 +37,7 @@ pip install "ds-msp[ui]"           # + DS-MSP Studio: set up, run and read rig c
 | Convert one model to another (no images, no data) | [→ Convert between models](#convert-between-models-no-images-no-data) |
 | Calibrate a multi-camera rig (any FOV) for extrinsics | [→ Multi-camera rig](#multi-camera-rig-extrinsics-any-fov) |
 | See whether a rig calibration is usable, and what to fix | [→ DS-MSP Studio](#ds-msp-studio) |
+| Set up, run and read a calibration in the browser (Studio guides) | [→ Studio guides](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/studio-tutorial/index.md) |
 | Run stereo depth on raw fisheye | [→ Stereo depth](#stereo-depth) |
 | Export to TI hardware | [→ Hardware LDC export](#hardware-ldc-export) |
 | Reproduce a camera in Isaac Sim | [→ Isaac Sim camera LUT](#isaac-sim-camera-lut) |
@@ -214,7 +213,7 @@ A drop-in for **MC-Calib**: same `calib_param.yml` config schema, same output fi
 
 It calibrates the **extrinsics** (where each camera sits relative to the others) plus per-camera intrinsics from a folder of ChArUco images.
 
-It adds one extension over MC-Calib: a **different camera model per camera**, so one bench can mix `kb` fisheye and `radtan` pinhole cameras. Every shipped model determines the rig extrinsics. DS+ and OCam were removed because their extra terms reproduce a camera rotation ([Removed models](#removed-models-ds-and-ocam)).
+Any of 5 camera models per camera (MC-Calib: 2), so one bench can mix `kb` fisheye and `radtan` pinhole cameras. Every shipped model determines the rig extrinsics. DS+ and OCam were removed because their extra terms reproduce a camera rotation ([Removed models](#removed-models-ds-and-ocam)).
 
 ```bash
 pip install ds-msp
