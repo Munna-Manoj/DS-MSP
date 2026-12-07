@@ -1,18 +1,117 @@
-# DS-MSP[rig] — config-driven evaluation on MC-Calib Blender datasets
+# Rig evaluation on MC-Calib's Blender scenarios
 
-Every row below is produced by writing a real MC-Calib-compatible `calib_param.yml` (under
-`Blender_Images/configs/`) and running it through `ds-msp-calibrate-rig --config <file>` — no
-in-process shortcuts.
+Run a rig calibration on a synthetic scene with known ground truth and read its error against that truth.
+
+![The five calibrated cameras of Scenario_2 seen from above](assets/guide/rig-top-view.webp){ .shot }
+
+You need:
+
+- `pip install ds-msp`.
+- [MC-Calib](https://github.com/rameau-fr/MC-Calib)'s Blender ground-truth dataset (about 1 GB). It is not bundled with this repo, so reproducing these numbers needs it fetched separately.
+
+Step 1 runs Scenario_2 (5 cameras, one 5 x 5 ChArUco board). The [rig tutorial](rig/tutorial/index.md) uses the same scene with intrinsics free. To click through a rig in the browser, see the [Studio rig guide](studio-tutorial/04-rig.md). For the counterpart that drives the same scenarios in-process instead of through configs, see [Rig evaluation table](RIG_EVALUATION_TABLE.md).
+
+## Step 1: Hold the given intrinsics and solve the extrinsics
+
+The `given` mode holds MC-Calib's own intrinsics fixed (`cam_params_path`, `fix_intrinsic`) and solves the extrinsics only. Take the config of the [tutorial](rig/tutorial/01-install-and-data.md) and add two keys:
+
+```yaml
+%YAML:1.0
+number_x_square: 5
+number_y_square: 5
+length_square: 0.04
+length_marker: 0.03
+number_board: 1
+square_size: 0.192
+length_unit: "m"
+number_camera: 5
+camera_models: ["radtan"]
+root_path: "rig_data"
+cam_params_path: "Blender_Images/Scenario_2/Results/calibrated_cameras_data.yml"
+fix_intrinsic: 1
+save_path: "out_given"
+```
+
+<div class="termy">
+
+```console
+$ ds-msp-calibrate-rig --config given.yml --quiet
+=== given.yml: 5 cameras, 1 board, 5 calibrated ===
+per-camera model: {3: 'radtan', 4: 'radtan', 1: 'radtan', 2: 'radtan', 0: 'radtan'}
+
+DS-MSP rig evaluation  --  rig
+
+RESULT: PROCEED   (4 cameras besides the reference: 4 ok, 0 to check, 0 to fix)
+
+Where each camera is, relative to camera 0 (lengths in mm, angles in deg)
+cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
+  0  ref              0       0       0       0    0.0 |               | 0.05
+  1  ok             992      -0    -162    1005   15.0 |    0.1  0.001 | 0.04
+  2  ok            1908       0    -496    1971   30.0 |    0.1  0.002 | 0.04
+  3  ok            -992      -0    -162    1005   15.0 |    0.2  0.003 | 0.04
+  4  ok           -1934      -0    -510    2000   30.0 |    0.2  0.003 | 0.04
+  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
+
+Accuracy
+  fit to the images:  median 0.04 px, 95% 0.11 px over all cameras
+  precision (1-sigma): position 0.1-0.2 mm, rotation 0.001-0.003 deg (loosest: camera 4)
+  repeatability: not checked (name a second capture in validate_config)
+  against independent truth: not supplied
+
+What to do
+  nothing: the calibration can be used as it is
+
+Full details: calibration_report.txt
+```
+
+</div>
+
+The decision is PROCEED and the median fit is **0.04 px**. The precision is tighter than the tutorial's run (0.1 to 0.2 mm, against 0.5 to 1.1 mm) because the lenses are held fixed. The report says so in a note: with fixed intrinsics the pose 1-sigma values assume those lenses are exact.
+
+## Step 2: Compare the baselines with the ground truth
+
+The dataset's `GroundTruth.yml` stores a world-to-camera pose `P_i` per camera. Take the camera centre `C = -R^T t` of each, and compare the baseline lengths to camera 0 with the report's.
+
+```python
+import json
+import cv2
+import numpy as np
+
+gt = cv2.FileStorage("Blender_Images/Scenario_2/GroundTruth.yml", cv2.FILE_STORAGE_READ)
+P = [gt.getNode(f"P_{i}").mat() for i in range(1, 6)]
+C = [-(p[:3, :3].T @ p[:3, 3]) for p in P]
+report = json.load(open("out_given/calibration_report.json"))
+for e in report["extrinsics"]:
+    cam = e["cam_id"]
+    if cam == 0:
+        continue
+    base = np.linalg.norm(np.array(e["T_ref_c"])[:3, 3])
+    truth = np.linalg.norm(C[cam] - C[0])
+    print(cam, round(base, 5), round(truth, 5), f"base%GT {abs(base - truth) / truth * 100:.4f}")
+```
+
+<div class="termy">
+
+```console
+$ python baselines.py
+1 1.005 1.00499 base%GT 0.0013
+2 1.97122 1.9712 base%GT 0.0010
+3 1.00472 1.00499 base%GT 0.0265
+4 1.99976 2.00013 base%GT 0.0183
+```
+
+</div>
+
+The worst baseline-length error is **0.027%**. The summary table below lists 0.029% for the Scenario_2 `given` row. The per-camera RMS of this run is 0.053 to 0.063 px, against 0.054 to 0.090 px in the table: this run detects the corners on the images, and the table used pre-detected keypoints (`keypoints_path`).
+
+Baseline length does not test rotation or translation direction. The full-pose results below do.
+
+## What was measured, and what is historical
 
 DS⁺ was removed from DS-MSP in [ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md), so every `dsplus` and `dsplus_seeded` row on this page is a historical record and cannot be reproduced: `model_class("dsplus")` now raises `KeyError`, and a config naming `dsplus` fails with that message. Only the `given` rows (RadTan, intrinsics fixed) still correspond to a runnable configuration.
 
 A full-pose rerun of Scenario 1 found DS⁺ from scratch metres off over the ROI, while Double
 Sphere and KB from scratch were within 2 mm p95.
-
-`Blender_Images` is [MC-Calib](https://github.com/rameau-fr/MC-Calib)'s Blender ground-truth
-dataset (about 1 GB) and isn't bundled with this repo, so reproducing these numbers needs it
-fetched separately. For the counterpart that drives the same scenarios in-process instead of
-through configs, see [Rig evaluation table](RIG_EVALUATION_TABLE.md).
 
 Each scenario runs in three modes:
 
@@ -39,35 +138,6 @@ These historical tables predate the full-pose evaluator. Two legacy diagnostics 
   not test rotation or translation direction and is not full extrinsic accuracy.
 - **`foc%GT`** — <abbr title="The model-independent focal: the slope dr/dθ at the optical axis, so different camera models stay comparable in the same column.">paraxial-focal</abbr>
   error vs ground-truth intrinsics (model-independent).
-
-### Example: one config, one command
-
-Every scenario has a real config checked into `Blender_Images/configs/`. Running the
-Scenario_1 `given` config directly reproduces that row of the summary table below:
-
-<div class="termy">
-
-```console
-$ ds-msp-calibrate-rig --config Blender_Images/configs/Scenario_1.given.yml --quiet
-=== Scenario_1.given.yml: 2 cameras, 3 board(s), 2 calibrated ===
-per-camera model: {0: 'radtan', 1: 'radtan'}
-worst baseline error vs GroundTruth : 0.012%
-
- cam  model              n    mean  median     p95     max     rms  inlier%
----------------------------------------------------------------------------
-   0  radtan          3228   0.060   0.046   0.146   0.516   0.085  100.00%
-   1  radtan          3061   0.064   0.050   0.153   0.459   0.085  100.00%
----------------------------------------------------------------------------
- all                  6289   0.062   0.048   0.149   0.516   0.085  100.00%
-
-training-fit verdict: PASS  median 0.048px, p95 0.149px <= 1.00/3.00px
-
-wrote MC-Calib-format output to: Blender_Images/Scenario_1/Results_dsmsp_given
-```
-
-</div>
-
-That matches the Scenario_1 `given` row below: 0.085 px per-camera <abbr title="Root Mean Square">RMS</abbr>, 0.012% worst baseline error vs ground truth.
 
 ### Full-pose Stage-1 rerun (Scenario 1)
 
@@ -97,7 +167,14 @@ These are complete full-pose/task-space results for Scenario 1. The older five-s
 below remain explicitly legacy baseline-length evidence until each row is regenerated through the
 versioned evaluator.
 
-## Summary (one row per scenario × mode)
+## Legacy tables
+
+<details>
+<summary>Summary, per-camera detail, reference parity and the focal-error note</summary>
+
+These tables come from earlier runs of the scenarios, before the full-pose evaluator. Only the Scenario_2 `given` row was re-run above.
+
+### Summary (one row per scenario × mode)
 
 The `dsplus` and `dsplus_seeded` rows are historical measurements from the removed DS+ model.
 
@@ -119,7 +196,7 @@ The `dsplus` and `dsplus_seeded` rows are historical measurements from the remov
 | Scenario_5 | 4 | dsplus | dsplus | false | 0.706 | 0.414 | 0.005 | 0.614 | 0.589 |
 | Scenario_5 | 4 | dsplus_seeded | dsplus | false | 0.706 | 0.413 | 0.004 | 0.595 | 0.592 |
 
-## Per-camera detail
+### Per-camera detail
 
 The `dsplus` and `dsplus_seeded` rows are historical, as above.
 
@@ -183,7 +260,7 @@ The `dsplus` and `dsplus_seeded` rows are historical, as above.
 | Scenario_5 | dsplus_seeded | 2 | dsplus | 0.094 | 0.004 | 0.590 |
 | Scenario_5 | dsplus_seeded | 3 | dsplus | 0.150 | 0.002 | 0.587 |
 
-## Reference parity — DS-MSP[dsplus] vs MC-Calib's own published reprojection (historical)
+### Reference parity — DS-MSP[dsplus] vs MC-Calib's own published reprojection (historical)
 
 These rows were measured with the removed DS+ model. Same 2D corners for both. `MC rms`/`MC med` come from each scenario's shipped
 `Results/reprojection_error_data.yml`.
@@ -213,7 +290,7 @@ outlier corners (low median, high RMS) present in the shared detections.
 | Scenario_5 | 2 | 0.094 | 0.097 | 0.97× | 0.036 |
 | Scenario_5 | 3 | 0.150 | 0.150 | 1.00× | 0.035 |
 
-## Extrinsics: original intrinsics held fixed vs DS+ seeded and optimized (historical)
+### Extrinsics: original intrinsics held fixed vs DS+ seeded and optimized (historical)
 
 Both `given` and `dsplus_seeded` start from the same authors' original intrinsics.
 
@@ -239,7 +316,7 @@ fixed, **0.156%** with DS+ seeded and optimized.
 Both stay far below the legacy 1% baseline-length bar. This comparison does not establish equal
 full-pose or task-space accuracy; use the Stage-1 results above for that conclusion.
 
-## On the `foc%GT` ≈ 4% rows (an observability limit, not an error)
+### On the `foc%GT` ≈ 4% rows (an observability limit, not an error)
 
 A few cameras show a focal error vs ground truth of about 4% in **both** modes.
 
@@ -264,3 +341,5 @@ That does **not** establish full extrinsic accuracy. A current run must also rep
 rotation, camera-center vector/direction, and exact task-space displacement over a declared ROI.
 
 All three modes agree to within 0.001 px mean RMS.
+
+</details>
