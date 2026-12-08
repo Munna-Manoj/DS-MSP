@@ -33,6 +33,7 @@ import cv2
 import numpy as np
 
 from ..core.contracts import CameraModel
+from ..core.robust import auto_kernel_scale, robust_cost
 from ..geometry.calibrate_core import bundle_adjust
 
 #: Map the historical SciPy ``loss`` names to the in-house IRLS kernels (back-compat).
@@ -135,6 +136,50 @@ def _reproj_errors(model, poses, X_world_list, keypoints_list, masks) -> np.ndar
     return np.concatenate(errs) if errs else np.empty(0)
 
 
+#: Pixel error charged to a visible corner a screened candidate cannot project. Dropping such
+#: corners would reward a candidate for pushing them out of the model's domain.
+_UNPROJECTED_PX = 1e3
+#: Floor of the MAD scale (px), as in the bundle-adjustment loop (``core.optimize``).
+_SCALE_FLOOR_PX = 0.3
+
+
+def _visible_errors(model, poses, X_world_list, keypoints_list, masks) -> np.ndarray:
+    """Pixel error of every visible corner; corners ``model`` cannot project get
+    :data:`_UNPROJECTED_PX`."""
+    errs = []
+    for (rvec, tv), Xw, uv, vis in zip(poses, X_world_list, keypoints_list, masks):
+        R, _ = cv2.Rodrigues(np.asarray(rvec, float))
+        uvp, valid = model.project((R @ Xw[vis].T).T + tv)
+        uvp = np.asarray(uvp, float)
+        valid = np.asarray(valid, bool).ravel() & np.isfinite(uvp).all(axis=1)
+        e = np.full(int(vis.sum()), _UNPROJECTED_PX)
+        e[valid] = np.minimum(np.linalg.norm(uvp[valid] - uv[vis][valid], axis=1),
+                              _UNPROJECTED_PX)
+        errs.append(e)
+    return np.concatenate(errs) if errs else np.empty(0)
+
+
+def _screen_costs(errors: List[np.ndarray], kernel: str, scale) -> List[float]:
+    """Mean robust cost of each screened candidate's pixel errors, at one scale shared by all.
+
+    Candidates are ranked by the objective the bundle adjustment minimizes (in pixels, also when
+    the solve whitens by per-corner covariances), not by their median:
+    a candidate can lower the median by leaving a few views several pixels off, which the kernel
+    then down-weights, and still sit at a higher cost. With ``scale="auto"`` the shared scale is
+    the smallest MAD scale among the candidates (each candidate's own scale follows its own
+    errors, so costs at different scales do not compare); a fixed scale is used as given, and
+    ``kernel="none"`` is plain least squares. A candidate with no errors costs ``inf``."""
+    if kernel == "none":
+        return [float(np.mean(e ** 2)) if e.size else float("inf") for e in errors]
+    if scale == "auto":
+        scales = [auto_kernel_scale(e, kernel, _SCALE_FLOOR_PX) for e in errors if e.size]
+        c = min(scales) if scales else 1.0
+    else:
+        c = float(scale)
+    return [float(np.mean(robust_cost(e ** 2, kernel, c))) if e.size else float("inf")
+            for e in errors]
+
+
 def _shape_seeds(cls, base: np.ndarray, n_restarts: int, seed: int, *, force: bool = True):
     """Multi-start seeds: the base intrinsics with the **shape** parameters (index ≥ 4 by the
     ``[fx, fy, cx, cy, …]`` convention) dispersed across their bounds. Focal/principal point are
@@ -215,11 +260,12 @@ def calibrate(init_model: CameraModel,
     multi_start : bool
         Model-aware multi-start auto-init (default ``True``): screen the base seed plus
         ``n_restarts`` seeds with the **shape** parameters dispersed across their bounds, keep
-        the one with the lowest robust (median) reprojection, then refine it fully. This is what
-        makes a *poor* ``init_model`` (only the type + a rough focal) converge — it rescues
-        wrong-basin shape seeds (the DS ``ξ`` fold, etc.) and is a no-op when the base seed is
-        already good. Determinism is preserved via ``seed``. Applies to **every** model,
-        including RadTan/KB: an earlier version of this code skipped dispersion for models
+        the one with the lowest robust cost at a shared scale (:func:`_screen_costs`), then
+        refine it fully. This is what makes a *poor* ``init_model`` (only the type + a rough
+        focal) converge — it rescues wrong-basin shape seeds (the DS ``ξ`` fold, etc.) and is
+        a no-op when the base seed is already good. Determinism is preserved via ``seed``.
+        Applies to **every** model, including RadTan/KB: an earlier version of this code
+        skipped dispersion for models
         with no *documented* degenerate basin on the theory that a plain distortion tail is
         well-conditioned — true on rich, real data, measurably **false** at scale on thinner
         synthetic data (56/100 RadTan cameras with ~2x the reprojection error in one real test —
@@ -277,7 +323,7 @@ def calibrate(init_model: CameraModel,
                   pixel_covariances=pixel_covariances)
 
     # Model-aware multi-start auto-init: cheaply screen the base seed + shape-dispersed seeds
-    # (a short BA each), score by the *robust* (median) reprojection so a wrong shape basin is
+    # (a short BA each), score by the robust cost at one shared scale so a wrong shape basin is
     # rejected, then run the full refine from the winning seed. With a single seed this reduces
     # to one full fit, so non-multistart behaviour is unchanged.
     seeds = _shape_seeds(cls, init_model.params, n_restarts, seed,
@@ -285,16 +331,15 @@ def calibrate(init_model: CameraModel,
         np.asarray(init_model.params, float)]
     if len(seeds) > 1:
         screen_iter = max(15, max_nfev // 5)
-        best_seed, best_score = seeds[0], float("inf")
+        screened = []
         for p0 in seeds:
             pr, Rr, tr, _ = _seed_and_fit(cls, p0, X_world_list, keypoints_list,
                                           visibility_list, max_iter=screen_iter, **fit_kw)
             mr = cls.from_params(pr)
             poses_r = [(cv2.Rodrigues(Rr[i])[0].ravel(), tr[i]) for i in range(n_img)]
-            er = _reproj_errors(mr, poses_r, X_world_list, keypoints_list, masks)
-            score = float(np.median(er)) if er.size else float("inf")
-            if score < best_score:
-                best_seed, best_score = p0, score
+            screened.append(_visible_errors(mr, poses_r, X_world_list, keypoints_list, masks))
+        scores = _screen_costs(screened, kernel, scale_arg)
+        best_seed = seeds[int(np.argmin(scores))]
     else:
         best_seed = seeds[0]
 
