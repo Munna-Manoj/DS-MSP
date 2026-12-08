@@ -125,3 +125,44 @@ def test_the_bound_report_is_deterministic(blob, capped):
     b, rb = convert_from_lensinfo(blob, _EUCMAlphaCapped)
     assert np.array_equal(a.params, b.params)
     assert ra["at_bounds"] == rb["at_bounds"] and ra["notes"] == rb["notes"]
+
+
+class _EUCMNarrow(EUCMModel):
+    """EUCM that calls a point more than 45 deg off axis invalid but still returns a finite pixel
+    for it: a model whose valid range ends before its formula stops being finite."""
+
+    name = "eucm"
+    masks: list = []
+
+    def project(self, P):
+        uv, v = super().project(P)
+        P = np.asarray(P, float)
+        cz = P[..., 2] / np.maximum(np.linalg.norm(P, axis=-1), 1e-12)
+        v = np.asarray(v, bool) & (cz > np.cos(np.radians(45)))
+        _EUCMNarrow.masks.append(v)
+        return uv, v
+
+
+@pytest.mark.req("FR-ADAPT-003")
+def test_an_invalid_projection_is_not_scored_as_a_fitted_pixel(monkeypatch):
+    """The fit scores a corner the target calls invalid like one with no finite image (1e3 per
+    coordinate), even when the model still returns a finite pixel for it. Before, only
+    non-finite pixels were replaced, so an invalid corner pulled the fit toward its pixel."""
+    import ds_msp.adapt.lensinfo as L
+
+    calls = []
+    real = L.least_squares
+
+    def spy(fun, x0, **kw):
+        calls.append((fun, x0))
+        return real(fun, x0, **kw)
+
+    monkeypatch.setattr(L, "least_squares", spy)
+    convert_from_lensinfo(_blob(n_views=8, seed=1), _EUCMNarrow, max_nfev=3)
+    fun, x0 = calls[0]
+    _EUCMNarrow.masks.clear()
+    r = fun(x0).reshape(-1, 2)
+    valid = _EUCMNarrow.masks[-1]                 # the mask of the projection behind ``r``
+    assert len(valid) == len(r) and (~valid).sum() > 10 and valid.sum() > 10
+    assert np.all(r[~valid] == 1e3)
+    assert np.all(np.abs(r[valid]) < 1e3)

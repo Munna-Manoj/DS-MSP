@@ -112,9 +112,12 @@ def _fit(D: _Views, target_cls, keep: np.ndarray, max_fov_deg, max_nfev: int):
             + k_ * (k_ * Xa).sum(1, keepdims=True) * (1 - c)
             + q[:, 3:]
         )
-        uv, _ = t.project(Pc)
+        uv, ok = t.project(Pc)
         r = (uv - Ua) * Wa
-        return np.where(np.isfinite(r), r, 1e3).ravel()
+        # a corner the target cannot image -- no finite pixel, or outside its valid range even
+        # when the formula still gives a finite one -- costs a constant, never its pixel
+        ok = np.asarray(ok, bool)[:, None] & np.isfinite(r)
+        return np.where(ok, r, 1e3).ravel()
 
     S = lil_matrix((2 * N, npi + 6 * K), dtype=int)
     S[:, :npi] = 1
