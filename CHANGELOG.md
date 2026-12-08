@@ -4,6 +4,92 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.29.0...v0.30.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **rig:** no live browser view opens during a rig calibration; webviewer and --no-webviewer are deprecated and ignored.
+* **rig:** the CLI exit code is the decision: 2 now means PROCEED WITH CAUTION (usable) and 3 DO NOT USE; usage errors exit 1, not 2.
+
+### Features
+
+* **rig:** one decision per calibration, with validation and what to fix ([1fde7d5](https://github.com/Munna-Manoj/DS-MSP/commit/1fde7d52c09e94dc9b54d9c2e8996d59dea473d8))
+* **rig:** one-page evaluation of every rig calibration ([dc45dc4](https://github.com/Munna-Manoj/DS-MSP/commit/dc45dc429b4bb80b7b6232d2151de26f9fc79ca7))
+* **rig:** remove the live 3D pond view ([ee0f3ec](https://github.com/Munna-Manoj/DS-MSP/commit/ee0f3ecbb007eea824dbbbdcb09b400f26c748ab))
+
+
+### Bug Fixes
+
+* **adapt:** reach the bounded optimum when a lensinfo conversion leaves the range ([446854d](https://github.com/Munna-Manoj/DS-MSP/commit/446854d2e4aa0f7724c2ae123987822517bb2501))
+* **adapt:** report parameters at bounds and capped fits in convert ([ad650b3](https://github.com/Munna-Manoj/DS-MSP/commit/ad650b34ad11bc20597859d7888bfea415e3cba7))
+* **adapt:** score a corner outside the target's valid range like one with no image ([1af3bf8](https://github.com/Munna-Manoj/DS-MSP/commit/1af3bf8283ae2b24ead96c856bfc45e70987e119))
+* **calib:** keep the lower-median of the radial and pinhole seeds ([f5978e5](https://github.com/Munna-Manoj/DS-MSP/commit/f5978e58b24aa6ae5edc0f61831c197d027866fe))
+* **calib:** rank multi-start seeds by robust cost, not median ([a08788b](https://github.com/Munna-Manoj/DS-MSP/commit/a08788b6b3f7c5241bab4f8deb22ae0bece58e68))
+* **cli:** let --save-dir override save_path in ds-msp-calibrate --config ([e54d9cc](https://github.com/Munna-Manoj/DS-MSP/commit/e54d9cc82e41251d8ddbbd56479a0e14a546ffe6))
+* **convert:** report bad input as one error line, not a traceback ([ea9655a](https://github.com/Munna-Manoj/DS-MSP/commit/ea9655a31376c095f41e30df8939739545dd52eb))
+* **examples:** compute the model-evaluation verdict from the run ([b70517c](https://github.com/Munna-Manoj/DS-MSP/commit/b70517cedaba34e1793467791f285f2d7fd30e04))
+* **io:** keep lens.png QR codes clear of the edge so a cropped copy decodes ([41fd1fb](https://github.com/Munna-Manoj/DS-MSP/commit/41fd1fbcfd53605ace898bc1e6647fb344f222c0))
+* **io:** read a lens.png screenshot saved as JPEG or WebP ([f593222](https://github.com/Munna-Manoj/DS-MSP/commit/f59322277dbc37111b002732e27319625f3c7435))
+* **io:** read Blender ground truth in OpenCV camera axes ([9ff3a1a](https://github.com/Munna-Manoj/DS-MSP/commit/9ff3a1a58ac0327968aded4e053761307aa6f2ed))
+* **io:** show reader errors in full and name a wrong input file ([1996790](https://github.com/Munna-Manoj/DS-MSP/commit/1996790fe39d83d6a4f532456a9d026938536006))
+* **lut:** report an output folder that cannot be made, not a traceback ([49c1ab3](https://github.com/Munna-Manoj/DS-MSP/commit/49c1ab331d53681550808a6ba3abdf80ce7dfb12))
+* **rig:** check the board-level radial lens against the pinhole seed ([22c92d1](https://github.com/Munna-Manoj/DS-MSP/commit/22c92d1d32ccc0b6a27d86096a6647a496e59b4b))
+* **rig:** count boards and left-out views in the singular ([2065350](https://github.com/Munna-Manoj/DS-MSP/commit/206535053d917f6de015843616343a06923d2265))
+* **rig:** count cameras with no pose in the evaluation summary ([510569e](https://github.com/Munna-Manoj/DS-MSP/commit/510569e32c538945c37bda86736db11eb7287bf7))
+* **rig:** count one camera or board in the singular ([4c3de56](https://github.com/Munna-Manoj/DS-MSP/commit/4c3de56fa408c23059c5a7eab491b01f021fdfb3))
+* **rig:** honest convergence status and TLS-consistent covariance ([4edc105](https://github.com/Munna-Manoj/DS-MSP/commit/4edc1055ffb4a9cf6ff4e256c9e5b3e8c216edf4))
+* **rig:** link cameras only through consistent frame samples ([ab744c6](https://github.com/Munna-Manoj/DS-MSP/commit/ab744c61f7fba3ea5a1f6cfc355c76a60831c5d8))
+* **rig:** name frames with gross corners in the decision ([3785eb9](https://github.com/Munna-Manoj/DS-MSP/commit/3785eb9415ded08fdd288549fd07a7a09c8e7792))
+* **rig:** say why precision is missing instead of blaming the gate ([d00892c](https://github.com/Munna-Manoj/DS-MSP/commit/d00892c918342373dbb12a7e9f22fcb3fa07bbd6))
+* **rig:** wrap evaluation reasons instead of cutting them at "; " ([26a780a](https://github.com/Munna-Manoj/DS-MSP/commit/26a780acc71608850ca62b22cea3540a30fea134))
+* **studio:** calibrate the live photos the button counted ([4b6fb03](https://github.com/Munna-Manoj/DS-MSP/commit/4b6fb031339a122bb46a31e905512f1ddc9f74cb))
+* **studio:** caption the rig 3D view by moment, one camera by photo ([036ab2f](https://github.com/Munna-Manoj/DS-MSP/commit/036ab2fca9946b0aa8615895873a593021b0916c))
+* **studio:** count one camera pair in the singular ([0c35785](https://github.com/Munna-Manoj/DS-MSP/commit/0c35785090420132c25cd3482c736fdf9248d57b))
+* **studio:** count the rig player in moments the shown camera saw ([c6b49b8](https://github.com/Munna-Manoj/DS-MSP/commit/c6b49b8bf022c8463536da7846792a1f203ca347))
+* **studio:** defects found while writing the Studio guides ([e906136](https://github.com/Munna-Manoj/DS-MSP/commit/e906136f90d8616d302385abb9e33c7281a37d47))
+* **studio:** fit the lens-file check reference from both seeds ([22329dc](https://github.com/Munna-Manoj/DS-MSP/commit/22329dcc9cc62367e8c4afcab8e96fc2aa8b915d))
+* **studio:** highlight Export on an export's job page ([3d2f8a5](https://github.com/Munna-Manoj/DS-MSP/commit/3d2f8a5bef439fc74068cca5a4d73eabd4486693))
+* **studio:** keep looking for the board in a rig camera's photos ([77bcfe1](https://github.com/Munna-Manoj/DS-MSP/commit/77bcfe1ee26e5748d51a47c724afded0886f3eb8))
+* **studio:** keep the measure button running until every lens is done ([a0aa0e0](https://github.com/Munna-Manoj/DS-MSP/commit/a0aa0e054ef01491fcc510f53048a97c556c0f19))
+* **studio:** label the result header's frame count as moments used ([53ede8a](https://github.com/Munna-Manoj/DS-MSP/commit/53ede8a6f446a5799fc3229738050fc024986ecd))
+* **studio:** measure every lens of the sample rig, and say which failed ([69cf114](https://github.com/Munna-Manoj/DS-MSP/commit/69cf1143796050778555acb3ae2361352784b97a))
+* **studio:** name the opened file in the terminal conversion command ([3f51bfb](https://github.com/Munna-Manoj/DS-MSP/commit/3f51bfb7dd0aeb02f6982b764d9e4487d0a85b26))
+* **studio:** pick a wide standard lens by its fit, not by its width ([05b772a](https://github.com/Munna-Manoj/DS-MSP/commit/05b772a4412dd38ec337c10fe2b48db8eac72680))
+* **studio:** say "1 camera", not "1 cameras" ([59c6783](https://github.com/Munna-Manoj/DS-MSP/commit/59c67837e7fd0b1dba02ccd804878d10c0d2ef0b))
+* **studio:** say physical accuracy was not measured when it was not ([3969692](https://github.com/Munna-Manoj/DS-MSP/commit/39696920908d66203e92133e52641d1c4de76c8e))
+* **studio:** seed the live provisional lens like the calibration ([c184eaa](https://github.com/Munna-Manoj/DS-MSP/commit/c184eaa0190abca242a7b2540a20e73343b3160a))
+* **studio:** show a result's lengths in the unit chosen at setup ([b5f843b](https://github.com/Munna-Manoj/DS-MSP/commit/b5f843b0a646d2e298f1fafe5b3777b74d264328))
+* **studio:** show each check's outcome in Technical details ([0d21a2d](https://github.com/Munna-Manoj/DS-MSP/commit/0d21a2d52451428a29acc9cc80aece65531aa817))
+* **studio:** show pair position uncertainty in one unit on the rig result ([0452c20](https://github.com/Munna-Manoj/DS-MSP/commit/0452c20af660abd01c7daff17108d8956a5f2f9d))
+* **studio:** show the result's median and p95 error on the job page ([8763d65](https://github.com/Munna-Manoj/DS-MSP/commit/8763d652541abbecd26b585aeb1cdfa528eec2e9))
+* **studio:** work out the lens pick whatever type the camera starts at ([85690eb](https://github.com/Munna-Manoj/DS-MSP/commit/85690eba9e9075bf1512c7d18adc165c5f520a87))
+* **studio:** wrap prose at spaces and paths only after / or - ([d62ac6b](https://github.com/Munna-Manoj/DS-MSP/commit/d62ac6ba3606d84768bf595be40215d01f4d0ec6))
+* **studio:** wrap the terminal conversion command and let it be copied ([58d8984](https://github.com/Munna-Manoj/DS-MSP/commit/58d898463c49b5709bd2fbcf0ce57a6252d6f178))
+* **tools:** let a rig replay into a new folder verify ([ef27ab9](https://github.com/Munna-Manoj/DS-MSP/commit/ef27ab9f0b0335166173667352256880f5a2d203))
+* **tools:** let a rig replay into a new folder verify ([ab2c016](https://github.com/Munna-Manoj/DS-MSP/commit/ab2c016e59423406ddf9c9441554aa8ca742b7a2))
+
+
+### Performance
+
+* **adapt:** reuse the all-corners fit when a pinhole conversion sweeps its field of view ([2d4143e](https://github.com/Munna-Manoj/DS-MSP/commit/2d4143e78e860263bdc3519350b7fc1be48e1282))
+* **calib:** check the radial seed on 12 views, replace it only when clearly worse ([4a84578](https://github.com/Munna-Manoj/DS-MSP/commit/4a845787f0c3f0f2cc73902a16f14fbd6adecc67))
+* **calib:** make the camera seed path cheaper without changing any result ([15f8957](https://github.com/Munna-Manoj/DS-MSP/commit/15f8957e05d6e6862c3620af0dc77731cbb352e0))
+* **io:** read each distinct image once while scanning a lens.png for QR codes ([f51927a](https://github.com/Munna-Manoj/DS-MSP/commit/f51927a3a49897a1ddaf721f3dd0d0f6f7676ca9))
+
+
+### Documentation
+
+* **adr:** record ADR-0045, pick a standard lens by its fit ([797e991](https://github.com/Munna-Manoj/DS-MSP/commit/797e991dcf31b6531f3209f1652ef8a3c2f2eba0))
+* **adr:** state what ADR-0045 supersedes and score every rule cell ([26f4eda](https://github.com/Munna-Manoj/DS-MSP/commit/26f4eda026e4cee72f11751aaf072b55101852ce))
+* **learn:** quote the measured TUM-VI stereo extrinsics result ([d3de83f](https://github.com/Munna-Manoj/DS-MSP/commit/d3de83fd3ee5fe325ae55c623eb7607ef4ad60f3))
+* remove the rig pond replay ([b4e3569](https://github.com/Munna-Manoj/DS-MSP/commit/b4e356931265a2c6d47f76807e0aef03a6924059))
+* rig calibration tutorial and reference in FastAPI style ([c0a8c35](https://github.com/Munna-Manoj/DS-MSP/commit/c0a8c3506dd591092ac34bfea7765b8392707645))
+* **rig:** describe frame-naming decision reasons ([e77f2ae](https://github.com/Munna-Manoj/DS-MSP/commit/e77f2ae81b5fae9bb0be2bf1cf317f4aed295385))
+* **rig:** read the one-page evaluation first ([2d1861b](https://github.com/Munna-Manoj/DS-MSP/commit/2d1861b13daa123e853a1b85c1b6acdc6bda78ae))
+* **rig:** real output from the current code, plain wording ([1131452](https://github.com/Munna-Manoj/DS-MSP/commit/1131452454d6e6c7dd4c4fa718c956d3cae1918d))
+* **srs:** state the fit-based lens pick in FR-UI-014 and mark ADR-0034 ([1f246ef](https://github.com/Munna-Manoj/DS-MSP/commit/1f246efd429cf70ea296ebf65e21aa8a0d6b12b6))
+
 ## [0.29.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.28.1...v0.29.0) (2026-11-29)
 
 

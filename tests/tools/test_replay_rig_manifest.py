@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -65,6 +66,36 @@ def test_comparison_ignores_dynamic_reports_but_checks_calibration_artifacts():
     assert replay.compare_manifests(original, replayed) == []
     replayed["outputs"]["cameras"]["sha256"] = "different"
     assert "cameras" in replay.compare_manifests(original, replayed)[0]
+
+
+def test_comparison_ignores_the_evaluation_report_whose_title_names_the_run_folder():
+    # evaluation.txt is headed with the run folder name, so a replay into a new folder
+    # always writes different bytes; the calibration it describes is compared elsewhere.
+    original = {"outputs": {"cameras": {"sha256": "same"},
+                            "evaluation_txt": {"sha256": "titled-rig"}}}
+    replayed = {"outputs": {"cameras": {"sha256": "same"},
+                            "evaluation_txt": {"sha256": "titled-replay_01"}}}
+    assert _module().compare_manifests(original, replayed) == []
+
+
+def test_a_json_output_differing_only_in_float_round_off_still_reproduces(tmp_path):
+    # Measured on the rig tutorial sample: a replay of the same code wrote an acceptance
+    # file whose only change was the observability condition number, 7399397.099674754
+    # vs 7399397.10003936 (relative 5e-11). A real change must still be reported.
+    def write(name, cond, verdict):
+        path = tmp_path / name
+        path.write_text(json.dumps({"verdict": verdict,
+                                    "observability": {"cond": cond, "gauge_ok": True}}))
+        return {"path": str(path), "sha256": sha256_file(path)}
+
+    original = {"outputs": {"acceptance": write("a.json", 7399397.099674754, "PASS")}}
+    replayed = {"outputs": {"acceptance": write("b.json", 7399397.10003936, "PASS")}}
+    replay = _module()
+    assert replay.compare_manifests(original, replayed) == []
+    replayed = {"outputs": {"acceptance": write("c.json", 7399397.099674754, "WARN")}}
+    assert "acceptance" in replay.compare_manifests(original, replayed)[0]
+    replayed = {"outputs": {"acceptance": write("d.json", 7400000.0, "PASS")}}
+    assert "acceptance" in replay.compare_manifests(original, replayed)[0]
 
 
 def test_missing_manifest_has_actionable_error_without_traceback(tmp_path, monkeypatch, capsys):

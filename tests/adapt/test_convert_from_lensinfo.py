@@ -141,6 +141,12 @@ def test_calibrate_cli_writes_lensinfo_and_png(fisheye_200, tmp_path):
 
 
 # -- fisheye -> pinhole: a perspective target has no image at or beyond 90 deg off axis --------
+# The automatic RadTan field of view fits the 200 deg lens six times (about 8 s alone). With coverage
+# on a shared 4-worker runner that took 74 s on one core and ran past the 120 s per-test limit on
+# slower CI runners, which kills the worker without a message. The tests that pay for it get 300 s.
+SWEEP_TIMEOUT = pytest.mark.timeout(300)
+
+
 @pytest.fixture(scope="module")
 def radtan_auto(fisheye_200):
     """The wide lens converted to RadTan with the automatic field of view, solved once for the
@@ -149,6 +155,7 @@ def radtan_auto(fisheye_200):
     return convert_from_lensinfo(blob, "radtan")
 
 
+@SWEEP_TIMEOUT
 def test_fisheye_to_radtan_picks_a_field_of_view_it_can_fit(radtan_auto):
     """Regression: converting a >180 deg lens to RadTan fitted every corner and reported an RMS
     of ~1e5 px as a result. Now the corners at or beyond 90 deg are left out, the widest field
@@ -210,14 +217,30 @@ def test_pinhole_to_fisheye_needs_no_limit():
     assert r["fit_rms_px"] < 1.0
 
 
-def test_cli_states_the_field_of_view_and_refuses_a_failed_fit(fisheye_200, tmp_path, capsys):
+@SWEEP_TIMEOUT
+def test_cli_states_the_field_of_view_and_refuses_a_failed_fit(fisheye_200, radtan_auto, tmp_path,
+                                                               capsys, monkeypatch):
+    """The CLI prints and saves the automatic field-of-view choice. The conversion it runs is the
+    one radtan_auto already solved (same file, target and defaults), so it is not solved twice:
+    with coverage on a slow runner the second solve alone ran past the 120 s per-test limit."""
+    import ds_msp.adapt.lensinfo as lensinfo_mod
+    from ds_msp.adapt.lensinfo import DEFAULT_FOV_TOL_PX
     from ds_msp.cli import run
+    from ds_msp.io.lensinfo import encode
 
     *_, blob, _ = fisheye_200
+    calls = []
+
+    def solved(info, target, *, max_nfev, max_fov_deg, fov_tol_px):
+        calls.append((encode(info) == blob, target, max_nfev, max_fov_deg, fov_tol_px))
+        return radtan_auto
+
+    monkeypatch.setattr(lensinfo_mod, "convert_from_lensinfo", solved)
     src = tmp_path / "lens.dsl"
     src.write_bytes(blob)
     out = tmp_path / "rt.json"
     assert run(["convert", "--lensinfo", str(src), "--to", "radtan", "--output", str(out)]) == 0
+    assert calls == [(True, "radtan", 100, None, DEFAULT_FOV_TOL_PX)]
     text = capsys.readouterr().out
     assert "field of view" in text and "note:" in text
     doc = json.loads(out.read_text())
@@ -247,6 +270,7 @@ def test_five_generations_give_what_one_conversion_gives(fisheye_200):
     assert len(blob) - len(blob0) < 64
 
 
+@SWEEP_TIMEOUT
 def test_a_pinhole_generation_does_not_narrow_later_ones(fisheye_200, radtan_auto):
     """RadTan from the wide lens is valid over a narrow field of view only; converting that
     file on to KB still covers the whole original lens."""
