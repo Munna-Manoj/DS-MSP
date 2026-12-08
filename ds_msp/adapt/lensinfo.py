@@ -126,15 +126,20 @@ def _fit(D: _Views, target_cls, keep: np.ndarray, max_fov_deg, max_nfev: int):
     L = np.r_[lb, [-np.inf] * 6 * K]
     U = np.r_[ub, [np.inf] * 6 * K]
     # Unbounded TRF converges in tens of evaluations; bounds with x_scale="jac" crawl. If the
-    # model leaves its valid range, re-solve bounded from there and from the seed.
+    # model leaves its valid range, re-solve bounded from there and from the seed. The bounded
+    # solve runs with both Jacobian and unit scaling and keeps the lowest cost: with a parameter
+    # held at its bound, the Jacobian-scaled solve can stop well above the bounded optimum (KB to
+    # EUCM with alpha at 1: 0.28% above it even at 3000 evaluations, where the unit-scaled solve
+    # reached it in 10; one RadTan field-of-view step: 177 times the unit-scaled cost).
     s = least_squares(res, z0, jac_sparsity=S, method="trf", x_scale="jac", max_nfev=max_nfev)
     if np.any(s.x[:npi] < lb) or np.any(s.x[:npi] > ub):
         z1 = s.x.copy()
         z1[:npi] = np.clip(z1[:npi], lb + 1e-9 * (ub - lb), ub - 1e-9 * (ub - lb))
         cands = [
-            least_squares(res, z, bounds=(L, U), jac_sparsity=S, method="trf", x_scale="jac",
+            least_squares(res, z, bounds=(L, U), jac_sparsity=S, method="trf", x_scale=xs,
                           max_nfev=max_nfev)
             for z in (z1, z0)
+            for xs in ("jac", 1.0)
         ]
         s = min(cands, key=lambda q: q.cost)
     p = np.clip(s.x[:npi], lb, ub)
