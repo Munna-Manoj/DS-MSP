@@ -4,6 +4,7 @@ compared with ``convert_from_lensinfo`` run here. It reads a lens.png through it
 and writes the converted lensinfo byte for byte as ``converted_lensinfo`` does (FR-UI-039)."""
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -120,3 +121,94 @@ def test_the_public_build_top_bar_leads_somewhere_from_every_link():
                      MULTILINE)
     words = {5: "Five"}
     assert f"{words[len(models)]} camera models" in learn
+
+
+# ------------------------------------------------------------------ a first visit (FR-UI-041)
+def _words():
+    return (WEB / "src" / "convert" / "words.ts").as_uri()
+
+
+@pytest.mark.req("FR-UI-041")
+def test_every_example_lens_downloads_as_a_lens_png_that_opens_as_its_dsl():
+    """A visitor with no files downloads an example's lens.png and drops it back in: each example
+    the page lists has a lens.png whose payload is its lensinfo.dsl byte for byte, and the page
+    reads the picture as it reads the .dsl."""
+    from ds_msp.io.lens_png import decode_png
+
+    ids = _ts("w.SAMPLES.map((s) => s.id)", f'import * as w from "{_words()}";')
+    assert ids == ["one_camera_kb", "synthetic_190deg_kb", "stereo_left_radtan"]
+    for i in ids:
+        png, dsl = SAMPLES / f"{i}.png", SAMPLES / f"{i}.dsl"
+        assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+        assert decode_png(png.read_bytes()) == dsl.read_bytes(), i
+        got = _ts(
+            "(() => { const a = li.readLensFile(rd(" + json.dumps(str(png)) + ")), "
+            "b = li.readLensFile(rd(" + json.dumps(str(dsl)) + ")); "
+            "return JSON.stringify([a.model, a.params, a.width, a.height, a.poses, a.masks, a.weights]) === "
+            "JSON.stringify([b.model, b.params, b.width, b.height, b.poses, b.masks, b.weights]); })()",
+            _imports())
+        assert got is True, i
+
+
+# Lens-only conversions the "Type a camera model" card runs: the KB example (the one_camera
+# calibration), and a Double Sphere lens.
+_KB = [995.41, 995.406, 1276.42, 875.208, 0.239476, -0.0278772, -0.088919, 0.0284774]
+_DS = [632.176, 632.039, 643.044, 478.168, 0.305746, 0.697112]
+_TYPED_CASES = [("kb", _KB, "eucm", 2592, 1800), ("kb", _KB, "ds", 2592, 1800),
+                ("ds", _DS, "kb", 1280, 960), ("kb", _KB, "ucm", 2592, 1800),
+                ("kb", _KB, "radtan", 2592, 1800)]
+_TYPED_TOL_PX = 0.05
+
+
+@pytest.mark.req("FR-UI-041")
+def test_a_typed_model_converts_as_the_python_converter():
+    """``convertModel`` (the typed-model card) against ``ds_msp.convert(model, Target, width=,
+    height=)``: median, RMS and largest error over the same 2000-point evaluation grid within
+    0.05 px, on the same number of points, and the 95th percentile the page shows is NumPy's.
+    The random restarts use a different generator, so the parameters are compared through the
+    errors they give rather than digit by digit."""
+    import ds_msp
+
+    fit = (WEB / "src" / "convert" / "fit.ts").as_uri()
+    got = _ts("C.map(([s, p, t, w, h]) => f.convertModel(s, p, t, w, h)).map((c) => ({ params: c.params, r: c.report, "
+              "e: Array.from(c.errors).filter(Number.isFinite) }))",
+              f'import * as f from "{fit}";\nconst C = {json.dumps(_TYPED_CASES)};')
+    rows = []
+    for (s, p, t, w, h), g in zip(_TYPED_CASES, got):
+        model, rep = ds_msp.convert(model_class(s).from_params(np.asarray(p, float)), model_class(t), width=w, height=h)
+        r = g["r"]
+        rows.append(f"{s}->{t}: median {rep['median_px']:.4f}/{r['median_px']:.4f} rms {rep['rms_px']:.4f}/"
+                    f"{r['rms_px']:.4f} max {rep['max_px']:.4f}/{r['max_px']:.4f} px (python/browser)")
+        assert r["n_target_valid"] == rep["n_target_valid"] and r["n_forward"] == rep["n_forward"], rows[-1]
+        for k in ("median_px", "rms_px", "max_px"):
+            assert abs(r[k] - rep[k]) <= _TYPED_TOL_PX, rows[-1]
+        assert r["p95_px"] == pytest.approx(float(np.percentile(g["e"], 95)), abs=1e-9)
+        assert abs(r["fov_covered_deg"] - rep["fov_covered_deg"]) < 1e-6
+        assert len(g["params"]) == len(model.params)
+    print("\n".join(rows))
+
+
+@pytest.mark.req("FR-UI-041")
+def test_a_first_visit_has_three_starts_and_waits_for_a_target():
+    """The page opened on a drop circle and three unexplained buttons, and converted any lens to
+    DS at once on a fixed 0 to 2 px colour scale. Now it says what a lens file is, offers three
+    cards, converts only once a target is picked, and colours by the run's own 95%."""
+    w = _ts("[w.INTRO, w.errorScale(9.994), w.errorScale(0.3), w.errorScale(0.0413), w.errorScale(null), "
+            "w.resultLine('Double Sphere', 4.2222, 9.9939, 'corners'), w.px(0.000412)]",
+            f'import * as w from "{_words()}";')
+    intro, s10, s05, s005, s_none, line, small = w
+    for part in ("lens.png", "lensinfo.dsl", "calibration saves", "another camera model", "without re-taking photos"):
+        assert part in intro
+    assert (s10, s05, s005, s_none) == (10, 0.5, 0.05, 1)
+    assert line == ("With Double Sphere, half of the board corners land within 4.2 px of where this lens puts "
+                    "them, and 95% within 10 px.")
+    assert small == "0.00041"
+    page = (WEB / "src" / "convert" / "ConvertLivePage.tsx").read_text(encoding="utf-8")
+    for card in ('"Try an example lens"', '"Open your own lens file"', '"Type a camera model"'):
+        assert card in page
+    assert ">Download lens.png</a>" in page and ">Open it here</button>" in page
+    assert "useState<ModelId | null>(null)" in page and "if (!info || !target) return;" in page
+    assert "errColor(e, scale)" in page and "e / 2" not in page
+    assert "convertModel(source, p, target, W, H)" in page
+    words = (WEB / "src" / "convert" / "words.ts").read_text(encoding="utf-8") + page
+    assert not re.search(r"can't|cannot fit|lacks", words)
