@@ -81,6 +81,22 @@ def test_cli_can_request_an_ldc_mesh_during_calibration(tmp_path, monkeypatch):
     assert captured["cfg"].ldc.output_dir == "meshes"
 
 
+@pytest.mark.req("FR-CALIB-007")
+def test_save_dir_flag_overrides_the_config_save_path(tmp_path, monkeypatch):
+    # Like --quiet, --isaac-lut and the other flags, an explicit --save-dir wins over the
+    # config file's save_path (it was silently ignored in config mode).
+    config_path = tmp_path / "calib_config.yml"
+    config_path.write_text("board: {type: checkerboard, rows: 5, cols: 6, square_size: 0.025}\n"
+                           "images_path: imgs\nsave_path: from_config\n")
+    captured = {}
+    monkeypatch.setattr(cli, "_run", lambda cfg, **_: captured.setdefault("cfg", cfg) and 0)
+    monkeypatch.setattr(sys, "argv", ["ds-msp-calibrate", "--config", str(config_path),
+                                      "--save-dir", str(tmp_path / "from_flag")])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert captured["cfg"].save_path == str(tmp_path / "from_flag")
+
+
 def _render_checkerboard(model, R, t, rows, cols, square, w, h, supersample=4):
     W, H = w * supersample, h * supersample
     img = np.full((H, W), 255, dtype=np.uint8)

@@ -224,7 +224,8 @@ def main() -> None:
     ap.add_argument("--model", default="ds", help="camera model name (default ds)")
     ap.add_argument("--pattern", default="*", help="glob pattern for image files")
     ap.add_argument("--save-dir", default=None, dest="save_dir",
-                    help="output dir for the calibrated intrinsics (Kalibr camchain.yaml)")
+                    help="output dir for the calibrated intrinsics (Kalibr camchain.yaml); "
+                         "overrides save_path from --config")
     ap.add_argument("--quiet", action="store_true",
                     help="suppress live detection progress + stage banners")
     ap.add_argument("--pass-px", type=float, default=rpt.DEFAULT_PASS_PX, dest="pass_px",
@@ -263,6 +264,8 @@ def main() -> None:
         cfg = load_config(args.config, sets or None)
         if args.quiet:
             cfg.verbose = False
+        if args.save_dir:                       # an explicit flag wins over save_path
+            cfg.save_path = args.save_dir
         if args.isaac_lut:
             cfg.isaac_lut.enabled = True
         if args.lut_output_dir:

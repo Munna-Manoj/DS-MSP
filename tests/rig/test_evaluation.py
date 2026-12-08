@@ -119,3 +119,63 @@ def test_length_unit_config_key_is_checked(tmp_path):
     assert _length_unit_field({"length_unit": "M"}, None) == "m"
     with pytest.raises(ValueError):
         _length_unit_field({"length_unit": "feet"}, None)
+
+
+def test_cameras_without_a_pose_are_counted_with_the_cameras_to_fix():
+    # Two cameras found no board (camera_no_data): they have a decision status but no pose.
+    # The summary count has to include them, or it reads "4 ok, 0 to fix" under DO NOT USE.
+    rep = _report(validation=False)
+    rep["decision"]["cameras"] = {"0": "ok", "1": "ok", "2": "ok", "3": "block", "4": "block"}
+    rep["decision"]["reasons"] = [
+        {"level": "block", "cams": [c], "what": f"camera {c} found the board in none of its "
+         "images and is missing from the result", "fix": f"check camera {c}'s images"}
+        for c in (3, 4)]
+    page = render_evaluation(rep, _ACCEPTANCE, "m")
+    assert "(4 cameras besides the reference: 2 ok, 0 to check, 2 to fix)" in page
+    assert "do not use cameras 3, 4 until fixed" in page
+    assert _row(page, 3)[:3] == ["3", "FIX", "-"]
+
+
+def test_what_to_do_keeps_the_whole_reason_and_wraps_long_lines():
+    # A link_uncertain reason carries "; limit ..." inside its parenthesis: it was cut at the
+    # "; " to "(1-sigma" with no limit and no closing bracket. The full text must survive,
+    # wrapped rather than clipped.
+    what = ("camera 1's pose is known to 0.030 deg / 0.0005168 (1-sigma; limit 0.02 deg / "
+            "0.0005)")
+    fix = ("capture about 19 more frames where camera 1 and camera 0/2 both see the board; vary "
+           "the board distance (near and far) in the shared views; tilt the board 20-40 degrees "
+           "about both of its axes")
+    rep = _report(validation=False)
+    rep["decision"].update(decision="PROCEED_WITH_CAUTION", cameras={"0": "ok", "1": "caution",
+                                                                     "2": "ok"})
+    rep["decision"]["reasons"] = [{"level": "caution", "cams": [1], "what": what, "fix": fix}]
+    page = render_evaluation(rep, _ACCEPTANCE, "m")
+    todo = page.split("\nWhat to do\n")[1].split("\n\n")[0].splitlines()
+    assert all(len(line) <= 100 for line in todo)
+    joined = " ".join(line.strip() for line in todo)
+    assert f"1. [check] {what} -> {fix}" == joined
+
+
+@pytest.mark.parametrize("gate, words", [
+    ("warn", "precision: not applicable (one camera, no pose relative to another camera)"),
+    ("off", "precision: not applicable (one camera, no pose relative to another camera)"),
+])
+def test_one_camera_precision_line_does_not_blame_the_gate(gate, words):
+    # uncertainty_gate defaults to warn; a one-camera run has no camera pair to give a
+    # 1-sigma for, which is not the same as the gate being off.
+    rep = _report(validation=False)
+    rep["extrinsics"] = rep["extrinsics"][:1]
+    rep["decision"].update(decision="PROCEED", cameras={"0": "ok"}, reasons=[])
+    acc = {"uncertainty_gate": gate, "extrinsic_uncertainty": {"pairs": {}}}
+    page = render_evaluation(rep, acc, "m")
+    assert words in page and "uncertainty_gate off" not in page
+
+
+@pytest.mark.parametrize("gate, words", [
+    ("off", "precision: not computed (uncertainty_gate off)"),
+    ("warn", "precision: not computed (no camera-pair uncertainty in the result)"),
+])
+def test_multi_camera_precision_line_names_the_gate_only_when_it_is_off(gate, words):
+    rep = _report(validation=False)
+    page = render_evaluation(rep, {"uncertainty_gate": gate}, "m")
+    assert words in page
