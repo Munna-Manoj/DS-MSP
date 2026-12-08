@@ -140,8 +140,9 @@ def test_multistart_keeps_the_lower_cost_seed_not_the_lower_median(monkeypatch):
     """The multi-start screen ranks seeds by the robust cost the bundle adjustment minimizes.
 
     On the docs' one-camera fisheye sample, one Kannala-Brandt restart reached a fit with a lower
-    median (0.264 against 0.287 px) by leaving four views 3 to 6 px off, which the Cauchy kernel
-    then down-weights: mean 0.547 against 0.371 px, RMS 1.29 against 0.51 px, and a 49% higher
+    median (0.264 against 0.287 px) while keeping a long tail of bad corners (41 corners over
+    3 px, up to 21 px, spread over views 11, 20, 21, 37 and 56), which the Cauchy kernel then
+    down-weights: mean 0.547 against 0.371 px, RMS 1.29 against 0.51 px, and a 49% higher
     Cauchy cost at either fit's scale. Ranking by median kept it. Here two scripted screen results
     reproduce that shape: seed 0 fits most views exactly and leaves three views 5 px off (the
     lower median); seed 1 is 0.6 px off everywhere (the lower cost). The final refine must start
