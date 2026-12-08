@@ -25,6 +25,7 @@ never trusted without it.
 from __future__ import annotations
 
 import base64
+import hashlib
 import struct
 import zlib
 from pathlib import Path
@@ -142,6 +143,37 @@ class _Parts:
         return _assemble(self.parts) is not None
 
 
+class _Once:
+    """A ``cv2.QRCodeDetector`` that reads each distinct image once: an image with the same
+    pixels as one read before (a flat picture's tiles, an Otsu threshold of an already black and
+    white picture) gives back the first read's result, or raises its ``cv2.error`` again. The
+    detector is deterministic, so what a scan finds is unchanged; only repeat reads are saved."""
+
+    def __init__(self, det):
+        self.det = det
+        self.seen: Dict[tuple, tuple] = {}
+
+    def _call(self, name: str, im: np.ndarray):
+        c = np.ascontiguousarray(im)
+        key = (name, c.shape, c.dtype.str,
+               hashlib.sha256(memoryview(c).cast("B")).digest())
+        if key not in self.seen:
+            try:
+                self.seen[key] = (True, getattr(self.det, name)(im))
+            except cv2.error as e:
+                self.seen[key] = (False, e)
+        ok, out = self.seen[key]
+        if not ok:
+            raise out
+        return out
+
+    def detectAndDecode(self, im):
+        return self._call("detectAndDecode", im)
+
+    def detectAndDecodeMulti(self, im):
+        return self._call("detectAndDecodeMulti", im)
+
+
 def _read(det, im: np.ndarray) -> str:
     """One code's text, or "" -- also when OpenCV raises on a degenerate candidate (OpenCV 5.0
     does, for some tiles of a cropped and enlarged picture), so a bad patch never ends a scan."""
@@ -217,7 +249,7 @@ def _scan_tiles(det, im: np.ndarray, found: _Parts) -> None:
 
 def _from_qr(img: np.ndarray, found: Optional[_Parts] = None) -> Optional[bytes]:
     g = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    det = cv2.QRCodeDetector()
+    det = _Once(cv2.QRCodeDetector())
     found = _Parts() if found is None else found
     h0, w0 = g.shape
     base = 5.0 * 61 / (0.17 * w0)                     # ~5 px per module (codes span ~17% of width)
