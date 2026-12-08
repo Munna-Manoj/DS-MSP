@@ -72,11 +72,17 @@ def blob():
     return _blob()
 
 
+@pytest.fixture(scope="module")
+def capped(blob):
+    """The capped-alpha conversion, solved once for the tests that read it."""
+    return convert_from_lensinfo(blob, _EUCMAlphaCapped)
+
+
 @pytest.mark.req("FR-ADAPT-003")
-def test_a_parameter_at_its_bound_is_reported(blob):
+def test_a_parameter_at_its_bound_is_reported(blob, capped):
     free, _ = convert_from_lensinfo(blob, "eucm")
     assert free.alpha > 0.35                     # the unconstrained optimum is beyond the cap
-    model, r = convert_from_lensinfo(blob, _EUCMAlphaCapped)
+    model, r = capped
     assert model.alpha == pytest.approx(0.3, abs=1e-6)
     assert [(b["param"], b["side"]) for b in r["at_bounds"]] == [("alpha", "upper")]
     b = r["at_bounds"][0]
@@ -114,8 +120,8 @@ def test_cli_prints_the_bound_and_cap_notes(blob, tmp_path, capsys):
 
 
 @pytest.mark.req("NFR-NUM-007")
-def test_the_bound_report_is_deterministic(blob):
-    a, ra = convert_from_lensinfo(blob, _EUCMAlphaCapped)
+def test_the_bound_report_is_deterministic(blob, capped):
+    a, ra = capped
     b, rb = convert_from_lensinfo(blob, _EUCMAlphaCapped)
     assert np.array_equal(a.params, b.params)
     assert ra["at_bounds"] == rb["at_bounds"] and ra["notes"] == rb["notes"]
