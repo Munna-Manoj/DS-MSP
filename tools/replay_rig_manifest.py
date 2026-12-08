@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shlex
 import subprocess
@@ -26,7 +27,7 @@ from ds_msp.rig.provenance import MANIFEST_NAME, sha256_file  # noqa: E402
 
 _DYNAMIC_OUTPUT_KEYS = {
     "calibration_manifest_json", "calibration_report_json", "calibration_report_txt",
-    "report_json", "report_txt", "interactive_html", "mccalib_output_dir",
+    "report_json", "report_txt", "evaluation_txt", "interactive_html", "mccalib_output_dir",
     "detection_images", "reprojection_images",
 }
 
@@ -95,9 +96,44 @@ def compare_manifests(original: dict, reproduced: dict) -> list[str]:
     comparable = (set(old_outputs) & set(new_outputs)) - _DYNAMIC_OUTPUT_KEYS
     for key in sorted(comparable):
         before, after = old_outputs[key].get("sha256"), new_outputs[key].get("sha256")
-        if before and after and before != after:
+        if before and after and before != after and not _same_json_within_tolerance(
+                old_outputs[key].get("path"), new_outputs[key].get("path")):
             errors.append(f"output {key!r} changed: {after} != {before}")
     return errors
+
+
+_REL_TOL = 1e-9
+
+
+def _close(a, b) -> bool:
+    """Equal structure and text; floats equal to a relative 1e-9."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return math.isclose(a, b, rel_tol=_REL_TOL, abs_tol=0.0)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_close(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_close(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def _same_json_within_tolerance(before_path, after_path) -> bool:
+    """A JSON output whose bytes differ only in float round-off still reproduces.
+
+    Diagnostic numbers such as the observability condition number come from a
+    multithreaded eigen-solve and can differ in the last digits between runs.
+    """
+    if not (before_path and after_path and str(before_path).endswith(".json")):
+        return False
+    try:
+        with open(before_path, encoding="utf-8") as f:
+            before = json.load(f)
+        with open(after_path, encoding="utf-8") as f:
+            after = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return _close(before, after)
 
 
 def main() -> int:
