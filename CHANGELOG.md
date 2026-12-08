@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.1](https://github.com/Munna-Manoj/DS-MSP/compare/v0.30.0...v0.30.1) (2026-12-08)
+
+
+### Documentation
+
+* new README, step-by-step Studio guides, browser lens converter and assistant kit ([e962f65](https://github.com/Munna-Manoj/DS-MSP/commit/e962f6566d9c19f4d0b6d13baee4e00ea42d141e))
+* **skills:** install the verdict from PyPI 0.30.0 ([9297543](https://github.com/Munna-Manoj/DS-MSP/commit/9297543f708899b76948537ce4e9a85a6f9932f2))
+
 ## [0.30.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.29.0...v0.30.0) (2026-12-08)
 
 
