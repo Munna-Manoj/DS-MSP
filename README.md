@@ -6,7 +6,7 @@ Calibrate a fisheye camera, stereo pair or multi-camera rig, find out whether th
 [![CI](https://github.com/Munna-Manoj/DS-MSP/actions/workflows/ci.yml/badge.svg)](https://github.com/Munna-Manoj/DS-MSP/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://pypi.org/project/ds-msp/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Munna-Manoj/DS-MSP/blob/main/LICENSE)
-[![Live demo](https://img.shields.io/badge/%E2%96%B6%20live%20demo-interactive%20studio-6e8bff)](https://munna-manoj.github.io/DS-MSP/studio/)
+[![Live demo](https://img.shields.io/badge/%E2%96%B6%20lens%20lab-camera%20models%20%2B%20convert-6e8bff)](https://munna-manoj.github.io/DS-MSP/studio/)
 
 <table>
   <tr>

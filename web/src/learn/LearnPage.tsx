@@ -50,7 +50,7 @@ export function LearnPage() {
       <main className="mx-auto w-full max-w-7xl px-6 py-12 flex-1">
         <section className="max-w-3xl">
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-primary mb-4">
-            Eight camera models, one live pipeline
+            Five camera models, one live pipeline
           </p>
           <h1 className="font-display font-extrabold text-4xl sm:text-5xl leading-[1.05] tracking-tight">
             Watch a 3D world<br />
@@ -62,6 +62,13 @@ export function LearnPage() {
             math the <code className="font-mono text-text">ds_msp</code> library ships — verified to
             the digit.
           </p>
+          {!__HAS_SERVER__ && (
+            <p className="mt-3 text-muted max-w-2xl">
+              Nothing is calibrated on this page. To calibrate your own camera, install Studio
+              with <code className="font-mono text-text">pip install "ds-msp[ui]"</code> and follow
+              the <a className="text-primary underline" href="../studio-tutorial/">Studio guide</a>.
+            </p>
+          )}
         </section>
 
         {/* model rail */}
@@ -115,7 +122,7 @@ export function LearnPage() {
         {/* demo */}
         <section className="mt-8 rounded-xl border border-line bg-ink-2 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-            <h2 className="font-display font-bold">{model.name} · projection studio</h2>
+            <h2 className="font-display font-bold">{model.name} · projection view</h2>
             <div className="flex items-center gap-4">
               <span className="font-mono text-[11px] text-faint">FOV ≈ {fovDeg.toFixed(0)}°</span>
               <span className="font-mono text-[11px] text-faint">
@@ -190,8 +197,7 @@ export function LearnPage() {
 
       <footer className="border-t border-line">
         <div className="mx-auto max-w-7xl px-6 py-6 text-sm text-faint flex flex-wrap gap-x-6 gap-y-1">
-          <span>DS-MSP — Double Sphere &amp; multi-model fisheye camera library.</span>
-          <span>Usenko, Demmel &amp; Cremers, “The Double Sphere Camera Model”, 3DV 2018.</span>
+          <span>DS-MSP — fisheye, stereo and multi-camera rig calibration.</span>
         </div>
       </footer>
     </div>

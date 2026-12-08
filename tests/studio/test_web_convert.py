@@ -102,3 +102,21 @@ def test_the_public_build_offers_the_convert_page():
     assert '{tab({ page: "convert" }, "Convert", current === "convert")}' in app
     assert {p.name for p in SAMPLES.glob("*.dsl")} == {
         "one_camera_kb.dsl", "synthetic_190deg_kb.dsl", "stereo_left_radtan.dsl"}
+
+
+@pytest.mark.req("FR-UI-040")
+def test_the_public_build_top_bar_leads_somewhere_from_every_link():
+    """Without a server, Studio, Results and Learn all opened the same camera-model page."""
+    app = (WEB / "src" / "App.tsx").read_text(encoding="utf-8")
+    assert '__HAS_SERVER__ && tab({ page: "runs" }, "Results"' in app
+    assert '!__HAS_SERVER__ && tab({ page: "learn" }, "Camera models"' in app
+    assert 'href={__HAS_SERVER__ ? href({ page: "runs" }) : DOCS_HOME}' in app
+    assert '{__HAS_SERVER__ ? "Studio" : "Lens lab"}' in app
+    learn = (WEB / "src" / "learn" / "LearnPage.tsx").read_text(encoding="utf-8")
+    assert "Nothing is calibrated on this page." in learn
+    assert "../studio-tutorial/" in learn
+    from re import MULTILINE, findall
+    models = findall(r'^  id: "(\w+)",', (WEB / "src" / "lib" / "cameras.ts").read_text(encoding="utf-8"),
+                     MULTILINE)
+    words = {5: "Five"}
+    assert f"{words[len(models)]} camera models" in learn
