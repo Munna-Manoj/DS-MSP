@@ -1,9 +1,10 @@
-# 🏆 Capstone — calibrate a real fisheye camera, and match the published numbers
+# Capstone — calibrate a real fisheye camera, and match the published numbers
 
-/// tip | Run alongside this
-`pip install -e .[calib]` then `python examples/03_calibrate_tumvi_aprilgrid.py`
-(after the [setup](README.md#setup-once)).
-///
+Calibrate a real 195 degree fisheye from raw footage and compare it with the published numbers.
+
+![Reprojected corners against detected corners on real TUM-VI frames](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/calibration_reprojection.gif)
+
+Run `pip install -e .[calib]`, then `python examples/03_calibrate_tumvi_aprilgrid.py` (after the [setup](README.md#setup-once)). To calibrate your own camera instead, follow [Calibrate a single camera](../CALIBRATE_GUIDE.md) or the [Studio guide](../studio-tutorial/02-one-camera.md).
 
 Everything else in this curriculum is practice for one claim:
 
@@ -18,16 +19,16 @@ in front of a 195° fisheye — and check our result against the Kannala-Brandt 
 the dataset authors published.
 
 <div class="ds-stats">
-  <div class="ds-stat"><span class="ds-stat__value">0.080 px</span><span class="ds-stat__label">median reprojection, all 14,460 corners</span></div>
+  <div class="ds-stat"><span class="ds-stat__value">0.080 px</span><span class="ds-stat__label">median reprojection, all 14,464 corners</span></div>
   <div class="ds-stat"><span class="ds-stat__value">~0.02%</span><span class="ds-stat__label">focal-length agreement vs. published KB</span></div>
-  <div class="ds-stat"><span class="ds-stat__value">14,460</span><span class="ds-stat__label">self-detected corners, none discarded</span></div>
+  <div class="ds-stat"><span class="ds-stat__value">14,464</span><span class="ds-stat__label">self-detected corners, none discarded</span></div>
 </div>
 
 **You'll learn**
 - Calibrate a Kannala-Brandt camera from scratch — detect real AprilGrid corners,
   bundle-adjust intrinsics and a per-frame pose with `ds_msp.calib.calibrate`, and compare
   the result to TUM-VI's published reference number-for-number.
-- Land on **0.080 px median reprojection** (0.160 px inlier <abbr title="Root Mean Square">RMS</abbr>) over all 14,460
+- Land on **0.080 px median reprojection** (0.160 px inlier <abbr title="Root Mean Square">RMS</abbr>) over all 14,464
   self-detected corners, with focal length matching the published value to **~0.02%**.
 - Diagnose a real "detector returns 0 tags on every frame" bug — a 2-cell vs. 1-cell
   AprilTag border mismatch between Kalibr-style boards and stock AprilTag-3 — and fix it.
@@ -128,13 +129,16 @@ prints the per-parameter delta table and repeats the fit with Double Sphere — 
 
 ```console
 $ python examples/03_calibrate_tumvi_aprilgrid.py
+Detecting AprilGrid in 109 frames ...
+  109 usable frames, 14464 corners (6.0s)
+
+Calibrating Kannala-Brandt from a generic seed (fx=fy=180), Cauchy loss ...
+  all 14464 corners kept (none dropped); median 0.080 px, inlier RMS 0.160 px (96% within 1 px) (1.5s)
+
             fx        fy        cx        cy        k1        k2        k3        k4
 published  190.978   190.973   254.932   256.897   0.00348   0.00072  -0.00205   0.00020
-mine       191.019   191.006   254.949   256.860   0.00641  -0.00491   0.00171  -0.00059
-|Δ|          0.041     0.033     0.018     0.037
-
-median reprojection 0.080 px, inlier RMS 0.160 px — over all 14460 corners we
-detected ourselves, none discarded.
+mine       191.017   191.004   254.950   256.860   0.00642  -0.00493   0.00172  -0.00059
+|Δ|          0.039     0.030     0.018     0.037
 ```
 
 </div>
@@ -148,7 +152,7 @@ reproduces the measurements to a tenth of a pixel.*
 ### Reading the numbers
 
 - **Principal point to ~0.04 px.** `cx` lands within 0.018 px; `cy` within 0.037 px.
-- **Focal length to ~0.02%.** `fx` agrees to 0.041 px — from a single camera, against a
+- **Focal length to ~0.02%.** `fx` agrees to 0.039 px — from a single camera, against a
   reference fit with the full Basalt/Kalibr pipeline (both cameras + <abbr title="Inertial Measurement Unit">IMU</abbr>).
 - The higher-order `k1`–`k4` terms differ more: they're weakly constrained and trade off
   against each other. That's why we judge the camera by reprojection error, not by staring
@@ -160,14 +164,12 @@ reproduces the measurements to a tenth of a pixel.*
   all-corner RMS is inflated by the few outliers the loss correctly *ignored*, so it would
   understate the fit.
 
-/// note
 This near-exact agreement is recent: it took **multi-scale detection** to recover the
 wide-FOV corners that pin down focal length and distortion — see the deep-dive
 **[detecting every AprilGrid tag](robust_aprilgrid_detection.md)**.
 
 With single-scale detection the focal agreed only to ~0.7%; the periphery is where the
 constraint lives.
-///
 
 ### Same corners, different model
 
@@ -175,7 +177,7 @@ The library's flagship **Double Sphere** model fits the very same corners just a
 (0.080 px median — run the snippet above with `DoubleSphereModel(fx=180, fy=180, cx=256,
 cy=256, xi=0.0, alpha=0.5)` as the seed to see it yourself).
 
-Its focal lands elsewhere (`fx≈249.1, ξ≈0.30`) — not a bug: `fx` is model-relative (the true
+Its focal lands elsewhere (`fx≈249.0, ξ≈0.30`) — not a bug: `fx` is model-relative (the true
 paraxial focal is `fx_DS/(1+ξ) ≈ 191.1`, matching KB to 0.02%).
 
 On a *planar* target, DS additionally has a focal↔(`xi`,`alpha`) gauge freedom — a different

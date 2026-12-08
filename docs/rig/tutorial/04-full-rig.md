@@ -1,6 +1,10 @@
 # 4. Full rig
 
-This page calibrates all five cameras together and reads their poses.
+Calibrate all five cameras together and read their poses. The browser version is the [Studio rig guide](../../studio-tutorial/04-rig.md).
+
+![The five calibrated cameras seen from above, with their optical axes](../../assets/guide/rig-top-view.webp){ .shot }
+
+The figure is drawn from the poses this page produces: cameras 1 and 2 on one side of camera 0, cameras 3 and 4 on the other.
 
 You need the folder and config from [page 1](01-install-and-data.md).
 
@@ -18,7 +22,12 @@ $ echo $?
 
 </div>
 
-Exit code 0 is `PROCEED`. Without `--quiet`, the terminal ends with a one-page evaluation, which [page 5](05-read-report.md) reads. The folders `Cam_001` to `Cam_005` are called camera 0 to camera 4 in every report. Camera 0 is the reference, and all poses are relative to it.
+Exit code 0 is `PROCEED`. Without `--quiet`, the terminal ends with a one-page evaluation, which [page 5](05-read-report.md) reads.
+
+Camera numbering in every report:
+
+- The folders `Cam_001` to `Cam_005` are called camera 0 to camera 4.
+- Camera 0 is the reference, and all poses are relative to it.
 
 ## Step 2: check every lens
 

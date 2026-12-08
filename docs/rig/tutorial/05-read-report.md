@@ -1,6 +1,10 @@
 # 5. Read the report
 
-This page reads the one-page evaluation, finds the sections of the full report and explains what a pose means.
+Read the one-page evaluation, find the sections of the full report and learn what a pose means.
+
+![Studio's result page for the same rig: the verdict, the error and the camera table](../../assets/studio/guide/rig/11-result-verdict.webp){ .shot }
+
+Studio shows the same evaluation as a page. This page reads it in the terminal.
 
 You need the `out/` folder from [page 4](04-full-rig.md).
 
@@ -41,21 +45,33 @@ $ echo $?
 
 </div>
 
-Read it from the top.
+Read it from the top. Each part of the page means this:
 
-`RESULT` is the [decision](../reference/decision.md): `PROCEED`, `PROCEED WITH CAUTION` or `DO NOT USE`, and how many cameras are `ok`, to `check` or to `FIX`. When a camera must be fixed, a line below names the cameras not to use.
+| Part | What it tells you |
+|---|---|
+| `RESULT` | The [decision](../reference/decision.md): `PROCEED`, `PROCEED WITH CAUTION` or `DO NOT USE`, and how many cameras are `ok`, to `check` or to `FIX`. |
+| `x`, `y`, `z`, `dist` | Where the camera is relative to camera 0: the extrinsics from page 4, in millimetres. |
+| `turn` | How far the camera is turned. |
+| `fit px` | The median reprojection error of that camera. |
+| `+-pos`, `+-rot` | The precision of the pose from this capture (1-sigma, in mm and degrees). A camera that shares few images with the others has a larger `+-`. |
+| `precision` | How tightly the data pins the poses down. |
+| `repeatability` | Whether a second capture of the rig gives the same poses. It reads "not checked" until you set `validate_config` ([page 7](07-validate.md)). |
+| `against independent truth` | A comparison against measured positions. It is not supplied here. |
+| `What to do` | The fixes, must-fix items first and `check` items after, each with the capture or check that cures it. Here there is nothing to do. |
 
-The table has one row per camera. `x`, `y`, `z` and `dist` give where the camera is relative to camera 0, and `turn` how far it is turned. These are the extrinsics from page 4, in millimetres. `fit px` is the median reprojection error of that camera.
+When a camera must be fixed, a line under `RESULT` names the cameras not to use.
 
-`+-pos` and `+-rot` are the precision of the pose from this capture (1-sigma, in mm and degrees). A camera that shares few images with the others has a larger `+-`.
+The status words:
 
-Under `Accuracy`, precision is how tightly the data pins the poses down. Repeatability is whether a second capture of the rig gives the same poses. It reads "not checked" until you set `validate_config` ([page 7](07-validate.md)). Independent truth is a comparison against measured positions, which is not supplied here.
+- `check` means the camera is usable but something about it is weak.
+- `FIX` means do not use it yet.
 
-`What to do` lists the fixes, must-fix items first and `check` items after, each with the capture or check that cures it. Here there is nothing to do.
+[Page 6](06-weak-links.md) shows both.
 
-`check` means the camera is usable but something about it is weak. `FIX` means do not use it yet. [Page 6](06-weak-links.md) shows both.
+Lengths in a result saved without `length_unit` are in board units. To show them in millimetres:
 
-A result saved without `length_unit` shows lengths in board units. `--length-unit m` (or `cm`, `mm`: the unit of `square_size`) shows them in millimetres. Set `length_unit` in the config for new runs, as on [page 1](01-install-and-data.md).
+- Pass `--length-unit m` (or `cm`, `mm`: the unit of `square_size`).
+- Or set `length_unit` in the config for new runs, as on [page 1](01-install-and-data.md).
 
 ## Step 2: find the sections in the full report
 
@@ -81,7 +97,10 @@ When the decision is not `PROCEED`, a "what to fix" section appears above the no
 
 ## Step 3: read the checks
 
-Two checks go beyond the fit error. Observability asks whether the images pin every parameter down. The lens check asks how uncertain each lens is, in pixels.
+Two checks go beyond the fit error:
+
+- Observability asks whether the images pin every parameter down.
+- The lens check asks how uncertain each lens is, in pixels.
 
 <div class="termy">
 
@@ -97,7 +116,13 @@ lens: OK  1-sigma projection error per camera (limit 1.00 px on the widened medi
 
 ## Step 4: read the poses
 
-Every pose is camera -> reference. It maps a point in the camera's own frame into camera 0's frame, and its translation is the camera's centre seen from camera 0. The report and `calibrated_cameras_data.yml` (key `camera_pose_matrix`) use the same convention. Save this as `read_poses.py` and run it on the results folder:
+Every pose is camera -> reference:
+
+- It maps a point in the camera's own frame into camera 0's frame.
+- Its translation is the camera's centre seen from camera 0.
+- The report and `calibrated_cameras_data.yml` (key `camera_pose_matrix`) use the same convention.
+
+Save this as `read_poses.py` and run it on the results folder:
 
 {* docs_src/rig/read_report/read_poses.py *}
 

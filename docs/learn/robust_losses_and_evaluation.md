@@ -75,11 +75,9 @@ squares where each corner's weight is
 
 $$w(r) = \frac{\rho'(r)}{r}$$
 
-/// note
 This is <abbr title="Iteratively Reweighted Least Squares">IRLS</abbr>: each iteration
 re-weights every corner by its *current* residual, so an outlier's pull shrinks as the fit
 reveals it to be an outlier.
-///
 
 ```mermaid
 graph LR
@@ -116,10 +114,8 @@ residual size where down-weighting begins.
 Set it near your *inlier* noise: subpixel corner detection is good to ~0.1–0.3 px, so
 `f_scale ≈ 0.5 px` treats anything past half a pixel as increasingly suspect.
 
-/// tip
 `calibrate` just forwards `loss=` / `f_scale=` to `scipy.optimize.least_squares` — the
 analytic Jacobian is unchanged, SciPy applies the reweighting internally.
-///
 
 ## 3. The result, and the evaluation trap
 
@@ -218,7 +214,6 @@ dominated by whichever method has the largest leftover residuals.
 Here that's hard rejection, precisely because it's the one method that stopped modeling 503
 of the 5,180 corners entirely.
 
-/// note
 An earlier version of this page reported `naiveRMS ≈ 9 px` for hard rejection here — about
 10× L2 — from a corner set that then contained a few severely mis-localized corners.
 
@@ -229,7 +224,6 @@ this dataset now reprojects within 5.6 px under any of the three fits (verified 
 The *direction* of the trap still holds: hard rejection's naiveRMS is the worst of the three
 despite having the best Δfx, exactly as shown above. Treat the *magnitude* as dataset- and
 version-dependent, and re-run the example rather than trust a remembered number.
-///
 
 ### The honest reads
 
@@ -243,12 +237,10 @@ methods:
   actually explains (here `< 1 px`). Same L2 units everyone expects, but computed on the set
   the fit is responsible for: `0.242`–`0.249 px` across all three methods.
 - **Inlier fraction** — what share made the cut. `~90%` for L2 and Cauchy, since they keep
-  every corner and simply down-weight the rest; `4677/5180 = 90.3%` for hard rejection's
+  every corner and down-weight the rest; `4677/5180 = 90.3%` for hard rejection's
   *kept* set specifically.
 
-/// tip
 If the inlier fraction were 50%, your model or your detector is broken — not your loss.
-///
 
 A robust *fit* and a robust *metric* go together: down-weight outliers in the optimization,
 then evaluate with a statistic outliers can't hijack. Mixing a robust fit with an L2 metric
@@ -258,14 +250,14 @@ is how you talk yourself out of the better calibration.
 1. Run `python examples/04_robust_vs_rejection.py --scales 1` yourself and compare against
    the table above (`--scales 1,2,3`, the library default, shows how small the effect gets
    once the detector stops producing severe outliers in the first place).
-2. Sweep `f_scale` (0.3, 0.5, 1.0, 2.0) in the Cauchy run. As it grows, Cauchy → L2 (nothing
-   gets down-weighted) and `Δfx` drifts back up. As it shrinks, more corners are treated as
-   suspect. Find where median stops improving — that's your noise scale.
+2. Sweep `f_scale` (0.3, 0.5, 1.0, 2.0) in the Cauchy run. Find where median stops improving — that's your noise scale.
+   - As it grows, Cauchy → L2 (nothing gets down-weighted) and `Δfx` drifts back up.
+   - As it shrinks, more corners are treated as suspect.
 3. Swap `loss="cauchy"` for `"huber"`. Huber bounds but never mutes outliers, so its `Δfx`
    sits between L2 and Cauchy. Confirm it on the numbers.
 4. Print `median` *and* `naiveRMS` for hard rejection's *kept* corners only (not the original
-   5,180). Compare that to the all-corner naiveRMS in the table — the gap between them is the
-   trap made visible, however large it happens to be on your run.
+   5,180). Compare that to the all-corner naiveRMS in the table.
+   The gap between them is the trap made visible.
 
 **Back to:** the **[capstone](capstone_calibrating_a_real_camera.md)**, which uses the Cauchy
 fit and median/inlier reporting throughout.

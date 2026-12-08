@@ -1,6 +1,17 @@
 # 1. Install and data
 
-This page installs the tool, sets up a folder of board images and writes the config file.
+Install the tool, set up a folder of board images and write the config file.
+
+![Four of the sample photos: the board seen by cameras 1 and 2 in one frame, and by cameras 3 and 4 in another](../../assets/guide/rig-photos.webp){ .shot }
+
+The photos are:
+
+- `Cam_002` and `Cam_003` of frame 00098.
+- `Cam_004` and `Cam_005` of frame 00099.
+
+Each frame shows the board to two neighbouring cameras at most. That is why a rig of five links by chains of frames.
+
+The Studio guide does the same setup with a [folder picker](../../studio-tutorial/04-rig.md).
 
 ## Step 1: install
 
@@ -20,7 +31,11 @@ usage: ds-msp-calibrate-rig [-h] [--config CONFIG] [--init-config PATH]
 
 ## Step 2: get the images
 
-The tutorial uses the 5-camera Blender scene "Scenario_2" from the [MC-Calib](https://github.com/rameau-fr/MC-Calib) project. It is a synthetic rig with a known truth. Download MC-Calib's [synthetic data](https://drive.google.com/file/d/1CxaXUbO4E9WmaVrYy5aMeRLKmrFB_ARl/view?usp=sharing) (linked from its README), unpack it, and copy the five camera folders of `Scenario_2/Images` into `rig_data/`. The name of the top folder depends on the archive. The commands below call it `Blender_Images`.
+The tutorial uses the 5-camera Blender scene "Scenario_2" from the [MC-Calib](https://github.com/rameau-fr/MC-Calib) project. It is a synthetic rig with a known truth.
+
+1. Download MC-Calib's [synthetic data](https://drive.google.com/file/d/1CxaXUbO4E9WmaVrYy5aMeRLKmrFB_ARl/view?usp=sharing), linked from its README.
+2. Unpack it. The name of the top folder depends on the archive; the commands below call it `Blender_Images`.
+3. Copy the five camera folders of `Scenario_2/Images` into `rig_data/`.
 
 The layout is one folder per camera, named `Cam_001`, `Cam_002` and so on. Photos taken at the same moment have the same file name.
 
@@ -40,7 +55,12 @@ $ ls rig_data/Cam_001 | wc -l
 
 </div>
 
-The scene's cameras have ordinary (pinhole) lenses. For fisheye lenses, set `camera_models` in the next step to `ds`, `kb`, `eucm` or `ucm`.
+The scene's cameras have ordinary (pinhole) lenses. For fisheye lenses, set `camera_models` in the next step to one of:
+
+- `ds`
+- `kb`
+- `eucm`
+- `ucm`
 
 ## Step 3: write the config
 
@@ -61,7 +81,12 @@ root_path: "rig_data"
 save_path: "out"
 ```
 
-Lengths in the results (baselines, positions) use the unit of `square_size`. `length_unit: "m"` declares that unit as metres, so the evaluation page can show millimetres. The file produces no output yet. The next page runs it. `ds-msp-calibrate-rig --init-config full.yml` writes every key to a file, and [Config keys](../reference/config-keys.md) describes them.
+Lengths in the results (baselines, positions) use the unit of `square_size`. `length_unit: "m"` declares that unit as metres, so the evaluation page can show millimetres.
+
+The file produces no output yet; the next page runs it. To see every key:
+
+- `ds-msp-calibrate-rig --init-config full.yml` writes them all to a file.
+- [Config keys](../reference/config-keys.md) describes each one.
 
 ## Next
 

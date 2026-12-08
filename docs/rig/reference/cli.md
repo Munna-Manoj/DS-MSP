@@ -1,16 +1,23 @@
 # CLI: `ds-msp-calibrate-rig`
 
-Console command registered by the package (`ds_msp.rig.cli:main`). Two modes: a config file
-(`--config calib_param.yml`, see [Config keys](config-keys.md)) or a scenario folder
-(positional `scenario`). `--init-config`, `--init-intrinsics` and `--init-accuracy-profile`
-write a template and exit. `--evaluate DIR` prints the one-page evaluation of a saved result
-and exits.
+Console command registered by the package (`ds_msp.rig.cli:main`). It has two modes:
+
+- A config file: `--config calib_param.yml` (see [Config keys](config-keys.md)).
+- A scenario folder: the positional `scenario`.
+
+Four flags do something else and exit:
+
+- `--init-config`, `--init-intrinsics` and `--init-accuracy-profile` write a template.
+- `--evaluate DIR` prints the one-page evaluation of a saved result.
 
 ## `--help`
 
-Output of `ds-msp-calibrate-rig --help` (80 columns):
+The full help text, at 80 columns:
 
-```text
+<div class="termy">
+
+```console
+$ ds-msp-calibrate-rig --help
 usage: ds-msp-calibrate-rig [-h] [--config CONFIG] [--init-config PATH]
                             [--init-intrinsics PATH]
                             [--init-accuracy-profile PATH] [--set KEY=VALUE]
@@ -124,6 +131,8 @@ options:
                         directory (default: legacy)
 ```
 
+</div>
+
 ## Exit codes
 
 The exit code is the [decision](decision.md) of the run (`decision.EXIT_CODE`), also when the
@@ -158,8 +167,12 @@ Usage errors exit 1, not Python's `argparse` default of 2, so 2 always means
 
 ## Progress file
 
-`--progress-file PATH` (with `--config`) writes the run's progress to `PATH` as JSON lines. Each
-line has `t` (seconds since the file was opened) and `event` (`ds_msp.rig.progress.ProgressLog`):
+`--progress-file PATH` (with `--config`) writes the run's progress to `PATH` as JSON lines. Each line has two fixed fields:
+
+- `t`: seconds since the file was opened.
+- `event`: the event name (`ds_msp.rig.progress.ProgressLog`).
+
+The other fields depend on `event`:
 
 | `event` | Other fields |
 |---|---|

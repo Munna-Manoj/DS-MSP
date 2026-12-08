@@ -1,7 +1,10 @@
 # Stereo extrinsics — recovering a rig's camera-to-camera transform
 
-> **Run alongside this:** `python examples/06_stereo_extrinsics_tumvi.py --stride 8`
-> (after the [setup](README.md#setup-once)). Read this, then read the printed numbers.
+Recover the rigid transform between two synced cameras from a shared board, and check it against the published value: **0.062 degrees** of rotation and **0.22 mm** of translation.
+
+![Synchronized stereo views of the AprilGrid](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/stereo_pair.gif)
+
+Run `python examples/06_stereo_extrinsics_tumvi.py --stride 8` (after the [setup](README.md#setup-once)) and read the printed numbers next to this page. The same transform for a rig of any size is what `ds-msp-calibrate-rig` solves; see the [rig tutorial](../rig/tutorial/index.md) or the [Studio stereo guide](../studio-tutorial/03-stereo.md).
 
 **On this page**
 - §1: Run the example and interpret the results
@@ -38,18 +41,16 @@ within ~0.2%**. The whole method rests on one cancellation, which §2 shows you.
   bash scripts/download_datasets.sh tumvi
   ```
 
-/// note | Scope
 Two different functions share the name `estimate_relative_pose`:
 
 - `ds_msp.calib.estimate_relative_pose` — averages per-frame board poses into a rig transform.
   This chapter's topic.
 - `ds_msp.mvg.estimate_relative_pose` — recovers pose from raw feature matches instead (the
   essential matrix on bearing vectors). That's
-  [Chapter 8](README.md#part-ii-geometry-3d-library-shipped-tested-chapters-examples-landing)'s
+  [Chapter 8](README.md#part-ii-geometry-3d)'s
   topic.
 
 This chapter anchors only to `ds_msp.calib`.
-///
 
 ## 1. The minimal working example
 
@@ -83,7 +84,6 @@ the published reference to **0.062° in rotation** and **0.22 mm in translation*
 
 The rest of the chapter walks through how those numbers appear, one step at a time.
 
-/// note
 `--stride 8` keeps every 8th synced pair (55 frames here), so the per-camera bundle adjustment
 finishes in well under a minute.
 
@@ -92,7 +92,6 @@ and 0.23 mm, and `--stride 2` (218 frames) gives 0.072° and 0.25 mm.
 
 Every number on this page is from the `--stride 8` run. If you quote a number, quote the
 stride that produced it.
-///
 
 ## 2. The mental model: the shared board cancels out
 
@@ -179,21 +178,21 @@ def calibrate_camera(detections, target):
     return out["model"], out["poses"]   # poses[i] = (rvec(3,), tvec(3,)) board->cam, metres
 ```
 
-Each entry of `poses` is a `(rvec, tvec)` pair: a Rodrigues rotation vector and a translation
-in metres, encoding `T_camN_board` for that frame. That `(rvec, tvec)` tuple is exactly the
-`Pose` type `estimate_relative_pose` expects.
+Each entry of `poses` is a `(rvec, tvec)` pair encoding `T_camN_board` for that frame:
 
-Notice that each `tvec` points from the board origin to the camera, expressed in the camera's
-frame — not from the camera to the board. Get this direction backwards and the §2 cancellation
-composes the wrong way.
+- `rvec`: a Rodrigues rotation vector.
+- `tvec`: a translation in metres.
+- The pair is exactly the `Pose` type `estimate_relative_pose` expects.
 
-/// note
+Each `tvec` points from the board origin to the camera, expressed in the camera's
+frame — not from the camera to the board. Get this direction backwards and the §2
+cancellation composes the wrong way.
+
 The translation unit is metres because the board's metric size is set by `tag_size=0.088`
 (88 mm tags). Hold that thought.
 
 It's why §6's translation is only as accurate as that 88 mm assumption, while the rotation
 needs no scale at all.
-///
 
 ## 4. Frame alignment: same index, same timestamp
 
@@ -293,53 +292,34 @@ The critical scale subtlety — the one thing readers get wrong — is this:
 
 This is why the result is phrased as "rotation to a sixteenth of a degree, baseline to ~0.2%": the two numbers are trustworthy for *different* reasons and speak to different kinds of error.
 
-## Recap
-
-You recovered a stereo rig's extrinsic transform from real footage and proved it against a
-published reference. Here is what you achieved:
-
-| Quantity | Recovered (`--stride 8`) | Published | Agreement |
-|---|---|---|---|
-| Rotation | — | — | **0.062°** error |
-| Translation | baseline 101.23 mm | baseline 101.09 mm | **0.22 mm** error (~0.2%) |
-| Per-frame spread | rot <abbr title="Root Mean Square">RMS</abbr> 0.10°, t std ~0.8 mm | — | self-consistency |
-
-The mechanism, in one line: **synced cameras share the board, so per frame
-`T_cam1_cam0 = T_cam1_board ∘ (T_cam0_board)⁻¹`** — the moving board cancels, and you robustly
-average the per-frame estimates (*chordal mean* for rotation, median for translation).
-
-Rotation is scale-free; translation inherits the assumed 88 mm tag size.
-
 ## Try it yourself
 
 Deepen your understanding by modifying the code. Each of the following exercises isolates one part of the method:
 
-1. **Swap the argument order.** Call `estimate_relative_pose(poses1, poses0)` instead. Predict
-   the baseline sign before you run: you've asked for `T_cam0_cam1`, the *inverse* rig
-   transform. Does `rot_deg` against `published` change? (It should jump — you're now comparing
-   inverse to forward.)
+1. **Swap the argument order.** Call `estimate_relative_pose(poses1, poses0)` instead.
+   - You've asked for `T_cam0_cam1`, the *inverse* rig transform. Predict the baseline sign first.
+   - Does `rot_deg` against `published` change? It should jump: you're now comparing inverse to forward.
 2. **Break the scale on purpose.** Re-run with `tag_size=0.066` in the `AprilGridTarget`.
    Predict what happens to `rot_deg` vs `trans_mm` before you look.
 
-   Rotation stays unchanged; the baseline scales by 66/88, so the translation error blows up
-   while rotation stays put — the §6 lesson, measured.
+   The baseline scales by 66/88, so the translation error blows up while rotation stays
+   put — the §6 lesson, measured.
 
    If you followed the snippets rather than the full script, redefine `target` with the new
    `tag_size`. Then re-call `calibrate_camera` on both cameras before re-running §5.
 3. **Use more frames.** Drop `--stride` to 4. Does the per-frame spread (`rot_rms_deg`) shrink,
    and does the agreement with the reference improve? More frames usually tighten the average.
 
-## Next steps
+## Where this connects
 
-- **Use the extrinsic for depth.** With `T_cam1_cam0` in hand, the two cameras define an
-  **epipolar geometry** — the constraint fixing where a point in one image can land in the
-  other, and the basis for stereo depth. See **Part II → [Sphere-sweep stereo
-  depth](README.md#part-ii-geometry-3d-library-shipped-tested-chapters-examples-landing)**,
-  which gets dense depth straight from raw fisheye.
-- **Recover pose without a board.** This chapter leaned on a known calibration target. The
-  `ds_msp.mvg` two-view geometry recovers relative pose from *feature matches alone* — the
-  essential matrix on bearing vectors. See **[Chapter 8 — Two-view geometry on
-  rays](08_two_view_geometry_on_rays.md)**.
-- **Reference:** the two functions used here live in
-  [`ds_msp/calib/stereo.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/stereo.py); the camchain I/O in
-  [`ds_msp/io/kalibr.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/io/kalibr.py).
+With `T_cam1_cam0` in hand, the two cameras define an epipolar geometry, the constraint on where
+a point in one image can land in the other.
+
+Where to go next:
+
+- Sphere-sweep stereo depth, which gets dense depth straight from raw fisheye, is planned for Part II of the [learning path](README.md) and has no page yet.
+- Recovering pose without a board, from feature matches alone, is [Chapter 8, two-view geometry on rays](08_two_view_geometry_on_rays.md).
+
+The two functions used here live in
+[`ds_msp/calib/stereo.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/stereo.py), and the camchain I/O in
+[`ds_msp/io/kalibr.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/io/kalibr.py).

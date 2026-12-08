@@ -4,12 +4,12 @@ Translate an already-calibrated camera from one model to another **without image
 and without recalibrating** — e.g. take a Double Sphere calibration and hand a
 downstream tool an OpenCV-ready Kannala-Brandt model instead.
 
-> **Prerequisites**
-> - DS-MSP installed (`pip install ds-msp`).
-> - A *source* model you have already calibrated. This recipe uses the bundled
->   sample calibration so it runs with no files; [load your own](#load-your-own-calibration) at the end.
-> - You want a different model's parameters, not new measurements. Conversion fits
->   the target model to reproduce the source's geometry; it adds no new information.
+What you need:
+
+- DS-MSP installed: `pip install ds-msp`.
+- A *source* model you have already calibrated. This recipe uses the bundled sample calibration so it runs with no files; [load your own](#load-your-own-calibration) at the end.
+
+Conversion fits the target model to reproduce the source's geometry. It adds no new information.
 
 ## Convert in one call
 
@@ -31,15 +31,10 @@ converged=True
 `kb` is a `KannalaBrandtModel` whose `project`/`unproject` reproduce the original
 Double Sphere camera.
 
-`report["rms_px"]` is the
-<abbr title="Root Mean Square">RMS</abbr> pixel disagreement between the two
-models, sampled over the fitted region. Here it reads **0.0027 px**, far below one
-pixel, so the conversion is effectively lossless.
+`report["rms_px"]` is the root-mean-square pixel disagreement between the two models, sampled over the fitted region. Here it reads **0.0027 px**, far below one pixel, so the conversion is effectively lossless.
 
-/// tip
 You pass `KannalaBrandtModel` (the class), not an instance. The converter
 constructs and fits the target itself.
-///
 
 ## Choose a profile
 
@@ -51,15 +46,21 @@ constructs and fits the target itself.
 | `"calibration"` (default) | every source ray including those beyond 90° (FOV > 180°), only within `max(width, height)/2` of the principal point, with a Cauchy loss (scale `sqrt((1.4826·MAD)² + 0.5²)` px) | you want the model a direct calibration of the target would give from the same images |
 | `"fca"` | the forward hemisphere (z > 0) over the whole image, plain least squares (the original Fisheye-Calib-Adapter behaviour) | you want the tightest ray-map agreement over the whole image, e.g. between two analytic models |
 
-Why the default fits only the disk: a calibration board reaches the image edges along the
-long side but almost never the image corners, so the source model is extrapolated there.
-Fitting that extrapolation pulls the target away from the real lens. On four real fisheye
-cameras (130–190°), the default profile came within +1% of a direct DS-MSP calibration of
-the target in 21 of 24 fair cases, and within +1.7% in all of them (the worst was EUCM → DS
-on a 190° camera). On the 140° camera, KB4 → DS is +41% with `"fca"` and −6% with
-`"calibration"`. Individual settings (`domain`, `region`, `loss`, `loss_floor_px`,
-`weighting`) can be overridden explicitly. To stay within 1% on every tested case, convert
-from the calibration's [lensinfo](convert_with_lensinfo.md) instead.
+The default fits only the disk because a calibration board reaches the image edges along the long side but almost never the image corners. The source model is extrapolated there, and fitting that extrapolation pulls the target away from the real lens.
+
+Measured on four real fisheye cameras (130–190°), against a direct DS-MSP calibration of the target:
+
+- The default profile came within +1% in 21 of 24 fair cases, and within +1.7% in all of them.
+- The worst case was EUCM → DS on a 190° camera.
+- On the 140° camera, KB4 → DS is +41% with `"fca"` and −6% with `"calibration"`.
+
+You can override these settings individually:
+
+- `domain`, `region`
+- `loss`, `loss_floor_px`
+- `weighting`
+
+To stay within 1% on every tested case, convert from the calibration's [lensinfo](convert_with_lensinfo.md) instead.
 
 ## Read the quality report
 
@@ -87,7 +88,7 @@ target_model='kb'
 | `rms_px` | RMS pixel disagreement between source and target across the image. Your headline accuracy number. |
 | `max_px` | Worst single-sample error — catches edge-of-image blow-ups. |
 | `median_px` | Median pixel error. |
-| `fov_covered_deg` | Full-angle <abbr title="Field of View">FOV</abbr> the fit covered, beyond 180° for wide lenses with the default profile. A narrow target shrinks this. |
+| `fov_covered_deg` | Full-angle field of view the fit covered, beyond 180° for wide lenses with the default profile. A narrow target shrinks this. |
 | `n_dropped_beyond_90deg` | Valid source rays the `"forward"` domain skipped (0 with the default profile). |
 | `converged` | `True` if the nonlinear least-squares refine (trust-region reflective) converged. |
 | `source_model` / `target_model` | The two models' names. |
@@ -99,9 +100,9 @@ relative to a pixel over the `fov_covered_deg` you care about.
 
 Any model in the library is a valid target. How well it reproduces the source
 depends on how expressive the target is. These numbers are from converting the
-bundled Double Sphere calibration (1920×1080) with the default profile. With
-`profile="fca"` the lossy rows read lower (UCM 0.334, RadTan 0.768): that profile minimises
-ray-map RMS over the whole image, while the default down-weights what the target cannot represent:
+bundled Double Sphere calibration (1920×1080) with the default profile.
+
+With `profile="fca"` the lossy rows read lower (UCM 0.334, RadTan 0.768). That profile minimises ray-map RMS over the whole image, while the default down-weights what the target cannot represent.
 
 | Target model | Class | `rms_px` | Verdict |
 | :--- | :--- | :--- | :--- |
@@ -142,21 +143,12 @@ fov_covered_deg=119.9
 
 </div>
 
-`max_fov_deg` is the **full** angle. The report now reflects the 120° cone the
-pinhole model is meant to cover, instead of being dominated by unrepresentable
-peripheral rays.
+`max_fov_deg` is the **full** angle. The report now reflects the 120° cone the pinhole model is meant to cover, not the unrepresentable peripheral rays.
 
-/// tip
-`fov_covered_deg` reads 119.9, just under the 120.0 requested. The fit samples a
-discrete pixel grid, so the widest sampled ray lands a fraction of a degree inside
-the cap rather than exactly on it.
-///
+Two things to read from the output:
 
-/// warning
-A low `rms_px` over a restricted FOV does not mean the conversion is lossless — it
-means it is faithful *within that FOV*. Check `fov_covered_deg` against the field
-of view your application actually uses.
-///
+- `fov_covered_deg` is 119.9, just under the 120.0 requested. The fit samples a discrete pixel grid, so the widest sampled ray lands a fraction of a degree inside the cap.
+- A low `rms_px` over a restricted FOV means faithful *within that FOV*, not lossless. Check `fov_covered_deg` against the field of view your application uses.
 
 ## Use the converted model everywhere
 
@@ -185,15 +177,7 @@ The recipe above used `DoubleSphereModel.sample()` so it runs with no files. To
 convert a calibration you produced, load it with `from_dict` and pass your real
 image size.
 
-/// warning
-This snippet needs your own JSON file to run. `results/calibration_params.json` is
-a placeholder path, not a bundled file — copy-pasting it as-is raises
-`FileNotFoundError` until you point it at a real one. That is also why it stays a
-hand-authored excerpt here rather than a `docs_src/` file: `docs_src/` files must
-run unconditionally with no external input (see
-[`docs_src/README.md`](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs_src/README.md)),
-and there is no such thing as a bundled fixture for *your* camera.
-///
+This snippet needs your own JSON file. `results/calibration_params.json` is a placeholder path, so running it as-is raises `FileNotFoundError`. It stays an excerpt rather than a `docs_src/` file because those must run with no external input (see [`docs_src/README.md`](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs_src/README.md)).
 
 ```python
 import json
@@ -208,12 +192,11 @@ kb, report = convert(ds, KannalaBrandtModel, width=1920, height=1080)
 print(report["rms_px"])
 ```
 
-`from_dict` expects the model's parameter names as keys (for Double Sphere:
-`fx, fy, cx, cy, xi, alpha`). Each model exposes a matching `to_dict` to save back.
-Pass your camera's actual `width`/`height` so the sampling and report cover the
-real sensor.
+`from_dict` expects the model's parameter names as keys; for Double Sphere that is `fx, fy, cx, cy, xi, alpha`. Each model has a matching `to_dict` to save back.
 
-## Next steps
+Pass your camera's actual `width`/`height` so the sampling and report cover the real sensor.
+
+## Related
 
 - **Why two different models can describe the same camera** — the intuition behind
   why conversion works at all:
@@ -222,11 +205,6 @@ real sensor.
   [Multi-model library & conversion](../MULTI_MODEL.md).
 
 ---
-
-*Recap:* `convert(source, target_class, width, height)` fits a target model to an
-existing calibration with no images, returns it plus a `report`, and the converted
-model works with every DS-MSP feature. Check `report["rms_px"]`, `converged`, and
-`fov_covered_deg`; use `max_fov_deg` for narrow targets.
 
 The sample→unproject→linear-seed→refine conversion design follows the public
 [Fisheye-Calib-Adapter](https://github.com/eowjd0512/fisheye-calib-adapter) work

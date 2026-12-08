@@ -3,7 +3,9 @@
 DS-MSP's math foundation (`ds_msp/core`, `data`, `geometry`, `models`) is NumPy-only and
 enforced so by import-linter plus a contract test. This limits the numerical dependency
 surface; it does not make floating-point results immune to changes in NumPy or the linked
-BLAS/LAPACK implementation. The detection front-end wraps OpenCV, whose behavior can also
+BLAS/LAPACK implementation.
+
+The detection front-end wraps OpenCV, whose behavior can also
 change between releases independently of Python. Confirmed instances are recorded here so
 nobody has to rediscover them.
 
@@ -21,11 +23,12 @@ nobody has to rediscover them.
 ### OpenCV 5.0: ChArUco corner coordinates shift by half a pixel
 
 OpenCV 5.0 changed the ChArUco corner coordinate convention by exactly half a pixel
-relative to 4.x builds. Measured on the MC-Calib Blender Scenario_2 reference data
-(2026-07-19): every corner detected by OpenCV 5.0.0 sits at a constant offset of
-`(-0.4995, -0.4990)` px from the same corners detected by the OpenCV 4.x build that
-produced MC-Calib's `detected_keypoints_data.yml`; the residual scatter after removing
-that constant is ≤ 0.022 px (detection quality itself is unchanged).
+relative to 4.x builds.
+
+Measured on the MC-Calib Blender Scenario_2 reference data (2026-07-19):
+
+- Every corner detected by OpenCV 5.0.0 sits at a constant offset of `(-0.4995, -0.4990)` px from the same corners detected by the OpenCV 4.x build that produced MC-Calib's `detected_keypoints_data.yml`.
+- The residual scatter after removing that constant is ≤ 0.022 px (detection quality itself is unchanged).
 
 Mitigation and impact:
 
@@ -47,8 +50,13 @@ opt-in `reproj_gate_px` hard gate. See ADR-0013 and FR-RIG-018.
 ### pymdown-extensions 12: the docs site does not build
 
 With `pymdown-extensions` 12.3 (and Markdown 3.10.3, mkdocstrings 1.0.6, mkdocstrings-python
-2.0.9), `mkdocs build --strict` aborts on the first API reference page with
-`TypeError: Highlight.__init__() missing 1 required positional argument: 'md'`. With 11.0.2 and
+2.0.9), `mkdocs build --strict` aborts on the first API reference page with:
+
+```text
+TypeError: Highlight.__init__() missing 1 required positional argument: 'md'
+```
+
+With 11.0.2 and
 everything else unchanged, the same tree builds. The `docs` extra is therefore pinned to
 `pymdown-extensions>=10,<12`. This affects only building the documentation, not the library.
 

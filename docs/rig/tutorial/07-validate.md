@@ -1,6 +1,10 @@
 # 7. Validate
 
-This page calibrates on one capture and checks the poses against a second capture.
+Calibrate on one capture and check the poses against a second capture.
+
+![Rotation difference per camera between two captures, as shot and with two camera folders swapped](../../assets/guide/rig-validate.webp){ .shot }
+
+The green bars are Step 2: all four cameras differ by under 0.005 degrees. The red bars are Step 3: swapping two folders moves cameras 1 and 3 by about 30 degrees.
 
 You need `rig_data/` and `calib_param.yml` from [page 1](01-install-and-data.md).
 
@@ -8,7 +12,13 @@ A good fit shows that the data agree with themselves, not that the poses are rig
 
 ## Step 1: split the capture
 
-The tutorial has one recording, so it is split in two. Odd-numbered images go to `session_a/` and even-numbered ones to `session_b/`. **This is the other half of the same recording, not a new day or a new board position.** It shows the mechanics and catches mistakes such as swapped cameras. It cannot show that the rig stayed fixed over time. For that, validate against a capture taken another day.
+The tutorial has one recording, so it is split in two. Odd-numbered images go to `session_a/` and even-numbered ones to `session_b/`.
+
+**This is the other half of the same recording, not a new day or a new board position.**
+
+- It shows the mechanics and catches mistakes such as swapped cameras.
+- It cannot show that the rig stayed fixed over time.
+- For that, validate against a capture taken another day.
 
 <div class="termy">
 
@@ -43,11 +53,22 @@ $ grep "agree" out_a/calibration_report.txt
 
 All four camera poses agree. The median difference is 0.0002181, in the unit of `square_size`. This note replaces the earlier "poses were not checked" note.
 
-`ds-msp-calibrate-rig --evaluate out_a --length-unit m` now has the second-capture columns `2nd pos`, `rot` and `pass`/`fail` for every camera. For `out_a`, all four read `pass`, within 0.5 mm and 0.005 degrees.
+`ds-msp-calibrate-rig --evaluate out_a --length-unit m` now has these second-capture columns for every camera:
+
+- `2nd pos`
+- `rot`
+- `pass`/`fail`
+
+For `out_a`, all four read `pass`, within 0.5 mm and 0.005 degrees.
 
 ## Step 3: swap two cameras, see it fail
 
-Make `session_bad/` as a copy of `session_b/` in which the folders `Cam_002` and `Cam_004` are swapped, as a wiring mistake would. Write `session_bad.yml` to point at it, then run the same command with that config.
+Simulate a wiring mistake:
+
+1. Make `session_bad/` as a copy of `session_b/`.
+2. Swap the folders `Cam_002` and `Cam_004` in it.
+3. Write `session_bad.yml` to point at it.
+4. Run the same command with that config.
 
 <div class="termy">
 
@@ -57,14 +78,18 @@ $ echo $?
 3
 $ sed -n 4,5p out_a_bad/calibration_report.txt
 DECISION: DO NOT USE   (exit code 3)
-  cameras 1, 3: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera 1 by 30.011 deg / 1.983 (rotation d^2 1013714.1, centre d^2 113924243.2 > 19.6)
+  cameras 1, 3: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera 1 by 30.011 deg / 1.983 (rotation d^2 1013713.1, centre d^2 113924200.9 > 19.6)
 ```
 
 </div>
 
 The folders `Cam_002` and `Cam_004` are cameras 1 and 3 in the report. The pose of each differs between the sessions by about 30 degrees.
 
-The limit `19.6` applies to `d^2`, the squared distance between the two poses measured in units of their combined uncertainty. It is a Hotelling T^2 limit that accounts for the number of frames and for the number of tests across the rig (see [Decision](../reference/decision.md), `validation_disagrees`). Both `d^2` values are far above it.
+The limit `19.6` applies to `d^2`:
+
+- `d^2` is the squared distance between the two poses, in units of their combined uncertainty.
+- The limit is a Hotelling T^2 limit that accounts for the number of frames and the number of tests across the rig (see [Decision](../reference/decision.md), `validation_disagrees`).
+- Both `d^2` values are far above it.
 
 `--evaluate` shows the size of each disagreement.
 

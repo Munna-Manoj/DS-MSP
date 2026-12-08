@@ -1,18 +1,19 @@
 # Are two different camera models the *same camera*?
 
-/// tip | Run alongside this
-`pip install -e .[calib]` then `bash scripts/download_datasets.sh tumvi`, then
-`python examples/05_model_equivalence.py`. Read this, then read the printed numbers.
-///
+Compare a Kannala-Brandt and a Double Sphere calibration of the same lens, and see that two different parameter vectors can describe one camera.
+
+![Left: the two radial profiles lie on top of each other. Right: the distance between the two projections stays under 0.03 px out to 75 degrees](../assets/guide/two-models-curve.webp){ .shot }
+
+Run `pip install -e .[calib]`, `bash scripts/download_datasets.sh tumvi`, then `python examples/05_model_equivalence.py` and read the printed numbers next to this page. The figure plots the two calibrated models of the run below.
 
 In the [capstone](../learn/capstone_calibrating_a_real_camera.md) we calibrated the *same*
-<abbr title="Technical University of Munich Visual-Inertial">TUM-VI</abbr> lens two ways and
+TUM-VI lens two ways and
 got parameters that look nothing alike:
 
 | model | fx | fy | cx | cy | shape parameters |
 |---|---|---|---|---|---|
-| Kannala-Brandt | 190.990 | 190.974 | 254.955 | 256.841 | `k=[0.0067, -0.0052, 0.0019, -0.0006]` |
-| Double Sphere | 248.513 | 248.492 | 254.950 | 256.843 | `xi=0.3008  alpha=0.7191` |
+| Kannala-Brandt | 190.987 | 190.971 | 254.956 | 256.840 | `k=[0.0067, -0.0052, 0.0019, -0.0006]` |
+| Double Sphere | 248.489 | 248.467 | 254.951 | 256.842 | `xi=0.3007  alpha=0.7190` |
 
 The focal lengths differ by **58 pixels (30%)**. Either one calibration is wrong, or
 something subtler is going on.
@@ -38,9 +39,10 @@ is the curve.
 
 ## 2. The focal mystery, solved: `fx` is model-relative
 
-Near the optical axis every reasonable model is locally linear: `r(θ) ≈ f_eff · θ` for
-small `θ`. That slope `f_eff = dr/dθ|₀` is the **paraxial focal length** — the honest,
-model-independent focal. Let's compute it for each model.
+Near the optical axis every reasonable model is locally linear: `r(θ) ≈ f_eff · θ` for small `θ`.
+
+That slope `f_eff = dr/dθ|₀` is the **paraxial focal length** — the honest,
+model-independent focal. Compute it for each model.
 
 #### Kannala-Brandt: `fx` already *is* the paraxial focal
 
@@ -105,10 +107,10 @@ Now plug in the calibrated TUM-VI numbers from the top of the page:
 
 | | paraxial focal `dr/dθ|₀` |
 |---|---|
-| KB | `fx_KB` = **190.990** |
-| DS | `fx_DS/(1+ξ)` = 248.513 / 1.3008 = **191.045** |
+| KB | `fx_KB` = **190.987** |
+| DS | `fx_DS/(1+ξ)` = 248.489 / 1.3007 = **191.041** |
 
-**0.056 px apart — 0.03%.** The 30% gap in the raw `fx` was an illusion of reading a
+**0.055 px apart — 0.03%.** The 30% gap in the raw `fx` was an illusion of reading a
 model-relative number literally.
 
 ## 3. Do the full maps agree? (measured, across the field)
@@ -148,19 +150,23 @@ ang = np.rad2deg(np.arccos(np.clip(np.sum(rk[ok] * rd[ok], axis=1), -1, 1)))
 <div class="termy">
 
 ```console
-$ python examples/05_model_equivalence.py --stride 6
-PROJECT — pixel distance between the two images of the same ray
-   θ(deg)     mean Δpx     max Δpx
-       0        0.006        0.006
-      15        0.011        0.015
-      30        0.008        0.012
-      45        0.011        0.016
-      60        0.019        0.024
-      75        0.006        0.007
-      90        0.499        0.504
+$ python examples/05_model_equivalence.py --stride 6 2>/dev/null
+Calibrating KB and DS on the same 73 frames of corners ...
+  KB: KannalaBrandtModel(fx=190.987, fy=190.971, cx=254.956, cy=256.840, k=[0.00669, -0.00521, 0.00187, -0.00062])
+  DS: DoubleSphereModel(fx=248.489, fy=248.467, cx=254.951, cy=256.842, xi=0.3007, alpha=0.7190)
+...
+  PROJECT — pixel distance between the two images of the same ray:
+     θ(deg)     mean Δpx     max Δpx
+          0       0.0055       0.0055
+         15       0.0107       0.0155
+         30       0.0078       0.0122
+         45       0.0108       0.0156
+         60       0.0192       0.0244
+         75       0.0057       0.0075
+         90       0.5035       0.5091
 
-UNPROJECT — angle between the KB-ray and DS-ray over 1020 pixels
-   median = 0.0038°   mean = 0.0655°   max = 3.405°
+  UNPROJECT — angle between KB-ray and DS-ray over 1020 pixels:
+     median=0.0038°   mean=0.0664°   max=3.4655°
 ```
 
 </div>
@@ -169,11 +175,9 @@ At 45°, the models are still sub-0.02 px apart. Out to ~75° they agree to
 **better than 0.03 px** — an order of magnitude tighter than the ~0.08 px calibration
 residual itself.
 
-/// note
 Today's multi-scale AprilGrid detection recovers far more of the periphery than when this
 comparison was first measured, which is why the agreement now extends further out than it
 once did.
-///
 
 In that region the two models are, for any practical purpose, the identical map.
 
@@ -191,10 +195,9 @@ Look at where the calibration board actually was:
 <div class="termy">
 
 ```console
-$ python examples/05_model_equivalence.py --stride 6
-# (excerpt -- part 3 of the full run)
-field angle of detected corners: median=42°  p95=70°  max=86°
-73% of corners are within 55° — today's multi-scale detector reaches well past that.
+$ python examples/05_model_equivalence.py --stride 6 2>/dev/null | grep -A1 "field angle"
+  field angle of detected corners: median=42.0°  p95=70.3°  max=86.4°
+  72% of corners are within 55° — the periphery was never seen.
 ```
 
 </div>
@@ -214,10 +217,8 @@ construction:
 The 0.5 px gap at 90° isn't two models disagreeing about a measured fact — it's two models
 *guessing* about the sliver of the field neither one ever saw.
 
-/// tip | The capstone's recurring lesson, made quantitative
 A calibration is trustworthy only inside its data. Better peripheral detection directly
 shrinks how much of the field is left to guess about.
-///
 
 ## Verdict
 
@@ -231,7 +232,7 @@ shrinks how much of the field is left to guess about.
   residual. The differing parameter vectors are just two coordinate systems for one set of
   optics.
 
-**The takeaway that generalizes:** never compare cameras by their parameters — `fx`, `ξ`,
+Do not compare cameras by their parameters — `fx`, `ξ`,
 the `k`'s mean different things in different models.
 
 Compare them by **behavior** instead: the `r(θ)` curve, or directly the reprojection error
@@ -247,8 +248,7 @@ as their data reached, and no farther.
 3. Re-run the capstone with `--stride 2` so more wide-angle corners are included, then redo
    this comparison. Does the agreement extend to larger θ as the data reaches further out?
 
-**Next:** if two models can describe the same camera, *which one should you actually pick?*
-That's a measurable question — see
+**Next:** if two models can describe the same camera, choosing one is a measurable question. See
 [Is this model right for my lens?](choosing_a_camera_model.md) and the worked
 [EUCM⁺ vs DS⁺ vs KB case study (historical)](case_study_eucmplus_dsplus_kb.md).
 

@@ -15,11 +15,9 @@ every step. The detection logic lives in
 [`ds_msp/detect/detect.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/detect/detect.py)
 (`ds_msp/calib/detect.py` re-exports it for backward compatibility).
 
-/// note
 These snippets need the downloaded TUM-VI dataset (see Prerequisites) — they are
 hand-verified excerpts, not standalone `docs_src/` files. Paste one into a
 `python3 -c "…"` session, or save it as a script, to reproduce these numbers yourself.
-///
 
 **You'll learn**
 - Why a fisheye detector can miss most of a fully-visible, sharp AprilGrid board (down to
@@ -76,7 +74,7 @@ The dominant cause is size. A fisheye *compresses* the periphery, so a periphera
 shrinks to a handful of pixels across, and the detector's **minimum-cluster-size gate**
 throws it out before it ever tries to decode.
 
-The proof: simply **upscaling the image recovers the tags** — same pixels, same edges, just
+The proof: **upscaling the image recovers the tags** — same pixels, same edges, just
 bigger:
 
 Continuing the `paths` and `det` from §1's setup:
@@ -123,10 +121,8 @@ from ds_msp.calib import detect_aprilgrid
 dets = detect_aprilgrid(paths, scales=(1, 2, 3))     # default; pass (1,) for the old behaviour
 ```
 
-/// tip
 Adding corners the wrong way makes the calibration **worse**, not better. Two subtleties
 decide whether multi-scale detection helps or hurts.
-///
 
 ### Subtlety A: refine at the *detection* scale, not at native resolution
 
@@ -139,8 +135,8 @@ you just gained:
 | | median reproj | focal error |
 |---|---|---|
 | single-scale | 0.126 px | 0.84% |
-| multi-scale, refine at **native** res | **0.87 px** ❌ | 1.7% |
-| multi-scale, refine at **detection** scale | **0.105 px** ✅ | 0.7% |
+| multi-scale, refine at **native** res | **0.87 px** | 1.7% |
+| multi-scale, refine at **detection** scale | **0.105 px** | 0.7% |
 
 The fix is to refine each tag *in the up-scaled image where it's big*, with a window sized
 to the tag, and only then map the corner back
@@ -158,16 +154,14 @@ moves the **principal point**:
 
 | | principal-point error |
 |---|---|
-| map back with `c / s` | ~0.83 px ❌ |
-| map back with `(c + 0.5)/s − 0.5` | ~0.03 px ✅ |
+| map back with `c / s` | ~0.83 px (biased) |
+| map back with `(c + 0.5)/s − 0.5` | ~0.03 px |
 
-/// tip
 This one cost real debugging time: the focal length and reprojection error looked great, but
 `cx, cy` were biased ~0.8 px *in the same direction* — the fingerprint of a constant offset.
 
 A *systematic* (not random) corner error hides in the *principal point*, not the
 <abbr title="Root Mean Square">RMS</abbr>.
-///
 
 ## 5. Fix #2 — board-guided recovery (opt-in, for the last mile)
 
@@ -205,9 +199,7 @@ On frame 316 this recovers 6 more tags (26 → 32). That is exactly the library'
 sphere/cylinder/pinhole reprojection machinery applied to the calibration front-end — the
 same `project`/`unproject` maps, used to make detection robust.
 
-/// note
-Experimental; see [`experiments/aprilgrid_virtual_pinhole.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/experiments/aprilgrid_virtual_pinhole.py).
-///
+Experimental.
 
 ## 7. The payoff — a tighter calibration, for free
 

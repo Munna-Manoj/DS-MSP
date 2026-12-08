@@ -9,15 +9,14 @@ not a tutorial — for *why* the optimizer constrains distortion the way it does
 For the full guided walk-through with diagnostics, see the
 [calibration capstone](../learn/capstone_calibrating_a_real_camera.md).
 
-**Prerequisites**
-- DS-MSP installed (`pip install ds_msp`).
-- Recipe 1 (AprilGrid, Python API): the detection extra and a board dataset —
-  `pip install ds_msp[calib]` plus AprilGrid footage (e.g. TUM-VI calib).
-- Recipe 2 (`ds-msp-calibrate` CLI): nothing extra for checkerboard/<abbr title="A chessboard
-  with ArUco markers embedded in each square, so corners stay identifiable even partially
-  occluded.">ChArUco</abbr> boards — real photos of your printed board and `opencv-python`
-  (which ships with the base install) are enough. AprilGrid boards through the CLI still need
-  the same `pip install ds_msp[calib]` extra as recipe 1.
+A ChArUco board is a chessboard with ArUco markers in each square, so corners stay identifiable when partly hidden.
+
+What you need:
+
+- DS-MSP installed: `pip install ds_msp`.
+- Recipe 1 (AprilGrid, Python API): `pip install ds_msp[calib]` and AprilGrid footage, for example TUM-VI calib.
+- Recipe 2 (`ds-msp-calibrate` CLI), checkerboard or ChArUco: real photos of your printed board. `opencv-python` ships with the base install.
+- Recipe 2, AprilGrid: the same `pip install ds_msp[calib]` extra as recipe 1.
 
 ## Pick your recipe
 
@@ -33,9 +32,7 @@ Choose by what data you have and whether you want to write Python.
 
 The modern path.
 [`ds_msp.calib.calibrate`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/bundle.py)
-<abbr title="Jointly refine a camera model and every per-image pose by minimizing total
-reprojection error.">bundle-adjusts</abbr> *any* `CameraModel` from 3D↔2D correspondences,
-using the model's analytic projection Jacobian and a robust loss.
+bundle-adjusts *any* `CameraModel` from 3D↔2D correspondences, using the model's analytic projection Jacobian and a robust loss. Bundle adjustment refines the camera model and every per-image pose together by minimizing total reprojection error.
 
 You supply correspondences one of two ways: detect them from AprilGrid frames (steps 1–2
 below), or build them yourself from known board geometry and call `calibrate` directly (step 3).
@@ -62,19 +59,23 @@ print(len(detections))            # -> number of frames that kept >= min_tags (6
 any frame that resolves fewer than `min_tags` (6) tags — a shorter list means weak frames
 were filtered, not that detection failed.
 
-/// note
-`detect_aprilgrid` needs the optional `aprilgrid` backend (`pip install ds_msp[calib]`). It
-defaults to Kalibr's 2-cell tag border, which stock AprilTag-3 / aruco get wrong. The
-`scales=(1, 2, 3)` multi-pass recovers peripheral tags the fisheye shrinks below the
-detector's size gate.
-///
+`detect_aprilgrid` has these requirements and defaults:
+
+- It needs the optional `aprilgrid` backend: `pip install ds_msp[calib]`.
+- It defaults to Kalibr's 2-cell tag border, which stock AprilTag-3 and aruco get wrong.
+- `scales=(1, 2, 3)` runs a multi-pass that recovers peripheral tags the fisheye shrinks below the detector's size gate.
 
 ### 2. Build 3D↔2D correspondences
 
 [`AprilGridTarget`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/targets.py)
 holds the board geometry and turns the detections into the three lists `calibrate` consumes.
-Set `tag_rows`, `tag_cols`, `tag_size` (metres), and `tag_spacing` (Kalibr's gap/size ratio)
-to match your printed board. Same non-standalone caveat as step 1 — continued from
+Set these to match your printed board:
+
+- `tag_rows`, `tag_cols`: tag grid size.
+- `tag_size`: tag side in metres.
+- `tag_spacing`: Kalibr's gap/size ratio.
+
+Same non-standalone caveat as step 1; continued from
 [`examples/03`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/03_calibrate_tumvi_aprilgrid.py#L95-L99):
 
 ```python
@@ -92,20 +93,19 @@ print(len(X_world), X_world[0].shape)   # -> n_kept_frames, (Nᵢ, 3)
 `build_correspondences` marks every returned corner `True` — it only returns corners it
 detected.
 
-/// tip
-To exclude specific corners (say, ones you flagged as mis-detected), replace an entry in
-`visibility` with your own boolean mask before passing it to `calibrate`. And `tag_size` only
-sets absolute scale — it moves the recovered extrinsic translations, not `fx, fy, cx, cy` or
-distortion. A slightly wrong board size still gives correct intrinsics.
-///
+To exclude corners you flagged as mis-detected, replace an entry in `visibility` with your own boolean mask before calling `calibrate`.
+
+`tag_size` only sets absolute scale. It moves the recovered extrinsic translations, not `fx, fy, cx, cy` or distortion, so a slightly wrong board size still gives correct intrinsics.
 
 ### 3. Bundle-adjust from a seed model
 
 Pass a **seed model** — its type picks the model to fit, its values seed the intrinsics — plus
 the three correspondence lists.
 
-`loss="cauchy"` down-weights mis-detected corners instead of letting one drag the fit;
-`f_scale` is the residual scale in pixels where down-weighting kicks in.
+Two arguments control robustness:
+
+- `loss="cauchy"` down-weights mis-detected corners instead of letting one drag the fit.
+- `f_scale` is the residual scale, in pixels, where down-weighting kicks in.
 
 This example builds its own correspondences from a real bundled checkerboard fixture, so it
 runs standalone with no dataset download:
@@ -123,35 +123,37 @@ DoubleSphereModel(fx=737.946, fy=737.075, cx=951.362, cy=517.718, xi=0.2349, alp
 
 </div>
 
-`result` is a dict with `model` (the fitted model), `poses` (a `(rvec, tvec)` per image),
-`rms_px` (reprojection <abbr title="Root Mean Square">RMS</abbr> over valid corners, the same
-under any loss), and `success`.
+`result` is a dict with these keys:
 
-Read `success` and `rms_px` as a pass/fail check. `success` reports whether the optimizer
-converged.
+- `model`: the fitted model.
+- `poses`: a `(rvec, tvec)` per image.
+- `rms_px` and `success`: described below.
 
-This bundled example lands at `rms_px ≈ 0.58` from only two checkerboard views — real
-detected corners, not synthetic.
+Read `success` and `rms_px` as a pass/fail check:
 
-An `rms_px` above roughly 1 px on richer data points to a bad seed, a wrong board geometry,
-or the wrong model type.
+- `success`: whether the optimizer converged.
+- `rms_px`: reprojection root-mean-square error over valid corners, the same under any loss.
+- This bundled example lands at `rms_px ≈ 0.58` from only two checkerboard views, using real detected corners.
+- On richer data, `rms_px` above roughly 1 px points to a bad seed, a wrong board geometry, or the wrong model type.
 
-/// tip
-Continuing from steps 1–2 (AprilGrid correspondences) instead? The call is identical — pass
-the `X_world, keypoints, visibility` from `target.build_correspondences(...)` and a seed
-matching your board's camera, e.g. `KannalaBrandtModel(fx=180, fy=180, cx=W/2, cy=H/2)` for a
-512×512 TUM-VI frame. See the exact call in
+Continuing from steps 1–2 (AprilGrid correspondences) instead? The call is identical:
+
+- Pass the three lists from `target.build_correspondences(...)`.
+- Pass a seed matching your camera. For a 512×512 TUM-VI frame:
+
+```python
+KannalaBrandtModel(fx=180, fy=180, cx=W/2, cy=H/2)
+```
+
+See the exact call in
 [`examples/03`, lines 104–112](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/03_calibrate_tumvi_aprilgrid.py#L104-L112).
-///
 
-> The [capstone](../learn/capstone_calibrating_a_real_camera.md) runs the AprilGrid path
-> end-to-end on real TUM-VI cam0 footage with detection diagnostics and an
-> against-the-published-YAML check. Follow it for the full procedure and the verified accuracy
-> number.
+The [capstone](../learn/capstone_calibrating_a_real_camera.md) runs the AprilGrid path end-to-end on real TUM-VI cam0 footage. It adds detection diagnostics and a check against the published YAML.
 
-To fit a different model, swap the seed for another `ds_msp.models` class — e.g.
-`KannalaBrandtModel(fx, fy, cx, cy)` or `EUCMModel(fx, fy, cx, cy, alpha, beta)`. The seed's
-type picks the model to fit.
+To fit a different model, swap the seed for another `ds_msp.models` class. The seed's type picks the model to fit:
+
+- `KannalaBrandtModel(fx, fy, cx, cy)`
+- `EUCMModel(fx, fy, cx, cy, alpha, beta)`
 
 Double Sphere distortion stays in its well-posed range automatically; see
 [Projection validity and FOV](../explain/projection_validity_and_fov.md).
@@ -163,7 +165,7 @@ If you have a folder of board images and don't want to write any Python,
 config-driven console command. It runs the same detect → bundle-adjust → report pipeline as
 recipe 1.
 
-It works for checkerboard, ChArUco, or AprilGrid boards, and any of the eight camera models.
+It supports checkerboard, ChArUco and AprilGrid boards, and five models: `radtan`, `kb`, `ucm`, `eucm`, `ds`.
 
 ### 1. Write and edit a config
 
@@ -177,14 +179,17 @@ wrote base calib_config template to: calib_config.yml
 
 </div>
 
-`opencv-python` (the checkerboard/ChArUco detector) ships with the base install, so this needs
-no extras.
+This needs no extras: `opencv-python`, the checkerboard/ChArUco detector, ships with the base install.
 
-This copies
+The command copies
 [`calib_config.template.yml`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/configs/calib_config.template.yml)
-next to your images. Edit the fields that matter — `board.type`, `board.rows`/`board.cols`
-(**interior** corners, not squares), `board.square_size` (metres — this sets the fit's metric
-scale), `camera_model`, and `images_path`:
+next to your images. Edit these fields:
+
+- `board.type`: the board kind.
+- `board.rows`, `board.cols`: **interior** corners, not squares.
+- `board.square_size`: metres. This sets the fit's metric scale.
+- `camera_model`: the model to fit.
+- `images_path`: your photo folder.
 
 ```yaml
 board:
@@ -221,10 +226,10 @@ wrote Results_dsmsp_calib_charuco/camchain.yaml
 
 </div>
 
-That's the same two things recipe 1 gives you: a fitted model and a reprojection-error number.
+You get the same two things as recipe 1: a fitted model and a reprojection-error number. The CLI adds:
 
-It adds the full error distribution (mean/median/p95/max/rms, not just one number), plus a
-PASS/WARN/FAIL verdict whose exit code (`0`/`1`) a CI job can check directly.
+- The full error distribution: mean, median, p95, max, rms.
+- A PASS/WARN/FAIL verdict whose exit code (`0`/`1`) a CI job can check directly.
 
 ### 3. Load the result back
 
@@ -239,44 +244,34 @@ print(cam)
 uv, valid = cam.project(points_3d)   # points_3d: (N, 3) camera-frame points, metres
 ```
 
-`load_camera` reads the `camchain.yaml` this run just wrote and returns a ready `CameraModel` —
-`cam.project(...)` works immediately, no re-parsing.
+`load_camera` reads the `camchain.yaml` this run just wrote and returns a ready `CameraModel`, so `cam.project(...)` works immediately. It works for every model the CLI can write.
 
-It works for every model the CLI can write (`radtan`, `ds`, `ucm`, `eucm`, `kb`).
+The `robust`/`robust_scale`/`gnc` config keys are recipe 2's equivalent of recipe 1's `loss`/`f_scale` arguments: the same Cauchy-by-default robust kernel, tuned from the config.
 
-/// note
-The `robust`/`robust_scale`/`gnc` config keys are recipe 2's equivalent of recipe 1's
-`loss`/`f_scale` arguments to `calibrate(...)` — the same Cauchy-by-default robust kernel,
-tuned from the config instead of a Python call. See §3 of the
-[CALIBRATE_GUIDE](../CALIBRATE_GUIDE.md#3-make-a-config) for the full field reference, why
-ChArUco beats plain checkerboard on wide <abbr title="Field of View">FOV</abbr> (100% vs 19%
-detection yield, measured on this same capture), and troubleshooting.
-///
+The [CALIBRATE_GUIDE](../CALIBRATE_GUIDE.md#3-make-a-config) §3 covers:
+
+- The full field reference.
+- Why ChArUco detects the board on wide-field-of-view frames where the plain checkerboard detector does not (58 of 58 frames against 0 of 58 on this capture, OpenCV 5.0.0).
+- Troubleshooting.
 
 ## Try it yourself
 
 Re-run the fit with plain L2 instead of the robust default. Predict first: with a few
 mis-localized peripheral corners, does the reprojection error go up or down?
 
-The robust kernel keeps every corner but down-weights large residuals, which typically
-tightens the *median* — but don't expect every statistic to move the same way. On this exact
-dataset, switching to L2:
+The robust kernel keeps every corner but down-weights large residuals, which typically tightens the *median*. Not every statistic moves the same way. On this exact dataset, switching to L2:
 
 - worsens mean (0.372 → 0.381) and median (0.286 → 0.309),
-- but *improves* p95 (0.963 → 0.944), max (3.768 → 2.373), and rms (0.509 → 0.481) — the
-  outliers L2 lets pull the fit happen to land closer to a few peripheral corners, at the cost
-  of the bulk.
+- improves p95 (0.963 → 0.944), max (3.768 → 2.373), and rms (0.509 → 0.481).
 
-**Read the whole distribution, not one number** — that's the actual lesson, not "robust always
-wins."
+The outliers L2 lets pull the fit land closer to a few peripheral corners, at the cost of the bulk. Read the whole distribution, not one number.
 
-On recipe 1: pass `loss="linear"` to `calibrate(...)` and compare `result["rms_px"]`.
+To try it:
 
-On recipe 2: re-run with `ds-msp-calibrate --config calib_config.yml --set robust=none` (the
-CLI's config equivalent — there's no `loss=` kwarg here). Compare the full
-mean/median/p95/max/rms distribution against the `cauchy` run above, not just one field.
+- Recipe 1: pass `loss="linear"` to `calibrate(...)` and compare `result["rms_px"]`.
+- Recipe 2: run `ds-msp-calibrate --config calib_config.yml --set robust=none`, then compare the full mean/median/p95/max/rms row against the `cauchy` run above.
 
-## Next steps
+## Related
 
 - **Walk it through with diagnostics:** [calibration capstone](../learn/capstone_calibrating_a_real_camera.md).
 - **Understand the parameter domain:** [Projection validity and FOV](../explain/projection_validity_and_fov.md).

@@ -1,0 +1,141 @@
+# Studio reference
+
+## Options of `ds-msp studio`
+
+<div class="termy">
+
+```console
+$ ds-msp studio --help
+```
+
+</div>
+
+| Option | Meaning |
+|---|---|
+| `--root DIR` | Folder to search for result folders; repeatable; default: the current folder. New results are saved here. |
+| `--host HOST` | Address to bind; default `127.0.0.1`. Any other address needs a token. |
+| `--open DIR` | One result folder to open directly; its parent folder is served. |
+| `--port PORT` | Port; default 8765. The next free one is used when it is taken. |
+| `--token TOKEN` | Access token; default: generated. |
+| `--no-browser` | Do not open a browser. |
+| `--read-only` | Only view results: no setting up or starting calibrations. |
+| `--only-roots` | Read only under `--root`, instead of anywhere on this computer. |
+| `--max-depth MAX_DEPTH` | Folder levels to search below each root; default 6. |
+| `--live-replay DIR` | A folder of images to offer as a camera for live capture; repeatable. |
+| `--no-live-cameras` | Offer no camera for live capture. |
+| `--capture-profiles FILE` | Local capture-profile file for live cameras; default `$DSMSP_CAPTURE_PROFILES` or `~/.config/ds-msp/capture_profiles.json`. |
+
+A result folder is one that holds `calibration_report.json`.
+
+## Security
+
+- Studio binds to `127.0.0.1` and answers only to `127.0.0.1`, `localhost` and `::1`, so a web page on another site cannot reach it.
+- Studio generates an access token when it can read any folder on the computer (the default), and whenever `--host` is not local. The printed link carries it as `?token=`.
+- Passing `--host 0.0.0.0` makes Studio listen on the network and generates a token if you give none. Pass `--token` to choose it.
+- With `--read-only` or `--only-roots` on the local address there is no token, because Studio then reads only under `--root`.
+
+To view results on another computer, forward the port over SSH and open the link Studio printed there:
+
+<div class="termy">
+
+```console
+$ ssh -L 8765:127.0.0.1:8765 user@host
+$ ds-msp studio --root calib-demo --no-browser
+```
+
+</div>
+
+## Read only
+
+`ds-msp studio --root calib-demo --read-only` shows results and cannot set up or start a calibration.
+
+## Live capture options
+
+`--live-replay DIR` offers a folder of images as a camera. Each image is held for a moment, as a person holds the board still.
+
+`--capture-profiles FILE` names a JSON file of per-device settings, for a capture device that needs a pixel order or a colour setting that Studio cannot detect. The first matching profile wins:
+
+```json
+{"schema": "ds_msp.capture_profiles.v1",
+ "profiles": [{"match": {"name": "example-card*", "fourcc": "YUYV", "size": [1280, 720]},
+               "pixel_order": "UYVY", "color": false,
+               "note": "this card swaps the byte order"}]}
+```
+
+`match` keys are all optional and must all hold:
+
+- `name`: shell-style wildcards allowed.
+- `path`: for example `/dev/videoN`.
+- `fourcc`
+- `size`
+
+`pixel_order` is `YUYV` or `UYVY`.
+
+## Files Studio adds to a result folder
+
+| File | Holds |
+|---|---|
+| `calib_param.yml` | The settings of the run, in the format `ds-msp-calibrate-rig` reads |
+| `studio_job.json` | When the run started and ended, and how it ended |
+| `studio_run.log` | Everything the calibration printed |
+| `studio_progress.jsonl` | The progress log the job page follows |
+| `camera_lineup.json` | Which of your folders is which camera, if you set that on the page |
+| `entered_lens_values.yml` | The lens values you typed in, if you typed them |
+| `capture_source.json` | The camera and capture folder of a live session |
+| `ldc/`, `isaac_lut/`, `exports.json` | The LDC meshes and Isaac LUTs, if you asked for them |
+
+A live session also keeps its photos in `frames/` and a `manifest.json` in its own folder.
+
+## Reading a result page
+
+The banner gives one verdict, and each camera carries its own level:
+
+| Level | Meaning |
+|---|---|
+| Ready | Every check the calibration recorded passed. |
+| Check | Usable; one item is worth a look, such as more than 3% of a camera's corners disagreeing with the fit. |
+| Improve | Usable, but more photos would help: a lens is uncertain, a lens parameter sits at its limit, a camera is weakly tied to the rig, or the split check disagreed. |
+| Not ready | A hard check failed: a lens or a camera pair is not determined by the photos, or the fit explains too few of a camera's corners. |
+
+Only checks recorded in `calibration_acceptance.json` set a level. Every plus-or-minus value comes from photo noise alone, so the page writes it as "at least" and labels the result "Not validated with a second capture"; see [Validate](../rig/tutorial/07-validate.md) for that step.
+
+Results written before the per-camera lens checks show those values as "not recorded". Results written before `diagnostics/residuals.npz` and `diagnostics/lens_sigma.npz` get a verdict but no evidence views; calibrate again with a current DS-MSP.
+
+## Repeat a run, or leave a photo out
+
+- **Repeat exactly** on a result page checks every input file against its recorded checksum and runs the recorded settings into a new folder. The original is not touched, and the page compares the two file by file.
+- **Leave this photo out next time**, then **Run again without them**, opens the setup with those photos listed. The list is the `exclude_views` key of `calib_param.yml`, so the same run works from a terminal:
+
+```yaml
+exclude_views: [ "0:7", "0:29" ]   # camera 0, frames 7 and 29
+```
+
+- The command that repeats a Studio run is on its job page: `ds-msp-calibrate-rig --config calib-demo/rig_demo/calib_param.yml`.
+
+## Open a result from the command line
+
+Add `--studio` to a rig calibration to open its result when it ends:
+
+<div class="termy">
+
+```console
+$ ds-msp-calibrate-rig --config calib_param.yml --studio
+```
+
+</div>
+
+Every saved calibration also ends with the line `view in DS-MSP Studio:  ds-msp studio --open "<result folder>"`. Run that command at any time to open the result.
+
+## Build the interface from a source checkout
+
+Released wheels include the built interface. In a git checkout, build it once:
+
+```console
+cd web
+npm ci
+npm run build:studio
+```
+
+Without it, `ds-msp studio` serves a page that explains this, and the JSON API at `/api/runs` still works.
+
+Back to the [Studio tutorial](index.md).

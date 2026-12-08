@@ -1,6 +1,6 @@
 # 3. Stereo pair
 
-This page calibrates two cameras together and reads where one sits relative to the other.
+Calibrate two cameras together and read where one sits relative to the other. The browser version is the [Studio stereo guide](../../studio-tutorial/03-stereo.md).
 
 ## Step 1: run two cameras
 

@@ -24,3 +24,4 @@ see [Learn](../learn/README.md); for the *why* behind a design, see
 | [`ds_msp.data`](data.md) | Dataset loading utilities. |
 | [`ds_msp.cv`](cv.md) | An `cv2`/`cv2.fisheye`-signature-compatible shim over the library's own models. |
 | [`ds_msp.ldc`](ldc.md) | Lens-distortion-correction mesh export (e.g. for embedded/ISP undistortion pipelines). |
+| [`ds_msp.isaac_sim`](isaac_sim.md) | Isaac Sim camera-LUT export: write any calibrated camera model as an `OmniLensDistortionLutAPI` bundle. |

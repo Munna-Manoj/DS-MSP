@@ -1,6 +1,10 @@
 # 8. Export
 
-This page loads a camera in Python and writes meshes and look-up tables for hardware and simulators.
+Load a camera in Python and write meshes and look-up tables for hardware and simulators.
+
+![The export preview in Studio: the corrected image from a TI LDC mesh](../../assets/studio/guide/export/08-preview-ldc.webp){ .shot }
+
+The browser version is the [Studio export guide](../../studio-tutorial/06-export-ldc-lut.md).
 
 You need the `out/` folder from [page 4](04-full-rig.md).
 
@@ -65,7 +69,14 @@ camera_1_ldc_mesh.bin
 
 </div>
 
-The worst mesh error is the largest distance, in pixels, between the mesh and the calibrated lens. Over the five cameras it is at most 0.095 px. `out_export/isaac_lut/` holds, per camera, `camera_N_isaac_lut.json`, `camera_N_camera.usda` and two `.exr` ray tables. `out_export/exports.json` summarises both exports. To use them, see [Export an LDC mesh](../../how-to/export_ldc_mesh.md) and [Export an Isaac Sim camera LUT](../../how-to/export_isaac_sim_lut.md).
+The worst mesh error is the largest distance, in pixels, between the mesh and the calibrated lens. Over the five cameras it is at most 0.095 px.
+
+What the export wrote:
+
+- `out_export/isaac_lut/` holds, per camera, `camera_N_isaac_lut.json`, `camera_N_camera.usda` and two `.exr` ray tables.
+- `out_export/exports.json` summarises both exports.
+
+To use them, see [Export an LDC mesh](../../how-to/export_ldc_mesh.md) and [Export an Isaac Sim camera LUT](../../how-to/export_isaac_sim_lut.md).
 
 ## Next
 

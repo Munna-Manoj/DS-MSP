@@ -11,13 +11,11 @@
 > nothing here is specific to gaze or in-cabin use. Throughout this document "the rig" means this
 > **non-overlapping two-object rig**, not an application.
 
-/// note | Resolution
 This document records the pre-ADR-0011 failure and the reasoning that led to the fix. The current
 pipeline keeps every object component, iteratively links camera groups and merges rigidly linked
 objects through `ds_msp.rig.merge`, then re-seeds observations before joint BA. The original real
 two-camera/two-board dataset now calibrates both cameras (0.80/0.57 px RMS; 1.19 m / 178.6°
 extrinsic). Sections describing objects being dropped are historical, not current limitations.
-///
 
 ---
 
@@ -129,20 +127,20 @@ detectBoards                                    detect_board_obs_images
 initializeCalibrationAllCam                     make_bundle_front_end (per-camera intrinsics)
 ── BOARD graph ─────────────────────────        ── BOARD graph ─────────────────────────
 computeBoardsPairPose→…→init3DObjects           build_objects
-   ⇒ N Object3D  [KEEPS ALL]                        ⇒ N objects, then max(…)  [DROPS ALL BUT 1]  ✗
+   ⇒ N Object3D  [KEEPS ALL]                        ⇒ N objects, then max(…)  [DROPS ALL BUT 1]  N
 ── CAMERA-GROUP graph ──────────────────        ── CAMERA-GROUP graph ──────────────────
 computeCamerasPairPose→…→initCameraGroup        init_camera_groups
    ⇒ M CameraGroup [KEEPS ALL]                      ⇒ M groups (over the 1 surviving object)
 ── MERGE / BRIDGE loop ─────────────────        ── (absent) ────────────────────────────
-merge3DObjects   (fuse objects a group co-sees)  —                                          ✗
+merge3DObjects   (fuse objects a group co-sees)  —                                          N
 mergeCameraGroup (fuse groups sharing an object) link_groups (only groups sharing object 0) ~
 handeyeBootstraptTranslationCalibration          handeye_bootstrap (present, but unreached) ~
   (bridges disconnected OBJECTS *and* GROUPS)
-  … iterate until one component …                (single linear pass, no iteration)         ✗
-refineAllCameraGroupAndObjectsAndIntrinsic      bundle.refine ×(warm-up, group, joint, struct) ✓
+  … iterate until one component …                (single linear pass, no iteration)         N
+refineAllCameraGroupAndObjectsAndIntrinsic      bundle.refine ×(warm-up, group, joint, struct) Y
 ```
 
-Legend: ✓ faithful · ~ present but narrower/unreached · ✗ missing.
+Legend: Y faithful · ~ present but narrower/unreached · N missing.
 
 **Crucial nuance — the back-end is already multi-object-ready.** `RigState.object_poses` is keyed
 `(object_id, frame_id)` (`observations.py:131`), `RigState.objects` is a `Dict[int, Object3D]`, and
@@ -159,12 +157,12 @@ co-observe a common object (→ one group)?
 
 | # | Topology | MC-Calib mechanism | DS-MSP[rig] | Status |
 |---|----------|--------------------|-------------|:------:|
-| 1 | 1 board, overlapping cameras | 1 object, 1 group | single-board object, 1 group | ✅ |
-| 2 | Multi-board **all co-observed** (rigid target), overlapping cameras | fuse → 1 object, 1 group | `reconstruct_object` fuses; `refine_object_structure` polishes | ✅ |
-| 3 | Multi-board all co-observed, **non-overlapping cameras** | 1 object, N groups → hand-eye | `link_groups` bridges groups over object 0 | ✅ |
-| 4 | Cameras overlap, boards **not all co-observed** → one group sees ≥2 objects | `merge3DObjects` | `merge_objects` fuses rigidly linked components | ✅ |
-| 5 | **2 cameras, each sees a different, never-co-observed board** (this dataset) | 2 objects, 2 groups → object/group hand-eye | `_merge_and_relink` links, merges, and re-seeds both cameras | ✅ |
-| 6 | Chained/mixed multi-object multi-group needing several merge rounds | iterative merge + hand-eye | iterates link/merge/reseed until connectivity stops changing | ✅ |
+| 1 | 1 board, overlapping cameras | 1 object, 1 group | single-board object, 1 group | covered |
+| 2 | Multi-board **all co-observed** (rigid target), overlapping cameras | fuse → 1 object, 1 group | `reconstruct_object` fuses; `refine_object_structure` polishes | covered |
+| 3 | Multi-board all co-observed, **non-overlapping cameras** | 1 object, N groups → hand-eye | `link_groups` bridges groups over object 0 | covered |
+| 4 | Cameras overlap, boards **not all co-observed** → one group sees ≥2 objects | `merge3DObjects` | `merge_objects` fuses rigidly linked components | covered |
+| 5 | **2 cameras, each sees a different, never-co-observed board** (this dataset) | 2 objects, 2 groups → object/group hand-eye | `_merge_and_relink` links, merges, and re-seeds both cameras | covered |
+| 6 | Chained/mixed multi-object multi-group needing several merge rounds | iterative merge + hand-eye | iterates link/merge/reseed until connectivity stops changing | covered |
 
 All six rigid-target topologies are now supported. As in MC-Calib, object merging assumes the
 separately observed targets are rigidly linked; detecting a mislabeled or moving inter-object
@@ -188,7 +186,7 @@ composition analysis is the regression rationale for `rig.merge`.
   model-aware fisheye resection, analytic-Jacobian Schur BA.
 
 The topology gap was closed without giving up model diversity or robustness. See
-[ADR-0011](process/architecture/decisions/ADR-0011-rig-multiobject-merge.md) and the FR-RIG-017
+[ADR-0011](decisions/ADR-0011-rig-multiobject-merge.md) and the FR-RIG-017
 tests for the implemented design and real-data evidence.
 
 ---

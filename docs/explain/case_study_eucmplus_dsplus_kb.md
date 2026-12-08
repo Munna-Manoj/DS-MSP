@@ -1,23 +1,31 @@
 # A fair fight: EUCM⁺ vs DS⁺ vs Kannala-Brandt
 
-/// note | Historical record — EUCM⁺ and DS⁺ have since been removed
 This page's own finding — **EUCM⁺ is strictly Pareto-dominated** (Question 1 below) — is the
-measured reason EUCM⁺ was later removed from the shipped library entirely (see
-[ADR-0010](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0010-mit-relicense-and-eucmplus-removal.md)).
+measured reason EUCM⁺ was later removed from the shipped library entirely (see [ADR-0010](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0010-mit-relicense-and-eucmplus-removal.md)).
+
 The numbers and analysis below are kept as the real, reproducible-at-the-time record that led
 to that decision. DS⁺ was removed later for a different reason: its tilt absorbs camera rotation
-in a rig ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)). `examples/10_evaluating_camera_models.py` now compares **EUCM vs
+in a rig ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
+
+`examples/10_evaluating_camera_models.py` now compares **EUCM vs
 Double Sphere**, so the EUCM⁺ and DS⁺ rows here can no longer be reproduced verbatim — they were
 captured from earlier versions of the script.
-///
 
-> **Run alongside this:** `python examples/10_evaluating_camera_models.py` (core install
-> only). This page applies the [model-evaluation framework](choosing_a_camera_model.md) to a
-> real question that was live at the time: should we ship EUCM⁺ as a default, and does DS⁺ beat
-> the standard model? Read this, then read the printed numbers.
+This page applies the [model-evaluation framework](choosing_a_camera_model.md) to a real
+question that was live at the time: should we ship EUCM⁺ as a default, and does DS⁺ beat the
+standard model? `python examples/10_evaluating_camera_models.py` runs the current EUCM and Double
+Sphere version of the framework.
 
-The library ships two **extended** wide-<abbr title="Field Of View — the angular extent of the
-scene a lens captures.">FOV</abbr> models — **DS⁺** and **EUCM⁺**.
+![Median reprojection error of four models on three lenses, from the table below](../assets/guide/case-study-medians.webp){ .shot }
+
+The figure plots the table below. It is a historical record: EUCM⁺ and DS⁺ are no longer in the
+library, so those two bars cannot be re-run.
+
+One caution from the current framework run — EUCM's fit on the demanding lens depends on its bounds and start.
+
+Three settings of the same fit give 5.83, 2.18 and 2.61 px (see diagnostic D of the [framework page](choosing_a_camera_model.md)). Read the EUCM column as the fits that were run, not as the limit of EUCM.
+
+The library ships two **extended** wide-FOV models — **DS⁺** and **EUCM⁺**.
 
 Each adds a [division-distortion](https://en.wikipedia.org/wiki/Distortion_(optics)) term and
 a tilt (decentering) term on top of a classic core — UCM for DS⁺, EUCM for EUCM⁺ — for 9
@@ -41,7 +49,7 @@ We evaluate on three real lenses (plus the two reproducible ground-truth lenses 
 
 | lens | FOV | character |
 |---|---|---|
-| **<abbr title="Technical University of Munich Visual-Inertial">TUM-VI</abbr> cam0** (public) | ~169° | benign, smooth profile |
+| **TUM-VI cam0** (public) | ~169° | benign, smooth profile |
 | **Industrial fisheye, full-FOV capture** | ~158° | strong θ⁵ bend, periphery observed |
 | **Same lens class, inner-field only** | ~158° | as seen by a multi-camera rig (limited FOV) |
 
@@ -60,7 +68,7 @@ They corroborate, but the reproducible anchor for everything on this page is the
 | lens | KB (8p) | EUCM (6p) | EUCM⁺ (9p) | DS⁺ (9p) | note |
 |---|---|---|---|---|---|
 | TUM-VI 169° (benign) | 0.082 | 0.083 | 0.082 | 0.082 | all tie |
-| Industrial 158° full-FOV | 0.285 | 2.096 | 0.311 | 0.224 | DS⁺ best, EUCM fails |
+| Industrial 158° full-FOV | 0.285 | 2.096 | 0.311 | 0.224 | DS⁺ best, EUCM 2.096 px |
 | Industrial 158° inner-field | 0.366 | 0.659 | 0.607 | 0.365 | DS⁺ ties KB |
 
 ---
@@ -82,15 +90,14 @@ It's a tidy story. It is also **over-claimed**, and we retracted it. Two checks 
   can't do that.
 - **The constraint check (diagnostic D), initially skipped.** The rank-deficiency was at a fit
   where EUCM's α had hit its `≤1` bound and β had collapsed to 0.001 — a *boundary* artifact.
-  Raising the α ceiling and refitting, EUCM still floors at ~1.2 px, nowhere near EUCM⁺'s 0.31.
+
+Raising the α ceiling and refitting, EUCM still floors at ~1.2 px, nowhere near EUCM⁺'s 0.31.
   So λ₁ adds **real radial capacity EUCM lacks at any bound**, the opposite of redundant.
 
-/// tip | Lesson — the kind this curriculum is built on
 A single condition number at a single fit is not a proof. Identifiability (B) is only
 meaningful *together* with capacity (A) and constraint (D) checks.
 
 The honest verdict is not "EUCM⁺ is wrong" — that's false — but the more careful one below.
-///
 
 ### What is actually true: EUCM⁺ is *Pareto-dominated*
 
@@ -98,9 +105,10 @@ The honest verdict is not "EUCM⁺ is wrong" — that's false — but the more c
 something beats it**:
 
 - **Redundancy (C).** λ₁'s first-order radial effect is ~collinear with β: residual outside
-  span{α,β} is **0.45% (benign) and 1.19% (demanding)**, `|cos|` up to 0.9995. One of EUCM⁺'s
-  three shape <abbr title="Degrees Of Freedom — independent numbers that can vary to reshape
-  the fit; more DOF means more ways the curve family can bend.">DOF</abbr> mostly re-describes
+  span{α,β} is **0.45% (benign) and 1.19% (demanding)**, `|cos|` up to 0.9995.
+
+One of EUCM⁺'s
+  three shape DOF mostly re-describes
   another, paying the conditioning cost (diagnostic B: cond 5.9e6 on the benign lens) for
   little new capacity.
 - **Dominated at equal cost.** At the *same* 9 parameters, **DS⁺ beats it on every demanding
@@ -122,7 +130,7 @@ demanding ones, and skip the dominated middle.
 Here the honest answer is split — a real edge in two places, a clear loss in another. We report
 all three rather than cherry-picking the win.
 
-### Accuracy: a small but *consistent* edge ✅
+### Accuracy: a small but *consistent* edge
 
 DS⁺ matches-or-beats KB on all three lenses — it ties on benign (0.082) and inner-field
 (0.365 ≈ 0.366), and posts a genuine **~21% win on the demanding full-FOV lens** (0.224 vs
@@ -136,7 +144,7 @@ That holds because (diagnostic C) its second division term λ₂ stays genuinely
 (residual **4–13%**, vs EUCM⁺'s ~1%), and (diagnostic B) all three shape DOF stay identifiable
 on a lens that needs them.
 
-### Compute: KB wins the unproject-bound operations ❌
+### Compute: KB wins the unproject-bound operations
 
 This is where the "more modern model = better" intuition fails.
 
@@ -153,13 +161,11 @@ iteration**, not faster:
 | round-trip exactness | **7e-15** (machine) | 5e-13 | **KB** |
 | valid pixel coverage (demanding) | **100%** | 98% | **KB** |
 
-/// note | A correction we owe the reader
 We earlier described KB's iterative unproject as "approximate ~1e-6." That's wrong — KB's
 Newton converges to **machine precision (7e-15)**.
 
 "Iterative" means *variable-latency and occasionally non-convergent at the rim*, not
 inaccurate.
-///
 
 ### DS⁺'s genuine edge over KB: closed-form, non-iterative invertibility
 

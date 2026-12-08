@@ -1,5 +1,6 @@
 import { lazy, Suspense, useSyncExternalStore, type ReactNode } from "react";
 import { href, useRoute, type Route } from "./router";
+import { ConvertLivePage } from "./convert/ConvertLivePage";
 import { ConvertPage } from "./studio/ConvertPage";
 import { ExportPage } from "./studio/ExportPage";
 import { JobPage } from "./studio/JobPage";
@@ -10,6 +11,9 @@ import { RepeatPage } from "./studio/RepeatPage";
 import { RunPage } from "./studio/RunPage";
 import { RunsPage } from "./studio/RunsPage";
 import { ErrorBox, Guard } from "./studio/ui";
+
+// The public build is served at <docs site>/studio/, so the docs home is one level up.
+const DOCS_HOME = "../";
 
 const LearnPage = lazy(() => import("./learn/LearnPage").then((m) => ({ default: m.LearnPage })));
 
@@ -33,7 +37,7 @@ export function App() {
         {route.page === "job" && (__HAS_SERVER__ ? <JobPage id={route.id} /> : <NoServer />)}
         {route.page === "repeat" && (__HAS_SERVER__ ? <RepeatPage id={route.id} /> : <NoServer />)}
         {route.page === "export" && (__HAS_SERVER__ ? <ExportPage key={route.from ?? ""} from={route.from} /> : <NoServer />)}
-        {route.page === "convert" && (__HAS_SERVER__ ? <ConvertPage /> : <NoServer />)}
+        {route.page === "convert" && (__HAS_SERVER__ ? <ConvertPage /> : <ConvertLivePage />)}
        </Guard>
       </div>
     </div>
@@ -60,24 +64,37 @@ function Header({ route }: { route: Route }) {
   return (
     <header className={`border-b ${learn ? "border-line" : "border-s-rule bg-s-surface"}`}>
       <div className="mx-auto max-w-7xl px-4 sm:px-6 h-14 flex items-center gap-4">
-        <a href={href({ page: "runs" })} className="flex items-baseline gap-2 shrink-0">
+        {/* The public build has no server, so it has no results: its brand leads back to the
+            docs site and its tabs are only the two pages that run in the browser. */}
+        <a href={__HAS_SERVER__ ? href({ page: "runs" }) : DOCS_HOME} className="flex items-baseline gap-2 shrink-0">
           <span className={`font-bold tracking-tight ${learn ? "font-display text-lg" : "text-[17px]"}`}>
             DS-MSP
           </span>
-          <span className={`text-sm hidden sm:inline ${learn ? "text-muted" : "text-s-muted"}`}>Studio</span>
+          <span className={`text-sm hidden sm:inline ${learn ? "text-muted" : "text-s-muted"}`}>
+            {__HAS_SERVER__ ? "Studio" : "Lens lab"}
+          </span>
         </a>
         <nav className="flex items-center gap-1 overflow-x-auto min-w-0" aria-label="Main">
-          {tab({ page: "runs" }, "Results", current === "runs")}
+          {__HAS_SERVER__ && tab({ page: "runs" }, "Results", current === "runs")}
           {__HAS_SERVER__ && tab({ page: "new" }, "New calibration", current === "new")}
           {__HAS_SERVER__ && tab({ page: "export" }, "Export", current === "export")}
-          {__HAS_SERVER__ && tab({ page: "convert" }, "Convert", current === "convert")}
-          {tab({ page: "learn" }, "Learn", current === "learn")}
+          {!__HAS_SERVER__ && tab({ page: "learn" }, "Camera models", current === "learn")}
+          {tab({ page: "convert" }, "Convert", current === "convert")}
+          {__HAS_SERVER__ && tab({ page: "learn" }, "Learn", current === "learn")}
         </nav>
+        {!__HAS_SERVER__ && (
+          <a
+            href={DOCS_HOME}
+            className={`ml-auto text-sm whitespace-nowrap ${learn ? "text-muted hover:text-text" : "text-s-muted hover:text-s-text"}`}
+          >
+            Docs
+          </a>
+        )}
         <a
           href="https://github.com/Munna-Manoj/DS-MSP"
           target="_blank"
           rel="noreferrer"
-          className={`ml-auto text-sm hidden sm:inline ${learn ? "text-muted hover:text-text" : "text-s-muted hover:text-s-text"}`}
+          className={`${__HAS_SERVER__ ? "ml-auto " : ""}text-sm hidden sm:inline ${learn ? "text-muted hover:text-text" : "text-s-muted hover:text-s-text"}`}
         >
           GitHub ↗
         </a>

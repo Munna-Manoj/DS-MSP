@@ -1,6 +1,6 @@
 # 2. One camera
 
-This page calibrates the lens of a single camera and reads its decision.
+Calibrate the lens of a single camera and read its decision. The browser version is the [Studio one-camera guide](../../studio-tutorial/02-one-camera.md).
 
 You need the folder and config from [page 1](01-install-and-data.md).
 

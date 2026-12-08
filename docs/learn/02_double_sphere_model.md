@@ -51,15 +51,15 @@ matching the paper's figure; the z = 1 plane in front carries the equivalent upr
 ## 1. Why another model after Kannala-Brandt?
 
 Kannala-Brandt (Chapter 1's model) describes the lens by a polynomial in the incidence
-angle θ: `r(θ) = θ + k1·θ³ + k2·θ⁵ + …`. It fits well, but it has a practical wart:
-**unprojection has no closed form.**
+angle θ: `r(θ) = θ + k1·θ³ + k2·θ⁵ + …`.
+
+It fits well, but it has a practical wart: **unprojection has no closed form.**
 
 To go from a pixel back to a ray you must invert that polynomial numerically (Newton
 iterations) for *every pixel, every frame*.
 
-In a
-<abbr title="Visual Odometry / Simultaneous Localization and Mapping — real-time pose and map estimation from a camera feed.">VO/SLAM</abbr>
-front-end unprojecting thousands of features per image, that adds up.
+In a VO/SLAM front-end (visual odometry / simultaneous localization and mapping)
+unprojecting thousands of features per image, that adds up.
 
 Double Sphere was designed to fix exactly this: it matches fisheye lenses as well as KB
 while keeping **both** projection and unprojection in closed form — no iteration, no
@@ -82,7 +82,7 @@ Double Sphere uses *two* unit spheres in sequence, governed by two new numbers:
 
 #### The three-step construction
 
-1. **Project the 3D point onto a first unit sphere** — just normalize it. Now every
+1. **Project the 3D point onto a first unit sphere** — normalize it. Now every
    direction, even one 100° off-axis, is a finite point on a sphere.
 2. **Shift by `ξ` (xi) and project onto a second unit sphere.** `ξ` is the gap between the
    two sphere centers. This second bending is what lets the model curve enough for real
@@ -172,7 +172,6 @@ project(unproject(u)) round-trip: mean=1.89e-14px  max=1.14e-13px
 No loop. That `np.sqrt` is the analytic inverse of the quadratic in §3. `1e-14 px` is
 float64's last bit — this isn't "close enough", it's *the model is its own exact inverse*.
 
-/// tip
 The same precision holds at full scale. `examples/02_double_sphere_tumvi.py` runs the
 identical round trip over 1600 real TUM-VI pixels:
 
@@ -186,14 +185,11 @@ project(unproject(u)) round-trip: mean=2.17e-14px  max=1.17e-13px
 ```
 
 </div>
-///
 
 Contrast Chapter 1's verify-don't-trust habit: this is proof, not a plausibility argument.
 
-/// note
 The `s ≥ 0` and `sqrt_arg ≥ 0` checks in the code are where rays that the lens physically
 can't see get flagged invalid — that's [Chapter 3](03_projection_validity.md).
-///
 
 ## 5. Is Double Sphere expressive enough for a *real* lens?
 
@@ -223,15 +219,13 @@ Evaluated over 1879 rays spanning 179.8 deg of field of view:
 **0.025 px maximum disagreement across a ~180° field** — Double Sphere has the expressive
 power to capture this lens to a fortieth of a pixel.
 
-/// note
 Why does `fx` change from 191 to 240? Focal length is *model-relative* — the same lens has a
-different `fx` under KB vs DS because the denominators differ. The true *paraxial* (near-axis)
-focal is `fx_DS/(1+ξ)`. A whole deep-dive proves this:
-**[are two models the same camera?](../explain/are_two_models_the_same_camera.md)**. What's
-invariant is where rays land, not the raw numbers.
-///
+different `fx` under KB vs DS because the denominators differ.
 
-/// tip
+- The true *paraxial* (near-axis) focal is `fx_DS/(1+ξ)`.
+- What's invariant is where rays land, not the raw numbers.
+- A deep-dive proves this: **[are two models the same camera?](../explain/are_two_models_the_same_camera.md)**
+
 **This is model *conversion*, not calibration.** We re-expressed one set of published numbers
 as another model's numbers — no images, no board, no detected corners.
 
@@ -239,7 +233,6 @@ Proving the model on *real measurements* is the
 **[capstone](capstone_calibrating_a_real_camera.md)**: detect AprilGrid corners in TUM-VI's
 raw calibration footage and bundle-adjust intrinsics from scratch that land on the published
 reference. Do Chapter 2, then jump to it — it's the artifact everything here builds toward.
-///
 
 ## Try it yourself
 1. In the example, after `convert()`, print `ds.xi` while forcing `xi = 0`
