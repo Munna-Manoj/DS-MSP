@@ -352,7 +352,7 @@ Both rows were run on the current code with OpenCV 5.0.0. An earlier run on the 
 
 Plain checkerboard detection is unreliable on this wide-FOV lens, and the embedded ArUco markers occupy some of the checkerboard's own squares. The checkerboard result also depends on the OpenCV build, so check the detection yield on your own images before relying on it.
 
-The ChArUco fit beats MC-Calib's published reference for this camera:
+On this capture the ChArUco fit is lower than MC-Calib's own reprojection error for this camera:
 
 | Statistic | This fit | MC-Calib reference |
 |---|---|---|

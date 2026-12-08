@@ -251,7 +251,7 @@ The `robust`/`robust_scale`/`gnc` config keys are recipe 2's equivalent of recip
 The [CALIBRATE_GUIDE](../CALIBRATE_GUIDE.md#3-make-a-config) §3 covers:
 
 - The full field reference.
-- Why ChArUco beats plain checkerboard on wide field of view (100% vs 19% detection yield, measured on this same capture).
+- Why ChArUco detects the board on wide-field-of-view frames where the plain checkerboard detector does not (58 of 58 frames against 0 of 58 on this capture, OpenCV 5.0.0).
 - Troubleshooting.
 
 ## Try it yourself
