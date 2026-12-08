@@ -3,7 +3,7 @@ import { href } from "../router";
 import { api, type JobBrief, type RunSummary } from "./api";
 import { int, kindOf, num, when } from "./format";
 import { FolderPicker } from "./FolderPicker";
-import { Badge, Button, ErrorBox, Loading } from "./ui";
+import { Breakable, Badge, Button, ErrorBox, Loading } from "./ui";
 
 const JOB_LABEL: Record<JobBrief["state"], { label: string; tone: "info" | "plain" | "bad" | "warn" | "ok" }> = {
   queued: { label: "Waiting", tone: "plain" },
@@ -96,7 +96,7 @@ export function RunsPage() {
             {pending.map((j) => (
               <li key={j.id}>
                 <a href={href({ page: "job", id: j.id })} className="flex flex-wrap items-center gap-3 rounded-md px-2 py-2 hover:bg-s-sunken">
-                  <span className="font-medium text-s-accent break-all">{j.name}</span>
+                  <span className="font-medium text-s-accent break-words"><Breakable text={j.name} /></span>
                   <Badge tone={JOB_LABEL[j.state].tone}>{JOB_LABEL[j.state].label}</Badge>
                   {j.state === "failed" && j.error && <span className="text-xs text-s-muted break-words min-w-0 line-clamp-2 basis-full">{j.error}</span>}
                   <span className="ml-auto text-xs text-s-faint whitespace-nowrap">{when(j.started_utc ?? j.created_utc)}</span>

@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import fsum
-from typing import Any, Callable, Optional
+from typing import Any, Callable, List, Optional, Tuple
 
 import numpy as np
 
@@ -221,6 +221,32 @@ def _safe_inv(M: np.ndarray) -> np.ndarray:
     except np.linalg.LinAlgError:
         scale = max(float(np.trace(M)) / M.shape[0], 1.0)
         return np.linalg.inv(M + 1e-8 * scale * np.eye(M.shape[0]))
+
+
+def _schur_terms(Vs: List[np.ndarray], Ws: List[np.ndarray], gbs: List[np.ndarray],
+                 Dbs: List[np.ndarray], lam: float, shared_dim: int, local_dim: int
+                 ) -> Tuple[np.ndarray, ...]:
+    """Per-group terms of the Schur complement, stacked: ``Vinv_i = (V_i + lam diag(D_i))^-1``
+    (:func:`_safe_inv`), ``W_i``, ``g_i``, ``W_i Vinv_i W_i^T`` and ``W_i Vinv_i g_i``.
+
+    The groups share their block sizes, so each product is one batched NumPy/LAPACK call that
+    applies the same per-matrix operation as a loop over the groups; a singular block sends
+    every group through :func:`_safe_inv` one by one, as the loop would."""
+    n = len(Vs)
+    if n == 0:
+        return (np.zeros((0, local_dim, local_dim)), np.zeros((0, shared_dim, local_dim)),
+                np.zeros((0, local_dim)), np.zeros((0, shared_dim, shared_dim)),
+                np.zeros((0, shared_dim)))
+    W_s = np.stack(Ws)
+    gb_s = np.stack(gbs)
+    damped = np.stack(Vs) + lam * np.stack([np.diag(Db) for Db in Dbs])
+    try:
+        Vinv_s = np.linalg.inv(damped)
+    except np.linalg.LinAlgError:
+        Vinv_s = np.stack([_safe_inv(M) for M in damped])
+    Y_s = np.matmul(W_s, Vinv_s)                                  # (n, shared, local)
+    return (Vinv_s, W_s, gb_s, np.matmul(Y_s, W_s.transpose(0, 2, 1)),
+            np.matmul(Y_s, gb_s[:, :, None])[:, :, 0])
 
 
 def _cho_solve(L: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -840,13 +866,11 @@ def schur_lm(
         # Schur complement onto the shared block.
         S = U + lam * np.diag(Da)
         rhs = -ga
-        Vinvs = []
-        for V, W, gb, Db in zip(Vs, Ws, gbs, Dbs):
-            Vinv = _safe_inv(V + lam * np.diag(Db))
-            Vinvs.append(Vinv)
-            Y = W @ Vinv                              # (shared, local)
-            S -= Y @ W.T
-            rhs += Y @ gb
+        Vinv_s, W_s, gb_s, YWt_s, Ygb_s = _schur_terms(Vs, Ws, gbs, Dbs, lam,
+                                                       shared_dim, local_dim)
+        for YWt, Ygb in zip(YWt_s, Ygb_s):          # accumulated in group order
+            S -= YWt
+            rhs += Ygb
         # Re-symmetrize: ``S -= Y@W.T`` accumulates float asymmetry, and
         # np.linalg.cholesky silently truncates to the lower triangle otherwise.
         S = 0.5 * (S + S.T)
@@ -862,8 +886,9 @@ def schur_lm(
             d_shared = _solve_damped(S, -rhs, 0.0, np.zeros(shared_dim))
 
         d_local = np.zeros((n_groups, local_dim))
-        for i, (Vinv, W, gb) in enumerate(zip(Vinvs, Ws, gbs)):
-            d_local[i] = -Vinv @ (gb + W.T @ d_shared)
+        if n_groups:
+            back = gb_s + np.matmul(W_s.transpose(0, 2, 1), d_shared)
+            d_local[:] = -np.matmul(Vinv_s, back[:, :, None])[:, :, 0]
 
         if np.isfinite(d_shared).all() and np.isfinite(d_local).all():
             state_try = retract(state, d_shared, d_local)

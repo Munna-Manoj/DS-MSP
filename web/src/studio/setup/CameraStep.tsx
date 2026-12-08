@@ -3,12 +3,12 @@
 import type { ReactNode } from "react";
 
 import { api, type IntrinsicsScan, type LensAdvice, type LensHealth } from "../api";
-import { int, num } from "../format";
-import { Button, Callout } from "../ui";
+import { int, measureLabel, num } from "../format";
+import { Breakable, Button, Callout } from "../ui";
 import { choiceCard, Explain, Part, Segmented } from "./kit";
 
 export const LENSES: { id: string; label: string; short: string; hint: string }[] = [
-  { id: "radtan", label: "Standard lens", short: "Standard", hint: "ordinary lenses, up to about 100° wide" },
+  { id: "radtan", label: "Standard lens", short: "Standard", hint: "ordinary lenses, and wide ones that fit it as well as Fisheye" },
   { id: "kb", label: "Fisheye", short: "Fisheye", hint: "wide-angle and fisheye lenses; the safe choice for them" },
   { id: "ds", label: "Fisheye, double sphere", short: "Double sphere", hint: "fisheye lenses, also beyond 180°" },
   { id: "eucm", label: "Fisheye, EUCM", short: "EUCM", hint: "fisheye lenses, when your other software expects EUCM" },
@@ -29,12 +29,11 @@ export type Typed = Record<number, Record<string, string>>;
 
 export interface CameraInfo { index: number; name: string; photos: number | null; width: number | null; height: number | null }
 
-/** The lens type Studio picks when asked to choose: a standard lens under 100° across, a
- * fisheye above. A fisheye type the user already chose for a wide lens is kept when it fits. */
+/** The lens type Studio picks when asked to choose, as the measurement gives it: a standard
+ * lens under 100° across, and also above when the standard type fits as well as a fisheye type;
+ * a fisheye otherwise, keeping a fisheye type the user chose when it fits. `null`: leave it. */
 export function chosenFor(a: LensAdvice): string | null {
-  if (a.verdict === "unknown" || a.fov_h_deg == null) return a.verdict === "misfit" ? "kb" : null;
-  if (a.fov_h_deg < 100) return "radtan";
-  return a.verdict === "ok" && ["kb", "ds", "eucm"].includes(a.chosen) ? a.chosen : "kb";
+  return a.pick ?? null;
 }
 
 function AdviceLine({ a, current, onUse, typing }: { a: LensAdvice | "busy" | undefined; current: string; onUse: (m: string) => void; typing: boolean }) {
@@ -81,6 +80,11 @@ export function CameraStep({ cameras, models, setModel, setAll, advice, onMeasur
   const n = cameras.length;
   const measured = Object.values(advice).filter((a): a is LensAdvice => a !== "busy" && a.verdict !== "unknown");
   const widths = measured.map((a) => a.fov_h_deg).filter((v): v is number => v != null);
+  // Once a measurement has finished: the cameras it could not measure (no answer, or unknown).
+  const finished = Object.keys(advice).length > 0 && !Object.values(advice).includes("busy");
+  const unmeasured = finished ? cameras.filter((c) => { const a = advice[c.index]; return !a || (a !== "busy" && a.verdict === "unknown"); }) : [];
+  const lo = widths.length ? Math.round(Math.min(...widths)) : null;
+  const hi = widths.length ? Math.round(Math.max(...widths)) : null;
   const alike = n > 0 && models.slice(0, n).every((m) => (m ?? "radtan") === (models[0] ?? "radtan"));
   const misfit = Object.values(health).some((h) => h !== "busy" && h.verdict === "misfit");
 
@@ -125,15 +129,17 @@ export function CameraStep({ cameras, models, setModel, setAll, advice, onMeasur
           <div className="min-w-0 mr-auto">
             <div className="text-base font-semibold text-s-info">Let Studio choose the lens types</div>
             <div className="text-[15px] text-s-text leading-relaxed">
-              It measures how wide each lens sees on a few of your {measureWhat} and picks the type that fits. About a second per camera.
+              It measures how wide each lens sees on a few of your {measureWhat} and picks the type that fits. A few seconds per camera.
             </div>
           </div>
-          <Button kind="primary" onClick={onMeasure} busy={measuring}>{measured.length ? "Measure again" : "Measure my lenses"}</Button>
+          <Button kind="primary" onClick={onMeasure} busy={measuring}>{measureLabel(measuring, measured.length)}</Button>
         </div>
       )}
-      {measured.length > 0 && !measuring && widths.length > 0 && (
-        <Callout tone="ok" title={`Measured ${measured.length} of ${n} lenses`}>
-          They see between {Math.round(Math.min(...widths))}° and {Math.round(Math.max(...widths))}° across. Each camera below now has the type that fits it; you can still change any of them.
+      {finished && !measuring && (
+        <Callout tone={unmeasured.length ? (measured.length ? "warn" : "bad") : "ok"} title={`Measured ${measured.length} of ${n} lenses`}>
+          {lo != null && hi != null && (lo === hi ? `They see about ${lo}° across. ` : `They see between ${lo}° and ${hi}° across. `)}
+          {unmeasured.length > 0 && `Could not measure ${unmeasured.map((c) => c.name).join(", ")}; the card says why, and ${unmeasured.length === 1 ? "its type is" : "their types are"} unchanged. `}
+          {measured.length > 0 && lensMode !== "typed" && `${unmeasured.length ? "Every measured camera" : "Each camera below"} now has the type that fits it; you can still change any of them.`}
         </Callout>
       )}
 
@@ -221,7 +227,7 @@ export function CameraStep({ cameras, models, setModel, setAll, advice, onMeasur
           <>
             {lensMode === "typed" ? <Callout tone="ok" title="Your values are complete">Each camera is being checked against your {measureWhat}. They are saved with the result.</Callout> : <Callout tone="ok" title={`Using ${lens.path.split("/").pop()}`}>
               It holds lens values for {lens.cameras.length} camera{lens.cameras.length === 1 ? "" : "s"}. The lens types of the cameras above were set from it, and each camera's values are checked against your {measureWhat} below.
-              <span className="block font-studio-mono text-[13px] text-s-muted break-all mt-1">{lens.path}</span>
+              <span className="block font-studio-mono text-[13px] text-s-muted break-words mt-1"><Breakable text={lens.path} /></span>
             </Callout>}
             <ul className="grid gap-2">
               {lens.cameras.slice(0, 30).map((c) => {

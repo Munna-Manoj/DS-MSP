@@ -16,6 +16,7 @@ It is rendered only from the data the run already saves (``calibration_report.js
 import json
 import math
 import os
+import textwrap
 from typing import Dict, List, Optional, Tuple
 
 EVALUATION_NAME = "evaluation.txt"
@@ -41,8 +42,18 @@ def _turn_deg(T: List[List[float]]) -> float:
     return math.degrees(math.acos(max(-1.0, min(1.0, (tr - 1.0) / 2.0))))
 
 
+# Width of the "What to do" lines. Long reasons and fixes are wrapped, never cut.
+_WIDTH = 96
+
+
 def _first_sentence(text: str) -> str:
-    return text.split(". Worst")[0].split("; ")[0].rstrip(".")
+    """The reason without its trailing "Worst: ..." sentence (the full text is in the report)."""
+    return text.split(". Worst")[0].rstrip(".")
+
+
+def _wrapped(text: str, first: str, rest: str) -> List[str]:
+    return textwrap.wrap(text, _WIDTH, initial_indent=first, subsequent_indent=rest,
+                         break_long_words=False, break_on_hyphens=False) or [first.rstrip()]
 
 
 def _num(v, fmt: str, missing: str = "-") -> str:
@@ -79,6 +90,20 @@ def evaluation_rows(report: Dict, acceptance: Optional[Dict], unit: Optional[str
             "repeat_status": v.get("status"),
             "fit_median_px": (errors.get(str(c)) or errors.get(c) or {}).get("median"),
         })
+    # A camera the decision judged but that has no pose in the result (e.g. it found the board
+    # in none of its images) still gets a row, so the counts and the table agree with the result.
+    posed = {r["cam"] for r in rows}
+    for key in sorted(status, key=int):
+        c = int(key)
+        if c in posed:
+            continue
+        rows.append({
+            "cam": c, "is_ref": c == ref, "status": _STATUS.get(status[key], "-"),
+            "x": None, "y": None, "z": None, "distance": None, "turn_deg": None,
+            "sigma_pos": None, "sigma_rot_deg": None, "repeat_pos": None,
+            "repeat_rot_deg": None, "repeat_status": None,
+            "fit_median_px": (errors.get(key) or errors.get(c) or {}).get("median"),
+        })
     return rows
 
 
@@ -97,7 +122,7 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
     out = [f"DS-MSP rig evaluation{('  --  ' + name) if name else ''}", ""]
     words = _DECISION.get(decision.get("decision"), decision.get("decision") or "no decision")
     count = f"{len(ok)} ok, {len(check)} to check, {len(fix)} to fix"
-    out.append(f"RESULT: {words}   ({len(others)} cameras besides the reference: {count})")
+    out.append(f"RESULT: {words}   ({len(others)} camera{'s' if len(others) != 1 else ''} besides the reference: {count})")
     if fix:
         out.append(f"  do not use cameras {', '.join(map(str, fix))} until fixed (see 'What to do')")
     out.append("")
@@ -142,8 +167,12 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
         worst = max(others, key=lambda r: r["sigma_rot_deg"] or 0)
         out.append(f"  precision (1-sigma): position {min(sp):.1f}-{max(sp):.1f} {lu}, "
                    f"rotation {min(sr):.3f}-{max(sr):.3f} deg (loosest: camera {worst['cam']})")
-    else:
+    elif not others:
+        out.append("  precision: not applicable (one camera, no pose relative to another camera)")
+    elif (acceptance or {}).get("uncertainty_gate") == "off":
         out.append("  precision: not computed (uncertainty_gate off)")
+    else:
+        out.append("  precision: not computed (no camera-pair uncertainty in the result)")
     if has_repeat:
         checked = [r for r in others if r["repeat_status"] in ("pass", "fail")]
         good = [r for r in checked if r["repeat_status"] == "pass"]
@@ -175,9 +204,10 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
     if not reasons:
         out.append("  nothing: the calibration can be used as it is")
     for i, r in enumerate(reasons[:5], 1):
-        out.append(f"  {i}. [{_LEVEL.get(r['level'], r['level'])}] {_first_sentence(r.get('what', ''))}")
+        out += _wrapped(f"[{_LEVEL.get(r['level'], r['level'])}] {_first_sentence(r.get('what', ''))}",
+                        f"  {i}. ", "     ")
         if r.get("fix"):
-            out.append(f"     -> {r['fix']}")
+            out += _wrapped(r["fix"], "     -> ", "        ")
     if len(reasons) > 5:
         out.append(f"  ... and {len(reasons) - 5} more in calibration_report.txt")
     out.append("")

@@ -286,3 +286,28 @@ def test_schur_lm_stops_on_relative_tests_without_the_step_test(kernel):
     assert res.status == CONVERGED and res.iterations < 20
     assert ref.iterations > res.iterations
     np.testing.assert_allclose(res.state, ref.state, atol=1e-4)
+
+
+@pytest.mark.parametrize("singular", [False, True])
+def test_schur_terms_match_the_per_group_loop(singular):
+    """The stacked Schur terms equal the per-group products bit for bit, including a singular
+    block that goes through the jittered inverse."""
+    from ds_msp.core.optimize import _safe_inv, _schur_terms
+
+    rng = np.random.default_rng(5)
+    Vs = [(lambda B: B.T @ B)(rng.normal(size=(20, 6))) for _ in range(9)]
+    if singular:
+        Vs[3] = np.zeros((6, 6))
+    Ws = [rng.normal(size=(4, 6)) for _ in Vs]
+    gbs = [rng.normal(size=6) for _ in Vs]
+    Dbs = [np.maximum(np.diag(V).copy(), 1e-12) for V in Vs]
+    lam = 0.0 if singular else 1e-3
+    Vinv, W, gb, YWt, Ygb = _schur_terms(Vs, Ws, gbs, Dbs, lam, 4, 6)
+    for i, (V, Wi, g, D) in enumerate(zip(Vs, Ws, gbs, Dbs)):
+        ref = _safe_inv(V + lam * np.diag(D))
+        Y = Wi @ ref
+        assert np.array_equal(Vinv[i], ref)
+        assert np.array_equal(YWt[i], Y @ Wi.T) and np.array_equal(Ygb[i], Y @ g)
+    d = rng.normal(size=4)
+    back = -np.matmul(Vinv, (gb + np.matmul(W.transpose(0, 2, 1), d))[:, :, None])[:, :, 0]
+    assert all(np.array_equal(back[i], -Vinv[i] @ (gbs[i] + Ws[i].T @ d)) for i in range(len(Vs)))

@@ -327,3 +327,28 @@ def test_board_check_returns_the_corners_and_thumbnails_stay_inside(tmp_path):
     found = c.post("/api/photos/find-board", json={"values": {"root_path": str(tmp_path), "number_camera": 1}},
                    headers={"x-dsmsp-studio": "1"}).json()
     assert found["ok"] and found["number_x_square"] == 6
+
+
+@pytest.mark.req("FR-UI-007", "FR-UI-014")
+def test_board_check_keeps_looking_and_shows_a_photo_it_checked(tmp_path):
+    """In a rig a camera sees the board at some moments only. The four evenly spaced photos of
+    Cam_005 in the sample rig all missed it while its first photo, shown as the thumbnail, had
+    it. The check now opens the photos between them, and a thumbnail shows a photo it checked."""
+    spec = {"number_x_square": 5, "number_y_square": 4}
+    det = make_detectors(photos.board_specs(spec))[0]
+    canvas = np.full((480, 640), 200, np.uint8)
+    canvas[40:440, 70:570] = det.getBoard().generateImage((500, 400), marginSize=30)
+    empty = np.full((480, 640), 128, np.uint8)
+    root = tmp_path / "Images"
+    for c, with_board in ((1, (0, 2)), (2, ())):
+        d = root / f"Cam_{c:03d}"
+        d.mkdir(parents=True)
+        for k in range(12):
+            cv2.imwrite(str(d / f"{k:04d}.png"), canvas if k in with_board else empty)
+    doc = photos.check_board(str(root), {**spec, "number_camera": 2})
+    seen, blank = doc["cameras"]
+    assert seen["found"] == 2 and seen["sample"]["photo"] in (0, 2) and seen["shown"] == seen["sample"]["photo"]
+    assert seen["tried"] == 12 and blank["tried"] == 12 and blank["found"] == 0
+    assert blank["sample"] is None and blank["shown"] == 1          # the first photo checked
+    assert photos.spread_order(12, 4)[:4] == [1, 4, 7, 10]
+    assert sorted(photos.spread_order(7, 3)) == list(range(7)) and photos.spread_order(0, 4) == []

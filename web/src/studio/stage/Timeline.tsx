@@ -2,7 +2,7 @@
 // error. One timeline drives every view: the photo, the board in 3D, and playback.
 import { useEffect, useRef, type ReactNode } from "react";
 import type { FrameStat } from "../api";
-import { num } from "../format";
+import { num, playerWords } from "../format";
 import { boardName } from "./boards";
 
 /** Round tick values for an axis that reaches `top`: 3 to 5 steps of 1, 2 or 5 times a power of ten. */
@@ -19,9 +19,11 @@ function tickLabel(v: number, step: number): string {
   return v.toFixed(Math.min(d, 4));
 }
 
-export function Timeline({ frames, frame, onFrame, playing, onPlaying, marked }: {
+export function Timeline({ frames, frame, onFrame, playing, onPlaying, marked, rigCam }: {
   frames: FrameStat[]; frame: number | null; onFrame: (f: number) => void;
   playing: boolean; onPlaying: (p: boolean) => void;
+  /** For a rig, the camera whose frames these are: the bars are the moments it saw the board. */
+  rigCam?: string | null;
   /** Frames of this camera marked to be left out of the next run. */
   marked?: Set<number>;
 }) {
@@ -46,6 +48,7 @@ export function Timeline({ frames, frame, onFrame, playing, onPlaying, marked }:
   const worst = frames.reduce((a, b) => (b.rms_px > a.rms_px ? b : a));
   const step = (d: number) => onFrame(frames[(index + d + frames.length) % frames.length].frame);
   const cur = index >= 0 ? frames[index] : null;
+  const words = playerWords(rigCam ?? null);
   const W = 1000, H = 100, bw = W / frames.length;
   const up = (v: number) => `${(100 * v) / axis.max}%`;
 
@@ -60,11 +63,11 @@ export function Timeline({ frames, frame, onFrame, playing, onPlaying, marked }:
           <IconButton label="Next photo" onClick={() => step(1)}>›</IconButton>
         </div>
         <span className="tnum">
-          {cur ? <>Photo <b className="text-white">{index + 1}</b> of {frames.length} · {cur.n} corners{cur.boards?.length ? ` · ${cur.boards.map(boardName).join(", ")}` : ""} · typical error <b className="text-white">{num(cur.rms_px)} px</b></> : "Choose a photo"}
+          {cur ? <>{words.noun} <b className="text-white">{index + 1}</b> of {frames.length}{words.where} · {cur.n} corners{cur.boards?.length ? ` · ${cur.boards.map(boardName).join(", ")}` : ""} · typical error <b className="text-white">{num(cur.rms_px)} px</b></> : "Choose a photo"}
         </span>
         <button type="button" onClick={() => onFrame(worst.frame)}
           className="ml-auto rounded px-2 py-1 bg-white/10 hover:bg-white/20 text-slate-100">
-          Go to the worst photo ({num(worst.rms_px)} px)
+          Go to the worst {words.noun.toLowerCase()} ({num(worst.rms_px)} px)
         </button>
       </div>
       {/* the scale: error in pixels, with a line at each mark and one at the camera's typical photo */}
@@ -102,7 +105,7 @@ export function Timeline({ frames, frame, onFrame, playing, onPlaying, marked }:
                 fill={marked?.has(f.frame) ? "#fbbf24" : k === index ? "#38bdf8" : f.n_outside > 0 ? "#f87171" : "#64748b"}
                 fillOpacity={marked?.has(f.frame) && k !== index ? 0.5 : 1}
                 stroke={marked?.has(f.frame) && k === index ? "#38bdf8" : "none"} strokeWidth={2} vectorEffect="non-scaling-stroke">
-                <title>{`Photo ${k + 1} (frame ${f.frame}): ${num(f.rms_px, 3)} px${marked?.has(f.frame) ? ", marked to leave out" : ""}`}</title>
+                <title>{`${words.noun} ${k + 1} (frame ${f.frame}): ${num(f.rms_px, 3)} px${marked?.has(f.frame) ? ", marked to leave out" : ""}`}</title>
               </rect>
             );
           })}

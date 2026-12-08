@@ -10,8 +10,10 @@ The payload (:mod:`ds_msp.io.lensinfo`, CRC-protected) is carried in one of two 
 * **default** -- a private PNG chunk ``dsLi``. Exact; survives any byte-level copy (``cp``,
   ``git``, mail attachments), but not a screenshot or a re-encode.
 * **shareable** (``qr=True``) -- additionally 8 data + 2 XOR-parity QR codes (base32 text, ECC
-  level M) in a row above and below the art, so a screenshot, resize or JPEG of the picture
-  still decodes, and one unreadable code per parity group (even / odd parts) is rebuilt. The
+  level M) in a row above and below the art, so a screenshot, resize, crop or JPEG of the picture
+  still decodes, and one unreadable code per parity group (even / odd parts) is rebuilt. Every
+  code keeps ``EDGE`` (7%) of the picture in from each side, so a crop of that much still holds
+  it whole (pictures written before that put the rows at the edge and allow about 1%). The
   encoder decodes every code at 1x and 0.6x and redraws it with filler if OpenCV cannot read it.
   The tested range and the OpenCV versions it was tested with are in
   ``docs/process/quality/COMPATIBILITY.md``.
@@ -23,6 +25,7 @@ never trusted without it.
 from __future__ import annotations
 
 import base64
+import hashlib
 import struct
 import zlib
 from pathlib import Path
@@ -39,6 +42,7 @@ NQR = 8              # data codes (~160 B each keeps modules large, QR v10-11)
 NPAR = 2             # XOR parity codes: one over the even data parts, one over the odd ones
 INK = (24, 17, 14)   # background (BGR)
 QUANT = 4            # colour step of the stored art-only picture
+EDGE = 0.07          # QR picture: least distance of a code's white box from each edge, x side
 
 NO_QR_HINT = ("this picture carries no QR codes, so only the original file can be read: use the "
               "lens.png file itself (not a screenshot), or write a shareable copy with QR codes "
@@ -119,7 +123,9 @@ class _Parts:
 
     def __init__(self):
         self.parts: Dict[int, Tuple[int, int, bytes]] = {}
-        self.seen = False                               # any lensinfo code, readable or not
+        self.seen = False                               # any lensinfo code text, parsed or not
+        self.unparsed = False                           # a lensinfo code whose header does not parse
+        self.patches = 0                                # code-like white patches (read or not)
 
     def take(self, t: str) -> None:
         if t and t.startswith("DSL"):
@@ -127,11 +133,87 @@ class _Parts:
         if t and t.startswith("DSL") and len(t) > 7 and t[3].isdigit() and t[4].isdigit():
             try:
                 self.parts[int(t[3])] = (int(t[4]), int(t[5:7], 16), _b32(t[7:]))
+                return
             except (ValueError, base64.binascii.Error):
                 pass
+        if t and t.startswith("DSL"):
+            self.unparsed = True
 
     def done(self) -> bool:
         return _assemble(self.parts) is not None
+
+
+class _Once:
+    """A ``cv2.QRCodeDetector`` that reads each distinct image once: an image with the same
+    pixels as one read before (a flat picture's tiles, an Otsu threshold of an already black and
+    white picture) gives back the first read's result, or raises its ``cv2.error`` again. The
+    detector is deterministic, so what a scan finds is unchanged; only repeat reads are saved."""
+
+    def __init__(self, det):
+        self.det = det
+        self.seen: Dict[tuple, tuple] = {}
+
+    def _call(self, name: str, im: np.ndarray):
+        c = np.ascontiguousarray(im)
+        key = (name, c.shape, c.dtype.str,
+               hashlib.sha256(memoryview(c).cast("B")).digest())
+        if key not in self.seen:
+            try:
+                self.seen[key] = (True, getattr(self.det, name)(im))
+            except cv2.error as e:
+                self.seen[key] = (False, e)
+        ok, out = self.seen[key]
+        if not ok:
+            raise out
+        return out
+
+    def detectAndDecode(self, im):
+        return self._call("detectAndDecode", im)
+
+    def detectAndDecodeMulti(self, im):
+        return self._call("detectAndDecodeMulti", im)
+
+
+def _read(det, im: np.ndarray) -> str:
+    """One code's text, or "" -- also when OpenCV raises on a degenerate candidate (OpenCV 5.0
+    does, for some tiles of a cropped and enlarged picture), so a bad patch never ends a scan."""
+    try:
+        return det.detectAndDecode(np.ascontiguousarray(im))[0]
+    except cv2.error:
+        return ""
+
+
+def _read_multi(det, im: np.ndarray):
+    try:
+        ok, txts, _, _ = det.detectAndDecodeMulti(im)
+    except cv2.error:
+        return []
+    return list(txts) if ok else []
+
+
+def _scan_patches(det, im: np.ndarray, found: _Parts, count: bool = False) -> None:
+    """Every bright, roughly square patch -- a code's white background, whole or cut by the edge
+    of a cropped picture -- read on its own with a wide white margin added. Finds the codes
+    wherever the layout put them, and gives back a quiet zone that a crop cut off. ``count``
+    records how many such patches there are (to tell a cropped-off code band from no codes)."""
+    h, w = im.shape
+    n, _, st, _ = cv2.connectedComponentsWithStats((im > 200).astype(np.uint8), connectivity=4)
+    side = max(30, min(h, w) // 60)
+    cand = []
+    for x, y, bw, bh, area in st[1:n]:
+        if (bw >= side and bh >= side and max(bw, bh) <= 2.5 * min(bw, bh)
+                and bw < 0.6 * w and 0.3 < area / float(bw * bh) < 0.9):
+            cand.append((area, x, y, bw, bh))
+    cand = sorted(cand, reverse=True)[:24]
+    if count:
+        found.patches = max(found.patches, len(cand))
+    for _a, x, y, bw, bh in cand:
+        pad = max(16, max(bw, bh) // 5)
+        crop = cv2.copyMakeBorder(np.ascontiguousarray(im[y:y + bh, x:x + bw]), pad, pad, pad, pad,
+                                  cv2.BORDER_CONSTANT, value=255)
+        found.take(_read(det, crop))
+        if found.done():
+            return
 
 
 def _scan_bands(det, im: np.ndarray, found: _Parts) -> None:
@@ -148,7 +230,7 @@ def _scan_bands(det, im: np.ndarray, found: _Parts) -> None:
                 crop = im[max(0, y0 - m):min(h, y1 + m), max(0, x0 - m):min(w, x1 + m)]
                 crop = cv2.copyMakeBorder(np.ascontiguousarray(crop), 16, 16, 16, 16,
                                           cv2.BORDER_CONSTANT, value=255)
-                t, _, _ = det.detectAndDecode(crop)
+                t = _read(det, crop)
                 found.take(t)
                 if t:
                     break
@@ -160,33 +242,37 @@ def _scan_tiles(det, im: np.ndarray, found: _Parts) -> None:
     th, tw = h // 4, w // 4
     for y0 in range(0, h - th + 1, max(1, th // 2)):
         for x0 in range(0, w - tw + 1, max(1, tw // 2)):
-            t, _, _ = det.detectAndDecode(np.ascontiguousarray(im[y0:y0 + th, x0:x0 + tw]))
-            found.take(t)
+            found.take(_read(det, im[y0:y0 + th, x0:x0 + tw]))
             if found.done():
                 return
 
 
 def _from_qr(img: np.ndarray, found: Optional[_Parts] = None) -> Optional[bytes]:
     g = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    det = cv2.QRCodeDetector()
+    det = _Once(cv2.QRCodeDetector())
     found = _Parts() if found is None else found
     h0, w0 = g.shape
     base = 5.0 * 61 / (0.17 * w0)                     # ~5 px per module (codes span ~17% of width)
+    first = True                                      # count code-like patches once
     for scale in (1.0, base, base * 1.3, base * 0.8, 2.0, 1.5, 0.5):
         if scale < 0.2 or max(h0, w0) * scale > 3200:   # very large inputs crash the detector
             continue
         gi = g if scale == 1.0 else cv2.resize(g, None, fx=scale, fy=scale,
                                                 interpolation=cv2.INTER_CUBIC)
-        for im in (gi, cv2.threshold(gi, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]):
-            ok, txts, _, _ = det.detectAndDecodeMulti(im)
-            for t in (txts if ok else []):
+        for j, im in enumerate((gi, cv2.threshold(gi, 0, 255,
+                                                  cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1])):
+            for t in _read_multi(det, im):
                 found.take(t)
+            if found.done():
+                return _assemble(found.parts)
+            _scan_patches(det, im, found, count=(j == 0 and first))
             for scan in (_scan_bands, _scan_tiles):
                 if found.done():
                     return _assemble(found.parts)
                 scan(det, im, found)
             if found.done():
                 return _assemble(found.parts)
+        first = False
     return _assemble(found.parts)
 
 
@@ -317,37 +403,48 @@ def _caption(img: np.ndarray, info: dict, y: int) -> None:
 
 def _add_qr_bands(art: np.ndarray, blob: bytes) -> np.ndarray:
     """One row of codes above and one below the art. Each code is self-checked at 1x and 0.6x;
-    if OpenCV cannot read it, ':' filler changes its pattern and it is redrawn."""
+    if OpenCV cannot read it, ':' filler changes its pattern and it is redrawn.
+
+    Every code, with its white margin, keeps at least ``EDGE`` of the picture's height from the top
+    and bottom edges and ``EDGE`` of its width from the sides, so a picture cropped by that much on any side still holds
+    every code whole: the columns are packed towards the middle, and background is added above,
+    below and (for large codes) at the sides. Older pictures put the rows at the very edge."""
     size = art.shape[1]
     chunks, padb = _chunks(blob)
     ncode = len(chunks)
     nrow = -(-ncode // 2)
     qr = [_qr_img(i, c, padb) for i, c in enumerate(chunks)]
     q = max(m.shape[0] for m in qr) + 2
-    slot = size // nrow
-    cell = max(3, (slot - 20) // (q + 4))
+    cell = max(3, (size // nrow - 20) // (q + 4))     # module size: as large as the width allows
     qpx_max = q * cell
+    pitch = qpx_max + 8 * cell                         # white box (code + 2 modules) + 4 modules
     band = qpx_max + 6 * cell
-    img = np.zeros((size + 2 * band, size, 3), np.uint8)
+    # outer rows of background put the first code row EDGE * height below the top; the picture is
+    # widened past the art when the packed codes would come closer than EDGE * width to a side
+    outer = max(0, int(np.ceil((EDGE * (size + 2 * band) - cell) / (1 - 2 * EDGE))))
+    h = size + 2 * (band + outer)
+    w = max(size, int(np.ceil(((nrow - 1) * pitch + qpx_max + 4 * cell) / (1 - 2 * EDGE))))
+    img = np.zeros((h, w, 3), np.uint8)
     img[:] = INK
-    img[band:band + size] = art
+    ax = (w - size) // 2
+    img[band + outer:band + outer + size, ax:ax + size] = art
     det = cv2.QRCodeDetector()
     for k in range(ncode):
         row, col = divmod(k, nrow)
-        y = 3 * cell if row == 0 else size + band + 3 * cell
+        y = outer + 3 * cell if row == 0 else h - outer - band + 3 * cell
+        cx = w // 2 + int(round((col - (nrow - 1) / 2) * pitch))
         for filler in range(12):
             qi = qr[k] if filler == 0 else _qr_img(k, chunks[k], padb, filler)
             qpx = qi.shape[0] * cell
-            x = col * slot + (slot - qpx) // 2
-            img[y - 3 * cell:y + qpx_max + 3 * cell, col * slot + 2:(col + 1) * slot - 2] = INK
+            x = cx - qpx // 2
+            img[y - 3 * cell:y + qpx_max + 3 * cell, cx - pitch // 2 + 1:cx + pitch // 2 - 1] = INK
             img[y - 2 * cell:y + qpx + 2 * cell, x - 2 * cell:x + qpx + 2 * cell] = 255
             img[y:y + qpx, x:x + qpx] = cv2.cvtColor(
                 cv2.resize(qi, (qpx, qpx), interpolation=cv2.INTER_NEAREST), cv2.COLOR_GRAY2BGR)
             tile = cv2.cvtColor(img[y - 3 * cell:y + qpx + 3 * cell, x - 3 * cell:x + qpx + 3 * cell],
                                 cv2.COLOR_BGR2GRAY)
             small = cv2.resize(tile, None, fx=0.6, fy=0.6, interpolation=cv2.INTER_AREA)
-            if all(det.detectAndDecode(np.ascontiguousarray(t))[0].startswith(f"DSL{k}")
-                   for t in (tile, small)):
+            if all(_read(det, t).startswith(f"DSL{k}") for t in (tile, small)):
                 break
     return img
 
@@ -371,9 +468,10 @@ def _valid_angle(c) -> float:
 
 def render(blob: bytes, *, size: int = 1200, qr: bool = False) -> np.ndarray:
     """The ``lens.png`` picture (BGR) for a ``lensinfo`` payload, without the payload chunk.
-    ``qr=True`` adds code bands that survive a screenshot within the tested range (0.35x–2x, PNG or
-    JPEG quality >= 40; see docs/process/quality/COMPATIBILITY.md) (then ``size`` is at least 1800 so every
-    code keeps modules large enough to read)."""
+    ``qr=True`` adds code bands that survive a screenshot within the tested range (0.35x-2x, PNG or
+    JPEG quality >= 40, cropped by up to 7% on every side; see
+    docs/process/quality/COMPATIBILITY.md) (then ``size`` is at least 1800 so every code keeps
+    modules large enough to read)."""
     info, src_m = _info_dict(blob)
     if qr:
         size = max(size, 1800)
@@ -415,13 +513,32 @@ def decode_png(data) -> bytes:
 
 
 def decode_image(img: np.ndarray) -> bytes:
-    """Payload bytes from an already-loaded image (e.g. a screenshot), via its QR codes."""
+    """Payload bytes from an already-loaded image (e.g. a screenshot), via its QR codes. The
+    ``ValueError`` says which case it is: too few codes read, codes of an older format, code-like
+    patches none of which could be read, or no codes at all."""
     found = _Parts()
     b = _from_qr(img, found)
     if b is not None and is_lensinfo(b):
         return b
+    if b is not None:
+        raise ValueError("this picture's lensinfo QR codes were all read, but the payload they make up "
+                         "fails its checksum. Open the original lensinfo.dsl or lens.png instead")
+    if found.parts:
+        total = next(iter(found.parts.values()))[0] + NPAR
+        miss = [i for i in range(total) if i not in found.parts]
+        raise ValueError(
+            f"this picture has lensinfo QR codes, but only {len(found.parts)} of its {total} could be "
+            f"read (missing: {', '.join(map(str, miss))}; one missing code among the even parts and "
+            "one among the odd parts can be rebuilt, no more). They may be cut off by a crop, covered "
+            "or too small: use the whole picture, with both rows of codes, or open the original "
+            "lensinfo.dsl or lens.png")
     if found.seen:
         raise ValueError("this picture has lensinfo QR codes, but they do not make up a payload this "
-                         "version can read: they are from an older lensinfo format, or too few of "
-                         "them could be read. Open the original lensinfo.dsl or lens.png instead")
+                         "version can read: they are from an older lensinfo format. Open the "
+                         "original lensinfo.dsl or lens.png instead")
+    if found.patches >= 2:
+        raise ValueError(
+            "this picture has patches that look like QR codes, but none of them could be read: they "
+            "are probably cut off by a crop, or too small or blurred. Use the whole picture, with "
+            "both rows of codes, or open the original lensinfo.dsl or lens.png")
     raise ValueError(f"no valid lensinfo payload in this image: {NO_QR_HINT}")

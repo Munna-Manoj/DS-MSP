@@ -851,7 +851,8 @@ def _no_board_message(cfg: RigConfig) -> str:
     source = (f"the keypoints file {cfg.keypoints_path}" if cfg.keypoints_path
               else f"any image under {cfg.root_path} (camera folders {cfg.cam_prefix}001, ...)")
     return (f"the calibration board was not found in {source}. Check the board description "
-            f"(number_x_square x number_y_square = {sizes} squares, {cfg.number_board} board(s)): "
+            f"(number_x_square x number_y_square = {sizes} squares, {cfg.number_board} board"
+            f"{'s' if cfg.number_board != 1 else ''}): "
             f"it must match the printed target, a ChArUco board with 6x6 markers")
 
 
@@ -980,7 +981,9 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
         if not object_obs:
             raise ValueError("exclude_views leaves no view of the target to calibrate from")
         if cfg.verbose:
-            print(f"[exclude] left out {len(exclude) - len(unmatched)} view(s) or board(s): "
+            n_left = len(exclude) - len(unmatched)
+            words = "view or board" if n_left == 1 else "views or boards"
+            print(f"[exclude] left out {n_left} {words}: "
                   f"{', '.join(describe(exclude - unmatched))}")
     seen = {o.cam_id for o in object_obs}
     for c in range(cfg.number_camera):

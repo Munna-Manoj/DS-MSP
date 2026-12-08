@@ -35,7 +35,7 @@ export function RunLensPrints({ id }: { id: string }) {
           ? <Note>The file for {label(shown).toLowerCase()} {shown.problem ?? "could not be read"}.</Note>
           : <LensPrintView print={shown as LensPrint} title={rows.length > 1 ? label(shown) : undefined}
               pictureSrc={shown.png ? api.runLensFileUrl(id, shown.png) : null}
-              dslHref={api.runLensFileUrl(id, shown.dsl)} />}
+              dslHref={api.runLensFileUrl(id, shown.dsl)} fileName={shown.dsl.split("/").pop()} />}
       </div>
     </Card>
   );

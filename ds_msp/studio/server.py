@@ -598,12 +598,13 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     @app.post("/api/photos/lens-advice")
     def photos_lens_advice(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
         """Measure one camera's field of view on a few photos, or on saved detections when no
-        photo folder is set, and say whether the lens type chosen for it fits them."""
+        photo folder is set, and say whether the lens type chosen for it fits them. With
+        ``choose``, the type Studio picks is worked out whatever type the camera has now."""
         from .advisor import lens_advice
         _manager()
         values = _values_with_views(body)
         try:
-            return lens_advice(values, int(body.get("cam", 0)))
+            return lens_advice(values, int(body.get("cam", 0)), choose=bool(body.get("choose")))
         except (ValueError, RuntimeError) as exc:
             raise HTTPException(400, f"could not check this lens: {exc}") from None
 
@@ -1087,8 +1088,12 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
                 root, parent = _result_place(folder)
             else:
                 root, parent = int(body.get("root", 0)), ""
+            frames = body.get("frames")
+            if frames is not None and not (isinstance(frames, list)
+                                           and all(isinstance(f, str) for f in frames)):
+                raise HTTPException(400, "frames must be a list of photo names")
             job = _live_call(live_.calibrate, str(body.get("id")), _manager(), root,
-                             str(body.get("name") or ""), body.get("model"), parent)
+                             str(body.get("name") or ""), body.get("model"), parent, frames)
         except JobError as exc:
             return JSONResponse({"detail": str(exc), "problems": exc.problems}, status_code=400)
         except (TypeError, ValueError):

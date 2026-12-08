@@ -82,9 +82,14 @@ export interface AuditFinding {
 export interface PairSigma {
   rotation_sigma_deg: number | null;
   centre_sigma: number | null;
+  /** The same, widened for the number of frames (Student-t), as the uncertainty gate uses. */
+  rotation_sigma_deg_t?: number | null;
+  centre_sigma_t?: number | null;
 }
 
 export interface Report {
+  /** Unit of the square size (m, cm or mm) when the config named it. */
+  length_unit?: string;
   fit?: { level: Level; message: string; basis?: string };
   capture?: { n_cameras: number; ref_cam_id: number; n_objects: number; n_frames: number;
     n_observations: number; n_corners: number };
@@ -99,6 +104,9 @@ export interface Report {
 
 export interface Acceptance {
   accuracy_status?: string;
+  /** Whether physical accuracy was measured: EVALUATED, or NOT_EVALUATED without reference poses. */
+  accuracy_evaluation_status?: string | null;
+  limit_checks?: { status?: string; all_pass?: boolean | null } | null;
   profile?: string;
   min_camera_coverage?: number;
   coverage?: Record<string, { coverage: number; n_observed: number }> | null;
@@ -323,7 +331,9 @@ export interface BoardCheck {
   cameras: { index: number; folder: string; tried: number; found: number;
     corners_max: number; corners_of: number;
     /** The tried photo that showed the most corners, and where they were found in it. */
-    sample: { photo: number; file: string; width: number; height: number; corners: [number, number][]; boards?: number[] } | null }[];
+    sample: { photo: number; file: string; width: number; height: number; corners: [number, number][]; boards?: number[] } | null;
+    /** A photo that was checked (the sample's when there is one): the one to show. */
+    shown?: number | null }[];
   found: number;
   tried: number;
   message: string;
@@ -392,6 +402,9 @@ export interface JobDoc extends JobBrief {
   repeat?: RepeatCompare;
   /** An export job's exports.json, once written. */
   exports?: ExportSummary | null;
+  /** A finished calibration's median and 95th-percentile reprojection error, as its result
+   *  page shows them; null when the report does not hold them. */
+  errors_px?: { median?: number; p95?: number } | null;
 }
 
 export interface LdcRow {
@@ -457,7 +470,9 @@ export interface LensAdvice {
   cam: number; views: number; chosen: string;
   verdict: "ok" | "misfit" | "caution" | "unknown"; message: string; suggested: string | null;
   fov_h_deg: number | null; measured_to_deg: number | null;
-  reference_px: number | null; chosen_px: number | null;
+  reference_px: number | null; chosen_px: number | null; standard_px?: number | null;
+  /** The type Studio sets when asked to choose; null: leave it as it is. */
+  pick?: string | null;
 }
 
 export interface LensHealth {
@@ -613,6 +628,11 @@ export interface ConvertReport {
   reach_deg: number; fit_reach_deg: number; max_fov_deg: number | null;
   fov_mode: "all" | "auto" | "given"; fov_tol_px: number; perspective: boolean;
   fov_sweep?: FovRow[]; converged: boolean; warning: string | null; seconds: number;
+  /** Fitted parameters that end at a bound of the model's valid range. */
+  at_bounds?: { param: string; value: number; bound: number; side: "lower" | "upper"; lower: number; upper: number }[];
+  nfev?: number; max_nfev?: number; hit_max_nfev?: boolean;
+  /** One plain sentence per parameter at a bound and for a fit stopped on its evaluation cap. */
+  notes?: string[];
 }
 export interface Converted {
   model: string; source_model: string; params: number[]; param_names: string[];
@@ -671,8 +691,9 @@ export const api = {
   liveStop: (id: string) => postJSON<LiveStatus>("api/live/stop", { id }),
   liveExisting: (name: string, saveIn: string | null) =>
     getJSON<LiveExisting>(`api/live/existing?name=${encodeURIComponent(name)}${saveIn ? `&save_in=${encodeURIComponent(saveIn)}` : ""}`),
-  liveCalibrate: (id: string, name: string, model: string, saveIn: string | null) =>
-    postJSON<JobDoc>("api/live/calibrate", { id, name, model, save_in: saveIn }),
+  /** ``frames``: the saved views the page shows; only those are calibrated. */
+  liveCalibrate: (id: string, name: string, model: string, saveIn: string | null, frames: string[]) =>
+    postJSON<JobDoc>("api/live/calibrate", { id, name, model, save_in: saveIn, frames }),
   health: () =>
     getJSON<{ ok: boolean; version: string; api_version: number; can_run?: boolean }>("api/health"),
   schema: () => getJSON<ConfigSchema>("api/schema/rig-config"),
@@ -713,7 +734,7 @@ export const api = {
   job: (id: string) => getJSON<JobDoc>(`api/job?id=${encodeURIComponent(id)}`),
   startJob: (root: number, name: string, values: Values, reuse?: string | null) =>
     postJSON<JobDoc>("api/jobs", { root, name, values, reuse: reuse ?? undefined }),
-  lensAdvice: (values: Values, cam: number) => postJSON<LensAdvice>("api/photos/lens-advice", { values, cam }),
+  lensAdvice: (values: Values, cam: number, choose = false) => postJSON<LensAdvice>("api/photos/lens-advice", { values, cam, choose }),
   lensHealth: (values: Values, cam: number) => postJSON<LensHealth>("api/photos/lens-health", { values, cam }),
   captureHistory: (values: Values) => postJSON<CaptureHistory>("api/capture/history", { values }),
   cancelJob: (id: string) => postJSON<{ id: string; state: JobState }>("api/job/cancel", { id }),

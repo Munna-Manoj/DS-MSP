@@ -543,10 +543,20 @@ def write_lensinfo(path, blob: bytes) -> Path:
 
 
 def read_lensinfo(path) -> LensInfo:
-    """Read a raw ``.dsl`` payload, or a ``lens.png`` (PNG chunk first, then its QR codes)."""
+    """Read a raw ``.dsl`` payload, a ``lens.png`` (PNG chunk first, then its QR codes), or a
+    screenshot of a QR ``lens.png`` saved in any format OpenCV reads (JPEG, WebP, ...)."""
     data = Path(path).read_bytes()
     if data[:8] == b"\x89PNG\r\n\x1a\n":
         from .lens_png import decode_png
 
         return decode(decode_png(data))
-    return decode(data)
+    if is_lensinfo(data):
+        return decode(data)
+    import cv2
+
+    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:  # neither a payload nor a picture: report it as a bad payload
+        return decode(data)
+    from .lens_png import decode_image
+
+    return decode(decode_image(img))

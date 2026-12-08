@@ -112,9 +112,12 @@ def _fit(D: _Views, target_cls, keep: np.ndarray, max_fov_deg, max_nfev: int):
             + k_ * (k_ * Xa).sum(1, keepdims=True) * (1 - c)
             + q[:, 3:]
         )
-        uv, _ = t.project(Pc)
+        uv, ok = t.project(Pc)
         r = (uv - Ua) * Wa
-        return np.where(np.isfinite(r), r, 1e3).ravel()
+        # a corner the target cannot image -- no finite pixel, or outside its valid range even
+        # when the formula still gives a finite one -- costs a constant, never its pixel
+        ok = np.asarray(ok, bool)[:, None] & np.isfinite(r)
+        return np.where(ok, r, 1e3).ravel()
 
     S = lil_matrix((2 * N, npi + 6 * K), dtype=int)
     S[:, :npi] = 1
@@ -126,15 +129,20 @@ def _fit(D: _Views, target_cls, keep: np.ndarray, max_fov_deg, max_nfev: int):
     L = np.r_[lb, [-np.inf] * 6 * K]
     U = np.r_[ub, [np.inf] * 6 * K]
     # Unbounded TRF converges in tens of evaluations; bounds with x_scale="jac" crawl. If the
-    # model leaves its valid range, re-solve bounded from there and from the seed.
+    # model leaves its valid range, re-solve bounded from there and from the seed. The bounded
+    # solve runs with both Jacobian and unit scaling and keeps the lowest cost: with a parameter
+    # held at its bound, the Jacobian-scaled solve can stop well above the bounded optimum (KB to
+    # EUCM with alpha at 1: 0.28% above it even at 3000 evaluations, where the unit-scaled solve
+    # reached it in 10; one RadTan field-of-view step: 177 times the unit-scaled cost).
     s = least_squares(res, z0, jac_sparsity=S, method="trf", x_scale="jac", max_nfev=max_nfev)
     if np.any(s.x[:npi] < lb) or np.any(s.x[:npi] > ub):
         z1 = s.x.copy()
         z1[:npi] = np.clip(z1[:npi], lb + 1e-9 * (ub - lb), ub - 1e-9 * (ub - lb))
         cands = [
-            least_squares(res, z, bounds=(L, U), jac_sparsity=S, method="trf", x_scale="jac",
+            least_squares(res, z, bounds=(L, U), jac_sparsity=S, method="trf", x_scale=xs,
                           max_nfev=max_nfev)
             for z in (z1, z0)
+            for xs in ("jac", 1.0)
         ]
         s = min(cands, key=lambda q: q.cost)
     p = np.clip(s.x[:npi], lb, ub)
@@ -147,8 +155,31 @@ def _fit(D: _Views, target_cls, keep: np.ndarray, max_fov_deg, max_nfev: int):
         "p95_px": float(np.percentile(e, 95)),
         "fit_reach_deg": float(D.angle[sel].max()),
         "nfev": int(s.nfev),
+        "max_nfev": int(max_nfev),
+        # the returned solve stopped on the cap, not on a convergence test (least_squares status 0)
+        "hit_max_nfev": bool(s.status == 0),
+        "at_bounds": _at_bounds(target_cls, p, lb, ub),
     }
     return target_cls.from_params(p), stats
+
+
+#: A fitted parameter within this fraction of its bound range of a bound is reported at that bound.
+BOUND_TOL_FRACTION = 1e-4
+
+
+def _at_bounds(target_cls, p: np.ndarray, lb: np.ndarray, ub: np.ndarray) -> List[dict]:
+    """The fitted parameters that end at (within :data:`BOUND_TOL_FRACTION` of the range of) a
+    ``param_bounds`` limit: name, value, the bound it sits at and the valid range."""
+    names = list(getattr(target_cls, "param_names", ())) or [f"p{i}" for i in range(len(p))]
+    out = []
+    for i, (v, lo, hi) in enumerate(zip(p, lb, ub)):
+        tol = BOUND_TOL_FRACTION * (hi - lo) if np.isfinite(hi - lo) else 0.0
+        for side, b in (("lower", lo), ("upper", hi)):
+            if np.isfinite(b) and abs(v - b) <= tol:
+                out.append({"param": names[i], "value": float(v), "bound": float(b), "side": side,
+                            "lower": float(lo), "upper": float(hi)})
+                break
+    return out
 
 
 def _fov_keep(D: _Views, perspective: bool, max_fov_deg: Optional[float]) -> np.ndarray:
@@ -193,7 +224,10 @@ def fov_sweep(
     return _sweep(_Views(info), target_cls, tol_px, max_nfev)[0]
 
 
-def _sweep(D: _Views, target_cls, tol_px: float, max_nfev: int):
+def _sweep(D: _Views, target_cls, tol_px: float, max_nfev: int, widest=None):
+    """The rows of :func:`fov_sweep` and the fit it picks. ``widest`` is the ``_fit`` result for
+    all the corners (``max_fov_deg=None``) when the caller already has it: the fit is
+    deterministic, so it is reused instead of solved a second time."""
     perspective = _is_perspective(target_cls)
     top = 2.0 * min(D.reach_deg, 89.999 if perspective else D.reach_deg)
     fovs: List[Optional[float]] = [None]
@@ -205,10 +239,13 @@ def _sweep(D: _Views, target_cls, tol_px: float, max_nfev: int):
         f -= FOV_STEP_DEG
     rows, best, lowest = [], None, None
     for fov in fovs:
-        try:
-            model, st = _fit(D, target_cls, _fov_keep(D, perspective, fov), fov, max_nfev)
-        except ValueError:
-            continue
+        if fov is None and widest is not None:
+            model, st = widest
+        else:
+            try:
+                model, st = _fit(D, target_cls, _fov_keep(D, perspective, fov), fov, max_nfev)
+            except ValueError:
+                continue
         rows.append({"max_fov_deg": fov, "fit_rms_px": st["fit_rms_px"], "p95_px": st["p95_px"],
                      "n_corners": st["n_corners"], "fit_reach_deg": st["fit_reach_deg"]})
         if lowest is None or st["fit_rms_px"] < lowest[2]["fit_rms_px"]:
@@ -254,7 +291,10 @@ def convert_from_lensinfo(
         corners used and left out; how far off axis the source data and the fit reach;
         ``max_fov_deg`` and ``fov_mode`` (``"all"``, ``"auto"`` or ``"given"``); for a pinhole
         target the sweep tried (``fov_sweep``); ``converged`` and, when false or when corners
-        were left out, ``warning``; ``input_converted_to`` (the lens a converted input
+        were left out, ``warning``; ``at_bounds`` (each fitted parameter that ends at a
+        ``param_bounds`` limit: ``param``, ``value``, ``bound``, ``side``, ``lower``, ``upper``);
+        ``nfev``, ``max_nfev`` and ``hit_max_nfev`` (the returned fit stopped on the evaluation
+        cap, not on convergence); ``notes``, one plain sentence for each of those findings; ``input_converted_to`` (the lens a converted input
         held, which is not used); and the wall time.
 
     The fit always starts from the original calibration in ``lensinfo``, also when the file
@@ -274,7 +314,7 @@ def convert_from_lensinfo(
         mode = "all"
         model, st = _fit(D, target_cls, _fov_keep(D, perspective, None), None, max_nfev)
         if perspective and st["fit_rms_px"] > fov_tol_px:
-            sweep, best = _sweep(D, target_cls, fov_tol_px, max_nfev)
+            sweep, best = _sweep(D, target_cls, fov_tol_px, max_nfev, widest=(model, st))
             if best is not None and best[0] is not None:     # widest within tol, else lowest
                 mode = "auto"
                 max_fov_deg, model, st = best
@@ -303,6 +343,7 @@ def convert_from_lensinfo(
     if sweep is not None:
         report["fov_sweep"] = sweep
     report["warning"] = _warning(report, diag)
+    report["notes"] = _notes(report)
     return model, report
 
 
@@ -337,3 +378,15 @@ def _warning(r: dict, diag: float) -> Optional[str]:
     return (f"{r['target']} is fitted only up to {r['fit_reach_deg']:.1f} deg off axis; this lens "
             f"has data up to {r['reach_deg']:.1f} deg. Of {r['n_corners_total']} corners, "
             + "; ".join(parts) + ". Do not use the model beyond that field of view.")
+
+
+def _notes(r: dict) -> List[str]:
+    """One plain sentence per parameter at a bound, and one for a fit stopped on its cap."""
+    notes = [f"{b['param']}={b['value']:.4f} is at the edge of {r['target']}'s valid range "
+             f"[{b['lower']:.4g}, {b['upper']:.4g}]: this is the best {r['target']} fit within it"
+             for b in r.get("at_bounds", [])]
+    if r.get("hit_max_nfev"):
+        notes.append(f"The fit stopped at its cap of {r['max_nfev']} evaluations before it "
+                     f"converged; raise the cap with --max-nfev (for example --max-nfev "
+                     f"{2 * r['max_nfev']}) to let it finish")
+    return notes

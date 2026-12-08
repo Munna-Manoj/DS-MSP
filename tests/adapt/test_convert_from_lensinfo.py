@@ -141,12 +141,19 @@ def test_calibrate_cli_writes_lensinfo_and_png(fisheye_200, tmp_path):
 
 
 # -- fisheye -> pinhole: a perspective target has no image at or beyond 90 deg off axis --------
-def test_fisheye_to_radtan_picks_a_field_of_view_it_can_fit(fisheye_200):
+@pytest.fixture(scope="module")
+def radtan_auto(fisheye_200):
+    """The wide lens converted to RadTan with the automatic field of view, solved once for the
+    tests that read it (the conversion is deterministic)."""
+    *_, blob, _ = fisheye_200
+    return convert_from_lensinfo(blob, "radtan")
+
+
+def test_fisheye_to_radtan_picks_a_field_of_view_it_can_fit(radtan_auto):
     """Regression: converting a >180 deg lens to RadTan fitted every corner and reported an RMS
     of ~1e5 px as a result. Now the corners at or beyond 90 deg are left out, the widest field
     of view within the tolerance is chosen, and the report says so."""
-    *_, blob, _ = fisheye_200
-    model, r = convert_from_lensinfo(blob, "radtan")
+    model, r = radtan_auto
     assert r["perspective"] and r["converged"]
     assert r["fov_mode"] == "auto" and r["max_fov_deg"] < 180
     assert r["fit_rms_px"] <= r["fov_tol_px"]
@@ -226,9 +233,12 @@ def test_five_generations_give_what_one_conversion_gives(fisheye_200):
 
     *_, blob0, _ = fisheye_200
     blob = blob0
+    direct_of = {}                               # the original converted to each target, once
     for gen, target in enumerate(["ds", "eucm", "ucm", "kb", "eucm"], 1):
         model, report = convert_from_lensinfo(blob, target)
-        direct, _ = convert_from_lensinfo(blob0, target)
+        if target not in direct_of:
+            direct_of[target] = convert_from_lensinfo(blob0, target)[0]
+        direct = direct_of[target]
         np.testing.assert_array_equal(model.params, direct.params, err_msg=f"generation {gen}")
         assert report["source"] == "kb"
         assert report["input_converted_to"] == (None if gen == 1 else ["ds", "eucm", "ucm", "kb"][gen - 2])
@@ -237,14 +247,14 @@ def test_five_generations_give_what_one_conversion_gives(fisheye_200):
     assert len(blob) - len(blob0) < 64
 
 
-def test_a_pinhole_generation_does_not_narrow_later_ones(fisheye_200):
+def test_a_pinhole_generation_does_not_narrow_later_ones(fisheye_200, radtan_auto):
     """RadTan from the wide lens is valid over a narrow field of view only; converting that
     file on to KB still covers the whole original lens."""
     from ds_msp.adapt import converted_lensinfo
     from ds_msp.io.lensinfo import decode
 
     *_, blob0, _ = fisheye_200
-    rt, r = convert_from_lensinfo(blob0, "radtan")
+    rt, r = radtan_auto
     blob = converted_lensinfo(blob0, rt, r)
     c = decode(blob).converted
     assert c.model == "radtan" and c.max_fov_deg == r["max_fov_deg"] < 180

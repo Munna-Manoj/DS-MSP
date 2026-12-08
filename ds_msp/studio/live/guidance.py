@@ -216,10 +216,13 @@ def spread(items: Sequence[Any], k: int) -> List[Any]:
 def fit_provisional(views: Sequence[View], board_points: np.ndarray, width: int, height: int,
                     model_name: str = "kb") -> Optional[Provisional]:
     """Fit ``model_name`` (``kb`` or ``eucm``; anything else uses ``kb``) to the views with the
-    calibration's own lens-independent seed. ``None`` when the views do not pin a lens down."""
+    calibration's own seed (:func:`~ds_msp.calib.camera_seed.fit_camera_views`: the
+    lens-independent radial seed, checked against the pinhole seed, which replaces it when
+    clearly better, as the radial constraint assumes square pixels). ``None`` when the views do
+    not pin a lens down."""
     import cv2
 
-    from ...calib.lens_seed import calibrate_from_views
+    from ...calib.camera_seed import fit_camera_views, posed_errors
     from ...models.registry import canonical_name, model_class
 
     name = canonical_name(model_name) if model_name else "kb"
@@ -231,24 +234,38 @@ def fit_provisional(views: Sequence[View], board_points: np.ndarray, width: int,
     X = [np.asarray(board_points, float)[np.asarray(v.ids, int)] for v in use]
     uv = [np.asarray(v.uv, float) for v in use]
     try:
-        res = calibrate_from_views(model_class(name), X, uv, width, height, max_nfev=60)
+        res = fit_camera_views(model_class(name), X, uv, None, X, uv, None, width, height, None,
+                               "soft_l1", 1.0, 60)
     except (ValueError, np.linalg.LinAlgError, RuntimeError):
         return None
-    if res is None or not np.isfinite(res.get("median_px", np.nan)):
+    if res is None or res["fit"].get("fallback") is not None:
         return None
     poses = {}
-    for i, (rvec, tvec) in zip(res["view_indices"], res["poses"]):
-        T = np.eye(4)
-        T[:3, :3] = cv2.Rodrigues(np.asarray(rvec, float).reshape(3, 1))[0]
-        T[:3, 3] = np.asarray(tvec, float).ravel()
-        poses[use[i].name] = T
+    if res["fit"]["seed"] == "radial_boards":
+        median = res["fit"]["median_px"]
+        for i, (rvec, tvec) in zip(res["view_indices"], res["poses"]):
+            T = np.eye(4)
+            T[:3, :3] = cv2.Rodrigues(np.asarray(rvec, float).reshape(3, 1))[0]
+            T[:3, 3] = np.asarray(tvec, float).ravel()
+            poses[use[i].name] = T
+    else:                                # the pinhole seed: each view posed with its lens
+        median = res["fit"].get("seed_median_px", {}).get("pinhole")
+        if median is None:
+            e = posed_errors(res["model"], X, uv)
+            median = float(np.median(e)) if np.isfinite(e).any() else np.nan
+        for v in use:
+            T = pose_of(res["model"], board_points, v.ids, v.uv)
+            if T is not None:
+                poses[v.name] = T
+    if not np.isfinite(median):
+        return None
     fitted = len(poses)
     for v in views:                      # views left out of the fit are posed with its lens
         if v.name not in poses:
             T = pose_of(res["model"], board_points, v.ids, v.uv)
             if T is not None:
                 poses[v.name] = T
-    return Provisional(res["model"], poses, float(res["median_px"]), fitted)
+    return Provisional(res["model"], poses, float(median), fitted)
 
 
 #: Focal lengths (px) tried for the rough lens, as fractions of the half image diagonal.

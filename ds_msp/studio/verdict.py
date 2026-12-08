@@ -9,7 +9,8 @@ actions, each naming its target and the evidence view that supports it. Only che
 * the opt-in split check, when it ran,
 * observability findings (each names its cameras and its fix),
 * per-pair extrinsic uncertainty: unidentifiable, or over configured limits,
-* the final solver status and frame-pose support,
+* the final solver status and frame-pose support, naming frames that do not fit one pose
+  and frames with corners 5 px or more off (a partly mis-identified board),
 * the share of corners outside the inlier band (FR-RIG-031), against mrcal's rule of thumb of
   3%. This limit is provisional: it has not been validated on the DS-MSP matrix, so it only
   raises *check*, never *improve* or *reject*.
@@ -34,6 +35,12 @@ def _rank(level: str) -> int:
 
 def _cam(c: Any) -> str:
     return f"camera {c}"
+
+
+def _frames(ids, limit: int = 5) -> str:
+    ids = [str(i) for i in ids]
+    more = f" and {len(ids) - limit} more" if len(ids) > limit else ""
+    return ("frame " if len(ids) == 1 else "frames ") + ", ".join(ids[:limit]) + more
 
 
 class _Collector:
@@ -82,10 +89,26 @@ def run_verdict(report: Dict[str, Any], acceptance: Optional[Dict[str, Any]]) ->
                 check="solver",
                 action="The final solve did not converge; rerun it, then check the worst photos "
                        "for wrong detections.", evidence="frames")
-    unresolved = [r for r in solver.get("frame_support") or [] if not r.get("supported", True)]
+    support = solver.get("frame_support") or []
+    unresolved = [r for r in support if not r.get("supported", True)]
     if unresolved:
-        col.add("check", f"{len(unresolved)} board pose(s) are weakly supported by their photos",
-                check="frame_support")
+        names = _frames(r.get("frame_id") for r in unresolved)
+        col.add("check", f"{len(unresolved)} board pose(s) do not fit their photos ({names})",
+                check="frame_support", evidence="frames",
+                action=f"Look at {names}: the board there does not fit one pose (a wrong "
+                       f"detection). Exclude it or retake it.")
+    gross: Dict[str, List[Any]] = {}
+    for r in support:
+        if r.get("supported", True):
+            for c, (n_gross, _n) in (r.get("gross_by_cam") or {}).items():
+                if int(n_gross) > 0:
+                    gross.setdefault(str(c), []).append(r.get("frame_id"))
+    for c, frames in sorted(gross.items(), key=lambda kv: int(kv[0])):
+        names = _frames(frames)
+        col.add("check", f"corners more than 5 px off in {names}", cams=[c],
+                check="gross_frames", evidence="frames",
+                action=f"{_cam(c).capitalize()}: corners more than 5 px off in {names}. Look "
+                       f"for wrong detections there and exclude those photos.")
 
     lens = (acc.get("lens") or {}).get("cameras") or {}
     limit = (acc.get("lens") or {}).get("limit_px")
