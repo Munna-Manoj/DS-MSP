@@ -62,7 +62,7 @@ Gates: a gate set to `warn` gives `caution`, `refuse` gives `block`, `off` skips
 |---|---|
 | `ERROR: the calibration board was not found in any image under ...` (exit 1) | wrong `number_x_square` / `number_y_square` (squares, not corners), wrong `root_path`, photos not in `Cam_001/`. The message prints the board it expected |
 | `KeyError: unknown camera model 'foo'` | use `kb ds eucm ucm radtan` |
-| `unrecognized arguments: --evaluate` or `unknown config key 'length_unit' is ignored` | release 0.29.0 is too old; install `main` (`skills/ds-msp-install/SKILL.md`) |
+| `unrecognized arguments: --evaluate` or `unknown config key 'length_unit' is ignored` | the installed release is older than 0.30.0; run `pip install -U "ds-msp[ui]"` |
 | `AprilGrid detection needs the 'aprilgrid' package` | `pip install "ds-msp[calib]"` |
 | `... already exists; choose another folder or name, or allow overwrite` (exit 2) | new output folder or `--overwrite` |
 | `precision: not applicable (one camera, no pose relative to another camera)` | a one-camera run has no camera pair, so there is no pose uncertainty; nothing to fix |

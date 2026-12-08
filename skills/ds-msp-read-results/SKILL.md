@@ -70,7 +70,7 @@ is the verdict you saw in the terminal, and `overall_errors_px.median` matches "
 
 - `calibration_refused.json` instead of `calibration_report.json`: a gate set to `refuse` fired.
   Only the `calibration_refused*` files are written; the exit code is 3.
-- No `evaluation.txt` and no `decision` key: the run came from an older release (PyPI 0.29.0).
+- No `evaluation.txt` and no `decision` key: the run came from a release older than 0.30.0.
   Install `main` (`skills/ds-msp-install/SKILL.md`).
 - Units: lengths use the unit of `square_size`. Set `length_unit` so reports show millimetres.
 - The pose is camera to reference, not reference to camera. Convention: `docs/rig/reference/pose-convention.md`.

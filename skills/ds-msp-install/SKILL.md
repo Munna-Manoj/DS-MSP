@@ -26,7 +26,7 @@ Do not install `opencv-python-headless` next to `opencv-python`.
 
 ```console
 $ python -c "import ds_msp; print(ds_msp.__version__)"
-0.29.0
+0.30.0
 $ ds-msp-calibrate-rig --help | head -2
 usage: ds-msp-calibrate-rig [-h] [--config CONFIG] [--init-config PATH]
                             [--init-intrinsics PATH]
@@ -37,24 +37,15 @@ The package installs five commands: `ds-msp` (subcommands `convert export ldc lu
 
 ## Check the version has the verdict
 
-The PyPI release 0.29.0 does not have the verdict (PROCEED / PROCEED WITH CAUTION / DO NOT
-USE), `--evaluate`, the `validate_config` key or the `length_unit` key. Those are on the
-`main` branch after 0.29.0. Check:
+The verdict (PROCEED / PROCEED WITH CAUTION / DO NOT USE), `--evaluate`, the `validate_config`
+key and the `length_unit` key need release 0.30.0 or later. Check:
 
 ```console
-$ ds-msp-calibrate-rig --help | grep -c evaluate
-```
-
-`0` means the release is too old for the rig, stereo and troubleshooting skills. Install `main`:
-
-```console
-$ pip install "ds-msp[ui] @ git+https://github.com/Munna-Manoj/DS-MSP.git@main"
 $ ds-msp-calibrate-rig --help | grep -c evaluate
 2
 ```
 
-Measured on a clean Python 3.10 environment: PyPI 0.29.0 prints
-`UserWarning: unknown config key 'length_unit' is ignored`, and `main` does not.
+`0` means an older release; upgrade with `pip install -U "ds-msp[ui]"`.
 
 ## Common errors
 
