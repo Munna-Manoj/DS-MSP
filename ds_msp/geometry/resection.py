@@ -32,9 +32,9 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-from ..core.lie import hat, se3_exp
+from ..core.lie import hat_batch, se3_exp
 from ..core.optimize import gnc_tls_solve, lm_solve
-from .bearing import chordal_bearing_residual_jacobian
+from .bearing import _chordal_bearing_residual, chordal_bearing_residual_jacobian
 
 
 # --------------------------------------------------------------------------- #
@@ -160,6 +160,59 @@ def _reproj_err(P: np.ndarray, X: np.ndarray, uv: np.ndarray) -> np.ndarray:
     return e
 
 
+def _dlt_projection_batch(X: np.ndarray, uv: np.ndarray) -> np.ndarray:
+    """:func:`dlt_projection` of ``B`` point sets at once: ``X`` ``(B, N, 3)``, ``uv``
+    ``(B, N, 2)`` -> ``(B, 3, 4)``. Every step is the same NumPy/LAPACK operation applied per
+    set, so each ``P`` equals :func:`dlt_projection` of that set bit for bit. Raises
+    :class:`numpy.linalg.LinAlgError` when any set's SVD or inverse fails."""
+    B, n = X.shape[:2]
+
+    def normalize(pts, root):
+        c = pts.mean(axis=1)
+        d = np.linalg.norm(pts - c[:, None, :], axis=2)
+        s = np.sqrt(root) / np.maximum(d.mean(axis=1), 1e-12)
+        k = pts.shape[2]
+        M = np.zeros((B, k + 1, k + 1))
+        for j in range(k):
+            M[:, j, j] = s
+            M[:, j, k] = -s * c[:, j]
+        M[:, k, k] = 1.0
+        ph = np.matmul(np.concatenate([pts, np.ones((B, n, 1))], axis=2), M.transpose(0, 2, 1))
+        return M, ph
+
+    U, Xn = normalize(X, 3.0)
+    T, un = normalize(uv, 2.0)
+    A = np.zeros((B, 2 * n, 12))
+    u, v = un[:, :, 0], un[:, :, 1]
+    A[:, 0::2, 0:4] = -Xn
+    A[:, 0::2, 8:12] = u[:, :, None] * Xn
+    A[:, 1::2, 4:8] = -Xn
+    A[:, 1::2, 8:12] = v[:, :, None] * Xn
+    _, _, Vt = np.linalg.svd(A)
+    Pn = Vt[:, -1].reshape(B, 3, 4)
+    return np.matmul(np.matmul(np.linalg.inv(T), Pn), U)
+
+
+def _reproj_err_batch(P: np.ndarray, X: np.ndarray, uv: np.ndarray) -> np.ndarray:
+    """:func:`_reproj_err` of each of ``B`` camera matrices ``P`` ``(B, 3, 4)`` on the same
+    points, ``(B, N)``, element for element."""
+    Xh = np.c_[X, np.ones(len(X))]
+    proj = np.matmul(Xh[None], P.transpose(0, 2, 1))
+    flip = np.median(proj[:, :, 2], axis=1) < 0
+    proj[flip] = -proj[flip]
+    z = proj[:, :, 2]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        uvp = proj[:, :, :2] / z[:, :, None]
+    e = np.linalg.norm(uvp - uv[None], axis=2)
+    e[~np.isfinite(e) | (z <= 0)] = np.inf
+    return e
+
+
+#: Hypotheses :func:`ransac_resection` draws and scores together; the first block is small so a
+#: clean view that stops after a hypothesis or two does little extra work.
+_RANSAC_BLOCKS = (8, 32, 64)
+
+
 def ransac_resection(X: np.ndarray, uv: np.ndarray, *, thresh_px: float = 3.0,
                      max_iters: int = 300, confidence: float = 0.999,
                      min_sample: int = 6, seed: int = 0
@@ -168,6 +221,10 @@ def ransac_resection(X: np.ndarray, uv: np.ndarray, *, thresh_px: float = 3.0,
 
     Samples ``min_sample`` correspondences, fits a DLT ``P``, scores by reprojection
     inliers, and refits ``P`` on the full consensus set. Returns ``(P | None, inlier_mask)``.
+
+    Hypotheses are drawn in order from one seeded generator and fitted and scored a block at a
+    time (:data:`_RANSAC_BLOCKS`), then visited in draw order with the usual adaptive stop, so
+    the result is that of fitting them one by one; samples drawn past the stop are unused.
     """
     X = np.asarray(X, float)
     uv = np.asarray(uv, float)
@@ -180,23 +237,40 @@ def ransac_resection(X: np.ndarray, uv: np.ndarray, *, thresh_px: float = 3.0,
     best_P = None
     iters = max_iters
     it = 0
+    block = 0
     while it < iters and it < max_iters:
-        it += 1
-        sample = rng.choice(n, min_sample, replace=False)
+        size = min(_RANSAC_BLOCKS[min(block, len(_RANSAC_BLOCKS) - 1)], max_iters - it)
+        block += 1
+        samples = np.array([rng.choice(n, min_sample, replace=False) for _ in range(size)])
+        batch: Optional[Tuple[np.ndarray, np.ndarray]]
         try:
-            P = dlt_projection(X[sample], uv[sample])
+            Ps = _dlt_projection_batch(X[samples], uv[samples])
+            batch = (Ps, _reproj_err_batch(Ps, X, uv))
         except np.linalg.LinAlgError:
-            continue
-        inl = _reproj_err(P, X, uv) < thresh_px
-        if inl.sum() > best_inl.sum():
-            best_inl = inl
-            best_P = P.copy()
-            frac = float(np.clip(inl.mean(), 1e-6, 1.0))
-            if frac >= 1.0:
+            batch = None                # one set failed: fit this block one by one
+        for b in range(size):
+            if not (it < iters and it < max_iters):
                 break
-            den = np.log1p(-frac ** min_sample)
-            if den < -1e-12:
-                iters = min(max_iters, int(np.log1p(-confidence) / den) + 1)
+            it += 1
+            if batch is None:
+                try:
+                    P = dlt_projection(X[samples[b]], uv[samples[b]])
+                except np.linalg.LinAlgError:
+                    continue
+                inl = _reproj_err(P, X, uv) < thresh_px
+            else:
+                P = batch[0][b]
+                inl = batch[1][b] < thresh_px
+            if inl.sum() > best_inl.sum():
+                best_inl = inl
+                best_P = P.copy()
+                frac = float(np.clip(inl.mean(), 1e-6, 1.0))
+                if frac >= 1.0:
+                    iters = it
+                    break
+                den = np.log1p(-frac ** min_sample)
+                if den < -1e-12:
+                    iters = min(max_iters, int(np.log1p(-confidence) / den) + 1)
     if best_inl.sum() < min_sample or best_P is None:
         return None, best_inl
     try:
@@ -445,14 +519,40 @@ def bearing_pose_residual_jacobian(
         if not np.isfinite(whiteners).all():
             raise ValueError("whiteners must be finite")
 
+    return _bearing_pose_terms(T, X, rays, focal, whiteners, with_jacobian=True)
+
+
+def _bearing_pose_residual(T, X, rays, focal, whiteners) -> Tuple[np.ndarray, np.ndarray]:
+    """The residual and ``valid`` of :func:`bearing_pose_residual_jacobian` without building
+    the Jacobian, for callers that only score a pose (same values, element for element; the
+    same error for non-finite ``whiteners``)."""
+    if whiteners is not None and not np.isfinite(whiteners).all():
+        raise ValueError("whiteners must be finite")
+    residual, _, valid = _bearing_pose_terms(np.asarray(T, float), np.asarray(X, float),
+                                             np.asarray(rays, float), focal, whiteners,
+                                             with_jacobian=False)
+    return residual, valid
+
+
+def _bearing_pose_terms(T, X, rays, focal, whiteners, *, with_jacobian: bool):
     camera_points = X @ T[:3, :3].T + T[:3, 3]
+    if not with_jacobian:
+        residual, valid, _, _ = _chordal_bearing_residual(camera_points, rays, eps=1e-12)
+        if whiteners is None:
+            return focal * residual, None, valid
+        return np.einsum("nij,nj->ni", whiteners, residual), None, valid
     residual, dres_dpoint, valid = chordal_bearing_residual_jacobian(
         camera_points, rays, eps=1e-12
     )
     jacobian = np.zeros((len(X), 3, 6), dtype=float)
-    for i in np.flatnonzero(valid):
-        dpoint_ddelta = np.hstack((np.eye(3), -hat(camera_points[i])))
-        jacobian[i] = dres_dpoint[i] @ dpoint_ddelta
+    rows = np.flatnonzero(valid)
+    if len(rows):
+        # d(camera point)/d(delta) = [I | -[p]x] per row, stacked so one batched matmul applies
+        # the same per-row product as a loop over the rows would.
+        dpoint_ddelta = np.empty((len(rows), 3, 6), dtype=float)
+        dpoint_ddelta[:, :, :3] = np.eye(3)
+        dpoint_ddelta[:, :, 3:] = -hat_batch(camera_points[rows])
+        jacobian[rows] = np.matmul(dres_dpoint[rows], dpoint_ddelta)
     if whiteners is None:
         return focal * residual, focal * jacobian, valid
     residual = np.einsum("nij,nj->ni", whiteners, residual)
@@ -504,9 +604,7 @@ def refine_pose_bearings(
             raise ValueError("whiteners must have shape (N, 3, 3)")
 
     def residual(T: object) -> np.ndarray:
-        e, _, _ = bearing_pose_residual_jacobian(
-            np.asarray(T), X, rays, focal=focal, whiteners=whiteners
-        )
+        e, _ = _bearing_pose_residual(T, X, rays, focal, whiteners)
         return e.reshape(-1)
 
     def jacobian(T: object) -> np.ndarray:
@@ -568,9 +666,7 @@ def guarded_refine_pose_bearings(
         return np.asarray(T, float).copy(), inliers.copy()
 
     def block_error(pose: np.ndarray) -> np.ndarray:
-        residual, _, valid = bearing_pose_residual_jacobian(
-            pose, X, rays, focal=focal, whiteners=whiteners
-        )
+        residual, valid = _bearing_pose_residual(pose, X, rays, focal, whiteners)
         error = np.linalg.norm(residual, axis=1)
         error[~valid] = np.inf
         return error
@@ -658,9 +754,7 @@ def gnc_pnp_bearings(
     T0[:3, :3], T0[:3, 3] = seed
 
     def residual(T: object) -> np.ndarray:
-        e, _, _ = bearing_pose_residual_jacobian(
-            np.asarray(T), X, rays, focal=focal, whiteners=whiteners
-        )
+        e, _ = _bearing_pose_residual(T, X, rays, focal, whiteners)
         return e.reshape(-1)
 
     def jacobian(T: object) -> np.ndarray:
@@ -684,9 +778,7 @@ def gnc_pnp_bearings(
     if T.shape != (4, 4) or not np.isfinite(T).all() or result.weights is None:
         return None, np.zeros(len(X), bool)
 
-    final_residual, _, final_valid = bearing_pose_residual_jacobian(
-        T, X, rays, focal=focal, whiteners=whiteners
-    )
+    final_residual, final_valid = _bearing_pose_residual(T, X, rays, focal, whiteners)
     final_error = np.linalg.norm(final_residual, axis=1)
     inliers = (
         (np.asarray(result.weights) > 0.5)

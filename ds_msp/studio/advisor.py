@@ -95,7 +95,20 @@ def advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.n
     ``pick`` (the type Studio sets when asked to choose, :func:`_pick`; ``None``: leave it),
     the measured field of view (``fov_h_deg`` across the image width, ``measured_to_deg`` the
     largest angle a detected corner reached), the typical error of the flexible lens
-    (``reference_px``) and of the chosen one (``chosen_px``), and ``suggested``."""
+    (``reference_px``) and of the chosen one (``chosen_px``), and ``suggested``.
+
+    The lens types are fitted to the same views, so the seed steps that do not depend on the
+    lens type run once (:func:`ds_msp.calib.seed_memo.shared_seed_work`)."""
+    from ..calib.seed_memo import shared_seed_work
+
+    with shared_seed_work():
+        return _advise_from_views(object_points, pixels, width, height, chosen, where=where,
+                                  choose=choose)
+
+
+def _advise_from_views(object_points: Sequence[np.ndarray], pixels: Sequence[np.ndarray],
+                       width: int, height: int, chosen: str, *, where: str,
+                       choose: bool) -> Dict[str, Any]:
     from ..models.registry import canonical_name, model_class
 
     chosen = canonical_name(chosen)

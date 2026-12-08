@@ -28,6 +28,7 @@ from ..models.radtan import RadTanModel
 from ..models.registry import seed_from_K as _seed_from_K
 from .bundle import calibrate as _calibrate_single
 from .lens_seed import MAX_SEED_MEDIAN_PX, calibrate_from_views
+from .seed_memo import memoized
 
 
 def robust_pinhole(objpts, imgpts, w, h):
@@ -44,31 +45,37 @@ def robust_pinhole(objpts, imgpts, w, h):
     """
     op = [np.asarray(o, float) for o in objpts]
     ip = [np.asarray(p, float) for p in imgpts]
-    K, _poses = intrinsics_seed(op, ip, w, h)              # robust focal/pp seed (DLT RANSAC)
-    # Refine the pinhole seed with a robust RadTan bundle on the same correspondences. The
-    # linear DLT fits *no* distortion, so its focal is biased for anything but a pinhole;
-    # a Brown/RadTan refine (which `calibrate` does from-scratch under a Cauchy kernel)
-    # removes that bias — matching what cv2.calibrateCamera gave but without its L2 fragility.
-    # This preliminary RadTan fit intentionally sees every correspondence: the projective
-    # RANSAC seed supplies a robust focal basin and its Cauchy kernel limits surviving blunders.
-    # Model-aware bearing GNC-TLS filtering happens only after this provisional K exists.
-    seed = RadTanModel(K[0, 0], K[1, 1], K[0, 2], K[1, 2], 0.0, 0.0, 0.0, 0.0, 0.0)
-    vis = [np.ones(len(o), bool) for o in op]
-    try:
-        # force_multistart=True: RadTan's own accuracy doesn't need multi-start (that's
-        # exactly what lets the front-end's Two-start step skip it — NFR-PERF-001), but THIS
-        # seed feeds every downstream model, including the sphere models whose fit is
-        # documented to be chaotically sensitive to which "equally good" focal a restart
-        # lands on (measured: a skipped restart here flipped a DS fit between the UCM-collapse
-        # basin and a genuine xi solution on real synthetic data). Keep the full sweep.
-        res = _calibrate_single(seed, op, ip, vis, loss="cauchy", f_scale=1.0, max_nfev=80,
-                                force_multistart=True)
-        Kr = res["model"].K
-        if np.isfinite(Kr).all() and Kr[0, 0] > 0 and Kr[1, 1] > 0:
-            K = Kr
-    except (np.linalg.LinAlgError, ValueError):
-        pass
-    return K, np.zeros(5)
+
+    def fit():
+        K, _poses = intrinsics_seed(op, ip, w, h)              # robust focal/pp seed (DLT RANSAC)
+        # Refine the pinhole seed with a robust RadTan bundle on the same correspondences. The
+        # linear DLT fits *no* distortion, so its focal is biased for anything but a pinhole;
+        # a Brown/RadTan refine (which `calibrate` does from-scratch under a Cauchy kernel)
+        # removes that bias — matching what cv2.calibrateCamera gave but without its L2 fragility.
+        # This preliminary RadTan fit intentionally sees every correspondence: the projective
+        # RANSAC seed supplies a robust focal basin and its Cauchy kernel limits surviving blunders.
+        # Model-aware bearing GNC-TLS filtering happens only after this provisional K exists.
+        seed = RadTanModel(K[0, 0], K[1, 1], K[0, 2], K[1, 2], 0.0, 0.0, 0.0, 0.0, 0.0)
+        vis = [np.ones(len(o), bool) for o in op]
+        try:
+            # force_multistart=True: RadTan's own accuracy doesn't need multi-start (that's
+            # exactly what lets the front-end's Two-start step skip it — NFR-PERF-001), but THIS
+            # seed feeds every downstream model, including the sphere models whose fit is
+            # documented to be chaotically sensitive to which "equally good" focal a restart
+            # lands on (measured: a skipped restart here flipped a DS fit between the UCM-collapse
+            # basin and a genuine xi solution on real synthetic data). Keep the full sweep.
+            res = _calibrate_single(seed, op, ip, vis, loss="cauchy", f_scale=1.0, max_nfev=80,
+                                    force_multistart=True)
+            Kr = res["model"].K
+            if np.isfinite(Kr).all() and Kr[0, 0] > 0 and Kr[1, 1] > 0:
+                K = Kr
+        except (np.linalg.LinAlgError, ValueError):
+            pass
+        return K, np.zeros(5)
+
+    # Fitting several lens types to the same views shares this lens-independent seed
+    # (:func:`ds_msp.calib.seed_memo.shared_seed_work`).
+    return memoized("robust_pinhole", [op, ip, w, h], fit)
 
 
 def paraxial_focal(model: CameraModel) -> Tuple[float, float]:
@@ -111,14 +118,36 @@ def model_aware_seed(model_cls, Kp, points: Sequence[np.ndarray], pixels: Sequen
     planted-blunder regime. The seed only needs to be good enough; the downstream robust
     ``calibrate`` refines from it. ``points[i]``/``pixels[i]`` are one view's target points and
     detections; ``covariances[i]`` its optional per-point pixel covariances."""
-    fx, fy, cx, cy = Kp[0, 0], Kp[1, 1], Kp[0, 2], Kp[1, 2]
-    provisional_model = RadTanModel(fx, fy, cx, cy, 0.0, 0.0, 0.0, 0.0, 0.0)
     if covariances is None:
         covariances = [None] * len(points)
+    X64 = [np.asarray(X, np.float64) for X in points]
+    uv64 = [np.asarray(uv, np.float64) for uv in pixels]
+    per_view = memoized("pinhole_inliers", [np.asarray(Kp, float), X64, uv64],
+                        lambda: _pinhole_inliers(Kp, X64, uv64))
     rays, pix, Xcal, uvcal, covcal = [], [], [], [], []
-    for X, uv, cov in zip(points, pixels, covariances):
-        X = np.asarray(X, np.float64)
-        uv = np.asarray(uv, np.float64)
+    for X, uv, cov, found in zip(X64, uv64, covariances, per_view):
+        if found is None:
+            continue
+        inlier_rows, view_rays = found
+        rays.append(view_rays)
+        pix.append(uv[inlier_rows])
+        Xcal.append(X[inlier_rows])
+        covcal.append(None if cov is None else np.asarray(cov)[inlier_rows])
+        uvcal.append(uv[inlier_rows])         # inlier set for calibrate
+    seed = _seed_from_K(model_cls, Kp)
+    if rays and sum(len(r) for r in rays) >= 6:
+        seed.initialize_from_correspondences(Kp, np.vstack(rays), np.vstack(pix))
+    return (seed, Xcal, uvcal, covcal) if return_covariances else (seed, Xcal, uvcal)
+
+
+def _pinhole_inliers(Kp, points: Sequence[np.ndarray], pixels: Sequence[np.ndarray]) -> List:
+    """Per view of :func:`model_aware_seed`: ``(inlier_rows, rays)`` from GNC-TLS on the
+    provisional pinhole bearings through ``Kp``, or ``None`` when the view is not used. It does
+    not depend on the lens type."""
+    fx, fy, cx, cy = Kp[0, 0], Kp[1, 1], Kp[0, 2], Kp[1, 2]
+    provisional_model = RadTanModel(fx, fy, cx, cy, 0.0, 0.0, 0.0, 0.0, 0.0)
+    out: List = []
+    for X, uv in zip(points, pixels):
         pn = np.column_stack([(uv[:, 0] - cx) / fx, (uv[:, 1] - cy) / fy])
         provisional_rays = np.column_stack([pn, np.ones(len(pn))])
         provisional_rays /= np.linalg.norm(provisional_rays, axis=1, keepdims=True)
@@ -131,20 +160,14 @@ def model_aware_seed(model_cls, Kp, points: Sequence[np.ndarray], pixels: Sequen
             whiteners=whiteners[metric_valid],
         )
         if T is None or inl.sum() < 6:
+            out.append(None)
             continue
         metric_rows = np.flatnonzero(metric_valid)
         inlier_rows = metric_rows[inl]
         R, t = T[:3, :3], T[:3, 3]
         Xc = X[inlier_rows] @ R.T + t
-        rays.append(Xc / np.linalg.norm(Xc, axis=1, keepdims=True))
-        pix.append(uv[inlier_rows])
-        Xcal.append(X[inlier_rows])
-        covcal.append(None if cov is None else np.asarray(cov)[inlier_rows])
-        uvcal.append(uv[inlier_rows])         # inlier set for calibrate
-    seed = _seed_from_K(model_cls, Kp)
-    if rays and sum(len(r) for r in rays) >= 6:
-        seed.initialize_from_correspondences(Kp, np.vstack(rays), np.vstack(pix))
-    return (seed, Xcal, uvcal, covcal) if return_covariances else (seed, Xcal, uvcal)
+        out.append((inlier_rows, Xc / np.linalg.norm(Xc, axis=1, keepdims=True)))
+    return out
 
 
 def fit_pinhole_seeded(model_cls, points: Sequence[np.ndarray], pixels: Sequence[np.ndarray],
@@ -274,6 +297,13 @@ def posed_errors(model: CameraModel, points: Sequence[np.ndarray],
     every point of the view is then projected; a point the lens cannot project, or a view that
     cannot be posed, counts as an infinite error. The lens is not refined, so two seeds are
     compared as they are."""
+    errs = _posed_view_errors(model, points, pixels)
+    return np.concatenate(errs) if errs else np.empty(0)
+
+
+def _posed_view_errors(model: CameraModel, points: Sequence[np.ndarray],
+                       pixels: Sequence[np.ndarray]) -> List[np.ndarray]:
+    """:func:`posed_errors` of each view; a view's errors do not depend on the other views."""
     errs = []
     for X, uv in zip(points, pixels):
         X = np.asarray(X, np.float64)
@@ -294,7 +324,7 @@ def posed_errors(model: CameraModel, points: Sequence[np.ndarray],
                 valid = np.asarray(valid, bool).ravel()
                 e[valid] = np.linalg.norm(np.asarray(pred, float)[valid] - uv[valid], axis=1)
         errs.append(e)
-    return np.concatenate(errs) if errs else np.empty(0)
+    return errs
 
 
 def _median(errors: np.ndarray) -> float:
@@ -361,7 +391,8 @@ def fit_camera_views(model_cls, board_points: Sequence[np.ndarray],
     if pinhole["fit"]["fallback"] is not None:
         return radial
     pinhole["fit"]["seed"] = "pinhole"
-    scores = {"radial_boards": _median(posed_errors(radial["model"], XA, UA)),
+    radial_errs = dict(zip(keep, _posed_view_errors(radial["model"], XA, UA)))
+    scores = {"radial_boards": _median(np.concatenate([radial_errs[i] for i in keep])),
               "pinhole": _median(posed_errors(pinhole["model"], XA, UA))}
     best = radial
     if scores["pinhole"] < replace_below * scores["radial_boards"]:
@@ -375,8 +406,13 @@ def fit_camera_views(model_cls, board_points: Sequence[np.ndarray],
                 full = None
             if full is not None and full["fit"]["fallback"] is None:
                 full["fit"]["seed"] = "pinhole"
-                scores = {"radial_boards": _median(posed_errors(radial["model"], board_points,
-                                                                board_pixels)),
+                # the radial lens is the same, so its errors on the checked views carry over
+                rest = [i for i in range(n) if i not in radial_errs]
+                radial_errs.update(zip(rest, _posed_view_errors(
+                    radial["model"], [board_points[i] for i in rest],
+                    [board_pixels[i] for i in rest])))
+                scores = {"radial_boards": _median(np.concatenate([radial_errs[i]
+                                                                   for i in range(n)])),
                           "pinhole": _median(posed_errors(full["model"], board_points,
                                                           board_pixels))}
                 if scores["pinhole"] < replace_below * scores["radial_boards"]:
