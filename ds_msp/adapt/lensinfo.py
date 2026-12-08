@@ -112,9 +112,12 @@ def _fit(D: _Views, target_cls, keep: np.ndarray, max_fov_deg, max_nfev: int):
             + k_ * (k_ * Xa).sum(1, keepdims=True) * (1 - c)
             + q[:, 3:]
         )
-        uv, _ = t.project(Pc)
+        uv, ok = t.project(Pc)
         r = (uv - Ua) * Wa
-        return np.where(np.isfinite(r), r, 1e3).ravel()
+        # a corner the target cannot image -- no finite pixel, or outside its valid range even
+        # when the formula still gives a finite one -- costs a constant, never its pixel
+        ok = np.asarray(ok, bool)[:, None] & np.isfinite(r)
+        return np.where(ok, r, 1e3).ravel()
 
     S = lil_matrix((2 * N, npi + 6 * K), dtype=int)
     S[:, :npi] = 1
@@ -126,15 +129,20 @@ def _fit(D: _Views, target_cls, keep: np.ndarray, max_fov_deg, max_nfev: int):
     L = np.r_[lb, [-np.inf] * 6 * K]
     U = np.r_[ub, [np.inf] * 6 * K]
     # Unbounded TRF converges in tens of evaluations; bounds with x_scale="jac" crawl. If the
-    # model leaves its valid range, re-solve bounded from there and from the seed.
+    # model leaves its valid range, re-solve bounded from there and from the seed. The bounded
+    # solve runs with both Jacobian and unit scaling and keeps the lowest cost: with a parameter
+    # held at its bound, the Jacobian-scaled solve can stop well above the bounded optimum (KB to
+    # EUCM with alpha at 1: 0.28% above it even at 3000 evaluations, where the unit-scaled solve
+    # reached it in 10; one RadTan field-of-view step: 177 times the unit-scaled cost).
     s = least_squares(res, z0, jac_sparsity=S, method="trf", x_scale="jac", max_nfev=max_nfev)
     if np.any(s.x[:npi] < lb) or np.any(s.x[:npi] > ub):
         z1 = s.x.copy()
         z1[:npi] = np.clip(z1[:npi], lb + 1e-9 * (ub - lb), ub - 1e-9 * (ub - lb))
         cands = [
-            least_squares(res, z, bounds=(L, U), jac_sparsity=S, method="trf", x_scale="jac",
+            least_squares(res, z, bounds=(L, U), jac_sparsity=S, method="trf", x_scale=xs,
                           max_nfev=max_nfev)
             for z in (z1, z0)
+            for xs in ("jac", 1.0)
         ]
         s = min(cands, key=lambda q: q.cost)
     p = np.clip(s.x[:npi], lb, ub)
@@ -216,7 +224,10 @@ def fov_sweep(
     return _sweep(_Views(info), target_cls, tol_px, max_nfev)[0]
 
 
-def _sweep(D: _Views, target_cls, tol_px: float, max_nfev: int):
+def _sweep(D: _Views, target_cls, tol_px: float, max_nfev: int, widest=None):
+    """The rows of :func:`fov_sweep` and the fit it picks. ``widest`` is the ``_fit`` result for
+    all the corners (``max_fov_deg=None``) when the caller already has it: the fit is
+    deterministic, so it is reused instead of solved a second time."""
     perspective = _is_perspective(target_cls)
     top = 2.0 * min(D.reach_deg, 89.999 if perspective else D.reach_deg)
     fovs: List[Optional[float]] = [None]
@@ -228,10 +239,13 @@ def _sweep(D: _Views, target_cls, tol_px: float, max_nfev: int):
         f -= FOV_STEP_DEG
     rows, best, lowest = [], None, None
     for fov in fovs:
-        try:
-            model, st = _fit(D, target_cls, _fov_keep(D, perspective, fov), fov, max_nfev)
-        except ValueError:
-            continue
+        if fov is None and widest is not None:
+            model, st = widest
+        else:
+            try:
+                model, st = _fit(D, target_cls, _fov_keep(D, perspective, fov), fov, max_nfev)
+            except ValueError:
+                continue
         rows.append({"max_fov_deg": fov, "fit_rms_px": st["fit_rms_px"], "p95_px": st["p95_px"],
                      "n_corners": st["n_corners"], "fit_reach_deg": st["fit_reach_deg"]})
         if lowest is None or st["fit_rms_px"] < lowest[2]["fit_rms_px"]:
@@ -300,7 +314,7 @@ def convert_from_lensinfo(
         mode = "all"
         model, st = _fit(D, target_cls, _fov_keep(D, perspective, None), None, max_nfev)
         if perspective and st["fit_rms_px"] > fov_tol_px:
-            sweep, best = _sweep(D, target_cls, fov_tol_px, max_nfev)
+            sweep, best = _sweep(D, target_cls, fov_tol_px, max_nfev, widest=(model, st))
             if best is not None and best[0] is not None:     # widest within tol, else lowest
                 mode = "auto"
                 max_fov_deg, model, st = best

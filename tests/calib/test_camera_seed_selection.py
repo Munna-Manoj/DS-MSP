@@ -23,6 +23,8 @@ _GRID = np.mgrid[0:4, 0:4].reshape(2, -1).T * 0.192
 BOARD = np.column_stack([_GRID, np.zeros(len(_GRID))])
 #: Seeds of :func:`_views` whose radial seed is a wrong lens under the 5 px check.
 WRONG_RADIAL = [1, 3]
+#: Extra well-tilted views that put a camera past the spread-subset check.
+CHECK_MORE = 12
 
 
 def _views(seed, n=4, tilt=0.3, noise=0.05):
@@ -179,3 +181,24 @@ def test_lens_file_check_reference_keeps_the_better_seed(seed, tmp_path, monkeyp
     out = advisor.lens_file_health({"root_path": "unused"}, 0, str(path))
     assert out["verdict"] == "ok", out
     assert out["reference_px"] is not None and out["reference_px"] < 0.1, out
+
+
+@pytest.mark.req("FR-CALIB-010", "FR-UI-011")
+def test_shared_seed_work_gives_the_same_fits():
+    """Fitting several lens types to the same views inside ``shared_seed_work`` (the Studio lens
+    check) gives each type exactly the fit it gets on its own, on the spread-subset path with a
+    confirming refit."""
+    from ds_msp.calib.seed_memo import shared_seed_work
+    from ds_msp.models.kb import KannalaBrandtModel
+
+    points, pixels = _views(WRONG_RADIAL[0])
+    more, more_px = _views(100, n=CHECK_MORE)
+    X, uv = points * 4 + more, pixels * 4 + more_px
+    alone = [fit_camera(cls, X, uv, None, W, H) for cls in (RadTanModel, KannalaBrandtModel)]
+    with shared_seed_work():
+        shared = [fit_camera(cls, X, uv, None, W, H) for cls in (RadTanModel, KannalaBrandtModel)]
+    for a, b in zip(alone, shared):
+        assert type(a["model"]) is type(b["model"])
+        assert np.array_equal(a["model"].params, b["model"].params)
+        assert a["fit"]["seed"] == b["fit"]["seed"]
+        assert a["fit"].get("seed_median_px") == b["fit"].get("seed_median_px")

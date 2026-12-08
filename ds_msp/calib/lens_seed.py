@@ -21,6 +21,7 @@ import numpy as np
 from ..core.optimize import box_active, lm_solve
 from ..geometry.radial import radial_seed
 from .bundle import calibrate
+from .seed_memo import memoized
 
 #: Grid points per shape parameter.
 _GRID_POINTS = 9
@@ -178,7 +179,8 @@ def calibrate_from_views(cls: Type, object_points: Sequence[np.ndarray],
     when no consistent lens exists, so the caller can fall back to another seed.
     """
     cx, cy = principal_point if principal_point is not None else principal_point_guess(width, height)
-    seed = radial_seed(object_points, pixels, (cx, cy))
+    seed = memoized("radial_seed", [list(object_points), list(pixels), float(cx), float(cy)],
+                    lambda: radial_seed(object_points, pixels, (cx, cy)))
     if seed is None:
         return None
     candidates = fit_model_candidates(cls, seed.rays, seed.pixels, cx, cy, band_px=band_px)

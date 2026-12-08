@@ -124,6 +124,18 @@ def chordal_bearing_residual_jacobian(
     For ``d = y / ||y||``, ``d(d)/d(y) = (I - d d.T) / ||y||``.  The
     observed bearing is constant, so this is also the residual Jacobian.
     """
+    residual, valid, d, y_norm = _chordal_bearing_residual(predicted, observed, eps)
+    jacobian = np.zeros((len(d), 3, 3), dtype=float)
+    eye = np.eye(3)
+    jacobian[valid] = (
+        eye[None] - np.einsum("ni,nj->nij", d[valid], d[valid])
+    ) / y_norm[valid, None, None]
+    return residual, jacobian, valid
+
+
+def _chordal_bearing_residual(predicted, observed, eps: float = 1e-12):
+    """The residual and ``valid`` of :func:`chordal_bearing_residual_jacobian`, with the unit
+    predicted directions and their norms, without the Jacobian."""
     y = np.asarray(predicted, float)
     f = np.asarray(observed, float)
     if y.ndim != 2 or y.shape[1:] != (3,) or f.shape != y.shape:
@@ -140,6 +152,9 @@ def chordal_bearing_residual_jacobian(
         & (f_norm > eps)
     )
 
+    if valid.all():                     # the usual case: the same values without masking
+        d = y / y_norm[:, None]
+        return d - f / f_norm[:, None], valid, d, y_norm
     d = np.zeros_like(y)
     f_unit = np.zeros_like(f)
     d[valid] = y[valid] / y_norm[valid, None]
@@ -147,10 +162,4 @@ def chordal_bearing_residual_jacobian(
 
     residual = np.zeros_like(y)
     residual[valid] = d[valid] - f_unit[valid]
-
-    jacobian = np.zeros((len(y), 3, 3), dtype=float)
-    eye = np.eye(3)
-    jacobian[valid] = (
-        eye[None] - np.einsum("ni,nj->nij", d[valid], d[valid])
-    ) / y_norm[valid, None, None]
-    return residual, jacobian, valid
+    return residual, valid, d, y_norm

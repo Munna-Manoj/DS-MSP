@@ -222,8 +222,9 @@ def radial_view_candidates(uv: np.ndarray, X: np.ndarray, *, floor_px: float = 1
                 best_median, best_w = median, w0
     w = None
     if best_w is not None:
-        band = _scale_band(residual_of(best_w)[1], floor_px)
-        w = (residual_of(best_w)[1] <= band).astype(float)
+        best_res = residual_of(best_w)[1]
+        band = _scale_band(best_res, floor_px)
+        w = (best_res <= band).astype(float)
         if w.sum() < MIN_VIEW_POINTS:
             return []
     sols = []

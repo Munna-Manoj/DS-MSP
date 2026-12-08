@@ -134,3 +134,56 @@ def test_robust_default_resists_outliers_in_mean_and_p95():
 
 # Traceability: links this suite to the requirement(s) it verifies.
 pytestmark = pytest.mark.req("FR-CALIB-001", "NFR-NUM-006")
+
+
+def test_multistart_keeps_the_lower_cost_seed_not_the_lower_median(monkeypatch):
+    """The multi-start screen ranks seeds by the robust cost the bundle adjustment minimizes.
+
+    On the docs' one-camera fisheye sample, one Kannala-Brandt restart reached a fit with a lower
+    median (0.264 against 0.287 px) while keeping a long tail of bad corners (41 corners over
+    3 px, up to 21 px, spread over views 11, 20, 21, 37 and 56), which the Cauchy kernel then
+    down-weights: mean 0.547 against 0.371 px, RMS 1.29 against 0.51 px, and a 49% higher
+    Cauchy cost at either fit's scale. Ranking by median kept it. Here two scripted screen results
+    reproduce that shape: seed 0 fits most views exactly and leaves three views 5 px off (the
+    lower median); seed 1 is 0.6 px off everywhere (the lower cost). The final refine must start
+    from seed 1."""
+    import ds_msp.calib.bundle as bundle_mod
+
+    truth = KannalaBrandtModel(400, 400, 640, 360, 0.05, 0.01, 0.0, 0.0)
+    rng = np.random.default_rng(3)
+    board = _board()
+    R_true, t_true, Xs, kps, vis = [], [], [], [], []
+    for _ in range(10):
+        R = cv2.Rodrigues(rng.uniform(-0.4, 0.4, 3))[0]
+        t = np.array([rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), rng.uniform(1.2, 2.0)])
+        uv, valid = truth.project(board @ R.T + t)
+        R_true.append(R)
+        t_true.append(t)
+        Xs.append(board.copy())
+        kps.append(uv + rng.normal(0, 0.05, uv.shape))
+        vis.append(np.asarray(valid, bool))
+    R_true, t_true = np.array(R_true), np.array(t_true)
+
+    # seed 0: exact on most views, three views shifted ~5 px; seed 1: ~0.6 px off on every view
+    t_tail = t_true.copy()
+    t_tail[-3:, 0] += 5.0 * t_true[-3:, 2] / 400.0
+    t_even = t_true.copy()
+    t_even[:, 0] += 0.6 * t_true[:, 2] / 400.0
+    scripted = [(truth.params.copy(), R_true, t_tail), (truth.params.copy(), R_true, t_even)]
+    calls = {"screen": 0, "final_p0": None}
+
+    def fake_seed_and_fit(cls, params0, X, U, V, *, max_iter, **kw):
+        out = type("Out", (), {"success": True, "status": "CONVERGED", "excluded": 0})()
+        if max_iter < 100:                       # a screening fit
+            p, R, t = scripted[calls["screen"]]
+            calls["screen"] += 1
+            return p, R, t, out
+        calls["final_p0"] = np.asarray(params0, float).copy()
+        return truth.params.copy(), R_true, t_true, out
+
+    monkeypatch.setattr(bundle_mod, "_seed_and_fit", fake_seed_and_fit)
+    seeds = _shape_seeds(KannalaBrandtModel, truth.params, n_restarts=1, seed=0)
+    assert len(seeds) == 2
+    calibrate(truth, Xs, kps, vis, max_nfev=200, multi_start=True, n_restarts=1, seed=0)
+    assert calls["screen"] == 2
+    np.testing.assert_allclose(calls["final_p0"], seeds[1])

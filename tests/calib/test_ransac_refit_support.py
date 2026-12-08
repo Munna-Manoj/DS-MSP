@@ -213,6 +213,9 @@ def test_projective_resection_falls_back_when_consensus_refit_degrades(
         return refit_P
 
     monkeypatch.setattr(resection, "dlt_projection", fit)
+    # sampled hypotheses are fitted a block at a time; each is the six-point fit above
+    monkeypatch.setattr(resection, "_dlt_projection_batch",
+                        lambda points, uvs: np.stack([fit(p, u) for p, u in zip(points, uvs)]))
     P, inliers = resection.ransac_resection(
         X, uv, thresh_px=0.005, max_iters=2, seed=0
     )
@@ -253,3 +256,58 @@ def test_public_ransac_success_requires_final_solver_support(monkeypatch):
 
 
 pytestmark = pytest.mark.req("FR-OPS-003", "FR-CALIB-002")
+
+
+def _one_by_one_resection(X, uv, thresh_px=3.0, max_iters=300, confidence=0.999, seed=0):
+    """The resection loop fitting and scoring one hypothesis at a time (the reference)."""
+    n, m = len(X), 6
+    rng = np.random.default_rng(seed)
+    best_inl, best_P, iters, it = np.zeros(n, bool), None, max_iters, 0
+    while it < iters and it < max_iters:
+        it += 1
+        sample = rng.choice(n, m, replace=False)
+        try:
+            P = resection.dlt_projection(X[sample], uv[sample])
+        except np.linalg.LinAlgError:
+            continue
+        inl = resection._reproj_err(P, X, uv) < thresh_px
+        if inl.sum() > best_inl.sum():
+            best_inl, best_P = inl, P.copy()
+            frac = float(np.clip(inl.mean(), 1e-6, 1.0))
+            if frac >= 1.0:
+                break
+            den = np.log1p(-frac ** m)
+            if den < -1e-12:
+                iters = min(max_iters, int(np.log1p(-confidence) / den) + 1)
+    return best_P, best_inl
+
+
+@pytest.mark.parametrize("planar", [True, False])
+def test_block_fitted_hypotheses_match_fitting_them_one_by_one(planar):
+    """Hypotheses fitted a block at a time give the same best hypothesis, bit for bit, as
+    fitting them one by one: clean, noisy and blunder-ridden views, planar or not."""
+    rng = np.random.default_rng(7)
+    grid = np.mgrid[0:6, 0:6].reshape(2, -1).T * 0.1
+    for trial in range(40):
+        X = (np.c_[grid, np.zeros(len(grid))] if planar
+             else rng.normal(size=(int(rng.integers(8, 40)), 3)))
+        R = np.linalg.qr(rng.normal(size=(3, 3)))[0]
+        R *= np.sign(np.linalg.det(R))
+        Xc = X @ R.T + [0.0, 0.0, 3.0 + rng.uniform(0.0, 3.0)]
+        uv = 800.0 * Xc[:, :2] / Xc[:, 2:] + [640.0, 480.0]
+        uv += rng.normal(scale=[0.0, 0.5, 2.0][trial % 3], size=uv.shape)
+        bad = rng.random(len(X)) < [0.0, 0.1, 0.4][trial % 3]
+        uv[bad] += rng.normal(scale=40.0, size=(bad.sum(), 2))
+        with np.errstate(all="ignore"):
+            P_ref, inl_ref = _one_by_one_resection(X, uv, seed=trial)
+            batch = resection._dlt_projection_batch(X[None, :6], uv[None, :6])
+            assert np.array_equal(batch[0], resection.dlt_projection(X[:6], uv[:6]))
+            # the public result also polishes the best hypothesis on its consensus
+            P, inl = resection.ransac_resection(X, uv, seed=trial)
+        if P_ref is None or inl_ref.sum() < 6:
+            assert P is None
+            continue
+        refit = resection.dlt_projection(X[inl_ref], uv[inl_ref])
+        refit_inl = resection._reproj_err(refit, X, uv) < 3.0
+        expect = (refit, refit_inl) if refit_inl.sum() >= inl_ref.sum() else (P_ref, inl_ref)
+        assert np.array_equal(P, expect[0]) and np.array_equal(inl, expect[1])

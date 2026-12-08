@@ -15,6 +15,9 @@ from __future__ import annotations
 import numpy as np
 
 _EPS = 1e-8
+#: Read-only 3x3 identity for the exp maps (saves building one per call; never handed out).
+_I3 = np.eye(3)
+_I3.setflags(write=False)
 
 
 def hat(w: np.ndarray) -> np.ndarray:
@@ -48,9 +51,9 @@ def so3_exp(w: np.ndarray) -> np.ndarray:
     theta2 = float(w @ w)
     Wx = hat(w)
     if theta2 < _EPS ** 2:                                  # Taylor: I + [w]_× + ½[w]_×²
-        return np.eye(3) + Wx + 0.5 * (Wx @ Wx)
+        return _I3 + Wx + 0.5 * (Wx @ Wx)
     theta = np.sqrt(theta2)
-    return (np.eye(3) + (np.sin(theta) / theta) * Wx
+    return (_I3 + (np.sin(theta) / theta) * Wx
             + ((1 - np.cos(theta)) / theta2) * (Wx @ Wx))
 
 
