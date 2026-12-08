@@ -221,7 +221,10 @@ def fov_sweep(
     return _sweep(_Views(info), target_cls, tol_px, max_nfev)[0]
 
 
-def _sweep(D: _Views, target_cls, tol_px: float, max_nfev: int):
+def _sweep(D: _Views, target_cls, tol_px: float, max_nfev: int, widest=None):
+    """The rows of :func:`fov_sweep` and the fit it picks. ``widest`` is the ``_fit`` result for
+    all the corners (``max_fov_deg=None``) when the caller already has it: the fit is
+    deterministic, so it is reused instead of solved a second time."""
     perspective = _is_perspective(target_cls)
     top = 2.0 * min(D.reach_deg, 89.999 if perspective else D.reach_deg)
     fovs: List[Optional[float]] = [None]
@@ -233,10 +236,13 @@ def _sweep(D: _Views, target_cls, tol_px: float, max_nfev: int):
         f -= FOV_STEP_DEG
     rows, best, lowest = [], None, None
     for fov in fovs:
-        try:
-            model, st = _fit(D, target_cls, _fov_keep(D, perspective, fov), fov, max_nfev)
-        except ValueError:
-            continue
+        if fov is None and widest is not None:
+            model, st = widest
+        else:
+            try:
+                model, st = _fit(D, target_cls, _fov_keep(D, perspective, fov), fov, max_nfev)
+            except ValueError:
+                continue
         rows.append({"max_fov_deg": fov, "fit_rms_px": st["fit_rms_px"], "p95_px": st["p95_px"],
                      "n_corners": st["n_corners"], "fit_reach_deg": st["fit_reach_deg"]})
         if lowest is None or st["fit_rms_px"] < lowest[2]["fit_rms_px"]:
@@ -305,7 +311,7 @@ def convert_from_lensinfo(
         mode = "all"
         model, st = _fit(D, target_cls, _fov_keep(D, perspective, None), None, max_nfev)
         if perspective and st["fit_rms_px"] > fov_tol_px:
-            sweep, best = _sweep(D, target_cls, fov_tol_px, max_nfev)
+            sweep, best = _sweep(D, target_cls, fov_tol_px, max_nfev, widest=(model, st))
             if best is not None and best[0] is not None:     # widest within tol, else lowest
                 mode = "auto"
                 max_fov_deg, model, st = best
