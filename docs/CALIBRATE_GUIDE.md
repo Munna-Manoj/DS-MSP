@@ -52,9 +52,9 @@ $ ds-msp-calibrate --config calib_config.yml --quiet
 board: charuco   model: kb   images: 58/58 detected
      n    mean  median     p95     max     rms
 ----------------------------------------------
-  1954   0.547   0.264   1.860  21.357   1.287
+  1954   0.371   0.287   0.946   3.735   0.506
 
-training-fit verdict: PASS  median 0.264px, p95 1.860px <= 1.00/3.00px
+training-fit verdict: PASS  median 0.287px, p95 0.946px <= 1.00/3.00px
 Physical accuracy: NOT_EVALUATED (requires independent metric validation).
 
 wrote results/camchain.yaml
@@ -65,9 +65,9 @@ wrote results/lens.png
 
 </div>
 
-The run takes about 7 s on one CPU core. Check three things: **58/58** images detected, a median of **0.264 px**, and the verdict **PASS**.
+The run takes about 12 s on one CPU core. Check three things: **58/58** images detected, a median of **0.287 px**, and the verdict **PASS**.
 
-The mean and rms sit above the median because a few outlying corners (max 21.357 px) are down-weighted by the robust loss. That is why the report prints the whole distribution and not one rms number.
+The mean and rms sit above the median because a few outlying corners (max 3.735 px) are down-weighted by the robust loss. That is why the report prints the whole distribution and not one rms number.
 
 The verdict grades the reprojection error on the images used for the fit. It does not say the lens values are physically accurate.
 
@@ -83,7 +83,7 @@ Two flags set the median thresholds:
 - `--pass-px`: default 1.0 px.
 - `--warn-px`: default 3.0 px.
 
-With `--pass-px 0.1 --warn-px 0.2` the run above exits 1, because its median of 0.264 px is over the 0.2 px bar.
+With `--pass-px 0.1 --warn-px 0.2` the run above exits 1, because its median of 0.287 px is over the 0.2 px bar.
 
 The rig command `ds-msp-calibrate-rig` exits 0, 2 or 3 for PROCEED, PROCEED_WITH_CAUTION and DO_NOT_USE, and keeps 1 for crashes and configuration errors. See [Rig decision](rig/reference/decision.md).
 
@@ -145,11 +145,11 @@ The same 58 photos, one run per model with this command (training fit, px):
 
 | Model | Median | p95 | Max | Verdict |
 |---|---|---|---|---|
-| `kb` | 0.264 | 1.860 | 21.357 | PASS |
+| `kb` | 0.287 | 0.946 | 3.735 | PASS |
 | `radtan` | 0.479 | 1.304 | 474.837 | PASS |
 | `eucm` | 2.239 | 5.955 | 33.071 | WARN |
 | `ucm` | 3.298 | 10.914 | 77.883 | FAIL |
-| `ds` | 3.264 | 10.117 | 96.480 | FAIL |
+| `ds` | 3.299 | 10.914 | 77.881 | FAIL |
 
 These numbers say how this command ended on this lens with its default start values. They are not a limit of any model. A FAIL names its likely causes: a wrong model, a bad start, or contaminated detections.
 
@@ -312,8 +312,8 @@ With `--ldc --isaac-lut` on the config above, the run also prints:
 ```console
 $ ds-msp-calibrate --config calib_config.yml --quiet --ldc --isaac-lut
 ...
-wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_41ff25a6f52b_isaac_lut.json
-wrote LDC mesh results/ldc/cam0_ldc.json (worst mesh error 0.137 px)
+wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_1f973521c7ca_isaac_lut.json
+wrote LDC mesh results/ldc/cam0_ldc.json (worst mesh error 0.131 px)
 ```
 
 </div>
@@ -345,7 +345,7 @@ On a real 58-image, 2592 x 1800 fisheye capture (an MC-Calib-style dataset, not 
 
 | Board | Model | Images detected | Observations | RMS px | Median px | p95 px | Max px |
 |---|---|---|---|---|---|---|---|
-| ChArUco | KB | 58/58 | 1954 | 1.287 | 0.264 | 1.860 | 21.36 |
+| ChArUco | KB | 58/58 | 1954 | 0.506 | 0.287 | 0.946 | 3.74 |
 | Checkerboard | KB | 0/58 | 0 | not available | not available | not available | not available |
 
 Both rows were run on the current code with OpenCV 5.0.0. An earlier run on the same images detected 11 of 58 frames with the checkerboard detector, and 0 of 58 now.
@@ -356,10 +356,10 @@ The ChArUco fit beats MC-Calib's published reference for this camera:
 
 | Statistic | This fit | MC-Calib reference |
 |---|---|---|
-| Median | 0.264 px | 0.481 px |
-| Mean | 0.547 px | 0.593 px |
+| Median | 0.287 px | 0.481 px |
+| Mean | 0.371 px | 0.593 px |
 
-The reference comes from `extra_yamls/reprojection_error_data.yml`. The RMS of 1.287 px and the maximum of 21.36 px come from a few outlying corners that the Cauchy loss down-weights.
+The reference comes from `extra_yamls/reprojection_error_data.yml`. The RMS of 0.506 px and the maximum of 3.74 px come from a few outlying corners that the Cauchy loss down-weights.
 
 An earlier version of this page also listed the removed DS+ model. Its lower single-camera error did not carry over to a rig, because its tilt terms absorb camera rotation ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
 

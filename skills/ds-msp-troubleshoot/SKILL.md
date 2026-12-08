@@ -65,7 +65,7 @@ Gates: a gate set to `warn` gives `caution`, `refuse` gives `block`, `off` skips
 | `unrecognized arguments: --evaluate` or `unknown config key 'length_unit' is ignored` | release 0.29.0 is too old; install `main` (`skills/ds-msp-install/SKILL.md`) |
 | `AprilGrid detection needs the 'aprilgrid' package` | `pip install "ds-msp[calib]"` |
 | `... already exists; choose another folder or name, or allow overwrite` (exit 2) | new output folder or `--overwrite` |
-| `precision: not computed (uncertainty_gate off)` | the uncertainty check did not run (seen on a one-camera run) |
+| `precision: not applicable (one camera, no pose relative to another camera)` | a one-camera run has no camera pair, so there is no pose uncertainty; nothing to fix |
 
 ## High reprojection error
 

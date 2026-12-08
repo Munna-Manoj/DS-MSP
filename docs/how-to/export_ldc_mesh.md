@@ -22,7 +22,7 @@ Add `--ldc` to a single-camera calibration:
 ```console
 $ ds-msp-calibrate --config calib_config.yml --quiet --ldc | tail -2
 wrote results/lens.png
-wrote LDC mesh results/ldc/cam0_ldc.json (worst mesh error 0.137 px)
+wrote LDC mesh results/ldc/cam0_ldc.json (worst mesh error 0.131 px)
 $ ls results/ldc
 cam0_ldc.json
 cam0_ldc_mesh.bin
@@ -30,7 +30,7 @@ cam0_ldc_mesh.bin
 
 </div>
 
-The **worst mesh error** is 0.137 px, how far a corrected pixel lands from where the lens values place it ([Step 3](#step-3-read-the-ldc-error)).
+The **worst mesh error** is 0.131 px, how far a corrected pixel lands from where the lens values place it ([Step 3](#step-3-read-the-ldc-error)).
 
 For a rig, set the keys in `calib_param.yml`:
 

@@ -52,9 +52,9 @@ print(rep["decision"]["decision"], rep["decision"]["exit_code"], rep["overall_er
 Real output (5-camera rig):
 
 ```console
-5.0 radtan 1579.4743601285695
+5.0 radtan 1579.474359572678
 [-0.0005  0.0052 -0.0001 -0.     -0.0136] [ 9.918e-01  1.000e-04 -1.628e-01]
-PROCEED 0 0.04060898417416481
+PROCEED 0 0.04060898365907382
 ```
 
 For a ready camera object use `ds_msp.rig.load_camera(path, index)` (see `skills/ds-msp-python-api/SKILL.md`).

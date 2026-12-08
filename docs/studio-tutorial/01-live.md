@@ -120,7 +120,7 @@ cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
 
 Accuracy
   fit to the images:  median 0.28 px, 95% 0.74 px over all cameras
-  precision: not computed (uncertainty_gate off)
+  precision: not applicable (one camera, no pose relative to another camera)
   repeatability: not checked (name a second capture in validate_config)
   against independent truth: not supplied
 

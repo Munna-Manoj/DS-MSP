@@ -70,7 +70,7 @@ from ds_msp.io.kalibr import load_kalibr_with_resolution
 
 model, (w, h) = load_kalibr_with_resolution("out_calib/camchain.yaml", cam="cam0")  # KannalaBrandtModel 2592 1800
 ds, rep = convert(model, DoubleSphereModel, width=w, height=h, max_fov_deg=100)
-print(type(ds).__name__, round(rep["rms_px"], 3))                 # DoubleSphereModel 3.075
+print(type(ds).__name__, round(rep["rms_px"], 3))                 # DoubleSphereModel 3.072
 ```
 
 `convert` fits the target to the source over the image grid and returns `(model, report)`. It is

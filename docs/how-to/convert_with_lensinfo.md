@@ -4,6 +4,8 @@ Get another camera model of a calibrated lens from one small file, with no photo
 
 ![Studio's convert page: a Kannala-Brandt lens converted to RadTan, with the fit line and the new values](../assets/studio/guide/convert/04-result.webp){ .shot }
 
+The picture is Studio's result for the sample photos. Studio calibrates through the rig pipeline, so its numbers differ slightly from the `ds-msp-calibrate` run used below.
+
 Every `ds-msp-calibrate` run writes `lensinfo.dsl` (at most 1 KB) next to its camchain.
 
 The converted model fits the original calibration images within about 1% of calibrating that model on them directly. That was measured on 7 source and target pairs on 4 real fisheye cameras ([How close is it?](#how-close-is-it)). Models added later use the same fit, since it needs only their projection.
@@ -23,8 +25,8 @@ To convert in the browser, follow the [Studio convert guide](../studio-tutorial/
 $ ds-msp-calibrate --config calib_config.yml --quiet > /dev/null
 $ wc -c results/lensinfo.dsl results/lens.png
    657 results/lensinfo.dsl
-847264 results/lens.png
-847921 total
+868707 results/lens.png
+869364 total
 ```
 
 </div>
@@ -37,21 +39,15 @@ $ wc -c results/lensinfo.dsl results/lens.png
 
 ```console
 $ ds-msp convert --lensinfo results/lensinfo.dsl --to radtan --output radtan.json
-kb -> radtan  (2592x1800, 58 views, 1950 corners, 0.37 s)
-fit: 0.904 px RMS, median 0.725, 95% under 1.473 px; up to 64.6 deg off axis
-  field of view      all: 1.034 px RMS over 1954 corners
-  field of view  130 deg: 0.904 px RMS over 1950 corners
-note: radtan is fitted only up to 64.6 deg off axis; this lens has data up to 66.9 deg. Of 1954 corners, 4 lie outside the 130 deg field of view it was fitted over, to keep the fit within 1 px. Do not use the model beyond that field of view.
-params: 1005.86, 1005.66, 1275.51, 878.191, -0.140761, 0.0129441, 1.79126e-06, -2.81741e-06, -9.50253e-05
+kb -> radtan  (2592x1800, 58 views, 1954 corners, 0.13 s)
+fit: 0.977 px RMS, median 0.805, 95% under 1.654 px; up to 67.0 deg off axis
+params: 1004.62, 1004.4, 1275.54, 875.818, -0.144006, 0.0154353, 1.82803e-05, 6.56475e-05, -0.000631366
 wrote radtan.json
 ```
 
 </div>
 
-Read two lines of the output:
-
-- The **fit** line: 0.904 px RMS over 1950 corners.
-- The **note**: RadTan is a pinhole model, so the converter fits it only inside the field of view where it stays within 1 px. [Fisheye to pinhole](#fisheye-to-pinhole-what-radtan-can-cover) explains the choice.
+Read the **fit** line: 0.977 px RMS over all 1954 corners, which reach 67.0 degrees off axis. RadTan is a pinhole model, so on a wider lens the converter fits it only inside the field of view where it stays within 1 px and prints a note. [Fisheye to pinhole](#fisheye-to-pinhole-what-radtan-can-cover) explains the choice.
 
 Another target:
 
@@ -59,10 +55,10 @@ Another target:
 
 ```console
 $ ds-msp convert --lensinfo results/lensinfo.dsl --to eucm --output eucm.yaml
-kb -> eucm  (2592x1800, 58 views, 1954 corners, 1.26 s)
-fit: 3.080 px RMS, median 2.399, 95% under 5.394 px; up to 66.9 deg off axis
+kb -> eucm  (2592x1800, 58 views, 1954 corners, 2.68 s)
+fit: 3.433 px RMS, median 2.558, 95% under 6.063 px; up to 67.0 deg off axis
 note: alpha=1.0000 is at the edge of eucm's valid range [1e-06, 1]: this is the best eucm fit within it
-params: 1011.23, 1008.74, 1272.05, 876.23, 0.999999, 0.371019
+params: 1004.14, 1001.37, 1275.21, 871.788, 0.999999, 0.374096
 wrote eucm.yaml
 ```
 
@@ -76,7 +72,7 @@ Calibrating EUCM directly on the same 58 photos with `ds-msp-calibrate` ends at 
 
 `lens.png` draws the stored board views through the lens over rings of constant incidence angle. Each view is coloured by how far off the optical axis it sits, blue at the centre to yellow at the widest view, and drawn brighter the more views it stands for, so you can see at a glance where the calibration had data.
 
-![lens.png of the sample calibration](../assets/studio/guide/lenspng/lens-plain.webp){ .shot }
+![lens.png of the sample calibration, from its Studio result](../assets/studio/guide/lenspng/lens-plain.webp){ .shot }
 
 The picture carries the payload in a PNG chunk, which is exact through any file copy, so `ds-msp convert --lensinfo lens.png` works on the file itself. A screenshot or a re-saved JPEG loses the chunk. To share a picture that still decodes from a screenshot, write a copy with QR codes:
 
@@ -107,9 +103,9 @@ A rotated photo of a screen does not decode, so copy the file itself when you ca
 
 ```console
 $ ds-msp convert --lensinfo results/lensinfo.dsl --to ds --dsl ds.dsl --png ds.png
-kb -> ds  (2592x1800, 58 views, 1954 corners, 0.26 s)
-fit: 5.495 px RMS, median 4.061, 95% under 9.245 px; up to 66.9 deg off axis
-params: 1038.29, 1033.06, 1270.79, 878.901, -0.00115573, 0.468105
+kb -> ds  (2592x1800, 58 views, 1954 corners, 0.51 s)
+fit: 5.918 px RMS, median 4.233, 95% under 10.005 px; up to 67.0 deg off axis
+params: 1040.73, 1034.99, 1272.84, 877.647, 0.00116448, 0.472882
 wrote ds.dsl (691 B)
 wrote ds.png
 ```
@@ -123,9 +119,9 @@ The new file holds the original calibration, unchanged, next to the converted le
 ```console
 $ ds-msp convert --lensinfo ds.png --to kb
 note: this file holds ds, converted from a kb calibration; converting from the original kb calibration
-kb -> kb  (2592x1800, 58 views, 1954 corners, 0.08 s)
-fit: 0.000 px RMS, median 0.000, 95% under 0.000 px; up to 66.9 deg off axis
-params: 997.268, 997.133, 1274.28, 877.881, 0.233381, 0.000274823, -0.137411, 0.0557709
+kb -> kb  (2592x1800, 58 views, 1954 corners, 0.07 s)
+fit: 0.000 px RMS, median 0.000, 95% under 0.000 px; up to 67.0 deg off axis
+params: 996.135, 996.006, 1276.3, 876.135, 0.239801, -0.0273987, -0.0907627, 0.0294358
 ```
 
 </div>
@@ -199,7 +195,7 @@ To choose the field of view yourself, pass `--max-fov 150` (or `max_fov_deg=150`
 Narrower lenses need no limit:
 
 - The 140 degree fisheyes in the benchmark reach about 70 degrees off axis. RadTan fits all of their data (0.7 to 0.9 px), so nothing is left out.
-- The sample lens in Step 2 is similar: its data reaches 66.9 degrees off axis, and RadTan covers 64.6 of them.
+- The sample lens in Step 2 is similar: its data reaches 67.0 degrees off axis, and RadTan covers all of them (0.977 px RMS).
 
 The other direction needs no limit. A pinhole calibration converted to a fisheye model is fitted on exactly the corners that calibration saw, so the result covers the same field of view. Outside it, both models are extrapolating.
 

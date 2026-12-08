@@ -61,8 +61,8 @@ $ ds-msp-calibrate photos --board charuco --rows 6 --cols 6 --square-size 0.1 --
 === charuco / kb: 58 images, 2592x1800 ===
 board: charuco   model: kb   images: 58/58 detected
      n    mean  median     p95     max     rms
-  1954   0.547   0.264   1.860  21.357   1.287
-training-fit verdict: PASS  median 0.264px, p95 1.860px <= 1.00/3.00px
+  1954   0.371   0.287   0.946   3.735   0.506
+training-fit verdict: PASS  median 0.287px, p95 0.946px <= 1.00/3.00px
 wrote out_calib/camchain.yaml
 wrote out_calib/intrinsics.json
 wrote out_calib/lensinfo.dsl (657 B)
@@ -70,7 +70,7 @@ wrote out_calib/lens.png
 ```
 
 This writes a Kalibr `camchain.yaml`, not the MC-Calib YAML. Its fit is not the rig pipeline's
-fit (0.264 against 0.31 median px on the same photos), so quote the one you ran.
+fit (0.287 against 0.31 median px on the same photos), so quote the one you ran.
 
 ## Option C: Studio (browser)
 

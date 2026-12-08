@@ -37,16 +37,16 @@ $ ds-msp-calibrate --config calib_config.yml --quiet
 board: charuco   model: kb   images: 58/58 detected
      n    mean  median     p95     max     rms
 ----------------------------------------------
-  1954   0.547   0.264   1.860  21.357   1.287
+  1954   0.371   0.287   0.946   3.735   0.506
 
-training-fit verdict: PASS  median 0.264px, p95 1.860px <= 1.00/3.00px
+training-fit verdict: PASS  median 0.287px, p95 0.946px <= 1.00/3.00px
 Physical accuracy: NOT_EVALUATED (requires independent metric validation).
 
 wrote results/camchain.yaml
 wrote results/intrinsics.json
 wrote results/lensinfo.dsl (657 B)
 wrote results/lens.png
-wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_41ff25a6f52b_isaac_lut.json
+wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_1f973521c7ca_isaac_lut.json
 ```
 
 </div>
@@ -59,7 +59,7 @@ The manifest records `nominal_resolution` 2592 x 1800 and `texture_resolution` 6
 
 ```console
 $ ds-msp-calibrate ./images --board charuco --rows 6 --cols 6 --square-size 0.1 --model kb --save-dir ./results --isaac-lut --lut-texture-size 648 450 --quiet | tail -1
-wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_6068e5b24d4b_isaac_lut.json
+wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_49a2687ea17a_isaac_lut.json
 ```
 
 </div>
@@ -91,10 +91,10 @@ camera_4: radtan 1824x1376
 $ ds-msp lut --path ./res/calibrated_cameras_data.yml --camera camera_3 --output-dir ./isaac_lut_cam3
 camera:    radtan 1824x1376 (mccalib:camera_3 from res/calibrated_cameras_data.yml)
 LUT size:  1824x1376
-ray enter: isaac_lut_cam3/radtan_1824x1376_b44274b3d890_ray_enter_direction.exr
-ray exit:  isaac_lut_cam3/radtan_1824x1376_b44274b3d890_ray_exit_position.exr
-manifest:  isaac_lut_cam3/radtan_1824x1376_b44274b3d890_isaac_lut.json
-USD camera:isaac_lut_cam3/radtan_1824x1376_b44274b3d890_camera.usda
+ray enter: isaac_lut_cam3/radtan_1824x1376_5fbd76b235e9_ray_enter_direction.exr
+ray exit:  isaac_lut_cam3/radtan_1824x1376_5fbd76b235e9_ray_exit_position.exr
+manifest:  isaac_lut_cam3/radtan_1824x1376_5fbd76b235e9_isaac_lut.json
+USD camera:isaac_lut_cam3/radtan_1824x1376_5fbd76b235e9_camera.usda
 max round-trip error: 4.329e-13 px
 ```
 
@@ -116,11 +116,11 @@ A single camchain works the same way:
 $ ds-msp lut --path ./results/camchain.yaml --camera cam0
 camera:    kb 2592x1800 (kalibr:cam0 from results/camchain.yaml)
 LUT size:  2592x1800
-ray enter: results/isaac_lut/kb_2592x1800_41ff25a6f52b_ray_enter_direction.exr
-ray exit:  results/isaac_lut/kb_2592x1800_41ff25a6f52b_ray_exit_position.exr
-manifest:  results/isaac_lut/kb_2592x1800_41ff25a6f52b_isaac_lut.json
-USD camera:results/isaac_lut/kb_2592x1800_41ff25a6f52b_camera.usda
-max round-trip error: 6.650e-13 px
+ray enter: results/isaac_lut/kb_2592x1800_1f973521c7ca_ray_enter_direction.exr
+ray exit:  results/isaac_lut/kb_2592x1800_1f973521c7ca_ray_exit_position.exr
+manifest:  results/isaac_lut/kb_2592x1800_1f973521c7ca_isaac_lut.json
+USD camera:results/isaac_lut/kb_2592x1800_1f973521c7ca_camera.usda
+max round-trip error: 6.225e-13 px
 ```
 
 </div>

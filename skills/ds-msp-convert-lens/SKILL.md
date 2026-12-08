@@ -16,7 +16,7 @@ description: Convert a calibrated lens to another camera model (kb, ds, eucm, uc
 
 ```console
 $ ds-msp convert --lensinfo out_one/lensinfo/Cam_000.dsl --to radtan --output cam_radtan.json
-kb -> radtan  (2592x1800, 58 views, 1954 corners, 0.15 s)
+kb -> radtan  (2592x1800, 58 views, 1954 corners, 0.13 s)
 fit: 0.964 px RMS, median 0.795, 95% under 1.634 px; up to 67.0 deg off axis
 params: 1003.81, 1003.72, 1275.74, 874.867, -0.144045, 0.0154911, 1.7222e-05, 6.21285e-05, -0.000640838
 wrote cam_radtan.json
@@ -33,7 +33,7 @@ Other targets from the same sample lens (kb, 130 degrees field of view):
 |---|---|---|
 | ds | `--to ds` | 5.914 px RMS |
 | ds, fitted to 100 degrees | `--to ds --max-fov 100` | 2.306 px RMS, valid up to 50 deg off axis only |
-| eucm | `--to eucm` | 3.425 px RMS (alpha at the edge of its range, the output says so) |
+| eucm | `--to eucm` | 3.421 px RMS (alpha at the edge of its range, the output says so) |
 | radtan | `--to radtan` | 0.964 px RMS |
 
 A high number is the fit of this conversion on this lens, not a property of the model. Try
@@ -56,7 +56,7 @@ plain picture cannot be read. The converter accepts either:
 
 ```console
 $ ds-msp convert --lensinfo lens_share.png --to eucm
-kb -> eucm  (2592x1800, 58 views, 1954 corners, 2.24 s)
+kb -> eucm  (2592x1800, 58 views, 1954 corners, 2.56 s)
 ```
 
 `--png` and `--to` can be given together: the picture is then of the converted lens. At least one

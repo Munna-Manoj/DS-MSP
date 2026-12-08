@@ -102,7 +102,7 @@ Run the saved settings without the browser. Here `save_path` is pointed at a sep
 $ ds-msp-calibrate-rig --config rig_demo/calib_param.yml --set save_path=/tmp/calibration/rig_cli/
 [front-end] calibrated 5 cameras
 [groups] 1 group(s): [[0, 1, 2, 3, 4]]
-  BA: rms 0.1999px iters=17 intr=fixed sparse kernel=huber
+  BA: rms 0.1980px iters=17 intr=fixed sparse kernel=huber
   BA: rms 0.0795px iters=8 intr=fixed sparse kernel=huber
   BA: rms 0.0577px iters=1 intr=free sparse kernel=cauchy
 === calib_param.yml: 5 cameras, 1 board, 5 calibrated ===
@@ -213,7 +213,7 @@ $ echo $?
 3
 $ sed -n 4,5p out_a_bad/calibration_report.txt
 DECISION: DO NOT USE   (exit code 3)
-  cameras 1, 3: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera 1 by 30.011 deg / 1.983 (rotation d^2 1013714.1, centre d^2 113924243.2 > 19.6)
+  cameras 1, 3: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera 1 by 30.011 deg / 1.983 (rotation d^2 1013713.1, centre d^2 113924200.9 > 19.6)
 $ ds-msp-calibrate-rig --evaluate out_a_bad --length-unit m | grep -A2 "repeatability (2nd"
   repeatability (2nd capture): 2 of 4 cameras agree, within 0.9 mm / 0.013 deg
     camera 3 moved 30.016 deg / 1983.5 mm between captures
