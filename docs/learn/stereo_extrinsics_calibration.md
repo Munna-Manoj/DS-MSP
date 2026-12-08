@@ -178,13 +178,15 @@ def calibrate_camera(detections, target):
     return out["model"], out["poses"]   # poses[i] = (rvec(3,), tvec(3,)) board->cam, metres
 ```
 
-Each entry of `poses` is a `(rvec, tvec)` pair: a Rodrigues rotation vector and a translation
-in metres, encoding `T_camN_board` for that frame. That `(rvec, tvec)` tuple is exactly the
-`Pose` type `estimate_relative_pose` expects.
+Each entry of `poses` is a `(rvec, tvec)` pair encoding `T_camN_board` for that frame:
 
-Notice that each `tvec` points from the board origin to the camera, expressed in the camera's
-frame — not from the camera to the board. Get this direction backwards and the §2 cancellation
-composes the wrong way.
+- `rvec`: a Rodrigues rotation vector.
+- `tvec`: a translation in metres.
+- The pair is exactly the `Pose` type `estimate_relative_pose` expects.
+
+Each `tvec` points from the board origin to the camera, expressed in the camera's
+frame — not from the camera to the board. Get this direction backwards and the §2
+cancellation composes the wrong way.
 
 The translation unit is metres because the board's metric size is set by `tag_size=0.088`
 (88 mm tags). Hold that thought.
@@ -294,15 +296,14 @@ This is why the result is phrased as "rotation to a sixteenth of a degree, basel
 
 Deepen your understanding by modifying the code. Each of the following exercises isolates one part of the method:
 
-1. **Swap the argument order.** Call `estimate_relative_pose(poses1, poses0)` instead. Predict
-   the baseline sign before you run: you've asked for `T_cam0_cam1`, the *inverse* rig
-   transform. Does `rot_deg` against `published` change? (It should jump — you're now comparing
-   inverse to forward.)
+1. **Swap the argument order.** Call `estimate_relative_pose(poses1, poses0)` instead.
+   - You've asked for `T_cam0_cam1`, the *inverse* rig transform. Predict the baseline sign first.
+   - Does `rot_deg` against `published` change? It should jump: you're now comparing inverse to forward.
 2. **Break the scale on purpose.** Re-run with `tag_size=0.066` in the `AprilGridTarget`.
    Predict what happens to `rot_deg` vs `trans_mm` before you look.
 
-   Rotation stays unchanged; the baseline scales by 66/88, so the translation error blows up
-   while rotation stays put — the §6 lesson, measured.
+   The baseline scales by 66/88, so the translation error blows up while rotation stays
+   put — the §6 lesson, measured.
 
    If you followed the snippets rather than the full script, redefine `target` with the new
    `tag_size`. Then re-call `calibrate_camera` on both cameras before re-running §5.
@@ -312,10 +313,12 @@ Deepen your understanding by modifying the code. Each of the following exercises
 ## Where this connects
 
 With `T_cam1_cam0` in hand, the two cameras define an epipolar geometry, the constraint on where
-a point in one image can land in the other. Sphere-sweep stereo depth, which gets dense depth
-straight from raw fisheye, is planned for Part II of the [learning path](README.md) and has no
-page yet. Recovering pose without a board, from feature matches alone, is
-[Chapter 8, two-view geometry on rays](08_two_view_geometry_on_rays.md).
+a point in one image can land in the other.
+
+Where to go next:
+
+- Sphere-sweep stereo depth, which gets dense depth straight from raw fisheye, is planned for Part II of the [learning path](README.md) and has no page yet.
+- Recovering pose without a board, from feature matches alone, is [Chapter 8, two-view geometry on rays](08_two_view_geometry_on_rays.md).
 
 The two functions used here live in
 [`ds_msp/calib/stereo.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/stereo.py), and the camchain I/O in

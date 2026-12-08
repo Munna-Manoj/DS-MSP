@@ -51,7 +51,9 @@ wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_41ff25a6f52b_isaac_lut.j
 
 </div>
 
-For a one-off run, use flags instead. This run passes `--lut-texture-size 648 450`, a quarter of the 2592 x 1800 image in each dimension, so the textures are small. The manifest records `nominal_resolution` 2592 x 1800 and `texture_resolution` 648 x 450.
+For a one-off run, use flags instead. This run passes `--lut-texture-size 648 450`, a quarter of the 2592 x 1800 image in each dimension, so the textures are small.
+
+The manifest records `nominal_resolution` 2592 x 1800 and `texture_resolution` 648 x 450.
 
 <div class="termy">
 
@@ -66,7 +68,16 @@ wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_6068e5b24d4b_isaac_lut.j
 
 ## Step 2: Generate from an existing result
 
-Kalibr and DS-MSP camchains, MC-Calib `calibrated_cameras_data.yml`, COLMAP `cameras.txt`, nerfstudio `transforms.json`, model JSON or YAML, and a previous DS-MSP LUT manifest are accepted. List the cameras a file holds, then export one:
+These inputs are accepted:
+
+- Kalibr and DS-MSP camchains.
+- MC-Calib `calibrated_cameras_data.yml`.
+- COLMAP `cameras.txt`.
+- nerfstudio `transforms.json`.
+- Model JSON or YAML.
+- A previous DS-MSP LUT manifest.
+
+List the cameras a file holds, then export one:
 
 <div class="termy">
 
@@ -91,7 +102,13 @@ max round-trip error: 4.329e-13 px
 
 Check the last line: the **max round-trip error** is 4.329e-13 px. The exporter checks `project(unproject(pixel))` on the valid sensor domain and refuses to write a bundle above `1e-5` px.
 
-Without `--camera`, every camera in the file is exported; `--camera` chooses one and can be repeated. For several cameras with `--stem`, each file name gets the camera name appended. A single camchain works the same way:
+Camera selection works like this:
+
+- Without `--camera`, every camera in the file is exported.
+- `--camera` chooses one, and can be repeated.
+- For several cameras with `--stem`, each file name gets the camera name appended.
+
+A single camchain works the same way:
 
 <div class="termy">
 
@@ -151,7 +168,13 @@ max round-trip error: 7.007e-13 px
 
 </div>
 
-Ordered values in the order printed by `--list-models` give the same files (the same hash `8c3390055a45`): `--params 999.98 999.17 1271.98 878.03 0.18 0.62`. `--param` is accepted as a singular alias for `--params`.
+Ordered values in the order printed by `--list-models` give the same files, with the same hash `8c3390055a45`:
+
+```bash
+ds-msp lut --model ds --resolution 2592 1800 --params 999.98 999.17 1271.98 878.03 0.18 0.62
+```
+
+`--param` is accepted as a singular alias for `--params`.
 
 ## Step 4: Load it in Isaac Sim
 
@@ -186,7 +209,13 @@ DS_MSP_ISAAC_LUT_OUTPUT_DIR=./lut_report \
 
 Inspect `report.json` and the PNG captures in the output directory. Every model shipped with DS-MSP has also passed this validator on Isaac Sim 6.0.1.0 / Kit 110.1.2.
 
-That validator shows that the LUT loads and distorts the image. It does not measure where a point lands. For geometric accuracy, render small emissive points along rays unprojected from known pixels, and compare their centroids with those pixels. On Isaac Sim 6.0.1 / RTX 5090 with format v2, KB, double-sphere, UCM, EUCM and RadTan LUT cameras matched to 0.05 to 0.08 px median (0.66 px worst point). Every point rendered out to 120 degrees off axis. A point within about 1 degree of a model's own validity limit (double sphere: 122 degrees) can be lost, because the ray-exit texture interpolates across the edge of the model's domain.
+That validator shows that the LUT loads and distorts the image. It does not measure where a point lands.
+
+For geometric accuracy, render small emissive points along rays unprojected from known pixels, and compare their centroids with those pixels. Measured on Isaac Sim 6.0.1 / RTX 5090 with format v2:
+
+- KB, double-sphere, UCM, EUCM and RadTan LUT cameras matched to 0.05 to 0.08 px median (0.66 px worst point).
+- Every point rendered out to 120 degrees off axis.
+- A point within about 1 degree of a model's own validity limit (double sphere: 122 degrees) can be lost, because the ray-exit texture interpolates across the edge of the model's domain.
 
 ## What the output contains
 
@@ -197,7 +226,11 @@ Each content-addressed bundle contains:
 - `*_isaac_lut.json`: model parameters, dimensions, checksums, validation numbers, and the exact USD attribute names;
 - `*_camera.usda`: a Camera prim with `OmniLensDistortionLutAPI` already authored.
 
-For the 2592 x 1800 sample at full size, the two EXRs are about 45 MB and 34 MB. DS-MSP writes them with its own scanline OpenEXR writer (`ds_msp.isaac_sim.exr`, ZIP compressed, verified against the reference OpenEXR library), so no OpenEXR-enabled OpenCV build is required.
+For the 2592 x 1800 sample at full size, the two EXRs are about 45 MB and 34 MB. DS-MSP writes them with its own scanline OpenEXR writer, so no OpenEXR-enabled OpenCV build is required.
+
+- Writer: `ds_msp.isaac_sim.exr`.
+- Compression: ZIP.
+- Verified against the reference OpenEXR library.
 
 The calibration principal point is baked into both textures. Therefore the generated USD sets `opticalCenter` to half the nominal width and height, as NVIDIA requires, rather than applying `cx, cy` a second time.
 
@@ -206,7 +239,13 @@ Two conventions matter for geometric accuracy:
 - **Pixel centres.** DS-MSP pixel coordinates are integers at pixel centres, so pixel `i` maps to NDC `(i + 0.5) / width`.
 - **Field of view.** RTX discards every ray outside the camera's `fthetaMaxFov` cone, which defaults to 200 degrees. The exporter writes `fthetaMaxFov` to cover the widest valid ray of the model, so a lens seeing more than 100 degrees off axis keeps its outer field.
 
-Manifests before format v2 had neither: renders were shifted by about (-0.5, -0.5) px and lost the field beyond 100 degrees. They are refused; regenerate them with `--overwrite`. Model parameters in an old manifest can still be rebaked (`ds-msp lut --path old_manifest.json`).
+Manifests before format v2 had neither: renders were shifted by about (-0.5, -0.5) px and lost the field beyond 100 degrees. They are refused, so regenerate them with `--overwrite`.
+
+Model parameters in an old manifest can still be rebaked:
+
+```bash
+ds-msp lut --path old_manifest.json
+```
 
 ## Python API
 

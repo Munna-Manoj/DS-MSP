@@ -53,7 +53,9 @@ Check that the live view says **36 corners** <span class="mk">1</span>. Studio f
 
 ## Step 6: Watch the coverage grow
 
-Move the board toward the suggestion under the live view. Under **Where corners were seen**, darker squares have more corners and pale squares have none yet. Here: **81% of the image** after 10 kept views.
+Move the board toward the suggestion under the live view.
+
+Under **Where corners were seen**, darker squares have more corners and pale squares have none yet. Here: **81% of the image** after 10 kept views.
 
 ![Where corners were seen, 81% of the image](../assets/studio/guide/live/06-coverage-10-views.webp){ .shot }
 

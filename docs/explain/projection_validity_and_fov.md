@@ -28,7 +28,7 @@ silently discards every ray past 90°, capping a lens designed for more than 180
 exactly 180°.
 
 The exact projectability condition (Usenko et al. 2018, Eq. 43–45) is a **tilted
-<abbr title="the set of points lying on one side of a plane">half-space</abbr>**:
+half-space**:
 
 $$z > -w_2\, d_1, \qquad d_1 = \sqrt{x^2 + y^2 + z^2}$$
 
@@ -59,7 +59,7 @@ the test admits points with $z \le 0$ — rays that point slightly *behind* the 
 own side. That is precisely why the model represents a field of view greater than 180°.
 
 A $z > 0$ test would reject those rays and quietly cap the
-<abbr title="Field Of View — the angular extent of the scene a lens captures.">FOV</abbr>
+FOV
 at a hemisphere.
 
 This library does not make that mistake; the comment in `ds_project` says so explicitly.

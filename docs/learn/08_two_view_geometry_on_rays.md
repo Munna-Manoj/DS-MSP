@@ -79,11 +79,10 @@ translation-dir error: 0.00e+00 deg
 You build the rays straight from the 3D points, so no pixel and no lens model ever touch
 them. With no noise to absorb, `recover_pose` inverts the geometry exactly.
 
-Both errors come back at the float64 round-off floor — typically `0.00e+00`, though the exact
-last few digits (and whether it prints as exactly zero or something like `1e-6`) depend on your
-platform's BLAS/LAPACK backend. In §4 the same demo routes points through a real camera's
-project/unproject, and the errors there are tiny but *nonzero* for a real, non-platform reason:
-the project/unproject round-trip itself isn't a perfect bijection.
+Both errors come back at the float64 round-off floor — typically `0.00e+00`.
+
+- The last digits (exactly zero, or something like `1e-6`) depend on your platform's BLAS/LAPACK backend.
+- In §4 the same demo routes points through a real camera's project/unproject. The errors there are tiny but *nonzero* for a non-platform reason: the project/unproject round-trip isn't a perfect bijection.
 
 That is the entire workflow. The rest of this chapter walks each piece, makes it survive real
 data, and replaces `0.00e+00` with the honest numbers a real fisheye stream gives you.
@@ -305,8 +304,14 @@ translation direction to **0.274°**.
 Inlier **precision 0.989 / recall 1.000**: it found every one of the ~91 good matches and
 admitted almost no bad ones.
 
-The thresholds asserted in `tests/mvg/test_ransac.py` are rotation `< 0.5°`, translation-direction
-`< 2.0°`, precision `> 0.95`, recall `> 0.9` — all met with margin.
+`tests/mvg/test_ransac.py` asserts these thresholds, all met with margin:
+
+| Quantity | Threshold |
+|---|---|
+| Rotation error | `< 0.5°` |
+| Translation-direction error | `< 2.0°` |
+| Inlier precision | `> 0.95` |
+| Inlier recall | `> 0.9` |
 
 <figure markdown="span">
   ![RANSAC robustness: sorted angular Sampson residual](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/two_view_ransac.png){ loading=lazy }
@@ -353,13 +358,17 @@ The pipeline runs on a real TUM-VI fisheye stream. Only 22 KLT matches survive t
 4-frame gap (low-texture frames; try `--start 700` for ~80).
 
 RANSAC keeps **20 of 22** (90.9% inliers) with a median angular residual of **~0.02 rad
-(~1.1°)** — an order of magnitude looser than the synthetic exercise's `5.69e-16`, because real
+(~1.1°)**.
+
+That is an order of magnitude looser than the synthetic exercise's `5.69e-16`, because real
 KLT corners on a real fisheye carry real subpixel noise. The pipeline still recovers one
-consistent pose from noisy, real measurements — that consistency, not machine-precision
+consistent pose from noisy, real measurements. That consistency, not machine-precision
 agreement, is the point on real data.
 
-**Demonstration, not a guarantee.** The deterministic correctness claim is the synthetic round-trip in §4 (`< 1e-3°`, asserted in
-CI). On real data the translation *direction* check against the mocap baseline is only coarse.
+**Demonstration, not a guarantee.**
+
+- The deterministic correctness claim is the synthetic round-trip in §4 (`< 1e-3°`, asserted in CI).
+- On real data the translation *direction* check against the mocap baseline is only coarse.
 
 The recovered `t` lives in the camera frame, the mocap baseline in the world/body frame, and
 there's an unknown camera-to-body rotation on top of the lever arm — so don't read the `~108°`

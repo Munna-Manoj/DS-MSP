@@ -70,7 +70,13 @@ Studio measures the lens and picks its type <span class="mk">1</span>: Standard 
 
 ![Lens type Fisheye, 130 degrees wide, this type fits at 0.30 px](../assets/studio/guide/one/10-lenses-measured.webp){ .shot }
 
-Click **Next: Doubtful results**, **Next: More settings** and **Next: Name and start**. The defaults of those steps suit a first calibration.
+Click through these three steps:
+
+- **Next: Doubtful results**
+- **Next: More settings**
+- **Next: Name and start**
+
+The defaults of those steps suit a first calibration.
 
 ## Step 6: Name it and start
 
@@ -138,7 +144,9 @@ view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/one_camera"
 
 ## Use case
 
-Use case: you shot a folder of board photos of one lens and now need its values. Calibrate once and read the verdict. The same result then feeds the next guides: an [LDC mesh or LUT](06-export-ldc-lut.md) for hardware, or a [conversion](08-convert.md) to the camera model your software expects. Here 58 photos gave a typical error of 0.31 px.
+Use case: you shot a folder of board photos of one lens and now need its values. Calibrate once and read the verdict.
+
+The same result then feeds the next guides: an [LDC mesh or LUT](06-export-ldc-lut.md) for hardware, or a [conversion](08-convert.md) to the camera model your software expects. Here 58 photos gave a typical error of 0.31 px.
 
 ## Recap
 

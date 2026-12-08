@@ -9,7 +9,12 @@ You need:
 - `pip install ds-msp`.
 - [MC-Calib](https://github.com/rameau-fr/MC-Calib)'s Blender ground-truth dataset (about 1 GB). It is not bundled with this repo, so reproducing these numbers needs it fetched separately.
 
-Step 1 runs Scenario_2 (5 cameras, one 5 x 5 ChArUco board). The [rig tutorial](rig/tutorial/index.md) uses the same scene with intrinsics free. To click through a rig in the browser, see the [Studio rig guide](studio-tutorial/04-rig.md). For the counterpart that drives the same scenarios in-process instead of through configs, see [Rig evaluation table](RIG_EVALUATION_TABLE.md).
+Step 1 runs Scenario_2 (5 cameras, one 5 x 5 ChArUco board). The [rig tutorial](rig/tutorial/index.md) uses the same scene with intrinsics free.
+
+Related pages:
+
+- To click through a rig in the browser, see the [Studio rig guide](studio-tutorial/04-rig.md).
+- For the counterpart that drives the same scenarios in-process instead of through configs, see [Rig evaluation table](RIG_EVALUATION_TABLE.md).
 
 ## Step 1: Hold the given intrinsics and solve the extrinsics
 
@@ -66,7 +71,14 @@ Full details: calibration_report.txt
 
 </div>
 
-The decision is PROCEED and the median fit is **0.04 px**. The precision is tighter than the tutorial's run (0.1 to 0.2 mm, against 0.5 to 1.1 mm) because the lenses are held fixed. The report says so in a note: with fixed intrinsics the pose 1-sigma values assume those lenses are exact.
+The decision is PROCEED and the median fit is **0.04 px**.
+
+The precision is tighter than the tutorial's run because the lenses are held fixed:
+
+- This run: 0.1 to 0.2 mm.
+- Tutorial run: 0.5 to 1.1 mm.
+
+The report says so in a note: with fixed intrinsics the pose 1-sigma values assume those lenses are exact.
 
 ## Step 2: Compare the baselines with the ground truth
 
@@ -108,7 +120,11 @@ Baseline length does not test rotation or translation direction. The full-pose r
 
 ## What was measured, and what is historical
 
-DS⁺ was removed from DS-MSP in [ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md), so every `dsplus` and `dsplus_seeded` row on this page is a historical record and cannot be reproduced: `model_class("dsplus")` now raises `KeyError`, and a config naming `dsplus` fails with that message. Only the `given` rows (RadTan, intrinsics fixed) still correspond to a runnable configuration.
+DS⁺ was removed from DS-MSP in [ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md), so every `dsplus` and `dsplus_seeded` row on this page is a historical record and cannot be reproduced.
+
+- `model_class("dsplus")` now raises `KeyError`.
+- A config naming `dsplus` fails with that message.
+- Only the `given` rows (RadTan, intrinsics fixed) still correspond to a runnable configuration.
 
 A full-pose rerun of Scenario 1 found DS⁺ from scratch metres off over the ROI, while Double
 Sphere and KB from scratch were within 2 mm p95.
@@ -118,9 +134,10 @@ Each scenario runs in three modes:
 - **`given`** — the default *given* **intrinsics**, held fixed with no optimization
   (`camera_models: radtan`, `cam_params_path` set, `fix_intrinsic: true`). Extrinsics-only.
 - **`dsplus`** (historical) — calibrated from scratch with DS+, intrinsics and **extrinsics**
-  estimated jointly with no prior intrinsics. The original config set the camera model to
-  `dsplus`, `cam_params_path` to `None` and `fix_intrinsic: false`. That model name is no
-  longer accepted.
+  estimated jointly with no prior intrinsics. That model name is no longer accepted. The original config set:
+  - `camera_models: dsplus`
+  - `cam_params_path: None`
+  - `fix_intrinsic: false`
 - **`dsplus_seeded`** (historical) — DS+ again, seeded from the same given intrinsics
   (`cam_params_path` set, `fix_intrinsic: false`). `convert()` seeded DS+ from the original
   lens, then intrinsics and extrinsics were refined jointly from that seed.
@@ -136,7 +153,7 @@ These historical tables predate the full-pose evaluator. Two legacy diagnostics 
 
 - **`base%GT`** — worst inter-camera **baseline-length** error vs ground truth. This scalar does
   not test rotation or translation direction and is not full extrinsic accuracy.
-- **`foc%GT`** — <abbr title="The model-independent focal: the slope dr/dθ at the optical axis, so different camera models stay comparable in the same column.">paraxial-focal</abbr>
+- **`foc%GT`** — paraxial-focal
   error vs ground-truth intrinsics (model-independent).
 
 ### Full-pose Stage-1 rerun (Scenario 1)
@@ -157,11 +174,13 @@ by baseline length: Blender
 | auxiliary baseline-length error | 0.00734% | 0.00843% |
 | declared 10 mm p95 profile | **PASS** | **FAIL** |
 
-This is the decisive example for the new evaluator: DS+ from scratch has a slightly *better*
-training fit and an excellent baseline-length number, yet carries a 2.41° rotation error that
-becomes 425 mm p95 displacement over the 1–10 m workspace. The observability audit also flags five
-weak directions and zero peripheral coverage. The old baseline-only wording would have called this
-result accurate; the full-pose result correctly rejects the 10 mm deployment goal.
+This is the decisive example for the new evaluator. DS+ from scratch has a slightly *better* training fit and an excellent baseline-length number, yet it carries a rotation error that becomes a large displacement:
+
+- Rotation error: 2.41°.
+- p95 displacement over the 1–10 m workspace: 425 mm.
+- Observability audit: five weak directions and zero peripheral coverage.
+
+The old baseline-only wording would have called this result accurate; the full-pose result correctly rejects the 10 mm deployment goal.
 
 These are complete full-pose/task-space results for Scenario 1. The older five-scenario tables
 below remain explicitly legacy baseline-length evidence until each row is regenerated through the

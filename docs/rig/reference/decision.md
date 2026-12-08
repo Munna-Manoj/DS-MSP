@@ -1,9 +1,10 @@
 # Decision and reasons
 
-Every check a run performs becomes a reason; the run's decision is derived from the reasons
-(`ds_msp.rig.decision.decide`). The decision is stored in `calibration_acceptance.json` ->
-`decision`, in `calibration_report.json` -> `decision`, and as the process exit code
-([CLI](cli.md#exit-codes)).
+Every check a run performs becomes a reason; the run's decision is derived from the reasons (`ds_msp.rig.decision.decide`). The decision is stored in three places:
+
+- `calibration_acceptance.json` -> `decision`.
+- `calibration_report.json` -> `decision`.
+- The process exit code ([CLI](cli.md#exit-codes)).
 
 ## Rule
 
@@ -15,11 +16,13 @@ Each reason has a level. The decision is the worst level present (`decision.deci
 | `caution` | `PROCEED_WITH_CAUTION` | 2 | Usable; a named quantity is weaker than its limit. |
 | `info` or none | `PROCEED` | 0 | Context only. |
 
-Adding a reason never improves the decision. A gate's value decides the level of its own
-reasons: `refuse` -> `block`, `warn` -> `caution`, `off` -> the check is not run
-([Gates and profiles](gates-profiles.md)). Reasons are sorted block, caution, info, then by
-camera and code; `headline` is the first block reason, else the first caution, else
-"every check passed".
+Adding a reason never improves the decision. A gate's value decides the level of its own reasons ([Gates and profiles](gates-profiles.md)):
+
+- `refuse` -> `block`.
+- `warn` -> `caution`.
+- `off` -> the check is not run.
+
+Reasons are sorted block, caution, info, then by camera and code. `headline` is the first block reason, else the first caution, else "every check passed".
 
 ## Decision record
 
@@ -36,13 +39,21 @@ camera and code; `headline` is the first block reason, else the first caution, e
 
 ## Grouped reasons
 
-Reasons with the same code and level on several cameras are folded into one line
-(`decision.group_reasons`, codes in `decision._GROUPED`): `what` is
-"cameras a, b: <summary>. Worst: <what of the worst camera>", `cams` lists all of them, `pair`
-is null, `fix` is the group text below, and `details` holds the single per-camera reasons. The
-worst camera has the highest `score` (`fixed_lens_disagrees`: `z`; `camera_fit_weak`: median
-px; `camera_gross_corners`: share of gross corners), else the first. A single camera keeps its
-own line. Other codes are never folded.
+Reasons with the same code and level on several cameras are folded into one line (`decision.group_reasons`, codes in `decision._GROUPED`). A single camera keeps its own line, and other codes are never folded.
+
+A folded reason has these fields:
+
+- `what`: "cameras a, b: <summary>. Worst: <what of the worst camera>".
+- `cams`: all the cameras.
+- `pair`: null.
+- `fix`: the group text below.
+- `details`: the single per-camera reasons.
+
+The worst camera is the one with the highest `score`, else the first. The score is:
+
+- `fixed_lens_disagrees`: `z`.
+- `camera_fit_weak`: median px.
+- `camera_gross_corners`: share of gross corners.
 
 | Code | Summary | Group fix text |
 |---|---|---|
@@ -55,9 +66,11 @@ own line. Other codes are never folded.
 
 ## Reason codes
 
-Level `gate` means the level follows the gate named in the *Fires when* column
-(`caution` for `warn`, `block` for `refuse`). `pass_px` and `warn_px` are `--pass-px` (1.0) and
-`--warn-px` (3.0). Source: `decision.decide`, the numbered step in brackets.
+Source: `decision.decide`, the numbered step in brackets. Three terms in the table:
+
+- Level `gate` means the level follows the gate named in the *Fires when* column: caution for a gate set to warn, block for refuse.
+- `pass_px` is `--pass-px` (1.0).
+- `warn_px` is `--warn-px` (3.0).
 
 | Code | Level | Fires when | Fix text (pattern) |
 |---|---|---|---|
@@ -92,15 +105,17 @@ Level `gate` means the level follows the gate named in the *Fires when* column
 | `not_validated` [10] | info | no second capture given (`validate_config` unset) | "set validate_config to a second capture of the rig before relying on the poses" |
 | `config_warning` [11] | caution | one per config warning: unknown key, or an MC-Calib key that is ignored | "fix or remove the config key" |
 
-Measured false-alarm rate of both tests (4-camera manufactured rigs with exact lenses that did
-not move, 200 rigs per frame count): the second-capture test flagged 0 of 300 cameras at each
-of 10, 20 and 40 frames; the lens test flagged at least one camera on 3 of 200 rigs at 10
-frames, 2 of 200 at 20 and 2 of 200 at 40 (target: 1% per rig).
+Measured false-alarm rate of both tests, on 4-camera manufactured rigs with exact lenses that did not move (200 rigs per frame count):
+
+- The second-capture test flagged 0 of 300 cameras at each of 10, 20 and 40 frames.
+- The lens test flagged at least one camera on 3 of 200 rigs at 10 frames, 2 of 200 at 20 and 2 of 200 at 40 (target: 1% per rig).
 
 The list of codes and levels is generated from the source by this script (it parses
 `decision.py`, so a new or renamed code appears here first):
 
 {* docs_src/rig/reference/decision_codes.py *}
+
+<div class="termy">
 
 ```console
 $ python -m docs_src.rig.reference.decision_codes
@@ -140,14 +155,27 @@ exit 2  PROCEED_WITH_CAUTION
 exit 3  DO_NOT_USE
 ```
 
+</div>
+
 `lv` is the gate-derived level (`decision._gate_level`).
 
 ### `audit_<kind>` fix text
 
-`kind` is one of `reference_camera_weak`, `intrinsic_weak`, `extrinsic_chain_weak`,
-`rig_weak`, `global_gauge`, `degenerate_motion`, `focal_distortion_coupling`,
-`periphery_underobserved`, `frame_weak`, `extrinsic_weak`, `weak_direction`
-(`audit._name_direction`). The `what` text is the audit's own message.
+`kind` is one of these names (`audit._name_direction`):
+
+- `reference_camera_weak`
+- `intrinsic_weak`
+- `extrinsic_chain_weak`
+- `rig_weak`
+- `global_gauge`
+- `degenerate_motion`
+- `focal_distortion_coupling`
+- `periphery_underobserved`
+- `frame_weak`
+- `extrinsic_weak`
+- `weak_direction`
+
+The `what` text is the audit's own message. The fix text per kind:
 
 | `kind` | Fix text |
 |---|---|
@@ -162,9 +190,8 @@ exit 3  DO_NOT_USE
 
 - Structural audit findings are `block` even with `audit_gate: warn`: the run writes its
   results and exits 3. Only `frame_weak` follows the gate.
-- Any fired `refuse` gate forces `DO_NOT_USE` (exit 3). `link_uncertain` and
-  `link_undetermined` are produced only for pairs that include the reference camera, while
-  `uncertainty_gate: refuse` refuses on any pair; such a refusal appears as `gate_refused`.
-  Measured on a 4-camera synthetic rig: a limit exceeded only on a pair without camera 0
-  refused the run with decision `DO_NOT_USE`, exit 3, reasons `gate_refused` and `not_validated`.
+- Any fired `refuse` gate forces `DO_NOT_USE` (exit 3).
+- `link_uncertain` and `link_undetermined` are produced only for pairs that include the reference camera.
+- `uncertainty_gate: refuse` refuses on any pair; such a refusal appears as `gate_refused`.
+- Measured on a 4-camera synthetic rig: a limit exceeded only on a pair without camera 0 refused the run with decision `DO_NOT_USE`, exit 3, reasons `gate_refused` and `not_validated`.
 - A second-capture row with status `unknown` (no covariance for the pair) produces no reason.

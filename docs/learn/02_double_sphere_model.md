@@ -51,15 +51,15 @@ matching the paper's figure; the z = 1 plane in front carries the equivalent upr
 ## 1. Why another model after Kannala-Brandt?
 
 Kannala-Brandt (Chapter 1's model) describes the lens by a polynomial in the incidence
-angle θ: `r(θ) = θ + k1·θ³ + k2·θ⁵ + …`. It fits well, but it has a practical wart:
-**unprojection has no closed form.**
+angle θ: `r(θ) = θ + k1·θ³ + k2·θ⁵ + …`.
+
+It fits well, but it has a practical wart: **unprojection has no closed form.**
 
 To go from a pixel back to a ray you must invert that polynomial numerically (Newton
 iterations) for *every pixel, every frame*.
 
-In a
-<abbr title="Visual Odometry / Simultaneous Localization and Mapping — real-time pose and map estimation from a camera feed.">VO/SLAM</abbr>
-front-end unprojecting thousands of features per image, that adds up.
+In a VO/SLAM front-end (visual odometry / simultaneous localization and mapping)
+unprojecting thousands of features per image, that adds up.
 
 Double Sphere was designed to fix exactly this: it matches fisheye lenses as well as KB
 while keeping **both** projection and unprojection in closed form — no iteration, no
@@ -220,10 +220,11 @@ Evaluated over 1879 rays spanning 179.8 deg of field of view:
 power to capture this lens to a fortieth of a pixel.
 
 Why does `fx` change from 191 to 240? Focal length is *model-relative* — the same lens has a
-different `fx` under KB vs DS because the denominators differ. The true *paraxial* (near-axis)
-focal is `fx_DS/(1+ξ)`. A whole deep-dive proves this:
-**[are two models the same camera?](../explain/are_two_models_the_same_camera.md)**. What's
-invariant is where rays land, not the raw numbers.
+different `fx` under KB vs DS because the denominators differ.
+
+- The true *paraxial* (near-axis) focal is `fx_DS/(1+ξ)`.
+- What's invariant is where rays land, not the raw numbers.
+- A deep-dive proves this: **[are two models the same camera?](../explain/are_two_models_the_same_camera.md)**
 
 **This is model *conversion*, not calibration.** We re-expressed one set of published numbers
 as another model's numbers — no images, no board, no detected corners.

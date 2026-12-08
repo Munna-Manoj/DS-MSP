@@ -7,7 +7,7 @@ Compare a Kannala-Brandt and a Double Sphere calibration of the same lens, and s
 Run `pip install -e .[calib]`, `bash scripts/download_datasets.sh tumvi`, then `python examples/05_model_equivalence.py` and read the printed numbers next to this page. The figure plots the two calibrated models of the run below.
 
 In the [capstone](../learn/capstone_calibrating_a_real_camera.md) we calibrated the *same*
-<abbr title="Technical University of Munich Visual-Inertial">TUM-VI</abbr> lens two ways and
+TUM-VI lens two ways and
 got parameters that look nothing alike:
 
 | model | fx | fy | cx | cy | shape parameters |
@@ -39,9 +39,10 @@ is the curve.
 
 ## 2. The focal mystery, solved: `fx` is model-relative
 
-Near the optical axis every reasonable model is locally linear: `r(θ) ≈ f_eff · θ` for
-small `θ`. That slope `f_eff = dr/dθ|₀` is the **paraxial focal length** — the honest,
-model-independent focal. Let's compute it for each model.
+Near the optical axis every reasonable model is locally linear: `r(θ) ≈ f_eff · θ` for small `θ`.
+
+That slope `f_eff = dr/dθ|₀` is the **paraxial focal length** — the honest,
+model-independent focal. Compute it for each model.
 
 #### Kannala-Brandt: `fx` already *is* the paraxial focal
 

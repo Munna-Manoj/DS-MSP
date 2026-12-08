@@ -78,7 +78,12 @@ The verdict grades the reprojection error on the images used for the fit. It doe
 | 0 | PASS or WARN |
 | 1 | FAIL |
 
-`--pass-px` and `--warn-px` set the median thresholds in px (defaults 1.0 and 3.0). With `--pass-px 0.1 --warn-px 0.2` the run above exits 1, because its median of 0.264 px is over the 0.2 px bar.
+Two flags set the median thresholds:
+
+- `--pass-px`: default 1.0 px.
+- `--warn-px`: default 3.0 px.
+
+With `--pass-px 0.1 --warn-px 0.2` the run above exits 1, because its median of 0.264 px is over the 0.2 px bar.
 
 The rig command `ds-msp-calibrate-rig` exits 0, 2 or 3 for PROCEED, PROCEED_WITH_CAUTION and DO_NOT_USE, and keeps 1 for crashes and configuration errors. See [Rig decision](rig/reference/decision.md).
 
@@ -106,7 +111,15 @@ KannalaBrandtModel(fx=997.268, fy=997.133, cx=1274.282, cy=877.881, k=[0.23338, 
 
 </div>
 
-A point straight ahead (`[0, 0, 1]`) lands on the principal point. `load_camera` works for every model the command writes with `output_format: kalibr`: `radtan`, `ds`, `ucm`, `eucm` and `kb`.
+A point straight ahead (`[0, 0, 1]`) lands on the principal point.
+
+`load_camera` works for every model the command writes with `output_format: kalibr`:
+
+- `radtan`
+- `ds`
+- `ucm`
+- `eucm`
+- `kb`
 
 If you need the image size too:
 
@@ -173,13 +186,18 @@ my_capture/
 └── ...
 ```
 
-Supported formats: `.png`, `.jpg`, `.jpeg`, `.bmp`, `.tif`, `.tiff`. Use `pattern` in the config (or `--pattern` on the CLI) to select a subset by glob, e.g. `"*.png"`.
+Supported image formats:
+
+- `.png`, `.jpg`, `.jpeg`
+- `.bmp`, `.tif`, `.tiff`
+
+To select a subset by glob, set `pattern` in the config or pass `--pattern` on the CLI, for example `"*.png"`.
 
 #### The calibration target
 
 | Board | Best for | Notes |
 |---|---|---|
-| **ChArUco** | Fisheye / wide-<abbr title="Field Of View — the angular extent of the scene a lens captures.">FOV</abbr> (recommended default) | Marker IDs disambiguate partial and oblique views; supports **multiple simultaneous board definitions**, see `boards:` in [§3](#3-make-a-config) |
+| **ChArUco** | Fisheye / wide-FOV (recommended default) | Marker IDs disambiguate partial and oblique views; supports **multiple simultaneous board definitions**, see `boards:` in [§3](#3-make-a-config) |
 | **AprilGrid** | Fisheye / wide-FOV | Kalibr's own recommended target for exactly this case |
 | **Checkerboard** | Narrow and mid FOV only (about 120 degrees and under) | `cv2.findChessboardCornersSB` (Duda and Frese, BMVC 2018) is not documented or benchmarked as fisheye-robust. MC-Calib has no checkerboard support, and Kalibr's docs recommend AprilGrid over it for wide lenses. See `ds_msp/detect/checkerboard.py` and [§7](#7-worked-example-and-robustness-real-data) for a measured example |
 
@@ -255,11 +273,15 @@ $ ds-msp-calibrate --config calib_config.yml --set board.rows=7 --set camera_mod
 
 ### 4. What the run does, and one-off flags
 
-1. **Detect** the configured board in every image (live per-image progress on a <abbr title="TeleTYpewriter, an interactive terminal as opposed to output piped to a file.">TTY</abbr>).
+1. **Detect** the configured board in every image (live per-image progress on a TTY).
 2. **Seed** a from-scratch pinhole `K` from the detected correspondences.
 3. **Bundle-adjust** the chosen model's intrinsics against every detected view, robustly.
 4. **Report** the full reprojection-error distribution plus a PASS/WARN/FAIL verdict.
-5. **Write** `camchain.yaml`, `intrinsics.json`, `lensinfo.dsl` and `lens.png` to `save_path`.
+5. **Write** these files to `save_path`:
+   - `camchain.yaml`
+   - `intrinsics.json`
+   - `lensinfo.dsl`
+   - `lens.png`
 
 Without a config, flags work for a quick check:
 
@@ -326,9 +348,18 @@ On a real 58-image, 2592 x 1800 fisheye capture (an MC-Calib-style dataset, not 
 | ChArUco | KB | 58/58 | 1954 | 1.287 | 0.264 | 1.860 | 21.36 |
 | Checkerboard | KB | 0/58 | 0 | not available | not available | not available | not available |
 
-Both rows were run on the current code with OpenCV 5.0.0. An earlier run on the same images detected 11 of 58 frames with the checkerboard detector, and 0 of 58 now. Plain checkerboard detection is unreliable on this wide-FOV lens, and the embedded ArUco markers occupy some of the checkerboard's own squares. The checkerboard result also depends on the OpenCV build, so check the detection yield on your own images before relying on it.
+Both rows were run on the current code with OpenCV 5.0.0. An earlier run on the same images detected 11 of 58 frames with the checkerboard detector, and 0 of 58 now.
 
-The ChArUco fit has a median of 0.264 px and a mean of 0.547 px, below MC-Calib's published reference for this camera (median 0.481 px, mean 0.593 px, from `extra_yamls/reprojection_error_data.yml`). The RMS of 1.287 px and the maximum of 21.36 px come from a few outlying corners that the Cauchy loss down-weights.
+Plain checkerboard detection is unreliable on this wide-FOV lens, and the embedded ArUco markers occupy some of the checkerboard's own squares. The checkerboard result also depends on the OpenCV build, so check the detection yield on your own images before relying on it.
+
+The ChArUco fit beats MC-Calib's published reference for this camera:
+
+| Statistic | This fit | MC-Calib reference |
+|---|---|---|
+| Median | 0.264 px | 0.481 px |
+| Mean | 0.547 px | 0.593 px |
+
+The reference comes from `extra_yamls/reprojection_error_data.yml`. The RMS of 1.287 px and the maximum of 21.36 px come from a few outlying corners that the Cauchy loss down-weights.
 
 An earlier version of this page also listed the removed DS+ model. Its lower single-camera error did not carry over to a rig, because its tilt terms absorb camera rotation ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
 

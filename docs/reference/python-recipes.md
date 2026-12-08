@@ -37,20 +37,38 @@ Each number comes from a reproducible run. The live CI badge on the README shows
 - KB and RadTan against OpenCV: agree to about 1e-13.
 - The bundled DS calibration, both test views, converges to fx 733.9, fy 733.0, cx 951.7, cy 517.9, xi 0.230, alpha 0.817 at 0.57 px RMS. The reference intrinsics for this bundled data are fx 711.6 and xi 0.183.
 
-A single-view or two-view planar fit does not fully pin the DS focal, xi and alpha gauge (see [are two models the same camera?](../explain/are_two_models_the_same_camera.md)). Judge the fit above by reprojection RMS, not by how closely the raw parameters match the reference.
+A single-view or two-view planar fit does not fully pin the DS focal, xi and alpha gauge (see [are two models the same camera?](../explain/are_two_models_the_same_camera.md)).
 
-To reproduce them:
+Judge the fit above by reprojection RMS, not by how closely the raw parameters match the reference.
 
-```bash
-pytest
-bash verify_all.sh
-python benchmarks/benchmark.py
-```
+To reproduce them, run these from the repo root:
+
+- `pytest`
+- `bash verify_all.sh`
+- `python benchmarks/benchmark.py`
 
 ## Rig accuracy evidence
 
-A rig report separates the training reprojection fit from truth-referenced accuracy. With independent ground truth and a deployment profile it evaluates all camera pairs using rotation, camera-center vector and direction, and exact p50, p95 and max displacement over the declared physical ROI. The older Blender tables report 0.16%, which measured baseline length only and is not full pose accuracy. A full-pose rerun of Scenario 1 shows why: the since-removed DS+ model from scratch had only 0.0084% baseline-length error but 2.41° rotation error and 425 mm p95 displacement over a 1 to 10 m ROI. See the [Blender evaluation](../RIG_BLENDER_EVALUATION.md).
+A rig report separates the training reprojection fit from truth-referenced accuracy. With independent ground truth and a deployment profile, it evaluates all camera pairs on:
 
-Every persisted rig run also writes `calibration_manifest.json`, tying the result to exact code, configuration, source-file and effective-input hashes, numerical environment and output hashes. The [run manifest reference](../rig/reference/output-files.md#run-manifest-and-replay) shows how to verify inputs or replay a run without overwriting the original.
+- Rotation.
+- Camera-center vector and direction.
+- Exact p50, p95 and max displacement over the declared physical ROI.
+
+The older Blender tables report 0.16%, which measured baseline length only and is not full pose accuracy. A full-pose rerun of Scenario 1 shows why. The since-removed DS+ model from scratch had:
+
+- 0.0084% baseline-length error.
+- 2.41° rotation error.
+- 425 mm p95 displacement over a 1 to 10 m ROI.
+
+See the [Blender evaluation](../RIG_BLENDER_EVALUATION.md).
+
+Every persisted rig run also writes `calibration_manifest.json`. It ties the result to:
+
+- The exact code and configuration.
+- Source-file and effective-input hashes.
+- The numerical environment and output hashes.
+
+The [run manifest reference](../rig/reference/output-files.md#run-manifest-and-replay) shows how to verify inputs or replay a run without overwriting the original.
 
 Any of the five shipped models determines the rig extrinsics, so one bench can mix `kb` fisheye and `radtan` pinhole cameras.

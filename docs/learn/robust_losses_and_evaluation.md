@@ -250,14 +250,14 @@ is how you talk yourself out of the better calibration.
 1. Run `python examples/04_robust_vs_rejection.py --scales 1` yourself and compare against
    the table above (`--scales 1,2,3`, the library default, shows how small the effect gets
    once the detector stops producing severe outliers in the first place).
-2. Sweep `f_scale` (0.3, 0.5, 1.0, 2.0) in the Cauchy run. As it grows, Cauchy → L2 (nothing
-   gets down-weighted) and `Δfx` drifts back up. As it shrinks, more corners are treated as
-   suspect. Find where median stops improving — that's your noise scale.
+2. Sweep `f_scale` (0.3, 0.5, 1.0, 2.0) in the Cauchy run. Find where median stops improving — that's your noise scale.
+   - As it grows, Cauchy → L2 (nothing gets down-weighted) and `Δfx` drifts back up.
+   - As it shrinks, more corners are treated as suspect.
 3. Swap `loss="cauchy"` for `"huber"`. Huber bounds but never mutes outliers, so its `Δfx`
    sits between L2 and Cauchy. Confirm it on the numbers.
 4. Print `median` *and* `naiveRMS` for hard rejection's *kept* corners only (not the original
-   5,180). Compare that to the all-corner naiveRMS in the table — the gap between them is the
-   trap made visible, however large it happens to be on your run.
+   5,180). Compare that to the all-corner naiveRMS in the table.
+   The gap between them is the trap made visible.
 
 **Back to:** the **[capstone](capstone_calibrating_a_real_camera.md)**, which uses the Cauchy
 fit and median/inlier reporting throughout.

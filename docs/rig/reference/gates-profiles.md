@@ -13,10 +13,11 @@ Mapping: `decision._gate_level`. The overall decision is the worst reason level
 
 ## Defaults and the production profile
 
-`profile: production` replaces the default of the keys in the last column, unless the config
-file or `--set` names that key (`calib_param.load_config`, `_PRODUCTION`). It also rejects
-unknown config keys. `uncertainty_gate: refuse` needs both `max_rotation_sigma_deg` and
-`max_centre_sigma`, so a production config must set them.
+`profile: production` replaces the default of the keys in the last column below. It also:
+
+- Keeps any key the config file or `--set` names (`calib_param.load_config`, `_PRODUCTION`).
+- Rejects unknown config keys.
+- Needs `max_rotation_sigma_deg` and `max_centre_sigma` set, because `uncertainty_gate: refuse` requires both.
 
 | Key | Values | Default | `profile: production` |
 |---|---|---|---|
@@ -51,9 +52,15 @@ true).
 
 ## Reasons that ignore the gate setting
 
-These fire at their own level whenever the check ran: `audit_<kind>` (block, except
-`frame_weak`), `lens_unbounded` (block), `lens_edge_uncertain` (caution), `link_undetermined`
-(block), `camera_fit_bad` (block), `camera_not_linked` (block), `truth_failed` (block).
+These fire at their own level whenever the check ran:
+
+- `audit_<kind>`: block, except `frame_weak`.
+- `lens_unbounded`: block.
+- `lens_edge_uncertain`: caution.
+- `link_undetermined`: block.
+- `camera_fit_bad`: block.
+- `camera_not_linked`: block.
+- `truth_failed`: block.
 
 ## Accuracy profile
 
@@ -80,35 +87,49 @@ truth; it is not truth. `ds-msp-calibrate-rig --init-accuracy-profile PATH` writ
 | `required_pairs` | `[source, target]` pairs; order matters. `[]` means all common pairs. A missing pair makes the result `INCOMPLETE`. |
 | `limits` | All optional: `rotation_error_deg_max`, `camera_center_error_max`, `relative_translation_error_max`, `relative_translation_error_pct_max`, `translation_direction_error_deg_max`, `baseline_length_error_pct_max` (auxiliary), `task_space_p95_max`, `task_space_max`. |
 
-Ground truth (`GroundTruth.yml`) is found from the scenario folder above `root_path` (or
-`keypoints_path`); when reusing keypoints from another folder keep `root_path` on the original
-`Images/`. Without truth the status is `NOT_EVALUATED`. `EVALUATED` means a comparison ran;
-`INCOMPLETE`, a required pair was absent. With `accuracy_gate: refuse`, missing truth, a missing
-pair, no configured limit or a failed limit refuses export. A comparison with MC-Calib is not
-ground truth. The `metrics.accuracy` section of the report lists, per pair, rotation error,
-camera-centre error, translation-direction error, baseline-length error and the p50/p95/max 3D
-displacement over the ROI. In a scenario run pass `--accuracy-profile PATH` instead of the key.
+How the truth is found and what the status means:
+
+- Ground truth (`GroundTruth.yml`) is found from the scenario folder above `root_path` (or `keypoints_path`).
+- When reusing keypoints from another folder, keep `root_path` on the original `Images/`.
+- Without truth the status is `NOT_EVALUATED`.
+- `EVALUATED` means a comparison ran; `INCOMPLETE` means a required pair was absent.
+- With `accuracy_gate: refuse`, missing truth, a missing pair, no configured limit or a failed limit refuses export.
+- A comparison with MC-Calib is not ground truth.
+- In a scenario run, pass `--accuracy-profile PATH` instead of the key.
+
+The `metrics.accuracy` section of the report lists, per pair:
+
+- Rotation error and camera-centre error.
+- Translation-direction error and baseline-length error.
+- The p50, p95 and max 3D displacement over the ROI.
 
 ## Strict camera-group bridge
 
-When no board is seen by cameras of two groups in the same frame, the groups are linked through
-hand-eye on the board trajectories. By default a weak link still gives a seed. `--bridge-graph strict`
-(Python `bridge_graph="strict"`) refuses instead. It accepts a link only when (`rig.bridge_graph`):
+When no board is seen by cameras of two groups in the same frame, the groups are linked through hand-eye on the board trajectories. By default a weak link still gives a seed.
+
+`--bridge-graph strict` (Python `bridge_graph="strict"`) refuses instead. It accepts a link only when (`rig.bridge_graph`):
 
 - both groups see the same board, or two different boards move about two separate axes and one
   fixed board-to-board transform explains the fitting frames and every third shared frame held out;
 - they share at least 6 frames;
 - every loop of links agrees.
 
-After the bundle adjustment the kept observations must still join every camera to the reference,
-the solve must have converged and the observability audit must find no weak direction. The output
-folder must be new. A refusal raises `ds_msp.rig.bridge_refusal.StrictBridgeRefusal` (a
-`ValueError`); its message names the groups, boards, worst frame and what to capture, and
-`exc.diagnostic` holds the same as JSON, never a candidate transform. Residuals are in `square_size` units.
+After the bundle adjustment, all of these must hold:
 
-The limits are fixed: for a link between different boards, motion axes need an excitation of at
-least 0.035, and on every frame the rotation error must stay under 0.035 rad and the translation
-error under 0.5% of the typical board distance (`bridge_graph._limits`). They are not taken from
-the capture's noise, so a refusal on a capture the default mode calibrates is not proof that the
-default result is wrong; check the named frames first
-(ADR-0041).
+- The kept observations still join every camera to the reference.
+- The solve has converged.
+- The observability audit finds no weak direction.
+
+The output folder must be new. A refusal raises `ds_msp.rig.bridge_refusal.StrictBridgeRefusal` (a `ValueError`):
+
+- Its message names the groups, boards, worst frame and what to capture.
+- `exc.diagnostic` holds the same as JSON, never a candidate transform.
+- Residuals are in `square_size` units.
+
+The limits are fixed (`bridge_graph._limits`):
+
+- For a link between different boards, motion axes need an excitation of at least 0.035.
+- On every frame, the rotation error must stay under 0.035 rad.
+- On every frame, the translation error must stay under 0.5% of the typical board distance.
+
+They are not taken from the capture's noise. A refusal on a capture the default mode calibrates is therefore not proof that the default result is wrong; check the named frames first (ADR-0041).

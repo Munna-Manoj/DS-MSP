@@ -62,7 +62,14 @@ $ ds-msp studio --root calib-demo --no-browser
                "note": "this card swaps the byte order"}]}
 ```
 
-`match` keys are all optional and must all hold: `name` (shell-style wildcards allowed), `path` (`/dev/videoN`), `fourcc` and `size`. `pixel_order` is `YUYV` or `UYVY`.
+`match` keys are all optional and must all hold:
+
+- `name`: shell-style wildcards allowed.
+- `path`: for example `/dev/videoN`.
+- `fourcc`
+- `size`
+
+`pixel_order` is `YUYV` or `UYVY`.
 
 ## Files Studio adds to a result folder
 

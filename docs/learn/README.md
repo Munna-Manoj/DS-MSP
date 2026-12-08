@@ -45,13 +45,19 @@ Double Sphere model  (xi=0.183, alpha=0.809)
 </div>
 
 A model with `z > 0` as its validity test would stop at 180 degrees. This one reaches **227**.
-[Chapter 3](03_projection_validity.md) explains the number. To calibrate your own camera now, go
-to [Calibrate a single camera](../CALIBRATE_GUIDE.md) or the [Studio guides](../studio-tutorial/index.md).
+[Chapter 3](03_projection_validity.md) explains the number.
+
+To calibrate your own camera now, go to [Calibrate a single camera](../CALIBRATE_GUIDE.md)
+or the [Studio guides](../studio-tutorial/index.md).
 
 ## Who this is for
-Aspiring 3D-vision researchers, applied-perception engineers, and developers who know
-some Python + linear algebra and want to *actually understand* (not just call) camera
-models. No prior fisheye knowledge assumed.
+The path suits:
+
+- Aspiring 3D-vision researchers.
+- Applied-perception engineers.
+- Developers who know some Python and linear algebra and want to *actually understand* (not just call) camera models.
+
+No prior fisheye knowledge is assumed.
 
 ## Setup (once)
 ```bash
@@ -163,14 +169,15 @@ A fisheye measures **rays**, so this whole arc is built on `project` / `unprojec
 | 11 | Sphere-sweep stereo depth *(planned, no page yet)* | get dense depth straight on raw fisheye — no rectification, no pinhole detour | `ds_msp/stereo/sphere_sweep.py` |
 | 12 | Spherical epipolar rectification *(planned, no page yet)* | the pedagogically-clean depth path; matches sphere-sweep to <1% | `ds_msp/stereo/rectify.py` |
 
-Part II companion: [**Loop closure on fisheye images**](loop_closure_on_fisheye.md) builds a
-deterministic hierarchical binary vocabulary and inverted index on TUM-VI, then verifies
-retrieval candidates with DS-MSP's calibrated bearing-ray RANSAC. Code:
-`examples/12_loop_closure_tumvi.py`.
+Part II companion: [**Loop closure on fisheye images**](loop_closure_on_fisheye.md).
 
-Chapter 8's formal companion — the epipolar-constraint proof, the four-fold decomposition, and
-the numerical-stability notes — lives in Explanation:
-[**Two-view geometry on bearing vectors**](../explain/two_view_geometry.md).
+- It builds a deterministic hierarchical binary vocabulary and inverted index on TUM-VI.
+- It verifies retrieval candidates with DS-MSP's calibrated bearing-ray RANSAC.
+- Code: `examples/12_loop_closure_tumvi.py`.
+
+Chapter 8's formal companion lives in Explanation:
+[**Two-view geometry on bearing vectors**](../explain/two_view_geometry.md). It covers
+the epipolar-constraint proof, the four-fold decomposition, and the numerical-stability notes.
 
 ## Looking for the "why", not the "how"?
 

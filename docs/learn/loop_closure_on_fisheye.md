@@ -2,7 +2,9 @@
 
 Visual odometry can be locally accurate and still drift globally. Loop closure asks whether
 the current camera has returned to an old place, then supplies a long-range constraint to the
-pose graph. The difficult part is not finding images that look alike. It is accepting real
+pose graph.
+
+The difficult part is not finding images that look alike. It is accepting real
 revisits without turning repeated wallpaper, doors, or desks into destructive false edges.
 
 The runnable companion is `examples/12_loop_closure_tumvi.py`. It uses TUM-VI room1 and prints
@@ -27,9 +29,12 @@ ORB descriptors
 ```
 
 Bag of visual words deliberately removes descriptor order. For image \(d\), every ORB
-descriptor is assigned to a leaf word. Counts become a sparse vector. The vocabulary is a
-hierarchical k-means tree: with branching \(k\) and depth \(L\), its capacity is \(k^L\);
-quantization compares at most \(kL\) binary centers, using Hamming distance.
+descriptor is assigned to a leaf word, and the counts become a sparse vector.
+
+The vocabulary is a hierarchical k-means tree:
+
+- Capacity is \(k^L\), with branching \(k\) and depth \(L\).
+- Quantization compares at most \(kL\) binary centers, using Hamming distance.
 
 For binary descriptors a cluster center is the majority bit at each position. An arithmetic
 mean of descriptor bytes is not a valid ORB center.
@@ -80,9 +85,10 @@ trajectory. The Chapter 10 ARM reference does exactly that with KITTI sequences
 ## 4. Exclude trivial neighbors
 
 At 20 Hz the frame immediately before a query usually wins. It is visually similar but is not
-the long-range information a loop edge is meant to provide. The example excludes the newest
-15 seconds from retrieval. In a real system this should be a keyframe/time policy, not a magic
-image-count constant.
+the long-range information a loop edge is meant to provide.
+
+The example excludes the newest 15 seconds from retrieval. In a real system this should be
+a keyframe/time policy, not a magic image-count constant.
 
 Repeated detections of the same revisit should also be grouped. Adding ten highly correlated
 edges does not create ten independent pieces of information.

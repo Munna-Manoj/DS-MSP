@@ -52,7 +52,13 @@ Check that Studio says **Measured 5 of 5 lenses** and **They see about 60° acro
 
 ![Measured 5 of 5 lenses, they see about 60 degrees across](../assets/studio/guide/rig/08-lenses-measured.webp){ .shot }
 
-Click **Next: Doubtful results**, **Next: More settings** and **Next: Name and start**. The defaults of those steps suit a first calibration.
+Click through these three steps:
+
+- **Next: Doubtful results**
+- **Next: More settings**
+- **Next: Name and start**
+
+The defaults of those steps suit a first calibration.
 
 ## Step 6: Name it and start
 
@@ -142,7 +148,9 @@ The result above says `repeatability: not checked`. Studio does not check a seco
 
 A fit to the images shows that the data agree with themselves. A second capture of the same rig shows whether a new calibration puts the cameras in the same places. Name it in `validate_config`.
 
-The sample has one recording, so this run splits it: odd-numbered photos go to `session_a`, even-numbered ones to `session_b`. This is the other half of the same recording, not a new day. It catches mistakes such as swapped cameras. It cannot show that the rig stayed fixed over time. For that, use a capture taken another day.
+The sample has one recording, so this run splits it: odd-numbered photos go to `session_a`, even-numbered ones to `session_b`. This is the other half of the same recording, not a new day.
+
+It catches mistakes such as swapped cameras. It cannot show that the rig stayed fixed over time. For that, use a capture taken another day.
 
 <div class="termy">
 
@@ -186,7 +194,12 @@ Full details: calibration_report.txt
 
 </div>
 
-All four camera poses agree. The `2nd pos` and `rot` columns show how far each camera lands in the second capture, at most 0.5 mm and 0.005°. The `repeatability` line replaces `not checked`.
+All four camera poses agree. The `repeatability` line replaces `not checked`.
+
+The `2nd pos` and `rot` columns show how far each camera lands in the second capture:
+
+- Position: at most 0.5 mm.
+- Rotation: at most 0.005°.
 
 To see the check fail, swap the folders `Cam_002` and `Cam_004` in a copy of the second capture, as a wiring mistake would:
 
@@ -209,7 +222,9 @@ $ ds-msp-calibrate-rig --evaluate out_a_bad --length-unit m | grep -A2 "repeatab
 
 </div>
 
-The verdict changes to DO NOT USE and the exit code to 3. Cameras 2 and 4 pass; the folders `Cam_002` and `Cam_004` are cameras 1 and 3 in the report. Add `validate_config` to the config file and every run is checked. The full rig tutorial covers this in [Validate](../rig/tutorial/07-validate.md).
+The verdict changes to DO NOT USE and the exit code to 3. Cameras 2 and 4 pass; the folders `Cam_002` and `Cam_004` are cameras 1 and 3 in the report.
+
+Add `validate_config` to the config file and every run is checked. The full rig tutorial covers this in [Validate](../rig/tutorial/07-validate.md).
 
 ## Use case
 

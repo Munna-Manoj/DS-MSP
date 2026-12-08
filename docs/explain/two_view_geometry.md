@@ -252,15 +252,27 @@ same "the data must exercise the geometry" lesson as the
 
 ## Manifold-correct refinement
 
-The nonlinear refinement (`mvg.refine_two_view`) and the calibration bundle do **not** optimize an
-absolute axis-angle vector (biased >30°, singular at `‖r‖=π`). They optimize a **local
-perturbation** retracted through the exponential map, `R ← R₀·Exp([δω]_×)` with `δω` starting at
-`0`.
+The nonlinear refinement (`mvg.refine_two_view`) and the calibration bundle do **not** optimize an absolute axis-angle vector. That parameterization is biased above 30° and singular at `‖r‖=π`.
+
+They optimize a **local perturbation** retracted through the exponential map:
+
+```text
+R ← R₀·Exp([δω]_×)    with δω starting at 0
+```
 
 This uses the SO(3) `exp`/`log` and **right Jacobian** in
 [`ds_msp/core/lie.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/core/lie.py)
-(`∂(Exp(w)v)/∂w = -Exp(w)[v]_× J_r(w)`, verified by finite difference). The calibrator's analytic
-extrinsic Jacobian is then `∂Xc/∂δω = -R[Xw]_× J_r(δω)`.
+verified by finite difference:
+
+```text
+∂(Exp(w)v)/∂w = -Exp(w)[v]_× J_r(w)
+```
+
+The calibrator's analytic extrinsic Jacobian is then:
+
+```text
+∂Xc/∂δω = -R[Xw]_× J_r(δω)
+```
 
 The result matches the flat parameterization in benign regimes and stays stable at large
 rotation.

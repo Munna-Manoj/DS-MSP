@@ -1,8 +1,11 @@
 # Config keys
 
-Every key of the rig `calib_param.yml`. Set a key in the file or override it for one run with
-`--set key=value` (repeatable; only `camera_models` takes a comma-separated list:
-`--set camera_models=ds,ds,kb`). A key that is absent takes the default shown.
+Every key of the rig `calib_param.yml`. Set a key in the file, or override it for one run with `--set key=value`. A key that is absent takes the default shown.
+
+Two notes on `--set`:
+
+- It is repeatable.
+- Only `camera_models` takes a comma-separated list: `--set camera_models=ds,ds,kb`.
 
 *Level* is the section of the Studio form that shows the key: `basic` is on the first screen,
 `expert` is behind "more options". It does not change behaviour.
@@ -142,23 +145,26 @@ Detection is the slow step. Any run with a `save_path` writes `detected_keypoint
 | Keep the target identical (multi-board) | also `object_path` = the saved `calibrated_objects_data.yml`. |
 | Both unset | The run stops with `config has neither keypoints_path nor root_path`. |
 
-A `calibrated_objects_data.yml` in the same folder as `keypoints_path` is loaded even without
-`object_path`; the run then prints a warning and does not rebuild the target
-(`calib_param._try_load_object`). To compare settings that change the target, copy the keypoints
-file to an empty folder first. The file schema is MC-Calib's, so files from either tool are read
-by the other. `ds_msp/rig/configs/calib_param.keypoints.template.yml` is a ready config.
+A `calibrated_objects_data.yml` in the same folder as `keypoints_path` is loaded even without `object_path`. The run then prints a warning and does not rebuild the target (`calib_param._try_load_object`).
 
-Pixel convention. Corners are stored with integer coordinates at pixel centres
-(`pixel_center`). OpenCV 4.x ChArUco corners come out 0.5 px high, so DS-MSP shifts them by
--0.5 px. A keypoints file without a `pixel_convention` label is read unchanged with a warning; if
-it was written by an earlier release from OpenCV 4.x, set
-`keypoints_pixel_convention: "opencv4_charuco"` or re-detect (`io.mccalib.keypoint_pixel_shift`).
+Three practical points:
+
+- To compare settings that change the target, copy the keypoints file to an empty folder first.
+- The file schema is MC-Calib's, so files from either tool are read by the other.
+- `ds_msp/rig/configs/calib_param.keypoints.template.yml` is a ready config.
+
+**Pixel convention.** Corners are stored with integer coordinates at pixel centres (`pixel_center`). OpenCV 4.x ChArUco corners come out 0.5 px high, so DS-MSP shifts them by -0.5 px.
+
+A keypoints file without a `pixel_convention` label is read unchanged, with a warning. If it was written by an earlier release from OpenCV 4.x, do one of these (`io.mccalib.keypoint_pixel_shift`):
+
+- Set `keypoints_pixel_convention: "opencv4_charuco"`.
+- Re-detect the corners.
 
 ## Initial intrinsics
 
-`cam_params_path` names a file in the schema of `calibrated_cameras_data.yml`, with a
-`camera_model` per camera (`--init-intrinsics` writes a template). What happens per camera
-(`calib_param._resolve_init_intrinsics`):
+`cam_params_path` names a file in the schema of `calibrated_cameras_data.yml`, with a `camera_model` per camera. `--init-intrinsics` writes a template.
+
+What happens per camera (`calib_param._resolve_init_intrinsics`):
 
 | `cam_params_path` | `fix_intrinsic` | Result |
 |---|---|---|
@@ -212,12 +218,18 @@ already be good. See [lens information and frame-pose recovery](../../learn/rig_
 | `boards_index` length differs from `number_board` | `boards_index has N entries but number_board is M` |
 | unknown key with `profile: production` | `unknown config key ... (profile: production refuses unknown keys)` |
 
-Unknown keys under `profile: default`, and these MC-Calib keys under either profile, only
-produce a warning (and a `config_warning` reason in the [decision](decision.md)):
-`refine_corner`, `min_perc_pts`, `quaternion_averaging`, `camera_board_poses_index`,
-`board_poses_file_name`, `enable_rigidity_check`, `rigidity_threshold`,
-`fix_intrinsic_per_camera`, `resolution_x`, `resolution_y`, `resolution_x_per_board`,
-`resolution_y_per_board` (`calib_param._IGNORED_MCCALIB_KEYS`).
+Unknown keys under `profile: default` only produce a warning, and a `config_warning` reason in the [decision](decision.md). So do these MC-Calib keys under either profile (`calib_param._IGNORED_MCCALIB_KEYS`):
+
+- `refine_corner`
+- `min_perc_pts`
+- `quaternion_averaging`
+- `camera_board_poses_index`
+- `board_poses_file_name`
+- `enable_rigidity_check`
+- `rigidity_threshold`
+- `fix_intrinsic_per_camera`
+- `resolution_x`, `resolution_y`
+- `resolution_x_per_board`, `resolution_y_per_board`
 
 ## `validate_config`
 

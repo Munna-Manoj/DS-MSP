@@ -52,7 +52,13 @@ Check that Studio says **Measured 2 of 2 lenses** and **They see between 58° an
 
 ![Measured 2 of 2 lenses, they see between 58 and 60 degrees across](../assets/studio/guide/stereo/08-lenses-measured.webp){ .shot }
 
-Click **Next: Doubtful results**, **Next: More settings** and **Next: Name and start**. The defaults of those steps suit a first calibration.
+Click through these three steps:
+
+- **Next: Doubtful results**
+- **Next: More settings**
+- **Next: Name and start**
+
+The defaults of those steps suit a first calibration.
 
 ## Step 6: Name it and start
 
@@ -74,7 +80,9 @@ Check that Studio says **Your stereo pair is calibrated**: 2 of 2 cameras ready,
 
 ## Step 9: Look at the pair in 3D
 
-Open the tab **The rig in 3D**. The sentence at <span class="mk">2</span> gives the distance and turn between the cameras: **cam01 is 700 mm from cam00, turned 0.01°**. The 3D view <span class="mk">1</span> shows both cameras and the board.
+Open the tab **The rig in 3D**. The sentence at <span class="mk">2</span> gives the distance and turn between the cameras: **cam01 is 700 mm from cam00, turned 0.01°**.
+
+The 3D view <span class="mk">1</span> shows both cameras and the board.
 
 ![The rig in 3D tab with the 3D view and the distance sentence marked](../assets/studio/guide/stereo/12-rig-3d.webp){ .shot }
 

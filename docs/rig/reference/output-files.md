@@ -1,8 +1,11 @@
 # Output files
 
-Everything a run writes into its results folder: `save_path` in a config run, `--save-dir`
-(default `<scenario>/Results_dsmsp`) in a scenario run. `<prefix>` is `cam_prefix`
-(default `Cam_`).
+Everything a run writes into its results folder:
+
+- `save_path` in a config run.
+- `--save-dir` (default `<scenario>/Results_dsmsp`) in a scenario run.
+
+`<prefix>` in a file name is `cam_prefix` (default `Cam_`).
 
 This is the folder after the 5-camera run of the [tutorial](../tutorial/04-full-rig.md):
 
@@ -75,33 +78,67 @@ A gate set to `refuse` that fires (see [Gates and profiles](gates-profiles.md)) 
 | `calibration_refused_report.txt`, `calibration_refused_report.json` | The report, under a different name. |
 | `calibration_refused_manifest.json` | The manifest of the refused run. |
 
-Nothing else is created or modified: a previously accepted result in the same folder keeps its
-`calibrated_*.yml`, `calibration_acceptance.json`, `calibration_report.*`,
-`calibration_manifest.json`, `report.html`, `lensinfo/`, `diagnostics/` and `intrinsics/`.
-Measured (4-camera synthetic rig): after an accepted run, a second run refused by
-`uncertainty_gate: refuse` added exactly the four `calibration_refused*` files above and
-changed nothing else; the exit code was 3.
+Nothing else is created or modified. A previously accepted result in the same folder keeps:
 
-Two failures stop earlier, write nothing, and exit 1 with an error: a non-finite cost in the
-solve (`pipeline._gate_solver`), and the refusals of `--bridge-graph strict`
-(`pipeline.calibrate_scenario`).
+- `calibrated_*.yml`
+- `calibration_acceptance.json`
+- `calibration_report.*`
+- `calibration_manifest.json`
+- `report.html`
+- `lensinfo/`, `diagnostics/` and `intrinsics/`
+
+Measured (4-camera synthetic rig): after an accepted run, a second run refused by `uncertainty_gate: refuse` added exactly the four `calibration_refused*` files above and changed nothing else. The exit code was 3.
+
+Two failures stop earlier, write nothing, and exit 1 with an error:
+
+- A non-finite cost in the solve (`pipeline._gate_solver`).
+- The refusals of `--bridge-graph strict` (`pipeline.calibrate_scenario`).
 
 ## The one-page evaluation
 
-At the end of a run the terminal shows `evaluation.txt`, not the long report. It has a RESULT line, a table with one row per camera (status `ok`, `check` or `FIX`; position and turn relative to the reference camera; 1-sigma precision; repeatability against the second capture when `validate_config` is set; fit median in px), an Accuracy block and a "What to do" list.
+At the end of a run the terminal shows `evaluation.txt`, not the long report. It has:
+
+- A RESULT line.
+- A table with one row per camera: status (`ok`, `check` or `FIX`), position and turn relative to the reference camera, 1-sigma precision, repeatability against the second capture when `validate_config` is set, and fit median in px.
+- An Accuracy block.
+- A "What to do" list.
 
 To print it again for a saved folder, without running anything:
 
-```bash
-ds-msp-calibrate-rig --evaluate out
+<div class="termy">
+
+```console
+$ ds-msp-calibrate-rig --evaluate out
+DS-MSP rig evaluation  --  rig
+
+RESULT: PROCEED   (4 cameras besides the reference: 4 ok, 0 to check, 0 to fix)
+...
+What to do
+  nothing: the calibration can be used as it is
+
+Full details: calibration_report.txt
 ```
 
-The exit code is the result's [decision](decision.md). Set [`length_unit`](config-keys.md#boards) (or pass `--length-unit`) so lengths show in millimetres. A refused run does not get an `evaluation.txt`.
+</div>
+
+Three things to know:
+
+- The exit code is the result's [decision](decision.md).
+- Set [`length_unit`](config-keys.md#boards) (or pass `--length-unit`) so lengths show in millimetres.
+- A refused run does not get an `evaluation.txt`.
 
 ## Reading the per-corner table
 
-`diagnostics/residuals.npz` has one row per observed corner, columns `cam`, `frame`, `object`,
-`row`, `board`, `corner`, `u`, `v`, `dx`, `dy`, `valid`, `within_band` (`diagnostics.RESIDUAL_COLUMNS`):
+`diagnostics/residuals.npz` has one row per observed corner (`diagnostics.RESIDUAL_COLUMNS`). The columns are:
+
+| Columns | Meaning |
+|---|---|
+| `cam`, `frame`, `object`, `row`, `board`, `corner` | Which corner it is. |
+| `u`, `v` | Where it was seen. |
+| `dx`, `dy` | The residual. |
+| `valid`, `within_band` | Flags. |
+
+This computes the RMS residual of camera 0, on the tutorial run:
 
 ```python
 import numpy as np
@@ -109,28 +146,37 @@ import numpy as np
 r = np.load("out/diagnostics/residuals.npz")
 cam0 = (r["cam"] == 0) & r["valid"]
 print(np.sqrt(np.mean(r["dx"][cam0] ** 2 + r["dy"][cam0] ** 2)))   # camera 0 RMS, px
+# -> 0.0630476201477522
 ```
 
 ## Run manifest and replay
 
-`calibration_manifest.json` is written by every run; no flag is needed. It holds the
-configuration and its SHA-256, the CLI overrides, the replay command, the Git commit and tracked
-dirty state, Python and package versions, thread settings, size and SHA-256 of every source file,
-the count and digest of the decoded observations and of the target geometry, and size and
-SHA-256 of each output (`provenance.write_manifest`). It records absolute paths and the working
-directory; review it before sharing.
+`calibration_manifest.json` is written by every run; no flag is needed (`provenance.write_manifest`). It holds:
 
-`tools/replay_rig_manifest.py` (in a source checkout) checks it:
+- The configuration and its SHA-256, the CLI overrides and the replay command.
+- The Git commit and tracked dirty state.
+- Python and package versions, and thread settings.
+- Size and SHA-256 of every source file.
+- The count and digest of the decoded observations and of the target geometry.
+- Size and SHA-256 of each output.
 
-```bash
-python tools/replay_rig_manifest.py out/calibration_manifest.json --verify-only
-python tools/replay_rig_manifest.py out/calibration_manifest.json --output replay_01
+It records absolute paths and the working directory; review it before sharing.
+
+`tools/replay_rig_manifest.py` (in a source checkout) checks it. This verifies the inputs:
+
+<div class="termy">
+
+```console
+$ python tools/replay_rig_manifest.py out/calibration_manifest.json --verify-only
+inputs verified: 496 files
 ```
 
-`--verify-only` re-hashes the recorded source files. `--output` (a new, empty folder) also reruns
-the calibration with the recorded arguments and compares the effective-input digests and the
-hashes of the deterministic MC-Calib files. Reports and HTML are not compared, because they
-contain run-specific paths.
+</div>
+
+The two modes:
+
+- `--verify-only` re-hashes the recorded source files.
+- `--output replay_01` (a new, empty folder) also reruns the calibration with the recorded arguments. It compares the effective-input digests and the hashes of the deterministic MC-Calib files. Reports and HTML are not compared, because they contain run-specific paths.
 
 | Exit | Message | Meaning |
 |---|---|---|
@@ -139,8 +185,10 @@ contain run-specific paths.
 | 2 | `REPLAY REFUSED`, `REPLAY INPUT ERROR`, `REPLAY ERROR` | A precondition failed: manifest missing or unreadable, a recorded input missing or changed (paths are not remapped), the output folder not empty, no replay command recorded. |
 | other | child exit code | The calibration itself failed. |
 
-Identical hashes prove the same code, data and environment gave the same files. They do not
-prove the calibration is physically accurate. Byte-identical output across machines needs the
-same Python, NumPy, SciPy, OpenCV and BLAS; `requirements-production.txt` pins the reference
-environment, and the manifest reports `environment.reference.matches`. Do not install
-`opencv-python-headless` next to `opencv-python`; the manifest records that conflict.
+Identical hashes prove the same code, data and environment gave the same files. They do not prove the calibration is physically accurate.
+
+Byte-identical output across machines needs the same Python, NumPy, SciPy, OpenCV and BLAS:
+
+- `requirements-production.txt` pins the reference environment.
+- The manifest reports `environment.reference.matches`.
+- Do not install `opencv-python-headless` next to `opencv-python`; the manifest records that conflict.

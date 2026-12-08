@@ -55,7 +55,7 @@ ground truth, so the "right answer" is known exactly):
 
 | lens | what it is | the catch |
 |---|---|---|
-| **BENIGN** | mild ~170° lens, smooth radial profile | 2 shape <abbr title="Degrees Of Freedom — independent numbers that can vary to reshape the fit; more DOF means more ways the curve family can bend.">DOF</abbr> are plenty |
+| **BENIGN** | mild ~170° lens, smooth radial profile | 2 shape DOF are plenty |
 | **DEMANDING** | ~158° industrial lens, strong θ⁵ bend | needs ≥3 radial DOF |
 
 and score two candidates against each — **EUCM** and **Double Sphere** (6 params each) — with
@@ -93,7 +93,7 @@ reached the lens; whether the family could get closer from another start is a se
 (diagnostic D shows why it matters).
 
 **How.** Fit the candidate to a known-good reference of the same lens over your
-<abbr title="Field Of View — the angular extent of the scene a lens captures.">FOV</abbr> and
+FOV and
 read the residual. In the library this is exactly what `adapt.convert` does (reference model →
 candidate, least squares on a pixel grid). The example converts the KB ground truth into each
 candidate, bounded to the lens FOV, and prints in-FOV
@@ -114,7 +114,9 @@ A. CAPACITY  — convert KB ground truth -> model, in-FOV reprojection RMS (px)
 
 </div>
 
-**Read it.** The first pair is the benign lens, the second the demanding one. On the benign lens
+**Read it.** The first pair is the benign lens, the second the demanding one.
+
+On the benign lens
 both sphere models stay within 0.1 px of KB. On the demanding lens the fits end at 5.8 and 11.9 px.
 These are the errors of the best fits this run found, not a limit of either model.
 
@@ -158,8 +160,9 @@ $ python examples/10_evaluating_camera_models.py | grep "cond ="
   unidentifiable.
 - **cond ~10¹⁵⁺ = numerically rank-deficient** — a true redundancy.
 
-The first two lines are the benign lens, the last two the demanding one. All four are in the
-healthy band. Double Sphere's two shape parameters are close to independent (cond 61 and 22);
+The first two lines are the benign lens, the last two the demanding one. All four are in the healthy band.
+
+Double Sphere's two shape parameters are close to independent (cond 61 and 22);
 EUCM's are well pinned too (cond 920 and 781), but its β moves the curve much like α does
 (diagnostic C).
 
@@ -214,6 +217,7 @@ data.**
 fit?
 
 **How.** Relax the bound and refit. If the residual drops, the bound was part of the problem.
+
 A family with a larger bound contains the smaller one, so the error can only go down as the bound
 grows, if the fit finds the best curve. The example raises EUCM's α ceiling:
 
@@ -231,10 +235,12 @@ $ python examples/10_evaluating_camera_models.py | grep "EUCM alpha<="
 
 </div>
 
-**Read it.** The first three lines are the benign lens: the bound does not matter, the fit sits
-at α = 0.601. The last three are the demanding lens. Raising the ceiling from 1 to 3 cuts the
-error from 5.83 to 2.18 px, so the α ≤ 1 clip was part of the problem. Raising it to 8 gives
-**2.61 px, worse than at 3**, although the α ≤ 8 family contains the α ≤ 3 one. So the α ≤ 8 fit
+**Read it.** The first three lines are the benign lens: the bound does not matter, the fit sits at α = 0.601. The last three are the demanding lens:
+
+- Raising the ceiling from 1 to 3 cuts the error from 5.83 to 2.18 px, so the α ≤ 1 clip was part of the problem.
+- Raising it to 8 gives **2.61 px, worse than at 3**, although the α ≤ 8 family contains the α ≤ 3 one.
+
+So the α ≤ 8 fit
 did not reach the best curve of its family: the numbers here are upper bounds on what EUCM can
 reach, set by the start and the optimizer, and they do not measure the model's limit.
 
@@ -285,6 +291,7 @@ graph, not accuracy.
 ## F. TASK WEIGHT — where does my sampling put the error?
 
 **Question.** A least-squares fit minimizes *average* error under whatever sampling you chose.
+
 Uniform pixels? Uniform angles? They are **not** the same, and the difference decides which
 part of the lens your model gets right.
 
@@ -303,7 +310,7 @@ $ python examples/10_evaluating_camera_models.py | grep "inner half-FOV"
 </div>
 
 **Read it.** Sample where your *task* lives. Calibrating for
-<abbr title="Simultaneous Localization And Mapping — real-time pose and map estimation from a camera feed.">SLAM</abbr>
+SLAM
 that tracks features near the center? An unweighted full-image fit will sacrifice the center
 to chase the rim.
 
@@ -351,7 +358,7 @@ That sentence is a *measurement*, and it's the whole point of this curriculum.
 
 **See it applied, with an honest good-and-bad verdict:**
 [A fair fight — EUCM⁺ vs DS⁺ vs Kannala-Brandt](case_study_eucmplus_dsplus_kb.md) (historical —
-the measured finding that got EUCM⁺ removed; DS⁺ was later removed for a rig reason,
-[ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
+the measured finding that got EUCM⁺ removed; DS⁺ was later removed for a rig reason, [ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
+
 **Related:** [Are two models the same camera?](are_two_models_the_same_camera.md) ·
 [Robust losses & honest evaluation](../learn/robust_losses_and_evaluation.md).

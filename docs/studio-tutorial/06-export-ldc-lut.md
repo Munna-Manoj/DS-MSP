@@ -32,7 +32,9 @@ Leave **camera_0** ticked <span class="mk">1</span> (**Fisheye · 2592 × 1800 p
 
 ## Step 5: Turn on both files
 
-Turn on **TI LDC mesh** <span class="mk">1</span> and **Isaac Sim lens LUT** <span class="mk">2</span>. Studio measures the mesh with the default settings: **0.048 / 0.13** px, **Usable**. Click **Next: Name and start**.
+Turn on **TI LDC mesh** <span class="mk">1</span> and **Isaac Sim lens LUT** <span class="mk">2</span>. Studio measures the mesh with the default settings: **0.048 / 0.13** px, **Usable**.
+
+Click **Next: Name and start**.
 
 ![Both switches on, the mesh measured Usable at 0.048 / 0.13 px](../assets/studio/guide/export/05-what-to-write.webp){ .shot }
 

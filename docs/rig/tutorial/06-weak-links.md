@@ -30,7 +30,16 @@ Every link has 14 or 15 shared frames, and every uncertainty is below 0.04 degre
 
 ## Step 2: a thin link gives CAUTION
 
-Copy `rig_data/` to `rig_thin/` and delete 12 of the 15 images that camera 4 shares with camera 3: `00026`, `00032`, `00034`, `00046`, `00048`, `00049`, `00052`, `00054`, `00060`, `00068`, `00080` and `00099` (`.png`) in `rig_thin/Cam_005`. Then set a limit of 0.05 degrees on the pose uncertainty.
+Make a thin capture, then set a limit of 0.05 degrees on the pose uncertainty:
+
+1. Copy `rig_data/` to `rig_thin/`.
+2. Delete 12 of the 15 images that camera 4 shares with camera 3 from `rig_thin/Cam_005` (the file names are in the block below).
+3. Run the command below, which sets `max_rotation_sigma_deg=0.05`.
+
+```text
+00026.png  00032.png  00034.png  00046.png  00048.png  00049.png
+00052.png  00054.png  00060.png  00068.png  00080.png  00099.png
+```
 
 <div class="termy">
 
@@ -49,7 +58,17 @@ DECISION: PROCEED WITH CAUTION   (exit code 2)
 
 </div>
 
-The fix names the partner cameras (3 or 0), the number of frames (about 1) and how to move the board: near and far, tilted 20-40 degrees about both axes. `python list_links.py out_thin` shows the thin link as `pair 3-4:  3 shared frames, rotation 1-sigma 0.0424 deg`.
+The fix names three things:
+
+- The partner cameras (3 or 0).
+- The number of frames (about 1).
+- How to move the board: near and far, tilted 20-40 degrees about both axes.
+
+`python list_links.py out_thin` shows the thin link:
+
+```text
+pair 3-4:  3 shared frames, rotation 1-sigma 0.0424 deg
+```
 
 ## Step 3: add a frame, get PROCEED
 
@@ -72,7 +91,12 @@ The uncertainty fell from 0.0424 to 0.0336 degrees, and the decision is `PROCEED
 
 ## Step 4: a camera cut off gives DO NOT USE
 
-Copy `rig_data/` again to `rig_cut/` and delete 15 images of `rig_cut/Cam_005`: the 12 above plus `00001`, `00002` and `00008`. Camera 4 now sees the board only in frames where no other camera does.
+Cut camera 4 off from the rest of the rig:
+
+1. Copy `rig_data/` again to `rig_cut/`.
+2. Delete 15 images of `rig_cut/Cam_005`: the 12 above plus `00001.png`, `00002.png` and `00008.png`.
+
+Camera 4 now sees the board only in frames where no other camera does.
 
 <div class="termy">
 

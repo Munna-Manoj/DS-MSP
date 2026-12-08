@@ -28,7 +28,9 @@ wrote radtan.json
 
 </div>
 
-The report always states the error and the field of view the fit covers, so a lossy conversion is visible and never silent. Other targets: `ds`, `eucm`, `ucm`, `kb`. See [Convert from a calibration lensinfo](how-to/convert_with_lensinfo.md) for the options.
+The report always states the error and the field of view the fit covers, so a lossy conversion is visible and never silent.
+
+Other targets: `ds`, `eucm`, `ucm`, `kb`. See [Convert from a calibration lensinfo](how-to/convert_with_lensinfo.md) for the options.
 
 ## Step 2: Convert in Python
 
@@ -110,7 +112,7 @@ round-trip max error: 2.89e-10 px
 
 Use `undistort_points` to move detections into a pinhole frame for classic algorithms. Use `distort_points` to draw pinhole-space results back onto the fisheye image. Both round-trip to **2.89e-10 px** here.
 
-### Pose estimation (<abbr title="Perspective-n-Point: solving for camera pose from n known 3D points and their 2D projections.">PnP</abbr>)
+### Pose estimation (PnP)
 
 {* docs_src/guides/multi_model/solve_pnp_cookbook.py hl[20] *}
 
@@ -125,12 +127,21 @@ tvec=[-0.2892, -0.0329, 0.4515]
 
 </div>
 
-`solve_pnp` works for any fisheye or omni model: it unprojects to bearing rays and solves PnP on the normalized plane when every ray is forward, or directly on the full sphere when peripheral rays are present. The full-sphere path handles non-coplanar targets (bearing DLT, ADR-0018) and coplanar boards (bearing homography, ADR-0019). See [Solve PnP on a fisheye](how-to/solve_pnp_on_fisheye.md) for why a plain `cv2.solvePnP` gets this wrong on raw fisheye pixels.
+`solve_pnp` works for any fisheye or omni model: it unprojects to bearing rays and solves PnP on the normalized plane when every ray is forward, or directly on the full sphere when peripheral rays are present.
+
+The full-sphere path handles two target types:
+
+- Non-coplanar targets: bearing DLT (ADR-0018).
+- Coplanar boards: bearing homography (ADR-0019).
+
+See [Solve PnP on a fisheye](how-to/solve_pnp_on_fisheye.md) for why a plain `cv2.solvePnP` gets this wrong on raw fisheye pixels.
 
 <details>
 <summary>Noisy or mismatched data: robust PnP</summary>
 
-Use `solve_pnp_robust`: it applies deterministic GNC-TLS to the same unit bearings, with a fixed per-ray metric from each model's analytic projection Jacobian so the explicit noise bound stays locally calibrated in pixels. `solve_pnp_ransac` remains the compatibility path for classic random minimal-set consensus; its optional final polish on bearing-capable inputs is guarded against losing support or worsening the full-data truncated local-pixel score. Its legacy undersized fallback remains forward-only and normalized-plane.
+Use `solve_pnp_robust`: it applies deterministic GNC-TLS to the same unit bearings, with a fixed per-ray metric from each model's analytic projection Jacobian so the explicit noise bound stays locally calibrated in pixels.
+
+`solve_pnp_ransac` remains the compatibility path for classic random minimal-set consensus; its optional final polish on bearing-capable inputs is guarded against losing support or worsening the full-data truncated local-pixel score. Its legacy undersized fallback remains forward-only and normalized-plane.
 
 </details>
 
@@ -150,7 +161,12 @@ $ python -m docs_src.guides.multi_model.opencv_interop
 
 </div>
 
-The projected points land within a couple of pixels of the original detections (`[610, 480]`, `[720, 470]`, `[600, 590]`, `[715, 580]`), so the round trip through `convert`, `solve_pnp` and `cv2.projectPoints` is self-consistent.
+The projected points land within a couple of pixels of the original detections, so the round trip through `convert`, `solve_pnp` and `cv2.projectPoints` is self-consistent. The original detections were:
+
+- `[610, 480]`
+- `[720, 470]`
+- `[600, 590]`
+- `[715, 580]`
 
 ### Save to Kalibr YAML
 
@@ -166,11 +182,18 @@ Follow [Calibrate a single camera](CALIBRATE_GUIDE.md) for the command. To call 
 
 ### Supported models
 
-All models implement the same `CameraModel` contract (`project`, `unproject`, `project_jacobian`, serialization). Each ships pure math (`*_math.py`) plus a thin value-object class.
+All models implement the same `CameraModel` contract. Each ships pure math (`*_math.py`) plus a thin value-object class.
+
+The contract covers:
+
+- `project`
+- `unproject`
+- `project_jacobian`
+- serialization
 
 | Model | Class | Params | Notes |
 | :--- | :--- | :--- | :--- |
-| Double Sphere | `DoubleSphereModel` | `fx, fy, cx, cy, xi, alpha` | wide <abbr title="Field Of View, the angular extent of the scene a lens captures.">FOV</abbr>, closed-form unprojection |
+| Double Sphere | `DoubleSphereModel` | `fx, fy, cx, cy, xi, alpha` | wide FOV, closed-form unprojection |
 | UCM | `UCMModel` | `fx, fy, cx, cy, alpha` | unified (single sphere) = DS with xi = 0 |
 | EUCM | `EUCMModel` | `fx, fy, cx, cy, alpha, beta` | enhanced UCM |
 | Kannala-Brandt | `KannalaBrandtModel` | `fx, fy, cx, cy, k1..k4` | **= OpenCV `cv2.fisheye`** |
@@ -245,9 +268,9 @@ Enforced by CI (pure-pytest gates):
 
 The model-conversion capability is inspired by, and modeled on, prior open-source work. Full attributions are in the main `README.md` "Credits" section; the most direct sources:
 
-- **Fisheye-Calib-Adapter**: Sangjun Lee, *"Fisheye-Calib-Adapter: An Easy Tool for Fisheye Camera Model Conversion"*, arXiv:2407.12405 (2024), [github.com/eowjd0512/fisheye-calib-adapter](https://github.com/eowjd0512/fisheye-calib-adapter). The sample, unproject, linear-seed, refine pipeline and the set of supported models follow this work (re-implemented in Python with analytic Jacobians).
-- **The Double Sphere Camera Model**: V. Usenko, N. Demmel, D. Cremers, 3DV 2018, arXiv:1807.08957; reference implementation [basalt-headers](https://gitlab.com/VladyslavUsenko/basalt-headers).
-- **Kalibr**: Furgale et al., [github.com/ethz-asl/kalibr](https://github.com/ethz-asl/kalibr) (DS and EUCM models contributed by V. Usenko); YAML camchain format.
+- **Fisheye-Calib-Adapter** — Sangjun Lee, *"Fisheye-Calib-Adapter: An Easy Tool for Fisheye Camera Model Conversion"*, arXiv:2407.12405 (2024), [github.com/eowjd0512/fisheye-calib-adapter](https://github.com/eowjd0512/fisheye-calib-adapter). The sample, unproject, linear-seed, refine pipeline and the set of supported models follow this work (re-implemented in Python with analytic Jacobians).
+- **The Double Sphere Camera Model** — Usenko, V., Demmel, N., Cremers, D., 3DV 2018, arXiv:1807.08957; reference implementation [basalt-headers](https://gitlab.com/VladyslavUsenko/basalt-headers).
+- **Kalibr** — Furgale et al., [github.com/ethz-asl/kalibr](https://github.com/ethz-asl/kalibr) (DS and EUCM models contributed by Usenko, V.); YAML camchain format.
 - **OpenCV** `fisheye` (Kannala-Brandt) and `calib3d` (radial-tangential) models.
-- **EUCM**: B. Khomutenko, G. Garcia, P. Martinet (2016).
-- **Kannala-Brandt**: J. Kannala, S. Brandt (2006).
+- **EUCM** — Khomutenko, B., Garcia, G., Martinet, P. (2016).
+- **Kannala-Brandt** — Kannala, J., Brandt, S. (2006).

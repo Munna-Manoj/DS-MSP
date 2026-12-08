@@ -49,7 +49,7 @@ flowchart LR
 - **Held-out triangulation.** Every board corner seen by two or more cameras is triangulated with the calibrated rig and compared with the printed board. This check uses no output of either tool, so it is the closest thing to ground truth these sequences offer.
 - **Extrinsics vs MC-Calib.** This is the rotation and camera-centre difference for every camera pair. MC-Calib is a reference, not ground truth.
 
-MC-Calib ran with `refine_corner: 0`, because `refine_corner: 1` crashed intermittently in our build of v1.5.0 (OpenCV 5.0, Ceres 2.2). DS-MSP has no corresponding corner-refinement step.
+MC-Calib ran with `refine_corner` set to 0, because setting it to 1 crashed intermittently in our build of v1.5.0 (OpenCV 5.0, Ceres 2.2). DS-MSP has no corresponding corner-refinement step.
 
 Results 1 and 2 run the full CLI on the training images: detection, calibration, then the held-out checks. Results 3 and 4 reuse cached detections and estimate the intrinsics. Result 4 also varies the camera model.
 
@@ -73,7 +73,9 @@ On all seven rigs, DS-MSP's extrinsics agree with MC-Calib's to within 0.15° an
 
 Three end-to-end runs per sequence on a pre-release build gave the same extrinsics to within 2×10⁻¹⁰° and 2×10⁻⁹ mm, and four of the seven sequences were bit-identical. 0.19.0 matches that build to within 10⁻⁴°.
 
-These repeatability figures use the chordal rotation distance, 2·asin(‖R₁ − R₂‖_F / 2√2). The usual arccos((trace(R₁ᵀR₂) − 1) / 2) loses precision near zero. In double precision it reports 2–5×10⁻⁶° even for bit-identical rotations. An earlier version of this page quoted that floor (5×10⁻⁶°) as the repeatability.
+These repeatability figures use the chordal rotation distance, 2·asin(‖R₁ − R₂‖_F / 2√2).
+
+The usual arccos((trace(R₁ᵀR₂) − 1) / 2) loses precision near zero. In double precision it reports 2–5×10⁻⁶° even for bit-identical rotations. An earlier version of this page quoted that floor (5×10⁻⁶°) as the repeatability.
 
 ## Result 2: a private two-camera rig
 
@@ -135,7 +137,11 @@ Three results stand out:
 
 1. **Plain models agree.** Pick any of radtan, kb, ucm, eucm or ds for a lens it can represent, and the extrinsics come out within a few tenths of a degree. On the fisheye rig they agree to 0.01°.
 2. **UCM is the exception on narrow pinhole lenses.** It cannot represent their distortion, and the extrinsics absorb the misfit: 1.42° on Seq03 and 0.96° on Seq04. DS-MSP does **not** warn about this yet.
-3. **dsplus and ocam do not define a camera orientation.** Their extra intrinsic terms (sensor tilt for dsplus, the affine stretch for ocam) can trade off against camera rotation: tilt against rotation about x and y ([ADR-0027](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0027-dsplus-experimental.md)), the affine against roll ([ADR-0028](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0028-ocam-rig-roll.md)). The rays stay correct: held-out reprojection and triangulation match MC-Calib in these runs. This result is why both models were later removed ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
+3. **dsplus and ocam do not define a camera orientation.** Their extra intrinsic terms can trade off against camera rotation:
+   - dsplus: the sensor tilt against rotation about x and y ([ADR-0027](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0027-dsplus-experimental.md)).
+   - ocam: the affine stretch against roll ([ADR-0028](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0028-ocam-rig-roll.md)).
+
+   The rays stay correct: held-out reprojection and triangulation match MC-Calib in these runs. This result is why both models were later removed ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
 
 A low reprojection error does not show that a model determines the rig. For a rig, use the simplest model that represents the lens (kb for fisheye, radtan for pinhole).
 
@@ -169,6 +175,11 @@ $ python scripts/evaluate_rig_model_montecarlo.py ref    work Seq03_hybrid <mc-c
 $ python scripts/evaluate_rig_model_montecarlo.py report work
 ```
 
-Run MC-Calib itself on `work/<sequence>/train` for the reference. MC-Calib ships no config for the
-stereo fisheye sequence; use `number_board: 1`, `boards_index: [13]`, 5×5 squares, and
-`distortion_model: 1`.
+Run MC-Calib itself on `work/<sequence>/train` for the reference.
+
+MC-Calib ships no config for the stereo fisheye sequence. Use:
+
+- `number_board: 1`
+- `boards_index: [13]`
+- 5×5 squares
+- `distortion_model: 1`

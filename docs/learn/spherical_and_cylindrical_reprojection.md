@@ -178,10 +178,10 @@ sphere -> pinhole  -> sphere: max residual = 1.61e-13 px   (front hemisphere onl
 </div>
 
 Both residuals sit at **float64 round-off** (~1e-13 px) — the maps are exact, not
-approximate. This is the same discipline as the rest of the track: you don't *hope* the
-geometry is right, you *measure* that it is. The exact digits will vary slightly with grid
-size or the pinhole focal chosen — that's round-off noise, not a real discrepancy. The
-conclusion, "exact to float64 precision," is what matters.
+approximate. You don't *hope* the geometry is right, you *measure* that it is.
+
+The exact digits vary slightly with grid size or the pinhole focal chosen. That is
+round-off noise, not a real discrepancy; the conclusion is "exact to float64 precision".
 
 ## 4. The same fisheye, stored three ways
 
@@ -294,10 +294,11 @@ camera carries a sphere inside it.
 caps — the elevation gap measured above (47.6° vs. 62.7°) means points near the poles
 aren't representable in that chart.
 
-**One trap worth repeating.** None of these charts *give* you intrinsics for free. The pretty equirectangular image is
-`fisheye pixel → DS-unproject → ray → sphere pixel` — the hard part (the genuine calibration
-that produced `ξ, α, f, c`) happens **upstream**, and the sphere just inherits it. A
-representation is only ever as correct as the calibration it was warped from.
+**One trap worth repeating.** None of these charts *give* you intrinsics for free.
+
+The equirectangular image is `fisheye pixel → DS-unproject → ray → sphere pixel`. The hard
+part, the calibration that produced `ξ, α, f, c`, happens **upstream**, and the sphere just
+inherits it. A representation is only as correct as the calibration it was warped from.
 
 ---
 

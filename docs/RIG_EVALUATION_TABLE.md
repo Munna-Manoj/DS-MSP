@@ -16,7 +16,7 @@ ways:
 - **`intrON`** — estimate intrinsics *and* extrinsics from scratch.
 - **`intrOFF`** — hold MC-Calib's own intrinsics fixed, solve extrinsics only.
 
-`f_eff` is the <abbr title="The model-independent focal: the slope dr/dθ at the optical axis, so different camera models stay comparable in the same column.">paraxial focal</abbr>. Three
+`f_eff` is the paraxial focal. Three
 error columns compare it — and the principal point — against two references:
 
 - **`foc%GT`**, **`base%GT`** — focal / inter-camera baseline error vs ground truth.
@@ -65,8 +65,10 @@ error columns compare it — and the principal point — against two references:
 | Scenario_5 | 2 | radtan | intrOFF | 1635 | 1635 | 1635 | 0.59 | 0.00 | 0.00 | 0.011 | 0.093 |
 | Scenario_5 | 3 | radtan | intrOFF | 1635 | 1635 | 1635 | 0.59 | 0.00 | 0.00 | 0.001 | 0.150 |
 
-**Worst baseline-length error vs GT: 0.152%** (legacy threshold <1%; not full-pose accuracy).
-**Worst intrinsic focal error vs MC-Calib, intrinsics-ON: 0.212%** (pass, threshold <1%).
+The worst cases across the table:
+
+- **Worst baseline-length error vs GT: 0.152%** (legacy threshold <1%; not full-pose accuracy).
+- **Worst intrinsic focal error vs MC-Calib, intrinsics-ON: 0.212%** (pass, threshold <1%).
 
 Cameras showing `foc%GT` ≈ 4% have a focal that is inherently unrecoverable from their views.
 

@@ -16,7 +16,13 @@ Click **Convert** in the top bar <span class="mk">1</span>.
 
 ## Step 2: Drop a lens file
 
-Studio says **Drop a lens here**. Drop a file on the circle, or click it and choose one. These work: `Cam_000.dsl`, `lens.png`, and a screenshot or resized copy of a picture written with `--qr`.
+Studio says **Drop a lens here**. Drop a file on the circle, or click it and choose one.
+
+These work:
+
+- `Cam_000.dsl`
+- `lens.png`
+- a screenshot or resized copy of a picture written with `--qr`
 
 ![The Drop a lens here circle](../assets/studio/guide/convert/02-drop-a-lens.webp){ .shot }
 

@@ -1,8 +1,8 @@
 # Export a TI Jacinto LDC displacement mesh
 
-Write a displacement mesh that the on-chip
-<abbr title="Lens Distortion Correction: hardware that undistorts a fisheye frame from a stored per-pixel displacement mesh, instead of a CPU or GPU remap.">LDC</abbr>
-engine of a TI Jacinto J7 / TDA4 <abbr title="System on Chip">SoC</abbr> reads, so the hardware undistorts each fisheye frame for you.
+Write a displacement mesh that the on-chip LDC engine of a TI Jacinto J7 / TDA4 reads, so the hardware undistorts each fisheye frame for you.
+
+LDC (Lens Distortion Correction) is hardware that undistorts a fisheye frame from a stored per-pixel displacement mesh, instead of a CPU or GPU remap.
 
 ![Left: how far the mesh moves each output pixel. Right: the angle off the optical axis each sensor pixel sees. Both from the sample calibration](../assets/guide/ldc-mesh-maps.webp){ .shot }
 
@@ -30,7 +30,7 @@ cam0_ldc_mesh.bin
 
 </div>
 
-Check the **worst mesh error**: 0.137 px. It is how far the stored mesh sends a corrected pixel from where the lens values say it belongs. [Step 3](#step-3-read-the-ldc-error) reads it.
+The **worst mesh error** is 0.137 px, how far a corrected pixel lands from where the lens values place it ([Step 3](#step-3-read-the-ldc-error)).
 
 For a rig, set the keys in `calib_param.yml`:
 
@@ -271,8 +271,7 @@ $ python3 -m docs_src.how_to.export_ldc_mesh.mesh_pipeline
 ### Read the Q3 fixed-point format
 
 Each mesh node holds two `int16` values — the horizontal and vertical displacement — in
-<abbr title="Q3 fixed point: a real value stored as an integer equal to the value times 2^3 (8), rounded; the hardware divides by 8 to recover it.">Q3</abbr>
-fixed point.
+Q3 fixed point: a real value stored as an integer equal to the value times 2^3 (8), rounded.
 
 The LDC hardware reads these integers and divides by `8` internally.
 
@@ -302,12 +301,14 @@ range (`-32768..32767`, i.e. about `±4096 px`). The generator clips such values
 letting them wrap, issues a warning, and sets `config["q3_overflow"] = True`. A clipped mesh
 is wrong at the periphery — raise `balance` to crop it before flashing.
 
-**Do not write `mesh_lut` to a file yourself.** The board reads a different layout from the array: `(v, h)` per node, each row padded to a
-multiple of 16 nodes. `ds_msp.ldc.write_ldc_mesh(res, folder, stem, input_size=(w, h))` writes
-that file. Its record lists every `tiovxldc` setting to load it with, including the table size
-(the output rounded up to whole cells) and the output block size that keeps the board's LDC
-within its memory. See
-[Step 4](#use-a-mesh-on-the-board).
+**Do not write `mesh_lut` to a file yourself.** The board reads a different layout from the array: `(v, h)` per node, each row padded to a multiple of 16 nodes.
+
+Use `ds_msp.ldc.write_ldc_mesh(res, folder, stem, input_size=(w, h))` to write that file. Its record lists every `tiovxldc` setting to load it with:
+
+- The table size, which is the output rounded up to whole cells.
+- The output block size that keeps the board's LDC within its memory.
+
+See [Step 4](#use-a-mesh-on-the-board).
 
 ### Trade mesh size against accuracy with `downsample_factor`
 
@@ -402,12 +403,12 @@ flags points that are not.
 
 ### The same recipe for any camera model
 
-Nothing above is specific to Double Sphere. `TI_LDC_MeshGenerator` calls only the
-`CameraModel` contract — `project()` for each node's distorted source location and `K` for
-the focal that seeds `K_new` — so a Kannala-Brandt fisheye, an EUCM camera, or a
-model added to DS-MSP next year all export through the same code path. `K_new` is the same
-matrix `Undistorter` builds for that model and `balance`, so the mesh and the software
-undistorter always share one rectified frame.
+Nothing above is specific to Double Sphere. `TI_LDC_MeshGenerator` calls only the `CameraModel` contract:
+
+- `project()` gives each node's distorted source location.
+- `K` gives the focal that seeds `K_new`.
+
+A Kannala-Brandt fisheye, an EUCM camera, or a model added to DS-MSP next year all export through the same code path. `K_new` is the matrix `Undistorter` builds for that model and `balance`, so the mesh and the software undistorter share one rectified frame.
 
 {* docs_src/how_to/export_ldc_mesh/any_model.py hl[18:20,29] *}
 
@@ -425,12 +426,14 @@ eucm (31, 41, 2) int16 True
 
 </div>
 
-`config["camera_model"]` records the model's name and parameters whatever the model is, so
-the flashed record stays self-describing. Two situations are reported rather than silently
-absorbed: a node whose pinhole ray the model cannot project (a very wide `K_new` for a
-narrow-FOV model) is marked `False` in `valid_mask`, holds zero displacement, and triggers a
-warning; a displacement beyond the `int16` Q3 range is clipped and flagged in
-`config["q3_overflow"]`. In both cases raise `balance`.
+`config["camera_model"]` records the model's name and parameters whatever the model is, so the flashed record stays self-describing.
+
+Two situations are reported rather than silently absorbed:
+
+- A node whose pinhole ray the model cannot project (a very wide `K_new` for a narrow-FOV model) is marked `False` in `valid_mask`, holds zero displacement, and triggers a warning.
+- A displacement beyond the `int16` Q3 range is clipped and flagged in `config["q3_overflow"]`.
+
+In both cases raise `balance`.
 
 ### Troubleshooting: a camera method raises about image dimensions
 
@@ -471,11 +474,7 @@ re-deriving the rectified frame your keypoint pipeline shares.
 - **Reproduce the same camera in Isaac Sim** —
   [Export an Isaac Sim camera LUT](export_isaac_sim_lut.md): the renderer-side counterpart,
   also generated from any `CameraModel`.
-- **The code used here** — source on GitHub:
-  [`ds_msp/ldc.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/ldc.py)
-  (`TI_LDC_MeshGenerator.generate_mesh_and_intrinsics`),
-  [`ds_msp/ops/undistort.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/ops/undistort.py)
-  (`Undistorter.undistort_points`, any model) and
-  [`ds_msp/model.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/model.py)
-  (`DoubleSphereCamera.undistort_points`, legacy class).
+- **Mesh generator:** [`ds_msp/ldc.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/ldc.py) (`TI_LDC_MeshGenerator.generate_mesh_and_intrinsics`).
+- **Keypoints, any model:** [`ds_msp/ops/undistort.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/ops/undistort.py) (`Undistorter.undistort_points`).
+- **Legacy class:** [`ds_msp/model.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/model.py) (`DoubleSphereCamera.undistort_points`).
 - **Other recipes** — back to the [How-to guides](README.md).
