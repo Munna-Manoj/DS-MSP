@@ -212,3 +212,108 @@ def test_a_first_visit_has_three_starts_and_waits_for_a_target():
     assert "convertModel(source, p, target, W, H)" in page
     words = (WEB / "src" / "convert" / "words.ts").read_text(encoding="utf-8") + page
     assert not re.search(r"can't|cannot fit|lacks", words)
+
+
+# ------------------------------------------------------------------ screenshots of a lens.png
+def _qr_imports():
+    conv = (WEB / "src" / "convert").as_uri()
+    return (f'import {{ readFileSync }} from "node:fs";\n'
+            f'import * as q from "{conv}/lensqr.ts";\n'
+            f'import * as li from "{conv}/lensinfo.ts";\n'
+            f'const rd = (p) => new Uint8Array(readFileSync(p));\n'
+            f'const px = (p, w, h) => async () => ({{ data: rd(p), width: w, height: h }});\n'
+            f'const same = (a, b) => JSON.stringify([a.model, a.params, a.width, a.height, a.poses, a.masks, a.weights]) ===\n'
+            f'  JSON.stringify([b.model, b.params, b.width, b.height, b.poses, b.masks, b.weights]);')
+
+
+def _rgba(img, path):
+    import cv2
+
+    cv2.cvtColor(img, cv2.COLOR_BGR2RGBA).tofile(path)
+    return str(path), img.shape[1], img.shape[0]
+
+
+def _read_lens(path, pixels):
+    """``readLens`` on the file at ``path``, its pixels given as an RGBA dump: how it was read,
+    and whether the lens equals the fisheye example's lensinfo.dsl."""
+    r = _node(["--input-type=module", "-e", _qr_imports() + f"""
+      const dsl = li.decode(rd({json.dumps(str(SAMPLES / "one_camera_kb.dsl"))}));
+      q.readLens(rd({json.dumps(str(path))}), px(...{json.dumps(pixels)}))
+        .then((r) => console.log(JSON.stringify({{ via: r.via, same: same(r.info, dsl) }})),
+              (e) => console.log(JSON.stringify({{ error: e.message }})));"""])
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+@pytest.mark.req("FR-UI-041")
+def test_a_screenshot_of_the_example_lens_png_opens_as_the_same_lens(tmp_path):
+    """The page read a lens.png only through its PNG chunk, so a screenshot of one (the case its
+    QR codes exist for) was refused. The fisheye example now comes as its shareable lens.png and
+    as a 70% screenshot of it with no chunk; the page reads the screenshot, and a JPEG of it,
+    through the QR codes, to the lens the .dsl holds."""
+    import cv2
+
+    from ds_msp.io.lens_png import CHUNK, _png_get_chunk, decode_png
+
+    shot_id = _ts("w.SAMPLES.find((s) => s.shot).shot", f'import * as w from "{_words()}";')
+    png, shot, dsl = SAMPLES / "one_camera_kb.png", SAMPLES / f"{shot_id}.png", SAMPLES / "one_camera_kb.dsl"
+    assert _png_get_chunk(shot.read_bytes(), CHUNK) is None            # the file data is gone
+    assert decode_png(shot.read_bytes()) == decode_png(png.read_bytes()) == dsl.read_bytes()
+
+    full, small = cv2.imread(str(png)), cv2.imread(str(shot))
+    assert small.shape[1] < 0.75 * full.shape[1]
+    jpg = tmp_path / "shot.jpg"
+    cv2.imwrite(str(jpg), small, [cv2.IMWRITE_JPEG_QUALITY, 70])
+    got = {
+        "png": _read_lens(png, _rgba(full, tmp_path / "png.rgba")),
+        "shot": _read_lens(shot, _rgba(small, tmp_path / "shot.rgba")),
+        "jpg": _read_lens(jpg, _rgba(cv2.imread(str(jpg)), tmp_path / "jpg.rgba")),
+    }
+    assert got == {"png": {"via": "chunk", "same": True}, "shot": {"via": "qr", "same": True},
+                   "jpg": {"via": "qr", "same": True}}
+
+
+@pytest.mark.req("FR-UI-041")
+def test_a_picture_without_codes_is_refused_with_what_to_open_instead(tmp_path):
+    """A picture that is not a lens.png gives an error that says what to open, not a lens."""
+    import cv2
+
+    from ds_msp.io.lens_png import encode_png
+
+    art = encode_png((SAMPLES / "one_camera_kb.dsl").read_bytes())          # art only: no codes
+    img = cv2.imdecode(np.frombuffer(art, np.uint8), cv2.IMREAD_COLOR)
+    f = tmp_path / "art.jpg"
+    cv2.imwrite(str(f), img)                                              # a JPEG keeps no chunk
+    got = _read_lens(f, _rgba(cv2.imread(str(f)), tmp_path / "art.rgba"))
+    assert "no lens found" in got["error"] and "--qr" in got["error"]
+
+
+@pytest.mark.req("FR-UI-041")
+def test_the_browser_rebuilds_one_missing_code_per_parity_group():
+    """``assemble`` is ``lens_png._assemble``: one unreadable code among the even data parts and
+    one among the odd ones are rebuilt from the two XOR parity codes; two in one group are not."""
+    import base64
+
+    from ds_msp.io.lens_png import NQR, _chunks
+
+    blob = (SAMPLES / "one_camera_kb.dsl").read_bytes()
+    ch, pad = _chunks(blob)
+    texts = [f"DSL{i}{NQR}{pad:02X}" + base64.b32encode(c).decode().rstrip("=") for i, c in enumerate(ch)]
+    got = _ts("[[2, 5], [2, 4], []].map((drop) => { const m = new Map(); T.forEach((t, i) => { "
+              "if (!drop.includes(i)) { const p = q.parseCode(t); m.set(p[0], p[1]); } }); "
+              "const a = q.assemble(m); return a ? Array.from(a) : null; })",
+              _qr_imports() + f"\nconst T = {json.dumps(texts)};")
+    assert got[0] == list(blob) and got[2] == list(blob)
+    assert got[1] is None
+
+
+@pytest.mark.req("FR-UI-041")
+def test_the_page_opens_any_picture_and_says_how_it_was_read():
+    page = (WEB / "src" / "convert" / "ConvertLivePage.tsx").read_text(encoding="utf-8")
+    assert "readLens(bytes, pixelsOf)" in page and "readLensFile(" not in page
+    assert 'accept=".dsl,.png,.jpg,.jpeg"' in page
+    assert "<SharePair onSample={onSample} />" in page and 'data-testid="read-via"' in page
+    via = _ts("w.READ_VIA", f'import * as w from "{_words()}";')
+    assert set(via) == {"dsl", "chunk", "qr"} and "QR codes" in via["qr"]
+    pkg = json.loads((WEB / "package.json").read_text(encoding="utf-8"))
+    assert pkg["dependencies"]["jsqr"] == "1.4.0"                         # pinned: it decodes pixels

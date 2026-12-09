@@ -43,6 +43,21 @@ rely on the library behaving.
 - **The art-only default** carries the payload only in a PNG chunk and is read without OpenCV's
   QR code at all.
 
+## lens.png QR codes read in the browser
+
+- **Feature:** FR-UI-041. The public Convert page opens a screenshot, resized or JPEG copy of a
+  shareable `lens.png` through its QR codes (`web/src/convert/lensqr.ts`, a port of the reading
+  half of `ds_msp/io/lens_png.py`).
+- **Dependency:** jsQR, pinned to exactly `1.4.0` in `web/package.json`; it decodes each code.
+- **Measured** on the three example payloads (474, 657 and 860 bytes), each cropped equally on
+  all sides by 0, 3 and 7%, resized to 0.35x, 0.5x, 0.6x, 1.0x, 1.5x and 2.0x, lossless and JPEG
+  quality 70 and 40 (162 pictures, run in Node 24):
+  - jsQR 1.4.0: 162 of 162 decoded to the payload; median 90 ms, at most 234 ms a picture.
+  - The Python reader, OpenCV 5.0.0, on the same pictures: 162 of 162.
+- **Not covered:** the same as the Python reader (rotation, perspective, crops of more than 7%).
+- **Defence independent of jsQR:** the assembled payload must pass its CRC32 before the page
+  opens it; a misread code gives the "no lens found" error, not a wrong lens.
+
 ## lensinfo view selection across NumPy / OpenCV versions
 
 - **Feature:** FR-IO-006 / FR-ADAPT-003. `build_lensinfo` picks the stored board views with

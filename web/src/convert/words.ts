@@ -8,12 +8,14 @@ export const INTRO =
   "A lens file is what a DS-MSP calibration saves, the fitted camera model plus where the board was seen, " +
   "as lens.png or lensinfo.dsl; Convert gives you the same lens in another camera model without re-taking photos.";
 
-/** The example lenses (web/public/samples): each as lens.png to download and as lensinfo.dsl. */
-export const SAMPLES = [
-  { id: "one_camera_kb", title: "Fisheye", line: "Fisheye camera, 2592 x 1800, 58 board views" },
+/** The example lenses (web/public/samples): each as lens.png to download and as lensinfo.dsl;
+ *  `shot` is a screenshot of the shareable lens.png (QR codes, no PNG chunk). */
+export const SAMPLES: readonly { id: string; title: string; line: string; shot?: string }[] = [
+  { id: "one_camera_kb", title: "Fisheye", line: "Fisheye camera, 2592 x 1800, 58 board views",
+    shot: "one_camera_kb_screenshot" },
   { id: "synthetic_190deg_kb", title: "190 deg fisheye", line: "Simulated 190 deg fisheye, 1280 x 960, 40 board views" },
   { id: "stereo_left_radtan", title: "Pinhole", line: "Pinhole camera, 1824 x 1376, 99 board views" },
-] as const;
+];
 
 /** Numbers the form starts from, per model. KB and RadTan are the calibrations of the
  *  "Fisheye" and "Pinhole" examples; DS, EUCM and UCM are the 190 deg example converted to them
@@ -50,3 +52,10 @@ export function resultLine(target: string, median: number, p95: number, what: "c
   const thing = what === "corners" ? "the board corners" : "the image points";
   return `With ${target}, half of ${thing} land within ${px(median)} px of where this lens puts them, and 95% within ${px(p95)} px.`;
 }
+
+/** How an opened file was read, after its name. */
+export const READ_VIA = {
+  dsl: "read from the lensinfo file",
+  chunk: "read from the lens data inside the PNG file",
+  qr: "read from the QR codes in the picture (the file carries no lens data)",
+} as const;

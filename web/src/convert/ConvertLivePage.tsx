@@ -11,9 +11,10 @@ import { MODEL_NAME } from "../studio/LensPrint";
 import { Segmented } from "../studio/setup/kit";
 import { Button, Callout } from "../studio/ui";
 import { convertLens, convertModel, percentile, ring, type Conversion, type ModelConversion, type Progress, type Views, renderViews } from "./fit";
-import { readLensFile, withConversion, type LensInfo } from "./lensinfo";
+import { withConversion, type LensInfo } from "./lensinfo";
+import { readLens, type Pixels, type ReadVia } from "./lensqr";
 import { MODELS, modelOf, type ModelId } from "./models";
-import { EXAMPLES, INTRO, SAMPLES, errorScale, resultLine } from "./words";
+import { EXAMPLES, INTRO, READ_VIA, SAMPLES, errorScale, resultLine } from "./words";
 
 const TARGETS: { id: ModelId; title: string }[] = [
   { id: "kb", title: "KB" }, { id: "ds", title: "DS" }, { id: "eucm", title: "EUCM" },
@@ -34,6 +35,17 @@ function hashQuery(): URLSearchParams {
 
 const sampleUrl = (file: string) => `${import.meta.env.BASE_URL}samples/${file}`;
 
+/** A picture file as RGBA pixels, colour values as stored (no colour-space conversion). */
+async function pixelsOf(bytes: Uint8Array): Promise<Pixels> {
+  const bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const c = document.createElement("canvas");
+  c.width = bmp.width; c.height = bmp.height;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("this browser cannot read the picture's pixels");
+  ctx.drawImage(bmp, 0, 0); bmp.close();
+  return ctx.getImageData(0, 0, c.width, c.height);
+}
+
 function download(blob: Blob, file: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = file; a.click();
@@ -44,6 +56,7 @@ export function ConvertLivePage() {
   const [mode, setMode] = useState<"start" | "file" | "typed">("start");
   const [info, setInfo] = useState<LensInfo | null>(null);
   const [name, setName] = useState("");
+  const [via, setVia] = useState<ReadVia | null>(null);
   const [target, setTarget] = useState<ModelId | null>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [result, setResult] = useState<Conversion | null>(null);
@@ -57,14 +70,13 @@ export function ConvertLivePage() {
   }, [info]);
 
   const open = useCallback((bytes: Uint8Array, label: string) => {
-    try {
-      const li = readLensFile(bytes);
+    readLens(bytes, pixelsOf).then(({ info: li, via: how }) => {
       modelOf(li.model);
-      setInfo(li); setName(label); setError(null); setResult(null); setLive(null); setMode("file");
+      setInfo(li); setVia(how); setName(label); setError(null); setResult(null); setLive(null); setMode("file");
       // a new lens waits for its target to be picked, unless the link named one
       setTarget(linkTarget.current); linkTarget.current = null;
       setRunId((r) => r + 1);
-    } catch (e) { setError((e as Error).message); }
+    }).catch((e: Error) => setError(e.message));
   }, []);
   const openSample = useCallback((file: string) => {
     fetch(sampleUrl(file))
@@ -148,6 +160,7 @@ export function ConvertLivePage() {
             <Segmented label="Convert to" value={target ?? NO_TARGET} options={TARGETS} onChange={(t) => setTarget(t)} />
             <Button kind="quiet" onClick={back}>Open another</Button>
           </div>
+          {via && <p className="-mt-1 text-[14px] text-s-muted" data-testid="read-via">{name}: {READ_VIA[via]}</p>}
           {!target && <p className="text-[16px] font-semibold text-s-accent" role="status">Pick the model to convert this lens to.</p>}
           {(error ?? viewsError) && <Callout tone="bad" title="The conversion stopped">{error ?? viewsError}</Callout>}
           {views && (
@@ -217,8 +230,9 @@ function Start({ onSample, onFile, onType, error }: {
     <div className="grid gap-4">
       <div className="grid gap-4 lg:grid-cols-3 items-stretch">
         <Card title="Try an example lens" line="Download a lens.png and drop it back in, or open it here.">
+          <SharePair onSample={onSample} />
           <ul className="grid gap-3" aria-label="Example lenses">
-            {SAMPLES.map((s) => (
+            {SAMPLES.filter((s) => !s.shot).map((s) => (
               <li key={s.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 items-center">
                 <img src={sampleUrl(`${s.id}.png`)} alt={`lens.png of the ${s.title} example`} width={72} height={72}
                   className="size-18 rounded-lg bg-[var(--s-viewport)] object-cover" loading="lazy" />
@@ -236,7 +250,7 @@ function Start({ onSample, onFile, onType, error }: {
           </ul>
         </Card>
 
-        <Card title="Open your own lens file" line="Drop or pick the lens.png or lensinfo.dsl that DS-MSP saved.">
+        <Card title="Open your own lens file" line="Drop or pick the lens.png or lensinfo.dsl that DS-MSP saved, or a screenshot of a lens.png.">
           <button type="button" onClick={() => input.current?.click()}
             onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
             onDrop={(e) => { e.preventDefault(); setOver(false); onFile(e.dataTransfer.files?.[0]); }}
@@ -251,7 +265,7 @@ function Start({ onSample, onFile, onType, error }: {
               <span className="text-[13px] text-white/60">or click to pick one</span>
             </span>
           </button>
-          <input ref={input} type="file" className="sr-only" accept=".dsl,.png" aria-label="Lens file"
+          <input ref={input} type="file" className="sr-only" accept=".dsl,.png,.jpg,.jpeg" aria-label="Lens file"
             onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
         </Card>
 
@@ -672,6 +686,37 @@ function Params({ target, params, done }: { target: ModelId; params: number[]; d
           </div>
         ))}
       </dl>
+    </div>
+  );
+}
+
+/** The fisheye example twice: its lens.png, and a screenshot of it whose file data is gone, so
+ *  only the QR codes printed on it carry the lens. Both open to the same lens. */
+function SharePair({ onSample }: { onSample: (file: string) => void }) {
+  const s = SAMPLES.find((x) => x.shot)!;
+  const files = [
+    { file: `${s.id}.png`, label: "lens.png", line: "As DS-MSP saves it: the lens is in the file and in its QR codes." },
+    { file: `${s.shot}.png`, label: "Screenshot of it", line: "Resized to 70%, the file data is gone; the QR codes still carry the lens." },
+  ];
+  return (
+    <div className="grid gap-2 rounded-lg border border-s-rule p-3 mb-3" aria-label="One lens, two files">
+      <span className="text-[14px] font-semibold">{s.line}</span>
+      <div className="grid grid-cols-2 gap-3">
+        {files.map((f) => (
+          <div key={f.file} className="grid gap-1.5 content-start">
+            <img src={sampleUrl(f.file)} alt={`${f.label} of the ${s.title} example`} width={120} height={180}
+              className="w-full aspect-[2/3] rounded-md bg-[var(--s-viewport)] object-contain" loading="lazy" />
+            <span className="text-[14px] font-semibold">{f.label}</span>
+            <span className="text-[13px] leading-snug text-s-muted">{f.line}</span>
+            <span className="flex flex-wrap gap-x-3 gap-y-1">
+              <a href={sampleUrl(f.file)} download={f.file}
+                className="text-[14px] font-semibold text-s-accent hover:underline">Download</a>
+              <button type="button" onClick={() => onSample(f.file)}
+                className="text-[14px] font-semibold text-s-accent hover:underline cursor-pointer">Open it here</button>
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
