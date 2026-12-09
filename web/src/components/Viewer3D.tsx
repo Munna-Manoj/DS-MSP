@@ -3,10 +3,10 @@ import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, TransformControls, Line, Html, useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { zoneColor, type CameraModel, type Params, type Vec3 } from "../lib/cameras";
+import { pickedPixel } from "../lib/lensView";
 import {
   buildSurfaceMesh,
   computeRayGrid,
-  flipY,
   surfaceIndices,
   type Surface,
 } from "../lib/raymap";
@@ -49,7 +49,7 @@ function Environment360() {
 
 // A captured-image surface (sphere / cylinder / plane): every pixel placed along
 // its true world bearing, so it coincides with the 3D world it samples. Where the
-// model can't see, the mesh simply has a hole — that absence is the lesson.
+// model maps no ray, the mesh simply has a hole.
 function SurfaceShell({
   model,
   params,
@@ -157,8 +157,8 @@ function PipelineViz({
   surfaces: Surface[];
   stage: number;
 }) {
-  // active is a y-up world point; the model projects in the camera (y-down) frame.
-  const proj = model.project(flipY(active), params);
+  // the same pixel the image crosshair and the readout show
+  const proj = pickedPixel(model, params, active);
   const color = zoneColor[proj.zone];
   const n = Math.hypot(...active) || 1;
   const bearing: Vec3 = [active[0] / n, active[1] / n, active[2] / n];
@@ -193,7 +193,7 @@ function PipelineViz({
             <group key={s}>
               <Line points={[bearing, land]} color={SURFACE_TINT[s]} lineWidth={cur(2) ? 2.6 : 1.4} dashed dashSize={0.07} gapSize={0.05} />
               <Dot p={land} color={SURFACE_TINT[s]} r={cur(2) ? 0.07 : 0.045} />
-              {show(3) && proj.valid && (
+              {show(3) && proj.valid && Number.isFinite(proj.u) && (
                 <Tag p={[land[0], land[1] - 0.16, land[2]]}>
                   {s} · ({proj.u.toFixed(0)}, {proj.v.toFixed(0)})
                 </Tag>
@@ -242,7 +242,7 @@ function Rig({ model, params, active, onActiveChange, surfaces, stage }: Props) 
   useEffect(() => {
     pano.colorSpace = THREE.SRGBColorSpace;
   }, [pano]);
-  const color = zoneColor[model.project(flipY(active), params).zone];
+  const color = zoneColor[pickedPixel(model, params, active).zone];
 
   return (
     <>

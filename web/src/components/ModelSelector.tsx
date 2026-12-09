@@ -17,7 +17,7 @@ interface Props {
 // mark. Picking one swaps the parameter menu and the whole visualisation.
 export function ModelSelector({ selectedId, onSelect }: Props) {
   return (
-    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
       {CAMERAS.map((m) => {
         const on = m.id === selectedId;
         return (
@@ -37,11 +37,6 @@ export function ModelSelector({ selectedId, onSelect }: Props) {
             <span className="text-[11px] leading-tight text-center font-medium">
               {m.name}
             </span>
-            {on && (
-              <span className="text-[9px] uppercase tracking-[0.1em] text-primary/80">
-                {m.wideFov ? "wide FOV" : "narrow"}
-              </span>
-            )}
           </button>
         );
       })}
