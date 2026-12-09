@@ -677,3 +677,71 @@ export function ring(model: LensModel, params: ArrayLike<number>, thetaDeg: numb
   }
   return out;
 }
+
+// ------------------------------------------------------------------ lens-only conversion
+/** What `ds_msp.convert(model, Target, width=, height=)` reports, plus the 95th percentile. */
+export interface ModelReport {
+  source: ModelId;
+  target: ModelId;
+  width: number;
+  height: number;
+  rms_px: number;
+  median_px: number;
+  p95_px: number;
+  max_px: number;
+  n_sampled: number;
+  n_forward: number;
+  n_target_valid: number;
+  fov_covered_deg: number;
+  converged: boolean;
+}
+
+export interface ModelConversion {
+  params: number[];
+  report: ModelReport;
+  /** The evaluated pixels (2 per point) and their errors (px), NaN where the target has no image. */
+  pixels: Float64Array;
+  errors: Float64Array;
+}
+
+/** `ds_msp.adapt.convert(source, target, width=W, height=H)` with its defaults (profile
+ *  "calibration", no field-of-view limit, 4 random restarts): the lens-only seed above, then
+ *  `reprojection_report` over a 2000-point pixel grid (domain "lens", region "disk"). */
+export function convertModel(source: ModelId, sp: number[], target: ModelId, W: number, H: number): ModelConversion {
+  const src = MODELS[source], tgt = MODELS[target];
+  if (sp.length !== src.paramNames.length || !sp.every(Number.isFinite))
+    throw new Error(`${source} needs ${src.paramNames.length} numbers: ${src.paramNames.join(", ")}`);
+  if (!(W > 0 && H > 0)) throw new Error("the image size must be positive");
+  const params = lensSeed(src, sp, tgt, W, H, null);
+  // reprojection_report(source, target, W, H, domain="lens", region="disk")
+  const grid = sampleGrid(W, H, 2000), n = grid.length / 2;
+  const ray = new Float64Array(3), uv = new Float64Array(2);
+  const errors = new Float64Array(n).fill(NaN), kept: number[] = [];
+  let nKeep = 0, maxAng = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const u = grid[2 * i], v = grid[2 * i + 1];
+    const ok = src.unproject(sp, u, v, ray);
+    if (!(ok && Number.isFinite(ray[0]) && Number.isFinite(ray[1]) && Number.isFinite(ray[2]))) continue;
+    if (!(Math.hypot(u - sp[2], v - sp[3]) <= Math.max(W, H) / 2)) continue;
+    nKeep++;
+    const nr = Math.hypot(ray[0], ray[1], ray[2]);
+    maxAng = Math.max(maxAng, (Math.acos(clip(ray[2] / (nr > 0 ? nr : 1), -1, 1)) * 180) / Math.PI);
+    if (!tgt.project(params, ray[0], ray[1], ray[2], uv)) continue;
+    errors[i] = Math.hypot(uv[0] - u, uv[1] - v);
+    kept.push(errors[i]);
+  }
+  let ss = 0, mx = -Infinity;
+  for (const e of kept) { ss += e * e; mx = Math.max(mx, e); }
+  const rms = kept.length ? Math.sqrt(ss / kept.length) : NaN;
+  return {
+    params,
+    pixels: grid,
+    errors,
+    report: {
+      source, target, width: W, height: H, rms_px: rms, median_px: kept.length ? median(kept) : NaN,
+      p95_px: kept.length ? percentile(kept, 95) : NaN, max_px: kept.length ? mx : NaN, n_sampled: n,
+      n_forward: nKeep, n_target_valid: kept.length, fov_covered_deg: nKeep ? 2 * maxAng : NaN,
+      converged: Number.isFinite(rms) && rms < SANE_FIT_FRACTION * Math.hypot(W, H),
+    },
+  };
+}

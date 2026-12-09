@@ -182,6 +182,18 @@ jobs:
       - name: Install
         if: needs.changes.outputs.code == 'true'
         run: pip install -e ".[calib]" -r requirements-dev.txt
+      # tests/studio run the web app's TypeScript in Node, and the Convert page's QR reader
+      # imports an npm package (jsqr), so the web dependencies must be installed.
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies
+        if: needs.changes.outputs.code == 'true'
+        working-directory: web
+        run: npm ci --ignore-scripts
       - name: pytest (fast tier, parallel, per-test timeout + coverage gate)
         if: needs.changes.outputs.code == 'true'
         run: >

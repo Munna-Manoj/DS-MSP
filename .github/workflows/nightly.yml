@@ -88,6 +88,14 @@ jobs:
           cache: pip
       - name: Install
         run: pip install -e ".[calib]" -r requirements-dev.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies (tests/studio run the web app's TypeScript)
+        working-directory: web
+        run: npm ci --ignore-scripts
       - name: pytest (fast tier + coverage)
         run: pytest -q -n auto -m "not slow" --cov=ds_msp --cov-report=term-missing
 
