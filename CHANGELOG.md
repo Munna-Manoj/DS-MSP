@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.31.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.30.1...v0.31.0) (2026-12-09)
+
+
+### Features
+
+* **web:** Convert page works on a first visit, including from a screenshot of a lens.png ([5861842](https://github.com/Munna-Manoj/DS-MSP/commit/5861842a507e9a0e8d9875b89d35d2da374aff41))
+* **web:** let a first-time visitor use the Convert page without files ([55f78f9](https://github.com/Munna-Manoj/DS-MSP/commit/55f78f9f4bb015057043fc4ce82ea8150a985e7f))
+* **web:** open a screenshot of a lens.png on the Convert page ([7130b12](https://github.com/Munna-Manoj/DS-MSP/commit/7130b128772411ccd153bf9bb5c6ef96f3a804ce))
+
 ## [0.30.1](https://github.com/Munna-Manoj/DS-MSP/compare/v0.30.0...v0.30.1) (2026-12-08)
 
 
