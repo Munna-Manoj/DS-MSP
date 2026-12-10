@@ -54,6 +54,14 @@ export function angleAt(model: CameraModel, p: Params, u: number, v: number): nu
   return Math.atan2(Math.hypot(x, y), z);
 }
 
+/** Where the 3D view starts. */
+export const VIEW_FROM: Vec3 = [3.6, 2.2, 4.4];
+/** Where the ball starts, in the y-up scene: up and to the left, so the ray from the camera
+ *  centre to it crosses the view 60 deg off the line of sight. From the old start [1.3, 0.5, 1.6]
+ *  the ray pointed 8 deg off it, and the camera centre, the bearing and the ball sat on one spot
+ *  with their labels stacked. */
+export const BALL_START: Vec3 = [-0.6, 0.4, 1.3];
+
 export interface FieldOfView {
   /** Degrees covered from the left edge to the right edge, through the principal point. */
   acrossDeg: number;

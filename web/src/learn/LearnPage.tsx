@@ -5,8 +5,8 @@ import { FisheyeOverlay } from "../components/FisheyeImage";
 import { ModelSelector } from "../components/ModelSelector";
 import { Controls, PickedReadout } from "../components/Controls";
 import { CAMERA_BY_ID, type CameraModel, type Params, type Vec3 } from "../lib/cameras";
-import { DEFAULT_LENS, DEFAULT_MODEL_ID, LENSES, presetFor, type Lens } from "../lib/lenses";
-import { fieldOfView, fovLabel, imageSize, ringsInFrame } from "../lib/lensView";
+import { DEFAULT_LENS, DEFAULT_MODEL_ID, LENSES, presetFor, sameAsUcm, type Lens } from "../lib/lenses";
+import { BALL_START, fieldOfView, fovLabel, imageSize, ringsInFrame } from "../lib/lensView";
 import { stagesFor } from "../lib/stages";
 import type { Surface } from "../lib/raymap";
 
@@ -20,7 +20,7 @@ export function LearnPage() {
   const [lens, setLens] = useState<Lens>(DEFAULT_LENS);
   const [model, setModel] = useState<CameraModel>(CAMERA_BY_ID[DEFAULT_MODEL_ID]);
   const [params, setParams] = useState<Params>(() => presetFor(DEFAULT_LENS, DEFAULT_MODEL_ID));
-  const [active, setActive] = useState<Vec3>([1.3, 0.5, 1.6]);
+  const [active, setActive] = useState<Vec3>(BALL_START);
   const [surfaces, setSurfaces] = useState<Surface[]>(["sphere"]);
   const [stage, setStage] = useState<number>(-1); // -1 = show everything
   const [playing, setPlaying] = useState(false);
@@ -76,7 +76,7 @@ export function LearnPage() {
         <section className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-x-6 gap-y-5">
           <div className="lg:col-span-5">
             <h3 className="text-[11px] uppercase tracking-[0.14em] text-faint mb-3">Lens</h3>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {LENSES.map((l) => {
                 const on = l.id === lens.id;
                 return (
@@ -97,6 +97,7 @@ export function LearnPage() {
             {model.id === lens.source
               ? `${model.name} parameters: the lens's own calibration.`
               : `${model.name} parameters: this ${CAMERA_BY_ID[lens.source].name} lens converted with ds-msp convert.`}
+            {sameAsUcm(lens, model.id) && <> {sameAsUcm(lens, model.id)}</>}
           </p>
         </section>
 

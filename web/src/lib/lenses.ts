@@ -32,7 +32,7 @@ export const LENSES: Lens[] = [
     },
   },
   {
-    id: "wide", file: "synthetic_190deg_kb.dsl", label: "Wide fisheye", sub: "KB, synthetic, 1280 x 960",
+    id: "wide", file: "synthetic_190deg_kb.dsl", label: "Synthetic fisheye", sub: "KB, 1280 x 960",
     source: "kb", width: 1280, height: 960,
     params: {
       kb: { fx: 482.578, fy: 482.483, cx: 642.935, cy: 478.031, k1: 0.0216829, k2: -0.0118158, k3: 0.00374014, k4: -0.000602343 },
@@ -61,4 +61,14 @@ export const DEFAULT_MODEL_ID = DEFAULT_LENS.source;
 /** The parameters (with the image size) of `lens` written in model `modelId`. */
 export function presetFor(lens: Lens, modelId: string): Params {
   return { ...lens.params[modelId], width: lens.width, height: lens.height };
+}
+
+/** A note when the lens's Double Sphere fit has xi ~ 0. Double Sphere with xi = 0 is exactly the
+ *  Unified model (Usenko et al. 2018), so the two models show the same picture for that lens. */
+export function sameAsUcm(lens: Lens, modelId: string): string | null {
+  if (modelId !== "ds" && modelId !== "ucm") return null;
+  const xi = lens.params.ds.xi;
+  if (Math.abs(xi) >= 0.01) return null;
+  return `For this lens the best Double Sphere fit has ξ = ${xi.toFixed(4)}, and Double Sphere ` +
+    "with ξ = 0 is the Unified model, so the two show the same picture.";
 }

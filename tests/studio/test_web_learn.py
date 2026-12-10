@@ -132,3 +132,81 @@ def test_the_picked_point_label_moves_off_a_ring_label():
         V.placeLabel([{ x: 600, y: 10, w: 90, h: 22 }, { x: 400, y: 10, w: 90, h: 22 }], [], 640, 640)]));""")
     assert got[0]["y"] == 320 and got[1]["y"] == 270 and got[2]["x"] == 400
     assert "placeLabel(" in src("components/FisheyeImage.tsx")
+
+
+@pytest.mark.req("FR-UI-042")
+@pytest.mark.req("NFR-NUM-014")
+def test_radtan_unprojects_like_the_library_up_to_the_fold():
+    """The page's RadTan port called every pixel valid, so pixels past the fold got rays that do
+    not project back and the 3D view drew speckle there. It now has the library's check, and
+    both converge near the fold (the fisheye's left edge, 64 deg off axis, was rejected)."""
+    import numpy as np
+
+    from ds_msp.models.radtan_math import radtan_unproject
+    got = node(imp("L", "lib/lenses.ts") + imp("C", "lib/cameras.ts") + """
+      const p = L.presetFor(L.LENSES[0], "radtan");
+      const out = [];
+      for (let j = 0; j <= 30; j++) for (let i = 0; i <= 40; i++) {
+        const u = (i / 40) * p.width, v = (j / 30) * p.height;
+        const r = C.CAMERA_BY_ID.radtan.unproject(u, v, p);
+        out.push([u, v, r.valid, ...r.ray]);
+      }
+      console.log(JSON.stringify({ p, out }));""")
+    p, out = got["p"], np.array(got["out"], dtype=float)
+    rays, valid = radtan_unproject(out[:, :2], *[p[k] for k in
+                                                 ("fx", "fy", "cx", "cy", "k1", "k2", "p1", "p2", "k3")])
+    assert (out[:, 2] == valid).all()
+    assert 0 < valid.sum() < len(valid)  # the fisheye's corners lie past the fold
+    assert np.abs(out[valid, 3:] - rays[valid]).max() < 1e-9
+    left = out[(out[:, 0] == 0) & (np.abs(out[:, 1] - p["cy"]) < p["height"] / 60)]
+    assert left[:, 2].all()
+
+
+@pytest.mark.req("FR-UI-042")
+def test_a_double_sphere_fit_that_is_ucm_says_so():
+    """UCM and Double Sphere showed the same picture for the fisheye with no word why: its best
+    Double Sphere fit has xi = 0.0012, and Double Sphere with xi = 0 is the Unified model."""
+    got = node(imp("L", "lib/lenses.ts") + """
+      const n = (i, m) => L.sameAsUcm(L.LENSES[i], m);
+      console.log(JSON.stringify([n(0, "ds"), n(0, "ucm"), n(0, "kb"), n(1, "ds"), n(2, "ds")]));""")
+    assert got[0] == got[1] and "ξ = 0.0012" in got[0] and "Unified model" in got[0]
+    assert got[2] is None and got[3] is None  # the wide fisheye's fit has xi = 0.31
+    assert got[4] is not None
+    assert "sameAsUcm(lens, model.id)" in src("learn/LearnPage.tsx")
+
+
+@pytest.mark.req("FR-UI-042")
+def test_the_3d_labels_do_not_sit_on_one_spot():
+    """With the ball's old start the ray to it pointed 8 deg off the line of sight, so the camera
+    centre, bearing and pixel labels were drawn on top of each other."""
+    import numpy as np
+    got = node(imp("V", "lib/lensView.ts") + "console.log(JSON.stringify([V.VIEW_FROM, V.BALL_START]));")
+    view, ball = (np.array(x, float) for x in got)
+    cos = view @ ball / np.linalg.norm(view) / np.linalg.norm(ball)
+    assert np.degrees(np.arccos(cos)) > 45
+    old = np.array([1.3, 0.5, 1.6])
+    assert np.degrees(np.arccos(view @ old / np.linalg.norm(view) / np.linalg.norm(old))) < 10
+    assert ball[2] > 0 and ball @ (view - ball) > 0  # in front of the camera, on the side seen
+    v3 = src("components/Viewer3D.tsx")
+    assert "position: VIEW_FROM" in v3 and "useState<Vec3>(BALL_START)" in src("learn/LearnPage.tsx")
+    # one label for the bearing and its sphere landing; the centre's label sits below its point
+    assert 's !== "sphere" && pixel' in v3 and "<Tag p={[0, 0, 0]} dy={20}>camera centre O</Tag>" in v3
+
+
+@pytest.mark.req("FR-UI-042")
+def test_the_lens_cards_fit_one_line():
+    """"KB, synthetic, 1280 x 960" (25 characters) wrapped to two lines in its card at 1400 px;
+    "RadTan, 1824 x 1376" (19) fits on one."""
+    got = node(imp("L", "lib/lenses.ts") + "console.log(JSON.stringify(L.LENSES.map((l) => [l.label, l.sub])));")
+    assert all(len(sub) <= 19 and len(label) <= 19 for label, sub in got), got
+
+
+@pytest.mark.req("FR-UI-042")
+def test_the_drag_handles_sit_on_the_ball():
+    """The handles were attached to drei's wrapper group at the origin: they sat on the camera
+    centre, and dragging them moved the group while the ball's own position, which the page
+    reads, stayed put, so the pixel readout never changed."""
+    v3 = src("components/Viewer3D.tsx")
+    target = v3[v3.index("function Target("):v3.index("function Rig(")]
+    assert "<TransformControls\n      object={ref" in target
+    assert "onActiveChange([p.position.x, p.position.y, p.position.z])" in target

@@ -255,13 +255,41 @@ const RADTAN: CameraModel = {
     let b = b0;
     for (let i = 0; i < 20; i++) {
       const r2 = a * a + b * b;
+      // A radial factor at or below 0 is past the point where distortion folds the image
+      // back; hold such points (they fail the check below) instead of dividing.
       const radial = 1 + r2 * (k1 + r2 * (k2 + r2 * k3));
+      const rad = radial > 1e-12 ? radial : NaN;
       const dx = 2 * p1 * a * b + p2 * (r2 + 2 * a * a);
       const dy = p1 * (r2 + 2 * b * b) + 2 * p2 * a * b;
-      a = (a0 - dx) / radial;
-      b = (b0 - dy) / radial;
+      a = (a0 - dx) / rad;
+      b = (b0 - dy) / rad;
     }
-    return { ray: norm3(a, b, 1), valid: true };
+    // Near the fold the fixed point contracts slowly, so polish with Newton steps on the 2x2
+    // distortion Jacobian, started from the fixed point (inside the one-to-one branch).
+    for (let i = 0; i < 8; i++) {
+      const r2 = a * a + b * b;
+      const radial = 1 + r2 * (k1 + r2 * (k2 + r2 * k3));
+      const dradial = 2 * (k1 + r2 * (2 * k2 + 3 * r2 * k3));
+      const ex = a * radial + 2 * p1 * a * b + p2 * (r2 + 2 * a * a) - a0;
+      const ey = b * radial + p1 * (r2 + 2 * b * b) + 2 * p2 * a * b - b0;
+      const jaa = radial + a * a * dradial + 2 * p1 * b + 6 * p2 * a;
+      const jab = a * b * dradial + 2 * p1 * a + 2 * p2 * b;
+      const jbb = radial + b * b * dradial + 6 * p1 * b + 2 * p2 * a;
+      const d = jaa * jbb - jab * jab;
+      const det = Math.abs(d) > 1e-12 ? d : NaN;
+      const na = a - (jbb * ex - jab * ey) / det;
+      b = b - (jaa * ey - jab * ex) / det;
+      a = na;
+    }
+    // validity: forward re-distortion must reproduce the input (NaN compares false), on the
+    // one-to-one branch, where the distorted radius still grows with the radius
+    const r2 = a * a + b * b;
+    const radial = 1 + r2 * (k1 + r2 * (k2 + r2 * k3));
+    const xp = a * radial + 2 * p1 * a * b + p2 * (r2 + 2 * a * a);
+    const yp = b * radial + p1 * (r2 + 2 * b * b) + 2 * p2 * a * b;
+    const grows = 1 + r2 * (3 * k1 + r2 * (5 * k2 + r2 * 7 * k3));
+    const valid = Math.abs(xp - a0) < 1e-6 && Math.abs(yp - b0) < 1e-6 && radial > 0 && grows > 0;
+    return { ray: valid ? norm3(a, b, 1) : [0, 0, 0], valid };
   },
 };
 

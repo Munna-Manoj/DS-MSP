@@ -3,7 +3,7 @@ import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, TransformControls, Line, Html, useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { zoneColor, type CameraModel, type Params, type Vec3 } from "../lib/cameras";
-import { pickedPixel } from "../lib/lensView";
+import { pickedPixel, VIEW_FROM } from "../lib/lensView";
 import {
   buildSurfaceMesh,
   computeRayGrid,
@@ -100,10 +100,13 @@ function Dot({ p, color, r = 0.05 }: { p: Vec3; color: string; r?: number }) {
   );
 }
 
-function Tag({ p, children }: { p: Vec3; children: ReactNode }) {
+// A label pinned to a 3D point and pushed `dx, dy` screen pixels off it, so labels on points
+// that project close together (the camera centre, the bearing, a surface landing) stay apart.
+function Tag({ p, dx = 0, dy = 0, children }: { p: Vec3; dx?: number; dy?: number; children: ReactNode }) {
   return (
     <Html position={p} center className="pointer-events-none select-none">
-      <span className="font-mono text-[10px] text-text bg-ink/80 backdrop-blur px-1.5 py-0.5 rounded whitespace-nowrap border border-line">
+      <span style={{ transform: `translate(${dx}px, ${dy}px)` }}
+        className="inline-block font-mono text-[10px] text-text bg-ink/80 backdrop-blur px-1.5 py-0.5 rounded whitespace-nowrap border border-line">
         {children}
       </span>
     </Html>
@@ -166,6 +169,10 @@ function PipelineViz({
   const show = (s: number) => stage < 0 || stage >= s;
   const cur = (s: number) => stage === s; // the step the play head just revealed
   const firstLand = surfaces.map((s) => landOn(bearing, s)).find((l) => l) ?? null;
+  const pixel = show(3) && proj.valid && Number.isFinite(proj.u)
+    ? `(${proj.u.toFixed(0)}, ${proj.v.toFixed(0)})` : null;
+  // on the unit sphere the landing is the bearing itself: one label, not two on the same spot
+  const onSphere = show(2) && surfaces.includes("sphere");
 
   return (
     <>
@@ -178,8 +185,8 @@ function PipelineViz({
       {/* ② bearing on the unit sphere */}
       {show(1) && <Dot p={bearing} color={color} r={cur(1) ? 0.075 : 0.05} />}
       {show(1) && (
-        <Tag p={[bearing[0] * 1.16, bearing[1] * 1.16 + 0.12, bearing[2] * 1.16]}>
-          ② bearing b
+        <Tag p={bearing} dx={70} dy={-26}>
+          ② bearing b{onSphere && pixel ? ` · pixel ${pixel}` : ""}
         </Tag>
       )}
       {cur(1) && <Pulse p={bearing} color={color} />}
@@ -193,9 +200,9 @@ function PipelineViz({
             <group key={s}>
               <Line points={[bearing, land]} color={SURFACE_TINT[s]} lineWidth={cur(2) ? 2.6 : 1.4} dashed dashSize={0.07} gapSize={0.05} />
               <Dot p={land} color={SURFACE_TINT[s]} r={cur(2) ? 0.07 : 0.045} />
-              {show(3) && proj.valid && Number.isFinite(proj.u) && (
-                <Tag p={[land[0], land[1] - 0.16, land[2]]}>
-                  {s} · ({proj.u.toFixed(0)}, {proj.v.toFixed(0)})
+              {s !== "sphere" && pixel && (
+                <Tag p={land} dy={22}>
+                  {s} · pixel {pixel}
                 </Tag>
               )}
             </group>
@@ -221,7 +228,11 @@ function Target({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
+    // attached to the ball itself: without `object`, drei attaches the handles to its wrapper
+    // group at the origin, so they sat on the camera centre and a drag moved the group while
+    // the ball's own position, which this reads, never changed
     <TransformControls
+      object={ref as React.MutableRefObject<THREE.Object3D>}
       mode="translate"
       size={0.6}
       onObjectChange={() => {
@@ -270,7 +281,7 @@ function Rig({ model, params, active, onActiveChange, surfaces, stage }: Props) 
         <sphereGeometry args={[0.05, 16, 16]} />
         <meshBasicMaterial color="#e6eaf2" toneMapped={false} />
       </mesh>
-      <Tag p={[0, -0.18, 0]}>camera centre O</Tag>
+      <Tag p={[0, 0, 0]} dy={20}>camera centre O</Tag>
 
       <Target active={active} onActiveChange={onActiveChange} color={color} />
     </>
@@ -280,7 +291,7 @@ function Rig({ model, params, active, onActiveChange, surfaces, stage }: Props) 
 export function Viewer3D(props: Props) {
   return (
     <Canvas
-      camera={{ position: [3.6, 2.2, 4.4], fov: 45 }}
+      camera={{ position: VIEW_FROM, fov: 45 }}
       dpr={[1, 2]}
       gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping }}
     >
