@@ -55,12 +55,32 @@ def radtan_unproject(points_2d, fx, fy, cx, cy, k1, k2, p1, p2, k3
             dy = p1*(r2 + 2.0*b*b) + 2.0*p2*a*b
             a = (a0 - dx) / radial
             b = (b0 - dy) / radial
-        # validity: forward re-distortion must reproduce the input (NaN compares False)
+        # Near the fold the fixed point contracts slowly (by ~0.64 per step 64 deg off axis on a
+        # fisheye fit), so polish with Newton steps on the 2x2 distortion Jacobian. Started from
+        # the fixed point, which approaches the root from inside the one-to-one branch.
+        for _ in range(8):
+            r2 = a*a + b*b
+            radial = 1.0 + r2 * (k1 + r2 * (k2 + r2 * k3))
+            dradial = 2.0 * (k1 + r2 * (2.0 * k2 + 3.0 * r2 * k3))  # d radial / d r2, times 2
+            ex = a*radial + 2.0*p1*a*b + p2*(r2 + 2.0*a*a) - a0
+            ey = b*radial + p1*(r2 + 2.0*b*b) + 2.0*p2*a*b - b0
+            jaa = radial + a*a*dradial + 2.0*p1*b + 6.0*p2*a
+            jab = a*b*dradial + 2.0*p1*a + 2.0*p2*b
+            jba = a*b*dradial + 2.0*p1*a + 2.0*p2*b
+            jbb = radial + b*b*dradial + 6.0*p1*b + 2.0*p2*a
+            det = jaa*jbb - jab*jba
+            det = np.where(np.abs(det) > 1e-12, det, np.nan)
+            a = a - (jbb*ex - jab*ey) / det
+            b = b - (jaa*ey - jba*ex) / det
+        # validity: forward re-distortion must reproduce the input (NaN compares False), on the
+        # one-to-one branch, where the distorted radius still grows with the radius
         r2 = a*a + b*b
         radial = 1.0 + r2 * (k1 + r2 * (k2 + r2 * k3))
         xp = a*radial + 2.0*p1*a*b + p2*(r2 + 2.0*a*a)
         yp = b*radial + p1*(r2 + 2.0*b*b) + 2.0*p2*a*b
-        valid = (np.abs(xp - a0) < 1e-6) & (np.abs(yp - b0) < 1e-6) & (radial > 0)
+        grows = 1.0 + r2 * (3.0*k1 + r2 * (5.0*k2 + r2 * 7.0*k3))
+        valid = ((np.abs(xp - a0) < 1e-6) & (np.abs(yp - b0) < 1e-6) & (radial > 0)
+                 & (grows > 0))
     a = np.where(valid, a, 0.0)
     b = np.where(valid, b, 0.0)
 
