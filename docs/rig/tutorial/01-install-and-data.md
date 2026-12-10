@@ -19,6 +19,8 @@ The Studio guide does the same setup with a [folder picker](../../studio-tutoria
 
 Start with Python 3.10 or later and an isolated environment from [Install DS-MSP](../../learn/install.md). The commands below assume that environment is active.
 
+This terminal walkthrough uses Bash-compatible shell syntax and Unix tools such as `head`, `grep`, `sed`, and `wc`. Run it in a suitable macOS or Linux shell. The command blocks are not PowerShell instructions. On Windows, the [Studio walkthrough](../../studio-tutorial/index.md) provides the browser route; use a separately configured compatible shell if you want to follow these exact terminal commands.
+
 ## Step 1: install
 
 Install DS-MSP. It provides the command `ds-msp-calibrate-rig`.

@@ -14,6 +14,8 @@ You need:
 
 The screenshots use the sample pair: 99 photos per camera of a 5 x 5 ChArUco board with 0.192 m squares.
 
+The counts, board dimensions, and errors shown below belong to this recorded example. Enter the dimensions of your actual board and compare the reported counts with your folders. Read your run’s decision and corrective actions rather than expecting the sample numbers.
+
 ## Step 1: Open New calibration
 
 Start Studio as in [Calibrate one camera](02-one-camera.md), then click **New calibration**.
@@ -100,6 +102,11 @@ The result folder holds the lens values and camera positions in `calibrated_came
 
 ## From the command line
 
+This is an optional terminal route. You can finish the browser steps above without running these commands.
+
+<details markdown="1">
+<summary>Show the commands and recorded output</summary>
+
 Run the saved settings without the browser. Here `save_path` is pointed at a separate folder so the Studio result stays as it is:
 
 <div class="termy">
@@ -145,24 +152,10 @@ view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/stereo_cli"
 
 The same typical error as Studio's result page: median 0.04 px.
 
-## Use case
+</details>
 
-Use case: two cameras mounted on one bar that must know where one sits from the other. Studio gives the distance and turn (here 700 mm and 0.01°) and how well the pair agrees (here at least ±0.20 mm).
+## Use the result
 
-## Recap
-
-| Step | Click (or command) | You should see |
-|---|---|---|
-| 1 | **New calibration** | The setup page |
-| 2 | **My photos** | Six setup steps |
-| 3 | **Choose the photo folder**, **Use this folder** | Found 2 cameras and 198 photos |
-| 4 | **Find the board in my photos**, type the square size | 8 of 9 sample photos, 16 of 16 corners |
-| 5 | **Measure my lenses** | Measured 2 of 2 lenses, 58° to 60° |
-| 6 | **Start calibration** | Name stereo_demo |
-| 7 | **Open the result** | Result: typical error 0.04 px, 95% under 0.10 px |
-| 8 | | Your stereo pair is calibrated, 0.04 px |
-| 9 | **The rig in 3D** | cam01 is 700 mm from cam00 |
-| 10 | **All the numbers** | cam00 and cam01, at least ±0.011°, ±0.20 mm |
-| terminal | `ds-msp-calibrate-rig --config stereo_demo/calib_param.yml` | RESULT: PROCEED |
+Two cameras mounted on one bar that must know where one sits from the other. Studio gives the distance and turn (here 700 mm and 0.01°) and how well the pair agrees (here at least ±0.20 mm).
 
 Next: [Calibrate a rig](04-rig.md).

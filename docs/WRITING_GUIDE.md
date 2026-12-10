@@ -23,6 +23,18 @@ A tutorial teaches a sequence. A how-to completes a task with known inputs. Refe
 
 The root GitHub README is a visual front door. Preserve its thumbnail-based overview: a visitor should recognize the project and choose a task quickly. Long derivations, exhaustive API lists, and implementation history belong on linked pages.
 
+## Organize around the reader's next action
+
+Use four top-level navigation entries: Start here, Calibrate cameras, Build with Python, and Learn the concepts. A reader should not need to distinguish a tutorial from a how-to before finding the right page.
+
+- **Calibrate cameras** takes a person from their equipment and board photos to a checked calibration and usable export. Explain Studio controls without assuming programming or geometry knowledge.
+- **Build with Python** starts with working calls, then develops integration workflows and links the complete interface reference.
+- **Learn the concepts** connects geometry, calibration, and optimization through definitions, examples, equations, and limits. Mark unfinished topics as planned, including the full sensor-fusion course.
+
+Keep one canonical page for each topic and link to it from the other paths. Preserve existing URLs. Command and settings references belong beside the workflows that need them; Python module references belong beside integration material.
+
+Use the bundled Source Sans 3 font and shared stylesheet. Keep paragraphs, code, captions, and tables readable at their normal size; never shrink text to make a dense page fit. Put optional full programs or alternate terminal instructions behind descriptive disclosures when the main explanation remains complete without them.
+
 ## Start with the reader's outcome
 
 Use a short, specific title and an opening of at most two sentences that identifies the task and reader. Put a useful result image near the start of a visual lesson, with a caption that explains what to compare. Do not open with benchmark badges, a wall of prerequisites, or an unexplained command.

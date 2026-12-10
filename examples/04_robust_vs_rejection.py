@@ -66,7 +66,7 @@ def stats(model, poses, Xs, UVs):
 
 def hard_reject(seed, Xs, UVs, VIs, reject_px=1.0):
     """Two-pass: fit, drop corners reprojecting worse than reject_px, refit."""
-    first = calibrate(seed, Xs, UVs, VIs, max_nfev=120)
+    first = calibrate(seed, Xs, UVs, VIs, max_nfev=120, loss="linear")
     m = first["model"]
     Xk, Uk, Vk, kept, total = [], [], [], 0, 0
     for X, uv, (rvec, tvec) in zip(Xs, UVs, first["poses"]):
@@ -79,7 +79,7 @@ def hard_reject(seed, Xs, UVs, VIs, reject_px=1.0):
             Xk.append(X[good])
             Uk.append(uv[good])
             Vk.append(np.ones(int(good.sum()), bool))
-    out = calibrate(m, Xk, Uk, Vk, max_nfev=120)
+    out = calibrate(m, Xk, Uk, Vk, max_nfev=120, loss="linear")
     out["used"] = f"{kept}/{total}"
     return out
 
@@ -110,7 +110,7 @@ def main() -> None:
     def seed():
         return KannalaBrandtModel(180.0, 180.0, W / 2, H / 2)
     runs = [
-        ("L2 (no robustness)", calibrate(seed(), Xs, UVs, VIs, max_nfev=120), f"{n}/{n}"),
+        ("L2 (no robustness)", calibrate(seed(), Xs, UVs, VIs, max_nfev=120, loss="linear"), f"{n}/{n}"),
         ("hard reject >1px",   None, None),  # filled below (needs its own fit)
         ("Cauchy f_scale=0.5", calibrate(seed(), Xs, UVs, VIs, max_nfev=120,
                                          loss="cauchy", f_scale=0.5), f"{n}/{n}"),

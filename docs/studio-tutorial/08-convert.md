@@ -79,6 +79,11 @@ The result page has the same panel under **Lens fingerprint**. Click **RadTan** 
 
 ## From the command line
 
+This is an optional terminal route. You can finish the browser steps above without running these commands.
+
+<details markdown="1">
+<summary>Show the commands and recorded output</summary>
+
 From the lens file:
 
 <div class="termy">
@@ -137,19 +142,8 @@ error: no valid lensinfo payload in this image: this picture carries no QR codes
 
 </div>
 
-## Use case
+</details>
 
-Use case: your software wants RadTan, the lens was calibrated as Kannala-Brandt, and the photos are gone. Convert from the lens file or the lens picture. Here the fit is 0.964 px RMS, 95% under 1.63 px, over 58 views.
+## Use the result
 
-## Recap
-
-| Step | Click (or command) | You should see |
-|---|---|---|
-| 1 | **Convert** in the top bar | The Convert page |
-| 2 | Drop `Cam_000.dsl`, `lens.png` or a QR picture | Kannala-Brandt |
-| 3 | **RadTan**, **Convert to Pinhole, radial-tangential** | A fit line under the button |
-| 4 | Read the fit | 0.964 px RMS (95% under 1.63 px), 58 views |
-| 5 | **Download Kalibr camchain** or **Download JSON** | A saved lens file |
-| CLI | `ds-msp convert --lensinfo <file> --to radtan --output cam_radtan.json` | `fit: 0.964 px RMS, median 0.795, 95% under 1.634 px` |
-
-Back to the [Studio guides](index.md).
+Your software wants RadTan, the lens was calibrated as Kannala-Brandt, and the photos are gone. Convert from the lens file or the lens picture. Here the fit is 0.964 px RMS, 95% under 1.63 px, over 58 views.

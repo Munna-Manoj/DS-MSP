@@ -102,6 +102,11 @@ The result folder is like any other: it holds `calibrated_cameras_data.yml` and 
 
 ## From the command line
 
+This is an optional terminal route. You can finish the browser steps above without running these commands.
+
+<details markdown="1">
+<summary>Show the commands and recorded output</summary>
+
 Live capture needs a camera and the browser. The photos it saved are an ordinary folder, so calibrating them again needs no camera (the `[detect]` progress lines and the report-path lines are left out here):
 
 <div class="termy">
@@ -139,23 +144,10 @@ Full details: calibration_report.txt
 
 </div>
 
-## Use case
+</details>
 
-Use case: a new camera sits on the bench and you have no photos yet. Start Studio next to it, hold the board in view, and stop when every check is ticked. Here that took 24 photos and gave a typical error of 0.28 px.
+## Use the result
 
-## Recap
-
-| Step | Click | You should see |
-|---|---|---|
-| 1 | `ds-msp studio`, **New calibration**, **Live camera** | The live camera page |
-| 2 | Your camera | one_camera, a folder of 58 images played as a camera |
-| 3 | Type 7, 7, 0.1 | The board set |
-| 4 | Label, name, **Start the camera** | A live view |
-| 5 | | 36 corners |
-| 6 | Move the board | 81% of the image |
-| 7 | | 11 of 60 kept by itself |
-| 8 | | Enough views by every measure here |
-| 9 | **Calibrate 24 photos**, **Open the result** | Result: typical error 0.28 px, 95% under 0.74 px |
-| 10 | | Your camera is calibrated, 0.28 px, Photos used 24 |
+A new camera sits on the bench and you have no photos yet. Start Studio next to it, hold the board in view, and stop when every check is ticked. Here that took 24 photos and gave a typical error of 0.28 px.
 
 Next: [Calibrate one camera from a folder](02-one-camera.md).

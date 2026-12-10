@@ -1,13 +1,12 @@
-"""Generic calibration (bundle adjustment) for any CameraModel.
+"""Fit a camera model and board poses from calibration observations.
 
-``calibrate`` and ``AprilGridTarget`` are dependency-light. ``detect_aprilgrid``
-needs the optional ``aprilgrid`` backend (``pip install ds_msp[calib]``) and is
-imported lazily so this package stays importable without it.
+`calibrate` takes a camera-model seed, board points, detected image positions,
+and visibility masks. `AprilGridTarget` supplies the geometry of an AprilGrid board.
+Install `ds-msp[calib]` to use the board-detection dependencies.
 
-``load_camera`` re-exports :func:`ds_msp.io.kalibr.load_kalibr` under a name that doesn't
-require knowing the output is Kalibr-formatted — ``ds-msp-calibrate``'s output is meant to be
-loaded straight back into a ready :class:`~ds_msp.core.contracts.CameraModel` instance, not
-inspected as a file format.
+`load_camera` loads a Kalibr-format camera file, including the output of
+`ds-msp-calibrate`, into a camera-model instance. It is an alias for
+`ds_msp.io.kalibr.load_kalibr`.
 """
 
 from .bundle import calibrate

@@ -1,42 +1,53 @@
 ---
-description: Choose a practical DS-MSP guide for calibration, conversion, image processing, pose estimation, or exporting a calibrated camera.
+description: Choose a browser or terminal calibration workflow, prepare your images, inspect the result, and export it for use elsewhere.
 ---
 
-# Complete a task
+# Calibrate cameras
 
-Choose a guide based on the result you need. Each guide names the required inputs and shows how to inspect the output; start with [the book](../learn/book.md) if you are still learning the camera concepts.
+Use photos of a calibration board to estimate your camera's lens parameters. If you have several cameras, DS-MSP can also estimate the positions and orientations that connect them. You do not need to write Python or study the camera equations to follow the Studio guides.
 
-## Fit or convert a camera
+## Choose a workflow
 
-Use board observations to estimate a calibration, or start from an existing calibrated model.
+Studio is the local browser interface. The terminal walkthrough is useful when you want to repeat commands or automate a run. Both routes produce calibration results that you can inspect and export.
 
-| Your starting point | Guide |
-|---|---|
-| Board observations and a model to fit | [Calibrate any model](calibrate_any_model.md) |
-| A calibrated camera model | [Convert between camera models](convert_between_models.md) |
-| A saved `.dsl` lens file | [Convert from lensinfo](convert_with_lensinfo.md) |
-| Photos and a browser workflow | [Calibrate in Studio](../studio-tutorial/index.md) |
+| You have | Use Studio | Use the terminal |
+|---|---|---|
+| One camera and a folder of photos | [Calibrate one camera](../studio-tutorial/02-one-camera.md) | [Use your own camera data](../CALIBRATE_GUIDE.md) |
+| Two cameras with matching captures | [Calibrate a stereo pair](../studio-tutorial/03-stereo.md) | [Follow the stereo example](../rig/tutorial/03-stereo-pair.md) |
+| Three or more cameras | [Calibrate a rig](../studio-tutorial/04-rig.md) | [Follow the full rig example](../rig/tutorial/04-full-rig.md) |
+| A connected camera and no photos yet | [Take photos with live capture](../studio-tutorial/01-live.md) | Start with the Studio capture guide, then use the saved photos |
 
-## Work with images and poses
+New to the tool? [Install DS-MSP](../learn/install.md), then [start Studio](../studio-tutorial/index.md). New to the terminal workflow? Begin with [the sample data and configuration](../rig/tutorial/01-install-and-data.md) before its stereo or rig steps.
 
-These tasks use a calibrated camera. Check image resolution and coordinate conventions before reusing its parameters.
+## Prepare the images and board settings
+
+The board's shape and measured dimensions must match the settings you enter. Use the preparation instructions in your chosen walkthrough before starting a run. A folder of ordinary scene photos is not a substitute for the board images expected by these workflows.
+
+For a multi-camera run, the cameras need shared observations that connect them. The [rig walkthrough](../studio-tutorial/04-rig.md) shows the folder layout and how to inspect those connections.
+
+## Check the result before using it
+
+A completed run is the start of review. Check the camera images, reported errors, and any warning or corrective action. The [report walkthrough](../rig/tutorial/05-read-report.md) explains the rig decision and how to read the per-camera results.
+
+If a camera connection is weak, follow [the capture advice](../rig/tutorial/06-weak-links.md). Use [a second capture](../rig/tutorial/07-validate.md) to check the calibration on observations that were not used to fit it.
+
+## Use the calibration
+
+Choose the result your application needs. Each guide explains its required inputs and how to inspect what it creates.
 
 | You want to… | Guide |
 |---|---|
-| Produce a pinhole view of a fisheye image | [Undistort an image](undistort_images.md) |
-| Estimate camera pose from 3D points and image observations | [Solve PnP on a fisheye](solve_pnp_on_fisheye.md) |
+| Make a perspective view from a fisheye image | [Undistort an image](undistort_images.md) |
+| Use a different supported camera model | [Convert in Studio](../studio-tutorial/08-convert.md) or [convert in Python](convert_between_models.md) |
+| Convert an existing `.dsl` lens file | [Convert a saved lens file](convert_with_lensinfo.md) |
+| Save a lens picture with calibration data | [Create a lens picture](../studio-tutorial/07-lens-picture.md) |
+| Exchange a Kalibr camera file | [Read and write Kalibr YAML](read_write_kalibr.md) |
+| Use the cameras in COLMAP or nerfstudio | [Export cameras and poses](export_reconstruction.md) |
+| Use TI lens-distortion hardware | [Export a correction mesh](export_ldc_mesh.md) |
+| Use the camera in Isaac Sim | [Export a lens lookup table](export_isaac_sim_lut.md) |
 
-## Exchange or export a calibration
+For browser export controls, use [export from Studio](../studio-tutorial/06-export-ldc-lut.md). To build your own workflow, continue with [Build with Python](../reference/index.md).
 
-Choose the output format your destination expects. The export guides explain model compatibility and any additional runtime requirements.
+## Look up a setting or file
 
-| Destination | Guide |
-|---|---|
-| Kalibr camera files | [Read and write Kalibr YAML](read_write_kalibr.md) |
-| COLMAP or nerfstudio | [Export cameras and poses](export_reconstruction.md) |
-| TI lens-distortion hardware | [Export an LDC mesh](export_ldc_mesh.md) |
-| Isaac Sim cameras | [Export a lens LUT](export_isaac_sim_lut.md) |
-
-## Find the detail behind a step
-
-For assumptions and derivations, read [the geometry explanations](../explain/README.md). For exact arguments and returned arrays, open [the Python reference](../reference/index.md).
+The [Studio reference](../studio-tutorial/reference.md) lists startup options. The [rig command reference](../rig/reference/cli.md), [configuration keys](../rig/reference/config-keys.md), and [output-file reference](../rig/reference/output-files.md) describe the exact command and file interfaces. Use them when a walkthrough points to a setting you need to change.

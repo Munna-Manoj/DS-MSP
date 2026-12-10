@@ -41,6 +41,11 @@ The plain picture works only as the original file. The one with QR codes also op
 
 ## From the command line
 
+This is an optional terminal route. You can finish the browser steps above without running these commands.
+
+<details markdown="1">
+<summary>Show the commands and recorded output</summary>
+
 Write the plain picture:
 
 <div class="termy">
@@ -78,17 +83,10 @@ $ wc -c lens.png lens_share.png
 
 The pictures Studio downloaded are byte for byte the same as these two files.
 
-## Use case
+</details>
 
-Use case: send a calibrated lens to a colleague as one picture. With QR codes it still opens after a screenshot or a resize, and the receiver does not need your photos.
+## Use the result
 
-## Recap
-
-| Step | Click (or command) | You should see |
-|---|---|---|
-| 1 | Open the result, scroll to **Lens fingerprint** | Kannala-Brandt, 657 bytes |
-| 2 | **Download lens.png**, **Download a picture to share** | `lens.png` 869,934 bytes, `lens_share.png` 2,286,560 bytes |
-| 3 | Look at both | QR codes above and below only on the shared one |
-| CLI | `ds-msp convert ... --png lens.png [--qr]` | `wrote lens.png` / `wrote lens_share.png (with QR codes)` |
+Send a calibrated lens to a colleague as one picture. With QR codes it still opens after a screenshot or a resize, and the receiver does not need your photos.
 
 Next: [Convert a lens to another model](08-convert.md).

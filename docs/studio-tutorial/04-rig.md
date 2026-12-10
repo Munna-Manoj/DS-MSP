@@ -14,6 +14,8 @@ You need:
 
 The screenshots use the sample rig: 99 photos per camera of a 5 x 5 ChArUco board with 0.192 m squares.
 
+The counts, board dimensions, and errors shown below belong to this recorded example. Enter the dimensions of your actual board and compare the reported counts with your folders. Read your run’s decision and corrective actions rather than expecting the sample numbers.
+
 ## Step 1: Open New calibration
 
 Start Studio as in [Calibrate one camera](02-one-camera.md), then click **New calibration**.
@@ -98,6 +100,11 @@ The result folder holds the lens values and camera positions in `calibrated_came
 
 ## From the command line
 
+This is an optional terminal route. You can finish the browser steps above without running these commands.
+
+<details markdown="1">
+<summary>Show the commands and recorded output</summary>
+
 Run the saved settings without the browser. Here `save_path` is pointed at a separate folder so the Studio result stays as it is:
 
 <div class="termy">
@@ -151,6 +158,8 @@ The same typical error as Studio's result page: median 0.04 px.
 The result above says `repeatability: not checked`. Studio does not check a second capture yet, and its result page says **Not validated with a second capture**. The command line does.
 
 A fit to the images shows that the data agree with themselves. A second capture of the same rig shows whether a new calibration puts the cameras in the same places. Name it in `validate_config`.
+
+The following commands require a Bash-compatible shell and Unix tools, as described in [terminal setup](../rig/tutorial/01-install-and-data.md). They apply to the sample’s PNG files with numeric filename stems, such as `00001.png`; they do not accept arbitrary names or JPEG files. For your own data, prepare two matching capture configurations and use the validation command below rather than copying this filename-specific split.
 
 The sample has one recording, so this run splits it: odd-numbered photos go to `session_a`, even-numbered ones to `session_b`. This is the other half of the same recording, not a new day.
 
@@ -230,25 +239,10 @@ The verdict changes to DO NOT USE and the exit code to 3. Cameras 2 and 4 pass; 
 
 Add `validate_config` to the config file and every run is checked. The full rig tutorial covers this in [Validate](../rig/tutorial/07-validate.md).
 
-## Use case
+</details>
 
-Use case: several cameras on one frame, such as a vehicle or a robot. Calibrate, read the verdict, and when the frame may have been touched, calibrate again from a new capture and compare, as above. Here 5 cameras gave a typical error of 0.04 px.
+## Use the result
 
-## Recap
-
-| Step | Click (or command) | You should see |
-|---|---|---|
-| 1 | **New calibration** | The setup page |
-| 2 | **My photos** | Six setup steps |
-| 3 | **Choose the photo folder**, **Use this folder** | Found 5 cameras and 495 photos |
-| 4 | **Find the board in my photos**, type the square size | 20 of 90 sample photos, 16 of 16 corners |
-| 5 | **Measure my lenses** | Measured 5 of 5 lenses, about 60° |
-| 6 | **Start calibration** | Name rig_demo |
-| 7 | **Open the result** | Result: typical error 0.04 px, 95% under 0.11 px |
-| 8 | | Your rig is calibrated, 0.04 px, Moments used 95 |
-| 9 | **The rig in 3D** | cam03 is 1.00 m from cam00, turned 14.98° |
-| 10 | **All the numbers** | 10 pairs, weakest cam02 and cam04, at least ±0.055°, ±2.51 mm |
-| terminal | `ds-msp-calibrate-rig --config rig_demo/calib_param.yml` | RESULT: PROCEED |
-| validate | `--set validate_config=calib_b.yml` | 4 of 4 cameras agree, within 0.5 mm / 0.005° |
+Several cameras on one frame, such as a vehicle or a robot. Calibrate, read the verdict, and when the frame may have been touched, calibrate again from a new capture and compare, as above. Here 5 cameras gave a typical error of 0.04 px.
 
 Next: [Export LDC and LUT](06-export-ldc-lut.md).

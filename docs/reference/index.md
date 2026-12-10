@@ -1,10 +1,35 @@
 ---
-description: Find DS-MSP Python interfaces by task, with module references for camera models, calibration, geometry, file formats, and extensions.
+description: Build camera workflows with DS-MSP Python examples, integration guides, and references for models, calibration, geometry, and export.
 ---
 
-# Python reference
+# Build with Python
 
-Look up signatures, parameters, and return values in the module pages below. The API sections are generated from source docstrings; use a [task guide](../how-to/README.md) when you need a complete procedure.
+Use DS-MSP as a camera library or combine its calibration, image, geometry, and export functions in your own application. Start with a runnable example, then use the module reference for exact parameters and return values.
+
+## Run a first example
+
+[Install DS-MSP](../learn/install.md), then [project three points into an image](../learn/first-steps.md). Learn to [handle validity masks](../learn/validity-masks.md) before passing projected pixels or viewing directions into another calculation.
+
+You can begin with synthetic data. A physical camera and a downloaded dataset are not required for these first programs.
+
+## Build a complete workflow
+
+Choose an example based on the input you already have and the result your application needs.
+
+| Your application needs to… | Start with |
+|---|---|
+| Fit a camera from board observations | [Single-camera fitting](../how-to/calibrate_any_model.md) |
+| Load, convert, and save a calibrated lens | [Model conversion](../how-to/convert_between_models.md) and [file formats](io.md) |
+| Correct an image using a calibration | [Image undistortion](../how-to/undistort_images.md) |
+| Estimate pose from known 3D points | [Pose estimation](../how-to/solve_pnp_on_fisheye.md) |
+| Recover motion or depth from views | [Two-view motion](../learn/08_two_view_geometry_on_rays.md), [stereo depth](../learn/stereo_depth.md), and [trajectory estimation](../learn/visual_odometry.md) |
+| Export to another application | [Reconstruction export](../how-to/export_reconstruction.md) or the [shared export service](exports.md) |
+
+The [Python recipes](python-recipes.md) collect additional entry points. [Models and conversion examples](../MULTI_MODEL.md) show how the common camera interface lets a workflow use different model classes.
+
+## Look up an interface
+
+The following module pages describe signatures, parameters, returned arrays, and constraints. Their API sections come from source docstrings. For the mathematical reasoning, follow [Learn the concepts](../learn/book.md).
 
 ## Represent a camera
 

@@ -12,24 +12,17 @@ Complete the [camera calibration lesson](capstone_calibrating_a_real_camera.md) 
 
 The experiment deliberately uses single-scale detections with an outlier population. Its recorded values describe that experiment; they are not a ranking that applies to every dataset.
 
-## 1. Why one bad corner wrecks a least-squares fit
+## 1. Understand what the fit minimizes
 
-Calibration minimizes reprojection error. Plain least squares (L2) minimizes the sum of
-squared residuals:
+A **residual** is the difference between a detected board corner and where the fitted camera projects that corner. Its length is the reprojection error, measured in pixels (px). An **outlier** is an observation that does not follow the error pattern of the reliable detections; a badly detected corner is one possible cause.
 
-$$\min \; \sum_i r_i^2, \qquad r_i = \lVert \operatorname{project}(X_i) - u_i \rVert \;\; \text{(pixels)}$$
+Plain least squares, also called L2, minimizes the sum of squared errors:
 
-The square is the problem. A corner at `r = 6 px` contributes `36`; a good corner at
-`0.2 px` contributes `0.04` — 900× less.
+$$\min \; \sum_i r_i^2, \qquad r_i = \lVert \operatorname{project}(X_i) - u_i \rVert$$
 
-A handful of outliers shout down thousands of good corners and pull the parameters
-(here: focal length) toward themselves.
+Here, $X_i$ is a board point in camera coordinates, $u_i$ is its detected image position, and $r_i$ is the distance between the predicted and observed positions. A 6 px error contributes 36 to this sum; a 0.2 px error contributes 0.04. The larger error contributes 900 times as much.
 
-In the example below, L2's focal is off by 1.65 px for exactly this reason — real AprilGrid
-corners, not synthetic outliers.
-
-The effect is large enough to see clearly, but not so exaggerated that it stops looking like
-a real bad calibration.
+Large errors can therefore affect the fitted parameters strongly. Before changing the loss, inspect the detections, board dimensions, image coverage, and camera model. A robust loss cannot correct a wrongly specified board.
 
 ## 2. Choose how to handle outliers
 
@@ -38,25 +31,26 @@ Hard rejection removes selected observations; a robust loss reduces their influe
 ### Hard rejection: fit, drop, refit
 
 Hard rejection is a two-pass loop: fit once, *delete* every corner with `r > τ`, refit.
-It works, but it has two faults:
+The threshold makes an explicit tradeoff:
 
-- It throws away data — a `1.01 px` corner that was mostly fine is gone.
-- It's brittle at the threshold — `0.99 px` stays, `1.01 px` vanishes; move `τ` slightly
-  and the answer jumps.
+- Observations above the threshold are excluded, including any usable corners in that group.
+- Nearby errors can receive different treatment: with `τ = 1 px`, a `0.99 px` corner stays and a `1.01 px` corner is removed.
 
-It's a binary in/out decision applied to a continuous problem.
+Report the threshold and how many observations remain. Repeat the evaluation on observations that were not used to fit the model.
 
-### Robust M-estimation: down-weight, don't drop
+### Robust loss: reduce the influence of large errors
 
-Robust M-estimation keeps every corner but replaces `r²` with a function `ρ(r)` that
+A robust loss keeps the eligible observations in the fit but replaces `r²` with a function `ρ(r)` that
 grows more slowly for large `r`:
 
 $$\min \; \sum_i \rho(r_i)$$
 
-The derivative describes the influence of a residual. The optimizer effectively solves a weighted least
+The derivative describes how changing a residual changes the cost. The optimizer effectively solves a weighted least
 squares where each corner's weight is
 
 $$w(r) = \frac{\rho'(r)}{r}$$
+
+For $r=0$, use the limiting weight. The functions below all give a weight of 1 at zero.
 
 This is <abbr title="Iteratively Reweighted Least Squares">IRLS</abbr>: each iteration
 re-weights every corner by its *current* residual, so an outlier's pull shrinks as the fit
@@ -79,23 +73,17 @@ graph LR
 | Huber | quadratic, then linear past $\delta$ | $\min(1,\, \delta/\lvert r\rvert)$ | bounded: capped, but never zero |
 | Cauchy | $\tfrac12 c^2 \log\!\big(1+(r/c)^2\big)$ | $1 / \big(1 + (r/c)^2\big)$ | redescending: influence → 0 |
 
-Read the weights as "how loud each corner is allowed to shout":
+Huber limits the influence of large errors. Cauchy reduces their influence further as their size increases. For example, a 6 px residual with Cauchy scale `c = 0.5 px` receives weight `1/(1+144) ≈ 0.007`.
 
-- L2: everyone shouts in proportion to their error — outliers loudest.
-- Huber: past the scale `δ` a corner's influence stops growing. A 6 px outlier pulls no
-  harder than a corner at `δ`. Bounded, never silenced.
-- Cauchy: influence *rises then falls*. A 6 px outlier with `c = 0.5` gets weight
-  `1/(1+144) ≈ 0.007` — strongly down-weighted for this chosen scale. The scale remains a user choice, and observations with large residuals still need inspection.
+This does not identify the cause of an error. Inspect observations with large residuals even when the robust fit gives them little weight.
 
 ### Choosing the scale
 
-The scale parameter (`f_scale` in SciPy / `ds_msp.calib.calibrate`) is `δ` / `c` — the
-residual size where down-weighting begins.
+The scale sets where large errors begin to receive less weight. Choose it using the expected error of reliable detections, then check the effect on your observations. This experiment compares a fixed `f_scale = 0.5 px`; detector accuracy varies with image quality and board coverage.
 
-Choose the scale using the expected inlier error and check the effect on your observations. This experiment uses `f_scale = 0.5 px`; detector accuracy varies with image quality, board coverage, and calibration.
+Current `calibrate` uses Cauchy loss with automatic scale estimation by default. Request `loss="linear"` explicitly for plain least squares. Supplying `loss="cauchy", f_scale=0.5` selects the fixed-scale comparison used here.
 
-`calibrate` just forwards `loss=` / `f_scale=` to `scipy.optimize.least_squares` — the
-analytic Jacobian is unchanged, SciPy applies the reweighting internally.
+DS-MSP applies these weights to each corner's two-dimensional residual in its own solver. The `loss` and `f_scale` names preserve an older SciPy-style interface; this calibration path does not call SciPy's `least_squares`. See the [calibration API](../reference/calib.md) for the current options. With supplied pixel covariances, weighting operates in uncertainty-normalized units; the reported reprojection statistics remain in pixels.
 
 ## 3. Compare fits on the same observations
 
@@ -103,9 +91,12 @@ The recorded experiments below use a fixed observation set. Read each error stat
 
 ### Run it: L2 vs Cauchy
 
-Here it is as real, runnable code, excerpted from
+The following excerpt compares the same observations with two losses. The complete program is
 [`examples/04_robust_vs_rejection.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/04_robust_vs_rejection.py)
-— the same corners, two ways to fit them:
+. Download the TUM-VI data using the setup linked above before running it.
+
+<details markdown="1">
+<summary>Read the complete two-fit excerpt</summary>
 
 ```python
 import glob, os
@@ -129,20 +120,19 @@ dets = detect_aprilgrid(paths, family="t36h11", min_tags=6, refine=True, scales=
 Xs, UVs, VIs = target.build_correspondences(dets, min_corners=8)
 
 seed = KannalaBrandtModel(180.0, 180.0, W / 2, H / 2)
-l2 = calibrate(seed, Xs, UVs, VIs, max_nfev=120)
+l2 = calibrate(seed, Xs, UVs, VIs, max_nfev=120, loss="linear")
 cauchy = calibrate(seed, Xs, UVs, VIs, max_nfev=120, loss="cauchy", f_scale=0.5)
-print(f"L2:     fx delta = {abs(l2['model'].fx - ref.fx):.2f} px")       # 1.65 px
-print(f"Cauchy: fx delta = {abs(cauchy['model'].fx - ref.fx):.2f} px")  # 1.32 px
+print(f"L2:     fx delta = {abs(l2['model'].fx - ref.fx):.2f} px")
+print(f"Cauchy: fx delta = {abs(cauchy['model'].fx - ref.fx):.2f} px")
 ```
 
-This needs the TUM-VI dataset on disk, so it stays here as a verified excerpt rather than a
-`docs_src/` file — see [`docs_src/README.md`](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs_src/README.md)
-for why bundled-fixture-only examples live under `docs_src/` and dataset-dependent ones don't.
+</details>
 
 ### Full three-way comparison
 
-The full comparison adds hard rejection (fit, drop corners `> 1 px`, refit) — see
-`examples/04_robust_vs_rejection.py` for the complete three-way harness:
+The full program adds hard rejection: fit with L2, retain corners below 1 px, and refit with L2.
+
+The transcript below is a historical recorded run, not expected output for the current solver. Initialization and solver defaults have changed; run the command to obtain results for your installed version. Use the record to practice interpreting the columns.
 
 <div class="termy">
 
@@ -158,12 +148,6 @@ Cauchy f_scale=0.5     5180/5180    1.32    0.110      0.242     0.880
 ```
 
 </div>
-
-| method | corners kept | Δfx (px) | median (px) | inlier RMS (px) | naive RMS (px) |
-|---|---|---|---|---|---|
-| L2 (no robustness) | 5180 / 5180 | 1.65 | 0.117 | 0.249 | 0.869 |
-| hard reject `> 1 px` | 4677 / 5180 | 0.99 | 0.109 | 0.242 | 0.893 |
-| Cauchy `f_scale=0.5` | 5180 / 5180 | 1.32 | 0.110 | 0.242 | 0.880 |
 
 ### Compare focal agreement and residuals separately
 
@@ -185,13 +169,12 @@ A low inlier fraction calls for investigation of the data, threshold, model, ini
 ## Try it yourself
 
 1. Run `python examples/04_robust_vs_rejection.py --scales 1` yourself and compare against
-   the table above (`--scales 1,2,3`, the library default, shows how small the effect gets
-   once the detector stops producing severe outliers in the first place).
+   the recorded run above. Then repeat with `--scales 1,2,3`, the library default, to measure how using multiple detection scales changes the observations and results.
 2. Sweep `f_scale` (0.3, 0.5, 1.0, 2.0) in the Cauchy run. Compare the full residual distributions and focal differences; a training-median minimum alone does not identify the measurement noise scale. Larger scales make the loss closer to L2 for fixed residuals, while smaller scales reduce the weight of more corners.
 3. Swap `loss="cauchy"` for `"huber"` and compare `Δfx`. Huber bounds the scalar residual influence, but its focal error need not lie between the L2 and Cauchy results.
 4. Print `median` *and* `naiveRMS` for hard rejection's *kept* corners only (not the original
    5,180). Compare that to the all-corner naiveRMS in the table.
-   The gap between them is the trap made visible.
+   Explain how changing the evaluation population changes the reported error.
 
 Back to: the [capstone](capstone_calibrating_a_real_camera.md), which uses the Cauchy
 fit and median/inlier reporting throughout.

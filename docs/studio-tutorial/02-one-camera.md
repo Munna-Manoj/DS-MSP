@@ -13,7 +13,7 @@ You need:
 - A folder of 20 to 60 photos of the board, all from this camera.
 - The size of one printed square, measured with a ruler.
 
-The screenshots use the sample folder of 58 photos of a 7 x 7 ChArUco board with 0.1 m squares.
+The screenshots show 58 photos of a 7 x 7 ChArUco board with 0.1 m squares. Use your own photo count and measured board dimensions; the sample values are not required results.
 
 ## Step 1: Start Studio
 
@@ -46,7 +46,7 @@ Paste the folder path <span class="mk">1</span>, press **Go**, then click **Use 
 
 ![The folder dialog with the path typed in and the Use this folder button](../assets/studio/guide/one/04-use-this-folder.webp){ .shot }
 
-Check that Studio says **Found 1 camera and 58 photos** <span class="mk">1</span>, then click **Next: Board** <span class="mk">2</span>.
+Check the detected camera and photo counts <span class="mk">1</span>. They should match the folder you selected; this example reports **Found 1 camera and 58 photos**. Then click **Next: Board** <span class="mk">2</span>.
 
 ![Found 1 camera and 58 photos, and the Next: Board button](../assets/studio/guide/one/05-photos-found.webp){ .shot }
 
@@ -90,7 +90,7 @@ Type a name <span class="mk">1</span> and click **Start calibration** <span clas
 
 ![The name field and the Start calibration button](../assets/studio/guide/one/11-name-and-start.webp){ .shot }
 
-The job page shows progress. When it ends, check that Studio says **Result: typical error 0.31 px, 95% under 0.93 px** <span class="mk">2</span>, then click **Open the result** <span class="mk">1</span>.
+The job page shows progress. When it ends, read the decision and any corrective action. This sample reports **Result: typical error 0.31 px, 95% under 0.93 px** <span class="mk">2</span>; your values will depend on your images. Click **Open the result** <span class="mk">1</span> to inspect them.
 
 ![Proceed: every check passed, Result: typical error 0.31 px, 95% under 0.93 px, and the Open the result button](../assets/studio/guide/one/13-job-done.webp){ .shot }
 
@@ -98,12 +98,23 @@ The job page shows progress. When it ends, check that Studio says **Result: typi
 
 ![Your camera is calibrated, typical error 0.31 px, 95% under 0.93 px](../assets/studio/guide/one/14-result-verdict.webp){ .shot }
 
-Green means the camera is ready to use. Typical error 0.31 px, 95% of corners under 0.93 px.
+A green result means the enabled checks passed for this run. In the sample, the typical error is 0.31 px and 95% of detected corners have an error below 0.93 px. `px` means pixels in the image. These values measure how closely the fitted camera predicts the board observations in the input photos.
+
+
+
+Inspect the images and warnings before using the result. A small fit error alone does not establish accuracy on a new capture; the [validation walkthrough](../rig/tutorial/07-validate.md) explains a separate check.
+
+
 
 The result folder holds the lens values in `calibrated_cameras_data.yml`, and a lens file in
 `lensinfo/` that the [export](06-export-ldc-lut.md) and [convert](08-convert.md) guides use.
 
 ## From the command line
+
+This is an optional terminal route. You can finish the browser steps above without running these commands.
+
+<details markdown="1">
+<summary>Show the commands and recorded output</summary>
 
 Studio saved its settings as `calib_param.yml` in the result folder. Run that file to repeat
 the calibration without the browser:
@@ -148,22 +159,12 @@ view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/one_camera"
 
 </div>
 
-## Use case
+</details>
 
-Use case: you shot a folder of board photos of one lens and now need its values. Calibrate once and read the verdict.
+## Use the result
+
+You shot a folder of board photos of one lens and now need its values. Calibrate once and read the verdict.
 
 The same result then feeds the next guides: an [LDC mesh or LUT](06-export-ldc-lut.md) for hardware, or a [conversion](08-convert.md) to the camera model your software expects. Here 58 photos gave a typical error of 0.31 px.
-
-## Recap
-
-| Step | Click | You should see |
-|---|---|---|
-| 1 | `ds-msp studio`, then **New calibration** | Studio in the browser |
-| 2 | **My photos** | Six setup steps |
-| 3 | **Choose the photo folder**, **Use this folder** | Found 1 camera and 58 photos |
-| 4 | **Find the board in my photos**, type the square size | 36 of 36 corners found |
-| 5 | **Measure my lenses** | 130° wide, Fisheye |
-| 6 | **Start calibration**, **Open the result** | Result: typical error 0.31 px, 95% under 0.93 px |
-| 7 | | Your camera is calibrated, 0.31 px |
 
 Next: [Calibrate a stereo pair](03-stereo.md).

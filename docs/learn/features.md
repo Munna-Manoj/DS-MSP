@@ -2,11 +2,17 @@
 description: Find learning material, task guides, and API references for DS-MSP camera models, calibration, image geometry, conversion, and export.
 ---
 
-# Find a guide for your task
+# Find your task
 
-Use this map to find the DS-MSP material that matches what you want to do. Start with the learning column for an explanation and example, or use the task column when you already have the inputs ready.
+Choose a path based on what you need to finish. You can calibrate in Studio without completing the Python or geometry lessons.
 
-For a continuous reading path, follow [the DS-MSP book](book.md). For a first successful Python call, start with [installation](install.md) and [projecting three points](first-steps.md). The references describe precise interfaces; a link here records coverage, not a claim that every use case has been tested.
+- [Calibrate cameras](../how-to/README.md): prepare images, fit the cameras, inspect the result, and export it.
+- [Build with Python](../reference/index.md): run examples and combine DS-MSP functions in your software.
+- [Learn the concepts](book.md): follow the geometry and understand the assumptions behind each method.
+
+The detailed map below is for readers looking for a specific capability. “Learn” explains the method, “Do the task” gives a procedure, and “Reference” describes the interface.
+
+For a continuous reading path, follow [the DS-MSP book](book.md). For a first successful Python call, start with [installation](install.md) and [projecting three points](first-steps.md). The reference links describe exact parameters and returned values.
 
 ## Camera models and calibration
 

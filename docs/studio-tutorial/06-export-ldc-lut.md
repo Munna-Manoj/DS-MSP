@@ -74,6 +74,11 @@ The files are in the folder you named, under the folder Studio saves results in:
 
 ## From the command line
 
+This is an optional terminal route. You can finish the browser steps above without running these commands.
+
+<details markdown="1">
+<summary>Show the commands and recorded output</summary>
+
 One command writes both. Point `--input` at the result's `calibrated_cameras_data.yml`:
 
 <div class="termy">
@@ -138,23 +143,10 @@ kb_2592x1800_538ed95f589c_ray_exit_position.exr
 
 </div>
 
-## Use case
+</details>
 
-Use case: a camera is going onto a TI Jacinto board, or into Isaac Sim. Export both files from the one calibration. Here the mesh is Usable at a typical error of 0.047 px, worst 0.13 px.
+## Use the result
 
-## Recap
-
-| Step | Click (or command) | You should see |
-|---|---|---|
-| 1 | **Export** | The three starting points |
-| 2 | **A Studio result** | A list of results |
-| 3 | The result, **Next: Cameras** | 1 camera found in a mccalib file |
-| 4 | **Next: What to write** | camera_0, Fisheye, 2592 × 1800 px |
-| 5 | **TI LDC mesh**, **Isaac Sim lens LUT** | Usable, 0.048 / 0.13 px |
-| 6 | Name, **Start the export** | The job page |
-| 7 | | The export finished, Usable, Written |
-| 8 | **On the TI board (LDC)** | The test room, straight after correction |
-| 9 | **In Isaac Sim (LUT)** | The test room from the LUT |
-| terminal | `ds-msp export`, `ds-msp ldc`, `ds-msp lut` | `ldc/` and `isaac_lut/` files |
+A camera is going onto a TI Jacinto board, or into Isaac Sim. Export both files from the one calibration. Here the mesh is Usable at a typical error of 0.047 px, worst 0.13 px.
 
 Next: [Write the lens picture](07-lens-picture.md).

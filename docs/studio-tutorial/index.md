@@ -2,10 +2,9 @@
 description: "Choose a Studio walkthrough for live capture, camera or rig calibration, lens conversion, and hardware or simulator export."
 ---
 
-# Studio and command-line guides
+# Start Studio
 
-Each guide is one task, step by step: what to click, what you should see, and the same task
-as a terminal command.
+Studio is DS-MSP's browser interface for camera calibration. It runs on your computer; you do not need to write a Python program to select images, run a calibration, inspect the result, or export it.
 
 Use Python 3.10 or later in an isolated environment; [install Python and DS-MSP](../learn/install.md) covers that setup.
 

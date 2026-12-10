@@ -1,90 +1,85 @@
 ---
-description: See what DS-MSP offers today, which lessons and capabilities are planned, and which research directions remain deferred.
+description: See what you can use in DS-MSP today and what remains planned for calibration, learning, motion estimation, and sensor fusion.
 ---
 
-# Roadmap
+# Available now and planned
 
-See what DS-MSP supports today, which lessons are still to write, and where the library is heading. Planned items have no committed release dates.
+DS-MSP already provides camera calibration, Python camera models, and examples for working with several views. This page separates those usable tools from unfinished lessons and future capabilities. Planned work has no committed release date.
 
 ## What you can use today { #shipped-foundation }
 
-Start with the guide that matches your task. Each linked page explains its inputs, output, and limits.
+Choose the path that fits your goal:
 
-| You want to… | Start here |
+| Your goal | Available material |
 |---|---|
-| Understand camera models and validity masks | [Pixels, rays, and camera models](learn/01_fisheye_and_camera_models.md) |
-| Calibrate one camera or a rig | [Studio walkthroughs](studio-tutorial/index.md) or the [terminal tutorial](rig/tutorial/index.md) |
-| Recover motion or depth from calibrated views | [Two-view geometry](learn/08_two_view_geometry_on_rays.md), [stereo depth](learn/stereo_depth.md), or [visual odometry](learn/visual_odometry.md) |
-| Change image representation or camera model | [Spherical and cylindrical images](learn/spherical_and_cylindrical_reprojection.md) or [model conversion](how-to/convert_between_models.md) |
-| Use a calibration in another system | [COLMAP and nerfstudio](how-to/export_reconstruction.md), [TI LDC](how-to/export_ldc_mesh.md), or [Isaac Sim](how-to/export_isaac_sim_lut.md) |
+| Calibrate cameras and use the result | [Browser and terminal workflows](how-to/README.md), including review, validation, conversion, and export |
+| Integrate camera tools into software | [Python examples and API reference](reference/index.md) for camera models, image operations, calibration, geometry, and file formats |
+| Learn the methods | [The concept course](learn/book.md), from pixels and viewing directions to calibration, two-view motion, depth, and trajectories |
 
-The motion APIs are building blocks. A trajectory from supplied point tracks is available; a complete visual-inertial SLAM system is not. The [loop-closure lesson](learn/loop_closure_on_fisheye.md) demonstrates retrieval and geometric verification, rather than a production loop-closure service.
+The motion examples are building blocks. DS-MSP can estimate a trajectory from supplied point tracks, but it does not provide a complete visual-inertial SLAM system: a system that combines cameras and inertial sensors to estimate motion while building a map. The [place-recognition example](learn/loop_closure_on_fisheye.md) demonstrates how to find and check a possible revisit; it is not a production loop-closure service.
 
 ## Lessons still to write { #learning-curriculum }
 
-The book now includes stereo-depth and trajectory examples. The remaining teaching work is to explain the optimization underneath those workflows and extend the recorded experiments.
+The book includes stereo-depth and trajectory examples. The following teaching work is unfinished; the linked references describe what exists today.
 
-### Derive and check Jacobians
+### How camera parameters change a projected pixel
 
-Connect projection derivatives to calibration updates, then compare analytic derivatives with numerical checks and automatic differentiation. The [camera-model reference](reference/models.md) exposes the existing Jacobian interfaces.
+Explain projection derivatives, also called **Jacobians**, as the link between a small parameter change and a pixel's movement. Derive the calculation and compare analytic, numerical, and automatic-differentiation checks. The current [camera-model reference](reference/models.md) lists the implemented interfaces.
 
-### Explain the calibration solver
+### How calibration improves its initial estimate
 
-Develop Levenberg–Marquardt, rotation and pose updates, robust losses, and sparse bundle adjustment as a connected lesson. The current [calibration capstone](learn/capstone_calibrating_a_real_camera.md) teaches the workflow; the [calibration reference](reference/calib.md) documents the fitting interfaces.
+Develop a connected lesson on the optimization used to fit camera parameters: Levenberg–Marquardt, rotation and pose updates, robust losses, and sparse bundle adjustment. The [calibration capstone](learn/capstone_calibrating_a_real_camera.md) currently teaches how to run and interpret a fit; the [API reference](reference/calib.md) documents its inputs and options.
 
-### Explain conversion and reproduce more datasets
+### How model conversion works, with more dataset comparisons
 
-Add the derivation behind [camera-model conversion](how-to/convert_between_models.md), and extend the TUM-VI calibration comparison to EuRoC. The proposed EuRoC comparison is additional work, not a result reported by the existing capstone.
+Add the derivation behind [model conversion](how-to/convert_between_models.md), which fits one camera model to another. Extend the recorded TUM-VI calibration comparison to EuRoC. That EuRoC experiment is planned, not a result of the current capstone.
 
-### Teach the remaining image charts
+### How to choose an image representation
 
-Explain cubemap and tangent-image views, spherical epipolar rectification, and how to choose between them. The [reprojection lesson](learn/spherical_and_cylindrical_reprojection.md) already covers sphere, cylinder, and pinhole coordinates; the [stereo reference](reference/stereo.md) includes rectification interfaces.
+Teach cubemap and tangent-image views, and explain spherical epipolar rectification: arranging image coordinates to simplify matching between views. The existing [reprojection lesson](learn/spherical_and_cylindrical_reprojection.md) covers sphere, cylinder, and pinhole coordinates. The [stereo reference](reference/stereo.md) lists the available rectification interfaces.
 
 ## Planned capabilities
 
-These items describe library work beyond the current learning examples. They are not installation options or completed workflows.
+The following items require implementation or complete worked workflows. They are not additional installation options available today.
 
-### Longer visual-odometry sequences { #tier-2-monocular-visual-odometry-vo }
+### Estimate motion over longer sequences { #tier-2-monocular-visual-odometry-vo }
 
-Add keyframe selection, local sliding-window bundle adjustment, and a pluggable loop-closure service. The goal is to connect the existing geometry and trajectory tools into a more complete sequence-processing workflow.
+Connect the existing motion tools into a fuller sequence-processing workflow. This needs keyframe selection, which chooses useful views to retain, and local sliding-window bundle adjustment, which refines recent camera poses and scene points together.
 
-Retrieval should remain replaceable, with an external vocabulary backend where appropriate. The existing [loop-closure example](learn/loop_closure_on_fisheye.md) supplies a learning and verification starting point.
+Add a replaceable loop-closure service to detect revisited places. Retrieval should allow an external vocabulary backend. The current [loop-closure example](learn/loop_closure_on_fisheye.md) provides a starting point for learning and verification.
 
-### Camera and IMU together { #tier-3-visual-inertial-odometry-vio }
+### Combine a camera with an inertial sensor { #tier-3-visual-inertial-odometry-vio }
 
-Visual-inertial odometry needs three dependent pieces. None is implemented as a DS-MSP inertial pipeline yet.
+An inertial measurement unit (**IMU**) supplies acceleration and angular-motion measurements. Using those measurements together with camera observations requires three pieces, none yet implemented as a DS-MSP inertial pipeline:
 
-1. **Camera–IMU calibration:** estimate the sensor transform and time offset, then compare with a published calibration.
-2. **IMU preintegration:** accumulate inertial measurements with bias and uncertainty information, checked against numerical integration.
-3. **Joint trajectory estimation:** combine visual and inertial observations in a sliding window and evaluate against ground-truth trajectories.
+1. **Camera–IMU calibration:** estimate the relative sensor position, orientation, and time offset, then compare with a published calibration.
+2. **IMU preintegration:** combine inertial measurements between estimation steps while tracking bias and uncertainty; check the calculation against numerical integration.
+3. **Joint trajectory estimation:** combine visual and inertial observations over a moving window of time and evaluate the result against a known trajectory.
 
-Metric scale and improved drift behavior are goals to validate, not current performance guarantees.
+Recovering metric scale and reducing drift are goals to validate. They are not current performance guarantees.
 
-### Complete reconstruction examples { #tier-4-integration-with-external-3d-reconstruction }
+### Complete reconstruction workflows { #tier-4-integration-with-external-3d-reconstruction }
 
-Use the existing exporters in complete external Structure-from-Motion, multi-view stereo, or Gaussian-splatting examples. Exporting a camera file is already supported; running and evaluating those external reconstruction workflows is still planned.
+Build complete examples that take exported cameras into external Structure-from-Motion, multi-view stereo, or Gaussian-splatting tools. The aim is to show the full path from calibrated cameras to a reconstruction and explain how to evaluate the result.
 
-openMVG and OpenMVS exporters are also planned. Reconstruction engines and their heavier dependencies should remain outside the camera-model core.
+[COLMAP and nerfstudio export](how-to/export_reconstruction.md) already exists. Running and evaluating the downstream reconstruction examples remains planned. Exporters for openMVG and OpenMVS are also planned. Those engines and their heavier dependencies should remain outside the camera-model core.
 
 ## Performance and inference plans { #later-capability-geometry-systems }
 
-Two further extensions remain planned:
+Two extensions remain planned: C++ kernels with Python bindings and a Ceres/Eigen calibration example; and examples that use external learned-feature or monocular-depth inference tools.
 
-- C++ kernels with Python bindings and a Ceres/Eigen calibration example.
-- Demonstrations using external learned-feature or monocular-depth inference tools.
-
-These need implementation and evaluation before they become supported workflows. Their presence here does not establish a delivery order relative to the capabilities above.
+Both need implementation and evaluation before becoming supported workflows. Listing them here does not establish a delivery order.
 
 ## Deferred research
 
-The five-point minimal relative-pose solver remains deferred. Multi-chart depth fusion and dense reconstruction from equirectangular optical flow are also deferred, with heavier external estimators kept outside the core library.
+The five-point minimal relative-pose solver remains deferred. So do multi-chart depth fusion and dense reconstruction from equirectangular optical flow. These research directions are not required for the current calibration workflows, and heavier external estimators should remain outside the core library.
 
-A possible `recon` extra has been discussed for the heavier reconstruction dependencies. It does not currently exist, so `pip install ds-msp[recon]` is not a supported setup step.
+A possible `recon` extra has been discussed for reconstruction dependencies. It does not currently exist: `pip install ds-msp[recon]` is not a supported setup step.
 
 ## What a completed item needs { #design-rules-so-the-two-goals-stay-aligned }
 
-A feature needs a documented interface, relevant tests, an example with interpretable output, and a place in the learning or task guides. Numerical checks must state what they measure; a small residual alone does not establish physical accuracy.
+A feature needs a documented interface, relevant tests, an example whose output can be interpreted, and a place in the appropriate reader path. Numerical checks must state what they measure; a small residual alone does not establish physical accuracy.
 
-Learning demos should use free public datasets below 10 GB and run on a laptop. State download, compute, and hardware requirements before the first command. When a published reference is available, report the comparison and its limits alongside the result.
+Learning demonstrations should use free public datasets below 10 GB and run on a laptop. State download, compute, and hardware requirements before the first command. Where a published reference exists, report the comparison and its limits alongside the result.
 
-Continue with [the book](learn/book.md) to learn what is available, or [find a guide](learn/features.md) for the task you want to complete now.
+To use DS-MSP now, choose [a calibration workflow](how-to/README.md), [a Python example](reference/index.md), or [a concept lesson](learn/book.md).
