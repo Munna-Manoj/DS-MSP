@@ -4,7 +4,9 @@ description: See what you can use in DS-MSP today and what remains planned for c
 
 # Available now and planned
 
-DS-MSP already provides camera calibration, Python camera models, and examples for working with several views. This page separates those usable tools from unfinished lessons and future capabilities. Planned work has no committed release date.
+See which DS-MSP tools and lessons you can use now, and which capabilities remain planned. Use this page when deciding whether the current library covers your task.
+
+Planned work has no committed release date.
 
 ## What you can use today { #shipped-foundation }
 

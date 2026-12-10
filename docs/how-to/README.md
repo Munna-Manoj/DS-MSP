@@ -4,7 +4,7 @@ description: Choose a browser or terminal calibration workflow, prepare your ima
 
 # Calibrate cameras
 
-Use photos of a calibration board to estimate your camera's lens parameters. If you have several cameras, DS-MSP can also estimate the positions and orientations that connect them. You do not need to write Python or study the camera equations to follow the Studio guides.
+Use calibration-board photos to estimate your lens parameters and, for several cameras, their relative positions and orientations. The Studio guides require no Python programming or prior study of camera equations.
 
 ## Choose a workflow
 

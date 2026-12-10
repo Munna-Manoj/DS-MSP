@@ -1,7 +1,8 @@
-"""Monocular visual odometry (Tier 2).
+"""Estimate trajectories from tracked pixel correspondences.
 
-Composes the Tier-1 bearing-vector stack (``ds_msp.mvg``) into a trajectory estimator,
-plus the standard evaluation metrics (Sim(3) alignment, ATE, RPE) to report it.
+The trajectory estimator combines relative poses from calibrated rays. Evaluation
+helpers provide similarity alignment, absolute trajectory error (ATE), and
+relative pose error (RPE). Monocular trajectories retain an unknown global scale.
 """
 
 from .metrics import align_sim3, apply_sim3, ate_rmse, rpe_rmse

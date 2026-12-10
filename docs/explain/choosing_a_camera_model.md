@@ -1,18 +1,24 @@
 ---
-description: "Choose a camera model using measured fit, identifiability, parameter sensitivity, computation cost, and field-of-view coverage."
+description: "Compare camera models using measured fit, parameter sensitivity, runtime, and coverage over the field your application uses."
 ---
 
-# Is this camera model right for *my* lens and task?
+<span id="is-this-camera-model-right-for-my-lens-and-task"></span>
 
-Pick a camera model from six measurements on your lens, not from reputation or parameter count.
+# Choose a camera model for your lens
 
-![Radius error of the best EUCM and Double Sphere fits against a Kannala-Brandt lens, for a mild and a demanding lens](../assets/guide/choose-profile.webp){ .shot }
+Compare candidate models over the image region your application needs. This chapter is for developers and researchers who already understand [camera models](../learn/01_fisheye_and_camera_models.md) and want to interpret model-selection measurements.
 
-The figure is diagnostic A on two lenses. Both candidates fit the mild lens to under 0.1 px. On the demanding lens, the best fit `convert()` finds still has an error of tens of px in the outer field.
+For a guided comparison using photographs, use Studio's [Measure my lenses](../studio-tutorial/02-one-camera.md) step first.
 
-You need `pip install ds-msp` and the repo's `examples/` folder. No dataset is needed: the script builds two ground-truth lenses. To measure your own lens in the browser, Studio's **Measure my lenses** step fits each model type and reports the error ([guide](../studio-tutorial/02-one-camera.md)).
+![Radius errors for two models fitted to a mild and a demanding synthetic lens](../assets/guide/choose-profile.webp){ .shot }
 
-## Step 1: Run the diagnostics
+<span id="step-1-run-the-diagnostics"></span>
+
+## Prepare the diagnostic example
+
+Complete the [source-example setup](../learn/README.md#setup-once) and run commands from the repository root. No dataset download is needed: the program creates two synthetic Kannala–Brandt (KB) reference lenses, then fits Extended Unified Camera Model (EUCM) and Double Sphere (DS) candidates.
+
+The transcripts below preserve a recorded experiment. Timings and fit results can vary; the current program calls diagnostic A **FIT RESIDUAL**, replacing the older **CAPACITY** label shown here. Optional output filters use `grep`, a Unix command. On other shells, run the unfiltered command and locate blocks A–F.
 
 <div class="termy">
 
@@ -31,77 +37,21 @@ A. CAPACITY  — convert KB ground truth -> model, in-FOV reprojection RMS (px)
 
 </div>
 
-The run takes 2 s. Read the six blocks below next to the printed numbers.
+Read the following six diagnostics alongside the program's output. The mild lens spans about 170°; the demanding lens spans about 158° and has a stronger fifth-order radial term. Their different fit errors illustrate why parameter count alone cannot choose a model.
 
-Almost everyone picks a camera model the wrong way: by **reputation** ("everyone uses
-Kannala-Brandt") or by **parameter count** ("more parameters must be more accurate").
+<span id="the-mental-model-a-camera-is-a-1-d-curve-a-fit-is-a-projection"></span>
 
-Both heuristics fail often enough to quietly ruin a calibration.
+## Understand the radial profile
 
-Measured, not assumed: fit the same 6-parameter EUCM model to two different lenses and the error
-swings from 0.09 px RMS on a mild ~170° lens to 5.83 px on a ~158° lens with a strong θ⁵ bend
-(diagnostic A, below).
+For a central, radially symmetric camera, the **radial profile** `r(θ)` maps an angle from the optical axis to an image radius. This simplified comparison does not describe every optical effect: asymmetric distortion, unequal focal scales, and image processing can also matter.
 
-The *same* model fits one lens closely and the other poorly.
+Each model defines a family of profiles. A conversion searches that family for a fit to a reference camera over sampled rays. Read [model equivalence](are_two_models_the_same_camera.md) for the relationship between model parameters and the resulting map.
 
-This page gives you the alternative: **derive the choice from measurements.**
+<span id="a-capacity-how-closely-can-the-model-follow-my-lens"></span>
 
-Six diagnostics, each a number you can compute and verify, together answer the only questions
-that matter.
+## A. Measure the fit over your working field
 
-*Can this model represent my lens? Are its parameters actually pinned down by my data? What does
-it cost, and where will it lie to me?*
-
-None of them require you to trust a paper's marketing.
-
-We'll demonstrate the framework on two deliberately different lenses (both Kannala-Brandt
-ground truth, so the "right answer" is known exactly):
-
-| lens | what it is | the catch |
-|---|---|---|
-| **BENIGN** | mild ~170° lens, smooth radial profile | 2 shape DOF are plenty |
-| **DEMANDING** | ~158° industrial lens, strong θ⁵ bend | needs ≥3 radial DOF |
-
-and score two candidates against each — **EUCM** and **Double Sphere** (6 params each) — with
-**KB** itself as the reference.
-
-The headline result, which no rule-of-thumb predicts: *the same model fits one lens closely and
-the other poorly.*
-
-Only the diagnostics tell you which.
-
----
-
-## The mental model: a camera is a 1-D curve, a fit is a projection
-
-Before the diagnostics, two facts make all of them simple.
-
-For a central, radially-symmetric camera (`fx≈fy`, principal point stable — almost every real
-lens), *all* the optics live in one curve, the **radial profile** `r(θ)`: a ray at angle `θ`
-off-axis lands `r` pixels from the principal point
-([why](are_two_models_the_same_camera.md)).
-
-A "camera model" is just a *parametric family* of such curves; **calibration / conversion is
-choosing the curve in that family closest to your lens's curve**, in a least-squares sense,
-over the angles your data covers.
-
-Every diagnostic below is a property of that family of curves and that projection.
-
----
-
-## A. CAPACITY — how closely can the model follow my lens?
-
-**Question.** How close does the best curve in the candidate's family come to my lens's `r(θ)`?
-The residual of the best fit found is the measurement. A large residual says the fit has not
-reached the lens; whether the family could get closer from another start is a separate question
-(diagnostic D shows why it matters).
-
-**How.** Fit the candidate to a known-good reference of the same lens over your
-FOV and
-read the residual. In the library this is exactly what `adapt.convert` does (reference model →
-candidate, least squares on a pixel grid). The example converts the KB ground truth into each
-candidate, bounded to the lens FOV, and prints in-FOV
-<abbr title="Root Mean Square">RMS</abbr>:
+The root mean square (**RMS**) residual summarizes pixel differences between the reference and the fitted candidate on the sampled field. It measures the fit found by this run, not the best fit mathematically possible for the entire model family.
 
 <div class="termy">
 
@@ -118,32 +68,17 @@ A. CAPACITY  — convert KB ground truth -> model, in-FOV reprojection RMS (px)
 
 </div>
 
-**Read it.** The first pair is the benign lens, the second the demanding one.
+The first two results describe the mild lens; the next two describe the demanding lens. Both candidates stay below 0.1 px on the mild example, while the demanding example leaves larger residuals.
 
-On the benign lens
-both sphere models stay within 0.1 px of KB. On the demanding lens the fits end at 5.8 and 11.9 px.
-These are the errors of the best fits this run found, not a limit of either model.
+Set an error budget for your application before comparing candidates. Sample the field of view (**FOV**) you will use, including its edges. A fit that follows central calibration observations closely may still disagree at the outer image. Use `convert`'s `max_fov_deg` to restrict the comparison, and inspect its validity counts as well as the residual.
 
-**The subtlety that bites everyone — measure capacity over *your* FOV.** On real calibration
-corners, which mostly land in the inner field (TUM-VI corners: median 35°, 88% within 55°), the
-models are much closer than these numbers suggest.
+<span id="b-identifiability-are-the-parameters-pinned-by-the-data"></span>
 
-The differences above are measured over the *full* FOV. So diagnostic A must sample the field
-**your task actually uses** (`convert`'s `max_fov_deg`). A model can be "enough" for
-calibration and still wrong for full-frame undistortion.
+## B. Inspect local parameter sensitivity
 
----
+The **shape Jacobian** `J` records how changing each shape parameter changes `r(θ)` at the sampled angles. Similar columns mean that two parameter changes can produce similar effects.
 
-## B. IDENTIFIABILITY — are the parameters pinned by the data?
-
-**Question.** Even if a curve fits, are its parameters *determined*?
-
-An over-parameterized model has directions in parameter space the data can't see — it'll fit,
-but the parameters are noise, won't transfer, and make the optimizer wander.
-
-**How.** Build the **shape Jacobian** `J` — columns are `∂r(θ)/∂pᵢ` sampled across the FOV for
-each shape parameter — and look at the spectrum of the Gram matrix `JᵀJ` (its eigenvalues are
-the squared sensitivities). The **condition number** `σ_max/σ_min` is the headline:
+This example reports the condition number of **`JᵀJ`**, the Gram matrix. It is the ratio of that matrix's largest to smallest singular value, and equals the square of the condition number of `J` when `J` has full column rank.
 
 <div class="termy">
 
@@ -157,33 +92,15 @@ $ python examples/10_evaluating_camera_models.py | grep "cond ="
 
 </div>
 
-**Read it.** Three condition-number bands tell you what you're looking at:
+The first two lines again describe the mild lens. The larger EUCM ratios indicate less balanced local shape sensitivities in this particular parameterization and sampling.
 
-- **cond ~10²–10³ = healthy** — every parameter independently visible.
-- **cond ~10⁶⁺ = a near-null direction** — one parameter barely affects the curve, practically
-  unidentifiable.
-- **cond ~10¹⁵⁺ = numerically rank-deficient** — a true redundancy.
+Do not treat these values as universal pass/fail bands. They depend on parameter units, angular samples, and the fitted point. This diagnostic excludes focal parameters and board poses; it does not establish that a real calibration determines every parameter reliably. Use full calibration uncertainty, repeated captures, and independent observations for that assessment.
 
-The first two lines are the benign lens, the last two the demanding one. All four are in the healthy band.
+<span id="c-redundancy-does-an-added-parameter-add-a-new-direction"></span>
 
-Double Sphere's two shape parameters are close to independent (cond 61 and 22);
-EUCM's are well pinned too (cond 920 and 781), but its β moves the curve much like α does
-(diagnostic C).
+## C. Check what an extra parameter changes
 
-**The smallest singular value, not the parameter count, tells you the effective DOF.** Good
-conditioning says nothing about the fit error: both models are well conditioned, and both end
-far from KB in diagnostic A on the demanding lens.
-
----
-
-## C. REDUNDANCY — does an *added* parameter add a new direction?
-
-**Question.** When you bolt an extra term onto a model, does it open a genuinely new way for
-the curve to bend, or just re-describe a wiggle the existing parameters already had?
-
-**How.** Take the new parameter's Jacobian column and project it onto the span of the existing
-shape columns. The **residual fraction** left outside that span is how much *new* DOF it adds;
-`|cos|` against the nearest existing column shows the overlap directly:
+Project one shape-Jacobian column onto the span of the others. The remaining **residual fraction** measures how much of its local effect cannot be reproduced by those columns. The printed cosine measures directional similarity; a magnitude near one indicates strong overlap.
 
 <div class="termy">
 
@@ -197,33 +114,17 @@ $ python examples/10_evaluating_camera_models.py | grep "cos with prev"
 
 </div>
 
-**Read it.** Residual < 1% ⇒ the parameter is *nearly redundant* (collinear with one it
-already has) — it adds conditioning trouble (diagnostic B) for almost no capacity.
+In these samples, DS's second shape parameter retains about 38–42% outside the other column's span; EUCM's retains about 9–11%. A small fraction is a reason to investigate parameter coupling, not proof that the model is globally redundant or cannot transfer to new data.
 
-Neither second parameter is redundant. Double Sphere's α keeps 38% to 42% of its signal outside
-the span of ξ. EUCM's β keeps 9% to 11%: a real contribution, but it overlaps strongly with α,
-which is why EUCM's conditioning (B) is about 15 to 35 times worse than Double Sphere's.
+The [historical model-extension study](case_study_eucmplus_dsplus_kb.md) applies this diagnostic to experimental models. Check it together with actual fit error and calibration stability.
 
-A poorly-designed extra parameter shows up here as <1% residual, collinear with what the
-model already has. The [EUCM⁺ case study](case_study_eucmplus_dsplus_kb.md) is a real, measured
-example of exactly that failure mode — and why it led to EUCM⁺ being dropped from the shipped
-library.
+<span id="d-constraints-is-a-bound-or-the-start-hiding-the-real-story"></span>
 
-**This is how you tell a well-designed extension from a padded one, before you ever fit real
-data.**
+## D. Check starts and parameter bounds
 
----
+A fitted parameter at its allowed boundary deserves investigation. Try several valid initial values and compare the optimized objective as well as the reported pixel statistics.
 
-## D. CONSTRAINTS — is a bound or the start hiding the real story?
-
-**Question.** When a model fits poorly, is it the *bound* you imposed (e.g. EUCM's conventional
-`α ≤ 1`) clipping a parameter that wants to run free, or something else, such as the start of the
-fit?
-
-**How.** Relax the bound and refit. If the residual drops, the bound was part of the problem.
-
-A family with a larger bound contains the smaller one, so the error can only go down as the bound
-grows, if the fit finds the best curve. The example raises EUCM's α ceiling:
+The example temporarily expands EUCM's alpha bound to investigate sensitivity. Values outside its usual domain are an experiment, not a recommended production calibration: projection and inverse validity must remain consistent.
 
 <div class="termy">
 
@@ -239,39 +140,23 @@ $ python examples/10_evaluating_camera_models.py | grep "EUCM alpha<="
 
 </div>
 
-**Read it.** The first three lines are the benign lens: the bound does not matter, the fit sits at α = 0.601. The last three are the demanding lens:
+The mild lens changes little. For the demanding lens, a ceiling of 3 produces a smaller reported RMS than a ceiling of 1; increasing the ceiling to 8 does not improve that result.
 
-- Raising the ceiling from 1 to 3 cuts the error from 5.83 to 2.18 px, so the α ≤ 1 clip was part of the problem.
-- Raising it to 8 gives **2.61 px, worse than at 3**, although the α ≤ 8 family contains the α ≤ 3 one.
+Expanding the feasible set cannot worsen the global minimum of the *same objective*. In practice, local optimization, initialization, and differences between the robust fitting objective and reported RMS complicate that comparison. These numbers do not establish a model's representational limit. Keep the best valid result and test it on observations that were not used to fit it.
 
-So the α ≤ 8 fit
-did not reach the best curve of its family: the numbers here are upper bounds on what EUCM can
-reach, set by the start and the optimizer, and they do not measure the model's limit.
+<span id="e-cost-what-does-project-unproject-actually-cost"></span>
 
-KB fits exactly here only because the ground truth is itself a KB lens.
+## E. Measure projection and unprojection cost
 
-This is the diagnostic that keeps you *honest*: it's tempting to explain a poor fit by the model
-("not enough parameters") before checking the bound and the start. A fit that gets worse when
-its search space grows is the sign to look at the start first.
+Benchmark the operations your application actually performs, using representative batch sizes and hardware. **Unprojection** maps pixels to viewing rays; its runtime may matter when processing a whole image.
 
----
-
-## E. COST — what does project / unproject actually cost?
-
-**Question.** Per frame you may unproject a million pixels (undistortion), project for every
-bundle-adjustment residual, and round-trip for triangulation. The model's *operation class*,
-not its parameter count, sets the bill.
-
-**How.** Time `project` / `unproject` on large batches and check the round-trip error. But the
-*why* matters more than the milliseconds, because it generalizes across hardware:
-
-| model | unproject is… | consequence |
+| Model | Inverse calculation | What to check |
 |---|---|---|
-| UCM / EUCM | one square root (closed form) | fastest; branchless; trivially differentiable |
-| Double Sphere | two square roots (closed form) | about as fast as EUCM; valid beyond 180° |
-| KB | **Newton iteration** (no closed form) | exact to machine precision, data-dependent latency, can fail to converge at the rim |
+| UCM / EUCM | Closed-form expressions | Validity domain and numerical behavior near its boundary |
+| Double Sphere | Closed-form expressions | Validity domain and numerical behavior near its boundary |
+| KB | Safeguarded numerical root finding | Convergence, validity, and runtime on your ray distribution |
 
-Measured on this machine (160k-px unproject; timings vary by machine and load):
+The recorded benchmark used 160,000 pixels:
 
 <div class="termy">
 
@@ -285,24 +170,13 @@ $ python examples/10_evaluating_camera_models.py | grep -A3 "model      project"
 
 </div>
 
-**Correction worth internalizing:** KB's Newton converges to *machine precision* (5.7e-14 here), so
-"iterative" does **not** mean "approximate" — it means *variable-latency and occasionally
-non-convergent*, which is the real reason to prefer a closed form on a GPU or in an autodiff
-graph, not accuracy.
+All three models round-trip these samples with very small numerical error. Both closed-form and iterative calculations use finite-precision arithmetic; this result does not guarantee the same error at every pixel or parameter setting. Runtime also depends on implementation and hardware, so repeat the measurement in your deployment environment.
 
----
+<span id="f-task-weight-where-does-my-sampling-put-the-error"></span>
 
-## F. TASK WEIGHT — where does my sampling put the error?
+## F. Match sampling to the task
 
-**Question.** A least-squares fit minimizes *average* error under whatever sampling you chose.
-
-Uniform pixels? Uniform angles? They are **not** the same, and the difference decides which
-part of the lens your model gets right.
-
-**How.** For pixel-uniform sampling the implicit angular weight is `w(θ) = r(θ)·r'(θ)` (the
-image area per unit field angle — derivation in
-[the conversion deep-dive](are_two_models_the_same_camera.md)). For a fisheye that's
-periphery-heavy:
+Uniform pixel sampling and uniform angular sampling emphasize different parts of a lens. For a monotonic radial profile and a complete circular image region, an annulus has area `2πr dr`; its weight per angular interval is therefore proportional to `r(θ) r′(θ)`. Image cropping and validity masks change this weighting.
 
 <div class="termy">
 
@@ -313,56 +187,29 @@ $ python examples/10_evaluating_camera_models.py | grep "inner half-FOV"
 
 </div>
 
-**Read it.** Sample where your *task* lives. Calibrating for
-SLAM
-that tracks features near the center? An unweighted full-image fit will sacrifice the center
-to chase the rim.
+In this example, the outer half of the angular range carries most of the pixel-sampling weight. That can be appropriate for full-image rectification, but a tracking system using central features may need a different evaluation region.
 
-Match the sampling FOV to the working FOV (`convert`'s `max_fov_deg`) — this single knob is
-the difference between a model that's "1–2 px off centrally" and one that's 0.005 px on the
-data you care about.
+Choose a sampling domain that matches the task, report it, and inspect error versus field angle. A single average can hide a large local discrepancy.
 
----
+<span id="putting-it-together-a-decision-procedure"></span>
 
-## Putting it together: a decision procedure
+<span id="the-four-checks-in-order"></span>
 
-Run the six in order; each one's answer tells you whether the next even matters:
+<span id="what-a-defensible-answer-sounds-like"></span>
 
-#### The four checks, in order
+## Make and record the choice
 
-1. **A (fit error, over *your* FOV).** RMS ≫ 0.1 px → this candidate does not follow your
-   lens with this fit. (EUCM on the demanding lens: 5.83 px.)
-2. **D (constraints and start).** A large error? Relax the bounds and refit from other starts
-   before blaming the family.
-3. **B (identifiability) + C (redundancy).** Among models that fit, prefer the one whose
-   parameters are *all* pinned (low cond, no near-null singular value) and whose every term
-   adds real DOF (high residual-outside-span). A model that ties on capacity but has a near-
-   null parameter is **over-parameterized** — it won't transfer and it slows the solver.
-4. **E (cost) + F (task weight).** Tie-break on the operations your pipeline runs most, and
-   make sure your fit's sampling matches your working FOV.
+1. Compare fit error and coverage against your application's tolerances.
+2. Investigate poor fits using multiple valid starts and appropriate parameter bounds.
+3. Check local sensitivity, then assess the full calibration with repeated or held-out observations.
+4. Measure the runtime and numerical behavior of the operations you will deploy.
 
-#### What a defensible answer sounds like
+Record the model, sampling domain, error statistics, validity counts, parameter settings, and timing environment. For example, “EUCM fitted the mild synthetic reference at 0.0878 px RMS over this sampled domain” is supported by the recorded experiment. “Every parameter is identifiable” is not established by its shape-only condition number.
 
-The output you should be able to defend is not "I used model X because it's standard."
+## Evaluate candidates for another lens { #try-it-yourself }
 
-It's this: "on *my* lens over *my* FOV, X fits to 0.09 px (A), all parameters are
-identifiable (B: cond 9.2e2), no term is redundant (C: 10.9% residual outside the span), and its
-unproject costs 3.0 ms per 160k pixels (E)." Those are the numbers of the benign lens above.
+1. Replace the synthetic reference with your calibrated model. Which candidates meet your error budget over the field you use?
+2. Sweep `max_fov_deg` and plot residual against coverage. Where does the fit exceed your tolerance?
+3. Add UCM and compare its fit, local sensitivity, and runtime with EUCM and DS.
 
-That sentence is a *measurement*, and it's the whole point of this curriculum.
-
-## Try it yourself
-1. Add **your** lens: build a KB (or any) model from your calibration and pass it as the
-   ground truth. Which candidates clear diagnostic A over your real working FOV?
-2. In diagnostic A, sweep `max_fov_deg` from your inner field out to the full FOV and watch
-   EUCM's RMS climb. At what angle does it cross your error budget? That angle is the honest
-   edge of "EUCM is enough."
-3. Add **UCM** (1 shape param) to the candidate list and read A and B for it. Compare its
-   conditioning with its fit error on both lenses.
-
-**See it applied, with an honest good-and-bad verdict:**
-[A fair fight — EUCM⁺ vs DS⁺ vs Kannala-Brandt](case_study_eucmplus_dsplus_kb.md) (historical —
-the measured finding that got EUCM⁺ removed; DS⁺ was later removed for a rig reason, [ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
-
-**Related:** [Are two models the same camera?](are_two_models_the_same_camera.md) ·
-[Robust losses & honest evaluation](../learn/robust_losses_and_evaluation.md).
+Continue with [the historical extension study](case_study_eucmplus_dsplus_kb.md), or review [robust losses and evaluation](../learn/robust_losses_and_evaluation.md) before interpreting calibration residuals.

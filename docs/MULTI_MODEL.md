@@ -4,7 +4,7 @@ description: "Use a common camera interface across DS-MSP models for projection,
 
 # Many camera models, one API
 
-Calibrate in one camera model, convert to any other, and run the same project, undistort and PnP code on all of them.
+Use the same projection and image-processing interface with five camera models. This guide connects model conversion, image correction, and pose estimation for Python applications.
 
 ![The same camera in five models: distance from the centre against angle, and the distance in px between each converted model and the source](assets/guide/models-same-camera.webp){ .shot }
 
@@ -14,7 +14,9 @@ To convert a lens in the browser instead, follow the [Studio convert guide](stud
 
 ## Step 1: Convert a lens from the terminal
 
-`ds-msp convert` derives another model from a calibration's `lensinfo.dsl`, with no images. Calibrate once, then convert:
+`ds-msp convert` fits another model from a calibration’s `lensinfo.dsl`, without the original images. If you already have the file, run only the conversion command and replace its path.
+
+To reproduce the calibration command first, prepare the photos and `calib_config.yml` from [single-camera setup](CALIBRATE_GUIDE.md), with `save_path: results`. The optional `/dev/null` redirection uses a Unix shell; omit it on other shells.
 
 <div class="termy">
 
@@ -32,7 +34,7 @@ wrote radtan.json
 
 </div>
 
-The report always states the error and the field of view the fit covers, so a lossy conversion is visible and never silent.
+Read the fit error, retained corner count, and fitted field of view together. The target approximates the source over those samples; it does not establish accuracy outside that region.
 
 Other targets: `ds`, `eucm`, `ucm`, `kb`. See [Convert from a calibration lensinfo](how-to/convert_with_lensinfo.md) for the options.
 
@@ -49,7 +51,7 @@ The bundled DS sample converted to each model, fit error over the sampled pixels
 | UCM | 1.071 | 0.369 | 7.207 | one shape parameter (`alpha`) against DS's two |
 | RadTan, fitted to a 90 degree FOV | 0.036 | 0.033 | 0.129 | a perspective model maps only rays with `z > 0`, so the fit is restricted to that region and says so |
 
-Each row is `convert(DoubleSphereModel.sample(), cls, width=1920, height=1080)`, with `max_fov_deg=90` for RadTan. An earlier version of this table listed 0.014 (EUCM), 0.0002 (KB) and 0.334 (UCM) RMS; the current run gives the larger values above.
+These recorded rows use `convert(DoubleSphereModel.sample(), cls, width=1920, height=1080)`, with `max_fov_deg=90` for RadTan. Different sample regions or fitting settings can change the comparison.
 
 The pipeline mirrors Fisheye-Calib-Adapter:
 
@@ -62,7 +64,9 @@ The full API, every report field and the recipes are in [Convert between models]
 
 ## Step 3: Run the same code on any model
 
-Every service depends only on the `CameraModel` contract, so you swap models by changing one line. The snippets below use the sample as `cam`. Replace that line with `convert(cam, KannalaBrandtModel, ...)`, or any other model class, and nothing else changes.
+The operations below accept the common `CameraModel` interface. Their examples use the bundled sample as `cam`; load your calibration or unpack `cam, report = convert(source, target_class, width=..., height=...)` to use a converted model.
+
+To run `python -m docs_src...`, follow [source-repository setup](learn/README.md#setup-once) and work from its root. The bundled examples need no optional dataset download.
 
 ### Project and unproject
 
@@ -80,7 +84,7 @@ $ python -m docs_src.guides.multi_model.project_unproject
 
 </div>
 
-`valid` flags points the model cannot represent, such as points behind a narrow lens or outside a fisheye's field of view. Always mask by it. Every unprojected ray is unit-norm, which the last line confirms.
+`valid` flags points the model cannot represent, such as points behind a narrow lens or outside a fisheye's field of view. Always mask by it. Every valid unprojected ray is unit-norm, which the last line confirms. Mathematical validity does not imply that a pixel lies inside your image; check its bounds separately.
 
 ### Undistort an image to a pinhole view
 
@@ -140,10 +144,10 @@ The full-sphere path handles two target types:
 
 See [Solve PnP on a fisheye](how-to/solve_pnp_on_fisheye.md) for why a plain `cv2.solvePnP` gets this wrong on raw fisheye pixels.
 
-<details>
+<details markdown="1">
 <summary>Noisy or mismatched data: robust PnP</summary>
 
-Use `solve_pnp_robust`: it applies deterministic GNC-TLS to the same unit bearings, with a fixed per-ray metric from each model's analytic projection Jacobian so the explicit noise bound stays locally calibrated in pixels.
+Use `solve_pnp_robust` when some 3D–2D matches may be wrong. It estimates pose and returns an inlier mask identifying the matches it retained. Its GNC-TLS procedure gradually strengthens an outlier-rejecting loss; the camera’s projection derivatives convert the noise limit into a local pixel metric.
 
 `solve_pnp_ransac` remains the compatibility path for classic random minimal-set consensus; its optional final polish on bearing-capable inputs is guarded against losing support or worsening the full-data truncated local-pixel score. Its legacy undersized fallback remains forward-only and normalized-plane.
 
@@ -222,13 +226,15 @@ DS+ and OCam were removed: their extra terms reproduce a camera rotation, so a r
 
 ### Kalibr YAML interop
 
-`ds_msp.io` reads and writes the Kalibr `camchain` format with the source-verified per-model field orderings, for five model families (DS, EUCM, KB, RadTan, UCM). [Read/write Kalibr YAML](how-to/read_write_kalibr.md) has the field-ordering table, a save and round-trip recipe verified to machine precision, and how to read stereo extrinsics from a multi-camera camchain.
+`ds_msp.io` reads and writes the Kalibr `camchain` format with the source-verified per-model field orderings, for five model families (DS, EUCM, KB, RadTan, UCM). [Read/write Kalibr YAML](how-to/read_write_kalibr.md) has the field-ordering table, a save/load recipe with numerical round-trip checks, and how to read stereo extrinsics from a multi-camera camchain.
 
-### Architecture and design guarantees
+<span id="architecture-and-design-guarantees"></span>
+
+### Architecture and contract checks
 
 The library is layered so each piece is tested on its own. Every arrow is an allowed dependency direction; the reverse is forbidden and enforced in CI by import-linter.
 
-<details>
+<details markdown="1">
 <summary>Layer diagram and the guarantees CI enforces</summary>
 
 ```mermaid

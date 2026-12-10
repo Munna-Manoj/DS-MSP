@@ -79,7 +79,7 @@ class CameraGT:
 class Scenario:
     """A fully loaded MC-Calib Blender benchmark scenario.
 
-    Bundles everything :func:`load_scenario` reads from one
+    Bundles everything `load_scenario` reads from one
     ``Blender_Images/Scenario_*`` directory: the fused calibration object, the
     2D detections that drive ``ds_msp.rig.calibrate_rig``, and both reference
     calibrations (synthetic ground truth and MC-Calib's own result) to compare
@@ -104,7 +104,7 @@ class Scenario:
         MC-Calib's own calibrated intrinsics/pose per camera id.
     mccalib_rms : dict of int to float
         Per-camera RMS reprojection error reported by MC-Calib, pixels; empty
-        unless populated by the caller (:func:`load_scenario` leaves it empty).
+        unless populated by the caller (`load_scenario` leaves it empty).
     """
 
     name: str
@@ -164,7 +164,7 @@ def keypoint_pixel_shift(fs, declared: Optional[str] = None, *, path: str = "") 
 def _load_detections(path: str, obj: Object3D, *, include_covariances: bool = False,
                      pixel_convention: Optional[str] = None):
     """Return ``{cam_id: {frame_id: (point_rows, pts_2d)}}`` and per-cam image size, with
-    pixels converted to ``pixel_center`` (see :func:`keypoint_pixel_shift`)."""
+    pixels converted to ``pixel_center`` (see `keypoint_pixel_shift`)."""
     fs = cv2.FileStorage(path, cv2.FILE_STORAGE_READ)
     shift = keypoint_pixel_shift(fs, pixel_convention, path=path)
     nb = int(fs.getNode("nb_camera").real())
@@ -322,7 +322,7 @@ def _load_groundtruth(path: str) -> Dict[int, CameraGT]:
 
 
 def load_scenario(scn_dir: str) -> Scenario:
-    """Load a ``Blender_Images/Scenario_*`` directory into a :class:`Scenario`."""
+    """Load a ``Blender_Images/Scenario_*`` directory into a `Scenario`."""
     name = os.path.basename(scn_dir.rstrip("/"))
     results = os.path.join(scn_dir, "Results")
     obj = _load_object(os.path.join(results, "calibrated_objects_data.yml"))
@@ -413,13 +413,13 @@ _DISTORTION_LAYOUT: Dict[str, Tuple[str, ...]] = {
 
 def load_camera(path: str, cam_id: int):
     """Read one camera's calibrated intrinsics back into a ready ``CameraModel`` instance --
-    the ``ds_msp.io.mccalib`` analogue of :func:`ds_msp.io.kalibr.load_kalibr`.
+    the ``ds_msp.io.mccalib`` analogue of `ds_msp.io.kalibr.load_kalibr`.
 
     Needs ``camera_model`` (or the legacy ``distortion_type``/``disto_type`` int) to be
-    present in the file to know which model to reconstruct -- see :func:`_camera_model_field`.
+    present in the file to know which model to reconstruct -- see `_camera_model_field`.
     Unlike Kalibr's single-camera camchain, one MC-Calib file holds every camera in the rig,
     so this takes the 0-based ``cam_id`` (matching ``camera_<cam_id>`` in the file, the same
-    indexing :func:`save_mccalib_cameras` writes)."""
+    indexing `save_mccalib_cameras` writes)."""
     from ..models.registry import model_class
     fs = _open_storage(str(path))
     cn = fs.getNode(f"camera_{cam_id}")
@@ -701,7 +701,7 @@ def save_detection_images(object_obs, image_root: str, save_dir: str, *,
     ``<save_dir>/Detection/<cam:03d>/<frame:06d>.jpg`` — MC-Calib's ``saveDetectionImages``
     layout. Returns the number of images written (0 if no source images found).
 
-    Parallelised the same way as :func:`save_reprojection_images` (see its docstring for why
+    Parallelised the same way as `save_reprojection_images` (see its docstring for why
     this used to be a silent, unparallelised tail after the bundle adjustment already
     converged). ``progress_cb(cam_id, i, n, frame_id)``, if given, fires once per image."""
     root = os.path.join(save_dir, "Detection")

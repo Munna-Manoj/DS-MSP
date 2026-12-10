@@ -22,7 +22,8 @@ def test_table_has_every_key(capsys):
 
     config_keys_table.main()
     out = capsys.readouterr().out
-    assert "| `number_camera` | integer | required | basic |" in out
+    assert "| `number_camera` | required |" in out
+    assert "**Values:** integer. **Studio:** basic." in out
     assert "| `validate_config` |" in out
     assert sum(line.startswith("| `") for line in out.splitlines()) == len(PROPERTIES)
 

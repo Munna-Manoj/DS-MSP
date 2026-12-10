@@ -11,7 +11,7 @@ Investigate missing AprilGrid detections before changing your camera calibration
 <figcaption>AprilGrid detections on TUM-VI frames. Peripheral tags can require a different detection scale from tags near the image center.</figcaption>
 </figure>
 
-## Before you start
+## Prepare the detection experiment { #before-you-start }
 
 Use the [repository and TUM-VI setup](README.md#setup-once), with the `[calib]` extra installed, and run from the repository root. The snippets on this page use downloaded calibration images; they are excerpts from the experiment, not dataset-free examples.
 
@@ -39,22 +39,15 @@ frame 316: 4/36 tags
 frame 276: 0/36 tags
 ```
 
-Frame 316 is the damning one: the entire board is in the image — fully visible,
-well-lit, no blur — sitting in the top-right corner, and the detector finds 4 of 36 tags.
+In this recorded frame, the board is visible but only four tags are detected. Compare detection settings on the same image before deciding whether to recapture it.
 
-This is not a data problem. You can see the tags; the detector can't.
+<span id="2-why-it-happens-and-why-its-not-curved-edges"></span>
 
-## 2. Why it happens — and why it's *not* curved edges
+## 2. Test detection at a larger image scale
 
-The intuitive guess is "fisheye bends the tag edges, so the square-quad detector fails."
-That's real, but secondary.
+Peripheral tags can occupy few pixels. Upscaling can change the detector's response even though it adds no new scene information. This experiment is consistent with size-sensitive detection; it does not show that tag size is the only cause of missed corners.
 
-The dominant cause is size. A fisheye *compresses* the periphery, so a peripheral tag
-shrinks to a handful of pixels across, and the detector's minimum-cluster-size gate
-throws it out before it ever tries to decode.
-
-In this experiment, upscaling the image recovers the tags — same pixels, same edges, just
-bigger:
+The following diagnostic uses private helpers from DS-MSP. Their names and behavior may change; use the public `detect_aprilgrid` function in application code.
 
 Continuing the `paths` and `det` from §1's setup:
 
@@ -74,23 +67,17 @@ multi-scale: 26 /36
 4 → 26 from upscaling alone. Across a 12-frame spread the recall goes from 155/432 (36%)
 to 408/432 (94%).
 
-## 3. What the "robust" libraries actually do (myth vs. reality)
+<span id="3-what-the-robust-libraries-actually-do-myth-vs-reality"></span>
 
-It's tempting to assume Kalibr and Basalt have a distortion-aware detector. They don't:
+## 3. Choose a recovery method
 
-- Kalibr (`GridCalibrationTargetAprilgrid`) runs a per-tag C++ detector on the raw image
-  and keeps only what it finds — no recovery of missed tags. It wins by a mature backend
-  at full resolution and the fact that each tag is small enough to be *locally* near-planar.
-- Basalt wraps AprilTag-3 (C) and aggregates many frames — a tag missed in one frame
-  is caught in another.
-- The libraries that genuinely recover hard tags are ChArUco (`refineDetectedMarkers` +
-  corner interpolation from the board model) and TartanCalib (reproject expected corners
-  via a partial model and re-detect locally). Both do board-guided recovery.
+DS-MSP offers two complementary methods: detect at several image scales, or use nearby board detections to predict a small search region for a missing tag. The following sections explain their assumptions and failure cases.
 
-So the answer isn't a magic detector — it's feed the detector better, and use the board to
-recover what's still missing. Two techniques, below.
+Board-guided recovery requires a correct target definition. It cannot recover image detail that was never captured, and a decoded tag still needs accurate corner localization.
 
-## 4. Fix #1 — multi-scale detection (the big, cheap win)
+<span id="4-fix-1-multi-scale-detection-the-big-cheap-win"></span>
+
+## 4. Detect at several scales
 
 Detect on up-scaled copies of the image and union the results by tag id. The default
 `scales=(1, 2, 3)` is what took recall from 36% to 94% above:
@@ -103,7 +90,9 @@ dets = detect_aprilgrid(paths, scales=(1, 2, 3))     # default; pass (1,) for th
 Adding corners the wrong way makes the calibration worse, not better. Two subtleties
 decide whether multi-scale detection helps or hurts.
 
-### Subtlety A: refine at the *detection* scale, not at native resolution
+<span id="subtlety-a-refine-at-the-detection-scale-not-at-native-resolution"></span>
+
+### Refine at the detection scale
 
 `cv2.cornerSubPix` needs a search window. A window that suits a big central tag (say 5 px)
 spans several corners of a tiny peripheral tag and drags it onto the wrong one.
@@ -111,7 +100,7 @@ spans several corners of a tiny peripheral tag and drags it onto the wrong one.
 If you detect at 3× but then refine at native resolution, you corrupt exactly the corners
 you just gained:
 
-| | median reproj | focal error |
+| Setting | Median reprojection error | Focal error |
 |---|---|---|
 | single-scale | 0.126 px | 0.84% |
 | multi-scale, refine at native res | 0.87 px | 1.7% |
@@ -122,7 +111,9 @@ to the tag, and only then map the corner back
 ([`_subpix`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/detect/detect.py#L73-L83)
 clamps the window to ~¼ the tag's shortest edge).
 
-### Subtlety B: map corners back with the pixel-centre convention
+<span id="subtlety-b-map-corners-back-with-the-pixel-centre-convention"></span>
+
+### Map corners back using pixel centers
 
 `cv2.resize` follows a pixel-*centre* convention: a feature at native coordinate `N` lands
 at `(N + 0.5)·s − 0.5` in the up-scaled image.
@@ -131,25 +122,24 @@ Inverting that naïvely as `c / s` over-shifts every corner by a constant `0.5·
 (0.25 px at 2×, 0.33 px at 3×). A *constant* shift in all corners doesn't blur the fit — it
 moves the principal point:
 
-| | principal-point error |
+| Coordinate mapping | Principal-point error |
 |---|---|
 | map back with `c / s` | ~0.83 px (biased) |
 | map back with `(c + 0.5)/s − 0.5` | ~0.03 px |
 
-This one cost real debugging time: the focal length and reprojection error looked great, but
-`cx, cy` were biased ~0.8 px *in the same direction* — the fingerprint of a constant offset.
+In this experiment, `cx, cy` shifted by about 0.8 px in the same direction even though focal agreement and reprojection residuals looked good.
 
-A *systematic* (not random) corner error hides in the *principal point*, not the
-<abbr title="Root Mean Square">RMS</abbr>.
+A systematic coordinate offset can be absorbed into the principal point. A small root mean square (RMS) residual alone may therefore miss it.
 
-## 5. Fix #2 — board-guided recovery (opt-in, for the last mile)
+<span id="5-fix-2-board-guided-recovery-opt-in-for-the-last-mile"></span>
+
+## 5. Recover tags using the board layout
 
 For tags multi-scale still misses, use the board's known geometry. Fit a *local* homography
 from the nearest detected tags, predict where the missing tag must be, and re-detect inside
 a small up-scaled <abbr title="Region of Interest">ROI</abbr>.
 
-Accept only tags whose id re-detects, so it adds no false corners. This is the AprilGrid
-analogue of ChArUco's `refineDetectedMarkers` and TartanCalib's `cornerpredictor`:
+The recovery step accepts a candidate only when its tag ID is decoded again. This helps reject incorrect candidates; it does not guarantee correct IDs or accurate corner positions:
 
 ```python
 from ds_msp.calib import AprilGridTarget
@@ -160,34 +150,26 @@ dets = detect_aprilgrid(paths, scales=(1, 2, 3), target=target, recover=True)
 On this dataset multi-scale already grabs everything recoverable, so recovery is mostly
 redundant here.
 
-But it works from sparse seeds (6 detected tags → 25), and it's the right tool when you can
-afford fewer scales or the board is partly occluded.
+A separate recorded test recovered 25 tags from six initial detections. Try recovery when fewer scales leave gaps, then inspect the recovered corners before trusting the fit.
 
 Its honest limit: a homography *extrapolates* poorly to tags right on the image border —
 which is where the next idea comes in.
 
-## 6. The frontier — detect on a reprojected view
+<span id="6-the-frontier-detect-on-a-reprojected-view"></span>
 
-The extreme image-edge tags (curved *and* truncated) defeat both fixes.
+## 6. Explore reprojection before detection
 
-The production answer (TartanCalib's first method) is to reproject the fisheye into a
-virtual pinhole pointed at the board, where the tags become near-frontal with straight
-edges, detect there, and map the corners back through the camera model.
+A further experiment reprojects a fisheye image into a virtual pinhole view aimed at the board, detects there, then maps corners back through the camera model. It requires an initial camera estimate and introduces resampling error.
 
-On frame 316 this recovers 6 more tags (26 → 32). That is exactly the library's
-sphere/cylinder/pinhole reprojection machinery applied to the calibration front-end — the
-same `project`/`unproject` maps, used to make detection robust.
+A recorded prototype recovered six additional tags on frame 316, from 26 to 32. This is experimental work, not an additional recovery mode exposed by `detect_aprilgrid`.
 
-Experimental.
+<span id="7-the-payoff-a-tighter-calibration-for-free"></span>
 
-## 7. The payoff — a tighter calibration, for free
+## 7. Evaluate the resulting calibration
 
-Multi-scale detection (with both subtleties fixed) doesn't just find more tags. It makes the
-[capstone](capstone_calibrating_a_real_camera.md) strictly better on every metric,
-because the recovered tags are the wide-<abbr title="Field of View">FOV</abbr> corners that
-constrain focal length and distortion:
+The following recorded comparison uses the same TUM-VI calibration task. Multi-scale detection improved these reported measures, but extra detections do not guarantee improvement on another dataset. Focal and principal-point differences are comparisons to the published reference, not independent physical ground truth.
 
-| | corners | median reproj | focal agreement | principal point |
+| Setting | Corners | Median error | Focal difference | Principal-point difference |
 |---|---|---|---|---|
 | single-scale | 5,180 | 0.110 px | ~0.7% | ~0.11 px |
 | multi-scale (default) | 14,472 | 0.080 px | ~0.02% | ~0.04 px |
@@ -213,16 +195,16 @@ mine       191.020   191.007   254.951   256.859
 `|Δfx| = 0.042 px` on an `fx ≈ 191 px` focal — a 0.02% agreement with TUM-VI's published
 Kannala-Brandt calibration, tightened from ~0.7% with single-scale detection.
 
-## Try it yourself
-1. Re-run the snippet in §1 on `cam1` instead of `cam0`. Same dropout?
-2. In the capstone, force single-scale (`detect_aprilgrid(..., scales=(1,))`) and watch the
-   corner count *halve* and the focal agreement loosen — the wide-FOV corners earn their place.
-3. Set `scales=(1, 2)` and watch recall sit between `(1,)` and `(1, 2, 3)`. More scales = more
-   recall, at a (small) time cost.
+## Compare detection scales and recovery { #try-it-yourself }
 
-## References
-- TartanCalib — Duisterhof et al., arXiv:2210.02511 (virtual-pinhole + `cornerpredictor`).
-- OpenCV ArUco/ChArUco — `refineDetectedMarkers`, ChArUco corner interpolation (local homography).
-- Kalibr `GridCalibrationTargetAprilgrid`; Basalt AprilTag-3 wrapper.
-- The 2-cell vs 1-cell tag border (why stock AprilTag-3/aruco decode *nothing* on Kalibr boards)
-  is the [capstone's](capstone_calibrating_a_real_camera.md) detection war-story.
+1. Repeat the first diagnostic on `cam1` instead of `cam0`. Compare the dropout locations.
+2. Run the capstone with `scales=(1,)`, then `(1, 2, 3)`. Compare corner counts, spatial coverage, runtime, and the complete residual distribution.
+3. Try `(1, 2)` and board-guided recovery separately. Inspect whether added corners are well localized before comparing calibration results.
+
+<span id="references"></span>
+
+## Continue reading
+
+Return to [the calibration example](capstone_calibrating_a_real_camera.md) to fit the detected observations, then read [robust losses and evaluation](robust_losses_and_evaluation.md) to interpret residuals.
+
+The [AprilGrid detector documentation](https://github.com/powei-lin/AprilGrid) explains its Kalibr-compatible tag-border convention. Check that convention whenever a visible board produces no decoded tags.

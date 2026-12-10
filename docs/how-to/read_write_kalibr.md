@@ -33,9 +33,7 @@ print(type(model).__name__)   # -> KannalaBrandtModel
 print(model.name)             # -> 'kb'
 ```
 
-This needs the TUM-VI dataset on disk, so it stays here as a verified excerpt rather
-than a `docs_src/` file — see [`docs_src/README.md`](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs_src/README.md)
-for why. [`examples/09_monocular_vo_tumvi.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/09_monocular_vo_tumvi.py#L110)
+This excerpt needs the TUM-VI file at the stated path. Substitute your own camchain path to load a different calibration. [`examples/09_monocular_vo_tumvi.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/09_monocular_vo_tumvi.py#L110)
 makes the same call against real footage.
 
 The TUM-VI camchain declares `camera_model: pinhole` with `distortion_model: equidistant`, Kalibr's name for the Kannala-Brandt fisheye model. So `load_kalibr` returns a `KannalaBrandtModel`: the file picks the class, not you.
@@ -43,7 +41,7 @@ The TUM-VI camchain declares `camera_model: pinhole` with `distortion_model: equ
 `cam="cam0"` selects which camera in the chain to load:
 
 - A stereo camchain has `cam0`, `cam1`, and so on. Pass `cam="cam1"` for the second camera.
-- If the requested name is absent, the loader falls back to the first `cam*` key it finds.
+- If the requested name is absent, the loader falls back to the alphabetically first `cam*` key. Check the file’s camera names before loading a multi-camera setup so this fallback does not select the wrong lens.
 
 ## Get the resolution too
 
@@ -65,7 +63,7 @@ print(model.distortion.round(6).tolist())
 # -> [0.003482, 0.000715, -0.002053, 0.000203]   (k1, k2, k3, k4)
 ```
 
-Same external-data caveat as above: see
+The resolution example uses the same TUM-VI file. See
 [`examples/02_double_sphere_tumvi.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/02_double_sphere_tumvi.py#L57)
 for the runnable call.
 
@@ -91,7 +89,9 @@ This table gives the mapping for each family:
 | `RadTanModel` | `pinhole` | `radtan` | `[fx, fy, cx, cy]` | `[k1, k2, p1, p2]` |
 | `UCMModel` | `omni` | `none` | `[xi_mei, fx, fy, cx, cy]` | `[]` |
 
-#### Two mappings need care
+<span id="two-mappings-need-care"></span>
+
+### Check UCM parameters and RadTan export limits
 
 - **UCM `xi`**: Kalibr's `omni` model stores the Mei mirror parameter `xi_mei = alpha / (1 - alpha)`, not DS-MSP's unified `alpha`. The I/O converts both ways automatically.
 - **RadTan `k3`**: Kalibr's `radtan` has only four coefficients (`k1, k2, p1, p2`). A non-zero `k3` is **dropped on export with a warning**, so keep `k3 = 0` for an exact round-trip.
@@ -101,7 +101,9 @@ Two edge cases on read:
 - A plain `pinhole` with `distortion_model: none` loads as a `RadTanModel` with zero distortion.
 - An `omni` model carrying distortion raises `NotImplementedError`, because the combination is not representable.
 
-#### One recipe, five families
+<span id="one-recipe-five-families"></span>
+
+### Use the same load and save calls for each family
 
 This page shows two families end to end, a Kannala-Brandt read and a Double Sphere write. They stand for all five:
 
@@ -141,8 +143,7 @@ The `intrinsics` list has two parts:
 
 ## Confirm the round-trip
 
-A save followed by a load must return the same model with the same parameters. Run
-this check to verify interop before you ship a file downstream:
+For parameters representable in Kalibr, save and reload the file before using it downstream. This example checks the model class and parameter difference:
 
 {* docs_src/how_to/read_write_kalibr/roundtrip_kalibr_yaml.py hl[20:21] *}
 
@@ -159,7 +160,7 @@ True
 
 The reloaded model is the same class with identical `params`: max difference **0.0** here, exact to machine precision.
 
-- The same exact round-trip holds for EUCM, KB, UCM, and RadTan with `k3 = 0`.
+- EUCM, KB, UCM, and RadTan with `k3 = 0` have supported round trips. Use a numerical tolerance when comparing parameters, especially across UCM’s parameter conversion.
 - RadTan with `k3 ≠ 0` loses only `k3`.
 - `model.params` is each model's flat parameter vector (Double Sphere: `[fx, fy, cx, cy, xi, alpha]`). Comparing `params` is the quickest way to assert two models are equal.
 
@@ -179,7 +180,7 @@ print(T_cam1_cam0.shape)                                 # -> (4, 4)
 print(round(float(np.linalg.norm(T_cam1_cam0[:3, 3])), 5))  # baseline -> 0.10109 m
 ```
 
-Same external-data caveat as the read recipes above: see
+This transform example also uses the TUM-VI camchain. See
 [`examples/06_stereo_extrinsics_tumvi.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/06_stereo_extrinsics_tumvi.py#L83)
 for the runnable call.
 
@@ -194,7 +195,9 @@ load_kalibr_extrinsics(path, cam="cam0")
 
 Pass `cam="cam1"` or higher to read a transform. For `cam0` the relative pose is the identity by definition.
 
-## Real-world usage
+<span id="real-world-usage"></span>
+
+## Use the loaded camera in a motion example
 
 [`examples/09_monocular_vo_tumvi.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/09_monocular_vo_tumvi.py)
 loads the same TUM-VI camchain with `load_kalibr` to drive monocular visual
@@ -206,7 +209,9 @@ A multi-camera camchain has one block per camera. Change `cam="cam0"` to `cam="c
 same TUM-VI camchain — same `KannalaBrandtModel` class, different `fx`/distortion
 (it's the other physical lens): `fx` rounds to **190.4424**.
 
-## Related
+<span id="related"></span>
+
+## Continue with conversion or calibration
 
 - **Convert the loaded model to another model** before exporting — e.g. read a Kalibr
   KB file and write back a Double Sphere or OpenCV-ready model:

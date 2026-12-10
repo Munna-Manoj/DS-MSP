@@ -33,7 +33,7 @@ from .types import Object3D, ObjectObs, RigState
 
 
 def _robust_pinhole(objpts, imgpts, w, h):
-    """Robust pinhole pre-calibration; see :func:`ds_msp.calib.camera_seed.robust_pinhole`."""
+    """Robust pinhole pre-calibration; see `ds_msp.calib.camera_seed.robust_pinhole`."""
     return robust_pinhole(objpts, imgpts, w, h)
 
 
@@ -104,8 +104,8 @@ def _front_end_opencv(obj: Object3D, obs_by_cam: Dict[int, List[ObjectObs]],
 def _obs_points(objs, o) -> np.ndarray:
     """Object-frame 3-D points for one observation, resolved against **its own** object.
 
-    ``objs`` is a ``{object_id: Object3D}`` map (a bare :class:`Object3D` is accepted and
-    wrapped). With a multi-object rig each :class:`ObjectObs` indexes into the point cloud of
+    ``objs`` is a ``{object_id: Object3D}`` map (a bare `Object3D` is accepted and
+    wrapped). With a multi-object rig each `ObjectObs` indexes into the point cloud of
     the object it saw, so the front-end must look the points up per-observation rather than
     off one shared object — this is the single hook that makes the whole front-end
     object-aware."""
@@ -114,8 +114,8 @@ def _obs_points(objs, o) -> np.ndarray:
 
 
 def _model_aware_seed(model_cls, Kp, ge6, objs, *, return_covariances=False):
-    """:func:`ds_msp.calib.camera_seed.model_aware_seed` on a camera's object observations
-    (``objs`` is the object map, see :func:`_obs_points`)."""
+    """`ds_msp.calib.camera_seed.model_aware_seed` on a camera's object observations
+    (``objs`` is the object map, see `_obs_points`)."""
     return model_aware_seed(
         model_cls, Kp, [_obs_points(objs, o).astype(np.float64) for o in ge6],
         [o.pts_2d.astype(np.float64) for o in ge6], [o.pixel_covariances for o in ge6],
@@ -148,14 +148,14 @@ def _fit_one_camera(model_cls, objs, obs, w, h, init_K_cam, loss, f_scale, max_n
     """One camera's independent intrinsic pre-calibration — the front-end's parallelizable
     unit of work (no dependency on any other camera). Returns ``dict(model=.., cls=..)``,
     the exact per-camera result the serial loop used to build inline. Pulled out to a
-    top-level function so it is picklable for :class:`~concurrent.futures.ProcessPoolExecutor`
-    (see :func:`make_bundle_front_end`'s ``n_jobs``). ``objs`` is the ``{object_id: Object3D}``
-    map (see :func:`_obs_points`) so a camera that observes several objects still pools all its
+    top-level function so it is picklable for `concurrent.futures.ProcessPoolExecutor`
+    (see `make_bundle_front_end`'s ``n_jobs``). ``objs`` is the ``{object_id: Object3D}``
+    map (see `_obs_points`) so a camera that observes several objects still pools all its
     board views into one intrinsic fit.
 
-    Both seeds of :mod:`ds_msp.calib.camera_seed` run: the radial seed on board-level views
-    (:func:`_board_views`) and the pinhole seed on the views with 6+ points; the lower median on
-    the board-level views is kept (:func:`~ds_msp.calib.camera_seed.fit_camera_views`).
+    Both seeds of `ds_msp.calib.camera_seed` run: the radial seed on board-level views
+    (`_board_views`) and the pinhole seed on the views with 6+ points; the lower median on
+    the board-level views is kept (`ds_msp.calib.camera_seed.fit_camera_views`).
 
     ``fit`` in the result records how the model was obtained: the chosen candidate's solver
     ``status``, ``rms_px`` and ``excluded`` count, ``seed`` (``"radial_boards"`` or ``"pinhole"``),
@@ -195,8 +195,8 @@ _POOL_OBJS: Optional[Dict[int, Object3D]] = None
 
 
 def _fit_one_camera_pooled(cam_id, model_cls, obs, w, h, init_K_cam, loss, f_scale, max_nfev):
-    """Pool task: identical to :func:`_fit_one_camera` but reads the shared object map from
-    the worker-local global set by :func:`_init_pool_worker` instead of a per-task argument."""
+    """Pool task: identical to `_fit_one_camera` but reads the shared object map from
+    the worker-local global set by `_init_pool_worker` instead of a per-task argument."""
     r = _fit_one_camera(model_cls, _POOL_OBJS, obs, w, h, init_K_cam, loss, f_scale, max_nfev)
     return cam_id, r
 
@@ -207,7 +207,7 @@ def _resolve_model_map(model_spec, cam_ids) -> Dict[int, type]:
     Accepts a single model class / name string (every camera uses it — the model-agnostic
     case), or a dict ``{cam_id: class-or-name}`` to give each camera its **own** model, the
     MC-Calib ``camera_models`` / ``distortion_per_camera`` behaviour (camera 0 can be DS,
-    camera 1 KB, ...). Name strings are resolved through :mod:`ds_msp.models.registry`, so
+    camera 1 KB, ...). Name strings are resolved through `ds_msp.models.registry`, so
     MC-Calib spellings (``double_sphere``) and DS-MSP spellings (``ds``) both work.
     """
     from ..models.registry import model_class
@@ -236,9 +236,9 @@ def make_bundle_front_end(model_spec, *, loss: str = "soft_l1", f_scale: float =
     zero, so every view retains a corrective gradient. A Cauchy refine here can silently
     abandon an initially flipped view while reporting a good median over all other views.
     The later global rig BA still uses Cauchy + GNC, after the rig is in the correct basin.
-    Returns a callable with the ``front_end`` signature used by :func:`calibrate_rig`. After
+    Returns a callable with the ``front_end`` signature used by `calibrate_rig`. After
     each call its ``report`` attribute maps every camera to its ``fit`` record (see
-    :func:`_fit_one_camera`), with ``fallback="focal_consensus"`` for a camera reset to the
+    `_fit_one_camera`), with ``fallback="focal_consensus"`` for a camera reset to the
     rig's median focal.
 
     ``init_K`` (``{cam_id: 3x3}``) supplies a per-camera focal / principal-point **seed** from
@@ -251,7 +251,7 @@ def make_bundle_front_end(model_spec, *, loss: str = "soft_l1", f_scale: float =
 
     ``n_jobs`` — every camera's intrinsic pre-calibration (and, once intrinsics are known,
     every camera's per-frame pose seeding) is independent of every other camera, so it runs
-    across a :class:`~concurrent.futures.ProcessPoolExecutor`: ``-1`` (default) uses all CPU
+    across a `concurrent.futures.ProcessPoolExecutor`: ``-1`` (default) uses all CPU
     cores (capped at the camera count — never more workers than cameras), a positive int caps
     the worker count, ``1`` forces the original serial loop (useful for debugging or a
     single-camera rig, where pool startup would only add overhead). This is **pure
@@ -264,7 +264,7 @@ def make_bundle_front_end(model_spec, *, loss: str = "soft_l1", f_scale: float =
         """Per-camera intrinsic calibration + pose seeding front-end.
 
         Matches the ``front_end(obj, obs_by_cam, img_size) -> {cam_id: CameraModel}``
-        signature :func:`calibrate_rig` expects; see :func:`make_bundle_front_end`'s
+        signature `calibrate_rig` expects; see `make_bundle_front_end`'s
         docstring for the seeding/parallelism strategy.
         """
         objs = obj if isinstance(obj, dict) else {obj.object_id: obj}
@@ -352,11 +352,11 @@ def make_bundle_front_end(model_spec, *, loss: str = "soft_l1", f_scale: float =
 def _gated_pnp(model, X, uv, max_rms_px: float = 2.0):
     """Per-view pose by deterministic **high-breakdown GNC-TLS PnP**.
 
-    :func:`ds_msp.ops.solve_pnp_robust` applies GNC-TLS to the model's unit bearings with an
+    `ds_msp.ops.solve_pnp_robust` applies GNC-TLS to the model's unit bearings with an
     explicit model-derived local pixel noise bound, then refines the hard consensus. This replaces
     random minimal-set sampling in the per-view pose front end and stays deterministic past
     the 50% breakdown of median-scaled reweighting. A non-coplanar 4--5 point view uses the
-    deterministic ray-aligned SQPnP seed documented by :func:`robust_pose_irls` when the rays fit a
+    deterministic ray-aligned SQPnP seed documented by `robust_pose_irls` when the rays fit a
     numerically usable hemisphere; an unsupported small full-sphere geometry or a failed robust
     consensus returns ``None`` rather than silently refining from identity. ``max_rms_px`` is the
     GNC-TLS inlier bound in pixels.
@@ -391,8 +391,8 @@ def _pnp_poses_one_camera(model, objs, obs_light):
 
 
 def _pnp_poses_pooled(cam_id, model, obs_light):
-    """Pool task counterpart of :func:`_pnp_poses_one_camera`, reading the shared object map
-    from the worker-local global set by :func:`_init_pool_worker`."""
+    """Pool task counterpart of `_pnp_poses_one_camera`, reading the shared object map
+    from the worker-local global set by `_init_pool_worker`."""
     return cam_id, _pnp_poses_one_camera(model, _POOL_OBJS, obs_light)
 
 
@@ -402,7 +402,7 @@ def _merge_and_relink(objects, object_obs, cameras, cam_ids, he_approach, verbos
     never co-observed at the board level.
 
     With per-camera extrinsics known (from covisibility grouping + hand-eye), fuse the objects
-    into one rigid object (:func:`rig.merge.merge_objects`), re-seed every observation's pose
+    into one rigid object (`rig.merge.merge_objects`), re-seed every observation's pose
     against the fused geometry (robust gated PnP), and re-derive the camera groups — which are
     now joined *through* the shared fused object, so a non-overlapping rig collapses to a single
     group whose inter-camera extrinsic is finally identifiable by the joint BA (see
@@ -510,17 +510,17 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
     robustness weights/pruning, strict support has not been certified again.
     The legacy default preserves historical hand-eye and placeholders.
 
-    Returns a :class:`RigState` with per-camera intrinsics, ``T_c_g`` extrinsics
+    Returns a `RigState` with per-camera intrinsics, ``T_c_g`` extrinsics
     (reference camera = identity), and per-frame object poses.
 
     ``noise_bound`` (per-corner reprojection σ in pixels) makes the **global joint** BA run the
     median-free **GNC-TLS** solver (``barc = 3.03·σ`` inlier band), which rejects gross-outlier
     corners past the 50% breakdown of the MAD auto-scale; the cheaper stages (group refine,
     structure polish) stay on the legacy reweighting so the cost stays bounded. The per-frame
-    pose seed (:func:`_gated_pnp`) always uses deterministic high-breakdown GNC-TLS PnP. This
+    pose seed (`_gated_pnp`) always uses deterministic high-breakdown GNC-TLS PnP. This
     low-level
     primitive defaults to ``None`` (legacy path); the config-driven product entry
-    :func:`~ds_msp.rig.calib_param.calibrate_from_config` supplies a ``noise_bound`` (config
+    `ds_msp.rig.calib_param.calibrate_from_config` supplies a ``noise_bound`` (config
     default ``1.0`` px) so a real calibration is robust by default.
 
     ``structure_mode`` selects the multi-board target refinement (stage d): ``"rigid"``
@@ -530,15 +530,15 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
     only target parameter); ``"free"`` moves every object point except three spanning corners
     of the reference board that hold the gauge (MC-Calib ``refineObject``), on one board or
     several; it can absorb detector bias — pair it with ``structure_prior_sigma``; ``"off"`` freezes the
-    PnP-averaged inter-board poses from :func:`~.object3d.build_objects`. The legacy
+    PnP-averaged inter-board poses from `.object3d.build_objects`. The legacy
     ``refine_structure=True`` means ``"free"`` when ``structure_mode`` is not given.
 
     ``on_iter(it, max_iter, rms, cost, rig_snapshot)`` — optional live-progress callback,
-    forwarded to every stage's underlying solver (:func:`bundle.refine` / ``core.optimize.lm_solve`` /
+    forwarded to every stage's underlying solver (`bundle.refine` / ``core.optimize.lm_solve`` /
     ``schur_lm``); fires once per solver iteration across every stage in sequence.
 
     The returned rig's ``solver_report`` records how each step ended: ``stages`` (one
-    :func:`bundle.solve_record` per BA solve, labelled with its ``stage``), ``front_end`` (the
+    `bundle.solve_record` per BA solve, labelled with its ``stage``), ``front_end`` (the
     front-end's per-camera ``report``, when it has one) and ``links`` (hand-eye group links).
     The last stage produced the returned estimate; earlier stages are warm starts.
     """
@@ -780,7 +780,7 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
 def _final_estimator(stages: List[Dict]) -> Optional[Dict]:
     """The objective of the BA solve that produced the returned estimate -- the last entry of
     the stage log, whichever stage that was -- for a covariance that matches it
-    (:func:`bundle.covariance_estimator`): ``kernel`` (``"tls"`` for GNC-TLS), ``scale``
+    (`bundle.covariance_estimator`): ``kernel`` (``"tls"`` for GNC-TLS), ``scale``
     (fixed M-estimator scale, ``None`` = MAD auto), ``tls_band`` (px) and ``tls_mu`` (final
     GNC parameter: with the final state it reproduces the final inlier weights exactly) and
     the ``stage``/``solver`` it came from. ``None`` when no stage logged an estimator."""

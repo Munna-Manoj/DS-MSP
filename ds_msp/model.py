@@ -169,7 +169,7 @@ class DoubleSphereCamera:
         """Project points with the analytic point/intrinsic Jacobians.
 
         This keeps the legacy facade compatible with model-agnostic services that consume the
-        modern :class:`~ds_msp.core.contracts.CameraModel` derivative contract.
+        modern `ds_msp.core.contracts.CameraModel` derivative contract.
         """
         u, v, J_point, J_intr, valid = ds_project_jacobian(
             np.asarray(points_3d, dtype=np.float64),
@@ -356,7 +356,7 @@ class DoubleSphereCamera:
         Rays past 90 degrees off-axis (``z <= 0``) are solved directly on bearing vectors:
         a DLT for non-coplanar targets (ADR-0018) or a bearing homography for coplanar
         targets such as a single board (ADR-0019). Forward-only data keeps the established
-        normalized-plane path. See :func:`ds_msp.ops.pose.solve_pnp`.
+        normalized-plane path. See `ds_msp.ops.pose.solve_pnp`.
         """
         from .ops import solve_pnp as _solve_pnp
         return _solve_pnp(self, points_3d, points_2d, method=method)
@@ -369,9 +369,9 @@ class DoubleSphereCamera:
 
         Returns ``(success, rvec, tvec, inliers)`` with an ``(N,)`` boolean mask. This is the
         recommended robust estimator; the analytic projection Jacobian supplies a fixed local
-        pixel metric at every observed ray. :meth:`solve_pnp_ransac` remains available when
+        pixel metric at every observed ray. `solve_pnp_ransac` remains available when
         classic random minimal-set consensus is explicitly required. See
-        :func:`ds_msp.ops.solve_pnp_robust`.
+        `ds_msp.ops.solve_pnp_robust`.
         """
         from .ops import solve_pnp_robust as _robust
         return _robust(
@@ -386,7 +386,7 @@ class DoubleSphereCamera:
         """Outlier-robust PnP — rejects gross-outlier correspondences with RANSAC before
         solving, then refines the pose on the consensus set. Returns
         ``(success, rvec, tvec, inliers)`` with an ``(N,)`` boolean inlier mask. See
-        :func:`ds_msp.ops.solve_pnp_ransac`. Use the plain :meth:`solve_pnp` when the
+        `ds_msp.ops.solve_pnp_ransac`. Use the plain `solve_pnp` when the
         correspondences are already clean."""
         from .ops import solve_pnp_ransac as _ransac
         return _ransac(self, points_3d, points_2d, thresh_px=thresh_px, max_iters=max_iters,

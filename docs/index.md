@@ -4,7 +4,7 @@ description: Calibrate a camera without writing code, build camera workflows in 
 
 # Calibrate your cameras with DS-MSP
 
-DS-MSP turns photos of a calibration board into a description of your camera's lens. For several cameras, it also estimates how they are positioned relative to one another. You can work in your browser with Studio or use the Python library in your own software.
+Use DS-MSP to turn calibration-board photos into lens parameters and, for several cameras, their relative positions and orientations. Choose Studio’s browser controls or integrate the Python library into your software.
 
 ## Choose what you want to do
 

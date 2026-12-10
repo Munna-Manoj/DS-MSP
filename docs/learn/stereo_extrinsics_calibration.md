@@ -11,13 +11,15 @@ Estimate the rigid transform between synchronized cameras that observe the same 
 <figcaption>Synchronized views of one AprilGrid. Each paired frame provides two observations of the same board pose.</figcaption>
 </figure>
 
-## Before you start
+## Prepare synchronized board images { #before-you-start }
 
 Complete [the repository and TUM-VI setup](README.md#setup-once), including `[calib]`, and the [single-camera lesson](capstone_calibrating_a_real_camera.md). Run commands from the repository root.
 
 The command `python examples/06_stereo_extrinsics_tumvi.py --stride 8` uses the TUM-VI calibration sequence. The recorded comparison below is against that dataset’s published transform. For your own captures, follow the [stereo rig tutorial](../rig/tutorial/03-stereo-pair.md).
 
-## 1. The minimal working example
+<span id="1-the-minimal-working-example"></span>
+
+## 1. Run the stereo example
 
 Run the companion script. It detects the board in both cameras, calibrates each, composes the
 extrinsic, and compares to the reference — the whole pipeline in one command:
@@ -49,8 +51,7 @@ the published reference to 0.062° in rotation and 0.22 mm in translation — ba
 
 The rest of the chapter walks through how those numbers appear, one step at a time.
 
-`--stride 8` keeps every 8th synced pair (55 frames here), so the per-camera bundle adjustment
-finishes in well under a minute.
+`--stride 8` keeps every 8th synced pair (55 frames here), reducing the number of views used in calibration. Runtime depends on your computer and settings.
 
 The result depends on the stride: `--stride 4` (the script default, 109 frames) gives 0.066°
 and 0.23 mm, and `--stride 2` (218 frames) gives 0.072° and 0.25 mm.
@@ -58,9 +59,11 @@ and 0.23 mm, and `--stride 2` (218 frames) gives 0.072° and 0.25 mm.
 Every number on this page is from the `--stride 8` run. If you quote a number, quote the
 stride that produced it.
 
-## 2. The mental model: the shared board cancels out
+<span id="2-the-mental-model-the-shared-board-cancels-out"></span>
 
-One insight carries the whole chapter: a shared board lets the rig transform fall out for free.
+## 2. Relate the cameras through the shared board
+
+A shared board provides a coordinate frame observed by both cameras.
 Both cameras are hardware-synced, so at each timestamp `i` they photograph the board in the
 *exact same position*.
 
@@ -99,15 +102,14 @@ graph LR
 Every frame gives one estimate of `T_cam1_cam0`. With 55 frames you get 55 estimates of the
 same fixed quantity — so you average them.
 
-The spread across frames tells you how much to trust the result; that averaging is the next
-step.
+The spread across frames measures consistency. Shared systematic errors can affect every frame, so small spread alone does not establish physical accuracy.
 
 ![AprilGrid board sweeping through diverse poses while the two camera frusta and the T_cam1_cam0 rig arrow stay fixed (top-down view).](../assets/learn/stereo_extrinsics_invariance.gif)
 *Cameras bolted in place (blue = cam0, orange = cam1); an AprilGrid board sweeps through ten
 positions. Each frame recovers `T_cam1_cam0` via `estimate_relative_pose` — the rig arrow stays
 pinned while the board moves, the §2 cancellation in action.*
 
-*(Top-down X–Z view; real `ds_msp` geometry, lie factor = 1.000.)*
+The illustration uses a top-down X–Z view.
 
 ## 3. Get the per-frame board poses
 
@@ -118,7 +120,7 @@ intrinsics.
 The excerpts below follow
 [`examples/06_stereo_extrinsics_tumvi.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/06_stereo_extrinsics_tumvi.py#L43-L48),
 which wraps this step in `calibrate_camera`. They need the TUM-VI dataset from the
-[setup](README.md#setup-once), so they don't run standalone:
+[example setup](README.md#setup-once), so they don't run standalone:
 
 > The snippets below continue from this setup:
 > ```python
@@ -156,13 +158,12 @@ maps board coordinates into camera coordinates; keep the §2 composition order.
 The translation unit is metres because the board's metric size is set by `tag_size=0.088`
 (88 mm tags). Hold that thought.
 
-It's why §6's translation is only as accurate as that 88 mm assumption, while the rotation
-needs no scale at all.
+The translation comparison in §6 depends on the 88 mm board-size assumption. Uniform board scaling does not set rotation scale, although other calibration errors still affect rotation.
 
 ## 4. Frame alignment: same index, same timestamp
 
 `estimate_relative_pose(poses_from, poses_to)` assumes `poses_from[i]` and `poses_to[i]` are
-the same frame seen by the two cameras. Keep that alignment airtight. Mix in board poses
+the same frame seen by the two cameras. Keep those lists aligned. Mix in board poses
 from *different* moments and the §2 cancellation breaks.
 
 TUM-VI makes alignment easy: cam0 and cam1 store synced frames under the *same filename* (the
@@ -185,7 +186,7 @@ det1 = [det1[i] for i in keep]
 print(f"{len(keep)} frames with >=6 tags in both cameras")   # -> 55 frames with >=6 tags in both cameras
 ```
 
-The `keep` filter is the load-bearing line: it drops any frame one camera saw poorly, so the
+The `keep` filter is important: it drops any frame one camera saw poorly, so the
 two pose lists stay index-aligned. After it, `poses0[i]` and `poses1[i]` are guaranteed to be
 the same physical board pose.
 
@@ -204,23 +205,20 @@ print(np.round(rig["t"] * 1000, 2))            # -> [-101.25  -1.93  -1.02]  (mm
 print(f"{rig['rot_rms_deg']:.2f}")             # -> 0.10  per-frame rotation spread, deg
 ```
 
-Under the hood it does exactly §2, then averages robustly across frames:
+The function composes the transforms from §2, then combines the estimates:
 
 - Rotation — it averages the 55 rotation matrices element-wise, then projects the result
   back onto a valid rotation with an
-  <abbr title="Singular Value Decomposition">SVD</abbr> (`R = U Vᵀ`). Averaging matrices then
+  <abbr title="Singular Value Decomposition">SVD</abbr> with a determinant correction to keep a proper rotation. Averaging matrices then
   re-orthonormalizing is the standard chordal mean on SO(3); a plain element-wise average
   isn't a rotation, the SVD fixes that.
-- Translation — it takes the component-wise median of the 55 translation vectors, which
-  shrugs off the occasional bad-<abbr title="Perspective-n-Point pose estimation">PnP</abbr>
-  frame far better than a mean.
+- Translation — it takes the component-wise median of the 55 translation vectors, which reduces the influence of isolated extreme translation estimates.
 
 The returned dict also reports the spread: `rot_rms_deg` (0.10°) and `t_std_mm`
 (`[0.8 0.8 0.7]` mm). These are *consistency* numbers — how much the per-frame estimates
 disagree among themselves.
 
-A small spread means the 55 frames tell the same story — your first signal the answer is
-trustworthy, *before* you ever look at the reference.
+Small spread is evidence of repeatability across these frames. Check the reference comparison and independent captures for errors shared by all frames.
 
 ## 6. Score it against the published reference
 
@@ -248,21 +246,21 @@ sixteenth of a degree.
 
 ### Rotation vs. translation: the scale trade-off
 
-The critical scale subtlety — the one thing readers get wrong — is this:
+The board dimensions set the translation scale:
 
 | Quantity | Source | Why it matters |
 |---|---|---|
 | Rotation (0.062°) | Comes from *directions* only; never needs metric size. | Uniform board scaling does not set rotation scale, but detection, intrinsics and pose-estimation errors still affect the result. |
 | Translation (0.22 mm / ~0.2%) | Carries the scale you assumed (`tag_size=0.088`). Get that wrong by 1% and every distance scales by 1%. | Agreement with the reference is conditional on the assumed board scale and the other calibration errors; it does not independently prove the tag size. |
 
-This is why the result is phrased as "rotation to a sixteenth of a degree, baseline to ~0.2%": the two numbers are trustworthy for *different* reasons and speak to different kinds of error.
+Report rotation and translation separately, with the board dimensions and reference used. Agreement with a published calibration is not an independent measurement of board size.
 
-## Try it yourself
+## Test transform direction, scale, and frame count { #try-it-yourself }
 
 Deepen your understanding by modifying the code. Each of the following exercises isolates one part of the method:
 
 1. Swap the argument order. Call `estimate_relative_pose(poses1, poses0)` instead.
-   - You've asked for `T_cam0_cam1`, the *inverse* rig transform. Predict the baseline sign first.
+   - You've asked for `T_cam0_cam1`, the *inverse* rig transform. Predict the inverse translation using `t_inverse = -R.T @ t`; the baseline length stays unchanged.
    - Does `rot_deg` against `published` change? It should jump: you're now comparing inverse to forward.
 2. Break the scale on purpose. Re-run with `tag_size=0.066` in the `AprilGridTarget`.
    Predict what happens to `rot_deg` vs `trans_mm` before you look.
@@ -273,7 +271,7 @@ Deepen your understanding by modifying the code. Each of the following exercises
    If you followed the snippets rather than the full script, redefine `target` with the new
    `tag_size`. Then re-call `calibrate_camera` on both cameras before re-running §5.
 3. Use more frames. Drop `--stride` to 4. Does the per-frame spread (`rot_rms_deg`) shrink,
-   and does the agreement with the reference improve? More frames usually tighten the average.
+   and does the agreement with the reference improve? Compare both measurements; adding frames does not guarantee a more accurate estimate.
 
 ## Where this connects
 

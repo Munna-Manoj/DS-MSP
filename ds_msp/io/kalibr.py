@@ -142,7 +142,7 @@ def load_kalibr(path: str, cam: str = "cam0"):
     """Read a model from a Kalibr camchain YAML file.
 
     Returns the model. Also accessible as ``(model, (width, height))`` via
-    :func:`load_kalibr_with_resolution`.
+    `load_kalibr_with_resolution`.
     """
     model, _ = load_kalibr_with_resolution(path, cam)
     return model

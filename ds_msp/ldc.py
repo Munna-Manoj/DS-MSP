@@ -3,7 +3,7 @@ Texas Instruments (TI) Jacinto LDC displacement-mesh export for **any** camera m
 
 Generates a quantized displacement-mesh lookup table for the on-chip Lens
 Distortion Correction (LDC) hardware accelerator on TI Jacinto J7/TDA4 SoCs
-from any calibrated :class:`~ds_msp.core.contracts.CameraModel`, plus a point
+from any calibrated `ds_msp.core.contracts.CameraModel`, plus a point
 undistorter that simulates the hardware's own mesh-inversion behavior. See
 [Export a TI Jacinto LDC displacement mesh](../how-to/export_ldc_mesh.md).
 
@@ -11,7 +11,7 @@ The generator depends only on the model contract -- ``project()`` for the
 distorted source location of every mesh node and ``K`` for the pinhole focal
 that seeds the rectified intrinsics -- so every model that satisfies the
 contract (the registered ones, models added in the future, and the legacy
-:class:`~ds_msp.model.DoubleSphereCamera`) exports a mesh with no
+`ds_msp.model.DoubleSphereCamera`) exports a mesh with no
 model-specific code.
 """
 
@@ -37,7 +37,7 @@ Q3_INT16_MIN, Q3_INT16_MAX = -32768, 32767
 def _pinhole_focal(camera: Any) -> Tuple[float, float]:
     """``(fx, fy)`` of the model's pinhole-equivalent ``K`` (contract property).
 
-    Every :class:`CameraModel` exposes ``K``; a model without a native focal
+    Every `CameraModel` exposes ``K``; a model without a native focal
     returns its pinhole-equivalent focal there, so the rectified
     ``K_new`` seeds identically for every model. Falls back to ``fx``/``fy``
     attributes for duck-typed legacy objects.
@@ -78,7 +78,7 @@ class TI_LDC_MeshGenerator:
 
     Generates downsampled displacement mesh lookup tables compatible with
     TI Jacinto J7/TDA4 hardware accelerators from **any** calibrated
-    :class:`~ds_msp.core.contracts.CameraModel` -- Double Sphere, UCM, EUCM,
+    `ds_msp.core.contracts.CameraModel` -- Double Sphere, UCM, EUCM,
     Kannala-Brandt, RadTan, and any model added later that
     implements the contract. See
     [Export a TI Jacinto LDC displacement mesh](../how-to/export_ldc_mesh.md)
@@ -91,7 +91,7 @@ class TI_LDC_MeshGenerator:
         ``K`` are used. Any ``width``/``height`` attributes on the model are
         **not** used by this class — the mesh is sized from the
         ``output_width``/``output_height`` arguments passed to
-        :meth:`generate_mesh_and_intrinsics`.
+        `generate_mesh_and_intrinsics`.
     """
     def __init__(self, camera: CameraModel) -> None:
         if not callable(getattr(camera, "project", None)):
@@ -129,9 +129,9 @@ class TI_LDC_MeshGenerator:
             coarser, smaller LUT; smaller values a denser, more accurate one.
         balance : float, default=0.5
             Field-of-view/border trade-off in ``[0, 1]`` passed to
-            :func:`~ds_msp.core.pinhole.balanced_pinhole_K` to build ``K_new``
+            `ds_msp.core.pinhole.balanced_pinhole_K` to build ``K_new``
             from the model's pinhole focal (``K[0, 0]``, ``K[1, 1]``) -- the
-            same ``K_new`` :class:`~ds_msp.ops.undistort.Undistorter` builds
+            same ``K_new`` `ds_msp.ops.undistort.Undistorter` builds
             for that model and balance; ``0.0`` widest FOV, ``1.0`` tightest
             crop.
 
@@ -253,20 +253,17 @@ class TI_LDC_MeshGenerator:
 
 class TI_LDC_PointUndistorter:
     """
-    Simulates TI J7 LDC hardware displacement interpolation to undistort points.
+    Approximate the inverse of a TI LDC displacement mesh in software.
 
-    Inverts a mesh produced by :meth:`TI_LDC_MeshGenerator.generate_mesh_and_intrinsics`
-    to recover undistorted (pinhole) coordinates for distorted input pixels, by the
-    same bilinear-interpolation + fixed-point-iteration approach the LDC hardware
-    itself performs. **Prefer the closed form** for anything other than
-    reproducing hardware behavior:
-    :meth:`ds_msp.ops.undistort.Undistorter.undistort_points` for any model (or
-    :meth:`~ds_msp.model.DoubleSphereCamera.undistort_points` on the legacy
-    class) — the mesh inverse is exact only near the image center and diverges
-    sharply toward the periphery (measured ~0.08 px median disagreement
-    overall, ~80 px at the corners in a representative 1920x1080
-    configuration; see
-    [Export a TI Jacinto LDC displacement mesh](../how-to/export_ldc_mesh.md)).
+    Invert a mesh from ``TI_LDC_MeshGenerator.generate_mesh_and_intrinsics``
+    using bilinear interpolation and fixed-point iteration. This point solver
+    does not reproduce the hardware's image-resampling operation.
+
+    For feature coordinates, prefer model-based ``Undistorter.undistort_points``
+    using the same output intrinsics as the corrected image. The mesh inverse
+    can diverge near the periphery: one recorded 1920x1080 configuration had
+    about 0.08 px median disagreement and about 80 px at the corners. See
+    [the mesh comparison](../how-to/export_ldc_mesh.md).
 
     Parameters
     ----------
@@ -305,9 +302,9 @@ class TI_LDC_PointUndistorter:
 
         Fully vectorized fixed-point solve: every point iterates together, and a
         point drops out of the active set once it converges (residual < 0.01 px)
-        or its current estimate leaves the mesh. Equivalent to the per-point
-        Newton-free iteration the J7 LDC performs, but array-wide. Runs at most
-        10 iterations.
+        or its current estimate leaves the mesh. This is a software approximation
+        to the inverse mesh mapping; the hardware resamples images using the
+        backward mesh. The point solver runs at most 10 iterations.
 
         Parameters
         ----------
@@ -439,7 +436,7 @@ LDC_OUTPUT_ROW_ALIGN = 16
 def _block_allowed(block: Tuple[int, int], downsample_factor: int, output_width: int) -> bool:
     """Whether the board can use this output block size.
 
-    The driver refuses a block whose mesh part exceeds :data:`LDC_MESH_BLOCK_BYTES`. And the
+    The driver refuses a block whose mesh part exceeds `LDC_MESH_BLOCK_BYTES`. And the
     LDC writes whole blocks: when the output row pitch is not a multiple of the block width,
     the last block of each row spills into the start of the next row (seen on the board at
     widths 912, 928, 936 and 944 with 64-wide blocks, and gone with 16-wide blocks).
@@ -557,17 +554,17 @@ def ldc_board_check(
     """Check a mesh against the LDC hardware's limits and choose its output block size.
 
     Each output block of the LDC reads one bounding box of input pixels, and that box must
-    fit the hardware's block memory (:data:`LDC_BLOCK_INPUT_BUDGET_PX`). Where it does not,
+    fit the hardware's block memory (`LDC_BLOCK_INPUT_BUDGET_PX`). Where it does not,
     the board writes wrong pixels for the whole block, with no error from ``tiovxldc``.
     Smaller blocks read smaller boxes, so the largest block size in
-    :data:`LDC_BLOCK_SIZES` that fits is chosen, among those the board can use for this
-    node spacing and output width (:func:`_block_allowed`). Folded mesh cells are counted
+    `LDC_BLOCK_SIZES` that fits is chosen, among those the board can use for this
+    node spacing and output width (`_block_allowed`). Folded mesh cells are counted
     too.
 
     Parameters
     ----------
     result : dict
-        The output of :meth:`TI_LDC_MeshGenerator.generate_mesh_and_intrinsics`.
+        The output of `TI_LDC_MeshGenerator.generate_mesh_and_intrinsics`.
     input_size : (width, height), optional
         The camera's own image size. Without it, sources outside the image are counted.
 
@@ -637,7 +634,7 @@ def mesh_accuracy(
     camera : CameraModel
         The camera the mesh was generated for.
     result : dict
-        The output of :meth:`TI_LDC_MeshGenerator.generate_mesh_and_intrinsics`.
+        The output of `TI_LDC_MeshGenerator.generate_mesh_and_intrinsics`.
     input_size : (width, height), optional
         The camera's own image size. When given, ``in_view_fraction`` reports the
         share of output pixels whose source lies inside the input image.
@@ -719,7 +716,7 @@ def mesh_accuracy(
 
 @dataclass(frozen=True)
 class LdcFiles:
-    """The two files :func:`write_ldc_mesh` writes."""
+    """The two files `write_ldc_mesh` writes."""
 
     mesh: Path
     record: Path
@@ -757,10 +754,10 @@ def write_ldc_mesh(
 ) -> LdcFiles:
     """Write a mesh as ``<stem>_ldc_mesh.bin`` plus a JSON record ``<stem>_ldc.json``.
 
-    The binary holds the Q3 mesh in the layout :data:`LDC_MESH_LAYOUT` describes.
+    The binary holds the Q3 mesh in the layout `LDC_MESH_LAYOUT` describes.
     The record holds everything needed to use or check it: mesh and output sizes,
     node spacing, ``K_new``, the camera, invalid nodes, Q3 overflow, the measured
-    accuracy, where the camera came from, the board check (:func:`ldc_board_check`,
+    accuracy, where the camera came from, the board check (`ldc_board_check`,
     with ``input_size`` the camera's image size) and the binary's SHA-256. Its
     ``tiovxldc`` entry lists every setting that loads the mesh on the board, with the
     output block size the board check chose. Writing the same mesh twice gives
@@ -843,7 +840,7 @@ def write_ldc_mesh(
 
 
 def read_ldc_mesh(record_path: str | Path) -> Tuple[np.ndarray, Dict[str, Any]]:
-    """Read a mesh written by :func:`write_ldc_mesh`, checking its size and checksum.
+    """Read a mesh written by `write_ldc_mesh`, checking its size and checksum.
 
     Returns the ``(mesh_height, mesh_width, 2)`` ``int16`` mesh, in the ``(h, v)`` order of
     ``mesh_lut`` (row padding removed), and the record.
@@ -873,7 +870,7 @@ def read_ldc_mesh(record_path: str | Path) -> Tuple[np.ndarray, Dict[str, Any]]:
 
 @dataclass(frozen=True)
 class LdcExport:
-    """What :func:`export_ldc` wrote and measured."""
+    """What `export_ldc` wrote and measured."""
 
     files: LdcFiles
     accuracy: Dict[str, Any]

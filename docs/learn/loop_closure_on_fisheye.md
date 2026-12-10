@@ -6,15 +6,19 @@ description: "Retrieve candidate revisits in fisheye image sequences, verify the
 
 Find candidate revisits in an image sequence, then verify their geometry before accepting a loop closure. This lesson is for readers building on [two-view pose recovery](08_two_view_geometry_on_rays.md).
 
-## Before you start
+## Prepare the TUM-VI revisit example { #before-you-start }
 
 Complete [the repository and TUM-VI setup](README.md#setup-once). Run `python examples/12_loop_closure_tumvi.py` from the repository root. The example uses the room1 sequence and prints precision/recall measurements.
 
 A similar-looking image is only a candidate revisit. Repeated patterns can produce false matches, so this workflow combines appearance retrieval with ray-based geometric verification. The example evaluates candidates; it does not provide a complete loop-closed SLAM system.
 
-## 1. The retrieval cascade
+<span id="1-the-retrieval-cascade"></span>
 
-The script implements this deterministic cascade:
+## 1. Find a candidate revisit
+
+The script first finds similar images, then checks whether their matched rays support a camera motion. ORB descriptors are binary summaries of local image appearance; the vocabulary groups similar descriptors into reusable visual words.
+
+The steps are:
 
 ```text
 ORB descriptors
@@ -37,7 +41,11 @@ The vocabulary is a hierarchical k-means tree:
 For binary descriptors a cluster center is the majority bit at each position. An arithmetic
 mean of descriptor bytes is not a valid ORB center.
 
-## 2. Weight words by documents, not descriptors
+<span id="2-weight-words-by-documents-not-descriptors"></span>
+
+## 2. Weight visual words by how informative they are
+
+**Term frequency (TF)** measures how often a word occurs within an image. **Inverse document frequency (IDF)** reduces the weight of words common across many images. Here a “document” means an image.
 
 Let \(n_{i,d}\) be word \(i\)'s count in image \(d\), \(N\) the number of vocabulary-training
 images, and \(N_i\) the number of those images that contain the word:
@@ -51,7 +59,7 @@ IDF uses document frequency. Repeating one descriptor many times inside one imag
 make the word look globally common. After TF-IDF weighting, the example L1-normalizes each
 vector.
 
-DBoW's L1 score then has three equivalent forms:
+For nonnegative vectors normalized to sum to one, the vocabulary similarity score has three equivalent forms:
 
 \[
 s(v,w)=1-\frac{1}{2}\lVert v-w\rVert_1
@@ -59,15 +67,13 @@ s(v,w)=1-\frac{1}{2}\lVert v-w\rVert_1
       =\sum_i\min(v_i,w_i).
 \]
 
-It ranges from zero for disjoint supports to one for identical vectors. The inverted file
+The similarity score ranges from zero for disjoint supports to one for identical vectors. The inverted file
 stores a posting list for each word and accumulates only the final expression above. It is
 therefore exact for this score; it is not an approximate nearest-neighbor shortcut.
 
 ## 3. Freeze the vocabulary before evaluation
 
-The official ten-image teaching demo trains and tests on the same images. That demonstrates
-the API, but it cannot measure generalization: test descriptors affect both cluster centers
-and IDF.
+Training and testing on the same images cannot establish generalization: the evaluation descriptors influence both cluster centers and IDF weights.
 
 This example uses disjoint image indices:
 
@@ -76,9 +82,7 @@ This example uses disjoint image indices:
 - vocabulary, preprocessing, ORB configuration, and deterministic seed are fixed before a
   query is evaluated.
 
-For a benchmark result, train on whole disjoint sequences and hold out the evaluation
-trajectory. The Chapter 10 ARM reference does exactly that with KITTI sequences
-02/06/07/08 for training and sequence 00 for evaluation.
+For a stronger benchmark, train on separate sequences and hold out the evaluation trajectory. Disjoint indices from one sequence can still contain highly similar nearby images.
 
 ## 4. Exclude trivial neighbors
 
@@ -91,7 +95,9 @@ a keyframe/time policy, not a magic image-count constant.
 Repeated detections of the same revisit should also be grouped. Adding ten highly correlated
 edges does not create ten independent pieces of information.
 
-## 5. Raw fisheye pixels are not pinhole pixels
+<span id="5-raw-fisheye-pixels-are-not-pinhole-pixels"></span>
+
+## 5. Verify the candidate using calibrated rays
 
 Appearance only proposes a candidate. The verifier:
 
@@ -111,7 +117,7 @@ edges.
 
 ## 6. Choose the threshold from precision/recall
 
-For a threshold sweep:
+A **true positive (TP)** is an accepted real revisit; a **false positive (FP)** is an accepted incorrect revisit; a **false negative (FN)** is a missed real revisit. For a threshold sweep:
 
 \[
 \mathrm{precision}=\frac{TP}{TP+FP}, \qquad
@@ -122,19 +128,19 @@ A missed loop leaves drift; a false loop can deform the whole map. Report the PR
 recall at zero observed false positives, then choose an operating point from the actual risk
 budget. Do not report only the best-looking threshold on the evaluation sequence.
 
-The example labels a pair from mocap position and orientation, reports zero-false-positive
-recall and best F1 before and after ray verification, and uses stable tie-breaking throughout.
+The example labels pairs using motion-capture position and orientation. It reports recall at zero observed false positives and the best F1 score before and after ray verification. F1 is the harmonic mean of precision and recall. Zero observed false positives on this sequence is not a guarantee for future data.
 
-## 7. What belongs in DS-MSP
+<span id="7-what-belongs-in-ds-msp"></span>
+
+## 7. Connect the example to an application
 
 The example intentionally keeps the vocabulary implementation in the teaching layer:
 
-- DS-MSP already owns the important wide-FOV seam—pixel-to-bearing calibration and robust
-  relative pose on rays.
-- DBoW3 is a mature production C++ retrieval engine; duplicating it in the core Python camera
-  library would add maintenance and dependency cost.
+- DS-MSP provides pixel-to-ray conversion and robust relative-pose estimation.
+- A deployment can use an external retrieval engine such as DBoW3 instead of this teaching vocabulary.
 - A future `ds_msp.vo` loop-closure service should accept a retrieval backend interface,
   enforce the temporal/geometric/graph-consistency policy, and remain camera-model agnostic.
 
-That separation lets a deployment choose DBoW3, a learned global descriptor, or another
-retriever while reusing the same calibrated verification and pose-graph contract.
+The proposed loop-closure service is [planned work](../ROADMAP.md#tier-2-monocular-visual-odometry-vo). The current example evaluates candidates; it does not optimize a pose graph.
+
+Try changing the temporal exclusion interval while keeping the vocabulary fixed. Compare candidate counts, false positives, and recall. Use the [multi-view API](../reference/mvg.md) to integrate ray verification into your own pipeline.

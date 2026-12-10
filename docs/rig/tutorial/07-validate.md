@@ -2,7 +2,9 @@
 description: "Validate a calibrated rig against a separate capture and interpret the resulting drift and coverage diagnostics."
 ---
 
-# 7. Validate
+<span id="7-validate"></span>
+
+# 7. Check the rig against another capture
 
 Calibrate on one capture and check the poses against a second capture.
 
@@ -12,11 +14,11 @@ The green bars are Step 2: all four cameras differ by under 0.005 degrees. The r
 
 You need `rig_data/` and `calib_param.yml` from [page 1](01-install-and-data.md).
 
-A good fit shows that the data agree with themselves, not that the poses are right. A second capture of the same rig is an independent check. If the rig is calibrated correctly, both captures give the same poses.
+A small fitting error describes agreement with the images used to estimate the cameras. A separately acquired capture tests whether the estimated poses repeat within their uncertainty. Differences can reveal a moved camera, inconsistent observations, or a calibration problem; agreement alone is not an independent measurement of absolute accuracy.
 
 ## Step 1: split the capture
 
-The tutorial has one recording, so it is split in two. Odd-numbered images go to `session_a/` and even-numbered ones to `session_b/`.
+The tutorial has one recording, so it is split in two. Odd-numbered images go to `session_a/` and even-numbered ones to `session_b/`. The shell loop below is specific to the sample’s numeric `.png` filenames and the Bash-compatible environment from [example setup](01-install-and-data.md). For your own recordings, prepare two image folders and a configuration for each instead.
 
 **This is the other half of the same recording, not a new day or a new board position.**
 
@@ -55,7 +57,7 @@ $ grep "agree" out_a/calibration_report.txt
 
 </div>
 
-All four camera poses agree. The median difference is 0.0002181, in the unit of `square_size`. This note replaces the earlier "poses were not checked" note.
+In this recorded run, all four camera poses pass the agreement check. The median difference is 0.0002181, in the unit of `square_size`. This note replaces the earlier "poses were not checked" note.
 
 `ds-msp-calibrate-rig --evaluate out_a --length-unit m` now has these second-capture columns for every camera:
 
@@ -112,6 +114,8 @@ Cameras 2 and 4 pass, with differences of 0.013 degrees. The fix for cameras 1 a
 
 Validate again whenever the rig may have been touched. With `validate_config` in the config file, every run is validated.
 
-## Next
+<span id="next"></span>
+
+## Continue with exporting the calibration
 
 [8. Export](08-export.md)

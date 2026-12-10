@@ -58,8 +58,7 @@ class KannalaBrandtModel:
         than a sphere: it computes ``theta = atan2(r, z)`` (the angle off the
         optical axis) and maps it through an odd-power polynomial
         ``theta_d = theta + k1*theta^3 + k2*theta^5 + k3*theta^7 +
-        k4*theta^9``, then scales the direction ``(x, y)/r`` by
-        ``theta_d / r``. With ``k1..k4 = 0`` this reduces to the ideal
+        k4*theta^9``, then scales ``(x, y)`` by ``theta_d / r``. With ``k1..k4 = 0`` this reduces to the ideal
         equidistant fisheye ``r = f*theta``.
 
         Parameters
@@ -72,7 +71,8 @@ class KannalaBrandtModel:
         uv : ndarray, shape (..., 2)
             Projected pixel coordinates ``(u, v)``, origin top-left.
         valid : ndarray, shape (...,)
-            ``True`` iff both pixel coordinates are finite. See
+            True on the monotonic projection branch, excluding the zero vector and
+            backward optical axis, with finite pixel coordinates. See
             ``ds_msp.models.kb_math.kb_project``.
 
         References
@@ -99,8 +99,8 @@ class KannalaBrandtModel:
     def unproject(self, uv: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         """Unproject pixels to unit bearing rays via Newton-Raphson.
 
-        Inverts ``theta_d(theta) = ru`` for ``theta`` with 10 fixed Newton
-        iterations (no closed form exists for a degree-9 polynomial), then
+        Inverts `theta_d(theta) = ru` on the monotonic branch with up to 60
+        safeguarded Newton/bisection iterations, then
         builds the ray from ``(sin(theta), cos(theta))`` and the pixel's
         angular direction. See ``ds_msp.models.kb_math.kb_unproject``.
 
@@ -115,7 +115,7 @@ class KannalaBrandtModel:
             Unit-norm camera-frame bearing vectors, +Z forward.
         valid : ndarray, shape (...,)
             ``True`` iff the Newton residual ``|theta_d(theta) - ru| < 1e-6``
-            and ``theta <= pi``. Invalid rays are zeroed, never NaN.
+            and theta is below the monotonic-branch limit (at most pi). Invalid rays are zeroed, never NaN.
 
         Examples
         --------
@@ -207,7 +207,7 @@ class KannalaBrandtModel:
 
     @classmethod
     def from_dict(cls, d: dict) -> "KannalaBrandtModel":
-        """Reconstruct from :meth:`to_dict` output."""
+        """Reconstruct from `to_dict` output."""
         return cls(**{k: d[k] for k in cls.param_names})
 
     def __repr__(self) -> str:

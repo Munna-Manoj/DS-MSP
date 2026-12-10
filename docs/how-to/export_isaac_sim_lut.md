@@ -4,7 +4,7 @@ description: "Export a calibrated camera to an Isaac Sim lens lookup table and i
 
 # Export a calibrated camera to Isaac Sim
 
-Write a lens look-up table (LUT) so an Isaac Sim camera reproduces the same projection as a camera calibrated by DS-MSP.
+Export a lens lookup table (LUT) for an Isaac Sim camera using your calibrated projection. This guide takes you from a calibration file to a loaded camera and checks the rendering approximation.
 
 ![The Isaac Sim preview in Studio: the test room as the LUT camera renders it](../assets/studio/guide/export/09-preview-lut.webp){ .shot }
 
@@ -15,7 +15,7 @@ You need:
 - A calibrated camera: a calibration result, a camchain, or typed lens values. DS, UCM, EUCM, KB and RadTan are supported.
 - `pip install ds-msp`. Isaac Sim is needed only for Steps 4 and 5.
 
-The commands run on the sample calibration of 58 photos (2592 x 1800, Kannala-Brandt). To click through the same export, follow the [Studio export guide](../studio-tutorial/06-export-ldc-lut.md).
+The recorded command output uses a sample calibration of 58 photos (2592 x 1800, Kannala-Brandt). To click through the same export, follow the [Studio export guide](../studio-tutorial/06-export-ldc-lut.md).
 
 Choose the route that matches your input. For an existing calibration file, go to [generate from an existing result](#step-2-generate-from-an-existing-result). For explicit model parameters, use [typed lens values](#step-3-generate-from-typed-lens-values). The calibration-time route below requires the photos and configuration from [calibrate a single camera](../CALIBRATE_GUIDE.md).
 
@@ -57,7 +57,7 @@ wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_1f973521c7ca_isaac_lut.j
 
 </div>
 
-For a one-off run, use flags instead. This run passes `--lut-texture-size 648 450`, a quarter of the 2592 x 1800 image in each dimension, so the textures are small.
+For a one-off run, use flags instead. The optional `tail` command below needs a Unix shell; omit `| tail -1` to see all output. This run passes `--lut-texture-size 648 450`, a quarter of the 2592 x 1800 image in each dimension, so the textures are small.
 
 The manifest records `nominal_resolution` 2592 x 1800 and `texture_resolution` 648 x 450.
 
@@ -74,7 +74,7 @@ wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_49a2687ea17a_isaac_lut.j
 
 ## Step 2: Generate from an existing result
 
-These inputs are accepted:
+The exporter accepts these inputs:
 
 - Kalibr and DS-MSP camchains.
 - MC-Calib `calibrated_cameras_data.yml`.
@@ -106,7 +106,7 @@ max round-trip error: 4.329e-13 px
 
 </div>
 
-Check the last line: the **max round-trip error** is 4.329e-13 px. The exporter checks `project(unproject(pixel))` on the valid sensor domain and refuses to write a bundle above `1e-5` px.
+The sample **max round-trip error** is 4.329e-13 px. The exporter samples valid sensor pixels and checks `project(unproject(pixel))`; it refuses to write a bundle if that check exceeds `1e-5` px. This checks the model’s internal consistency, not the calibration or rendered image accuracy.
 
 Camera selection works like this:
 
@@ -184,9 +184,11 @@ ds-msp lut --model ds --resolution 2592 1800 --params 999.98 999.17 1271.98 878.
 
 ## Step 4: Load it in Isaac Sim
 
-The quickest no-code path is to add or reference the generated `*_camera.usda` in the stage, then position that Camera prim.
+Put the manifest and both EXR texture files on the machine running Isaac Sim. A WebRTC client displays the remote application but does not make client files visible to the server.
 
-To assign a manifest to an existing camera from Isaac's Script Editor:
+The quickest no-code path is to add or reference the generated `*_camera.usda` in the stage, then position that Camera prim (the camera object in the scene).
+
+For the Python route, DS-MSP must be importable in Isaac Sim’s Python environment. To assign a manifest to an existing camera from Isaac’s Script Editor, replace both paths below with your camera object and server-side manifest:
 
 ```python
 import omni.usd
@@ -200,13 +202,13 @@ apply_lut_manifest(
 )
 ```
 
-The manifest and EXRs must be on the machine running Isaac Sim. A WebRTC client displays the remote application but does not make local client paths visible to the server.
-
 The validation script below comes from the [DS-MSP source checkout](../learn/README.md#setup-once). Put that checkout on the host running Isaac Sim and run the command from its root so `tools/verify_isaac_lut_in_kit.py` resolves. The validator must run inside Isaac Sim, not ordinary system Python.
 
 ## Step 5: Validate in your Isaac Sim build
 
-LUT support is an RTX renderer capability, so validate both schema loading and rendered distortion in the exact Isaac and Kit build used for an experiment. DS-MSP includes a bounded headless validator that loads every manifest in a directory, checks both assets, renders an asymmetric scene, and compares each result with a pinhole baseline:
+LUT support depends on the RTX renderer and its version. Validate the files and rendered distortion in the Isaac Sim and Kit build you will use.
+
+The validator loads each manifest in a directory, checks both textures, renders an asymmetric scene, and compares it with a pinhole camera. The following command uses Bash-style environment assignments and line continuations:
 
 ```bash
 DS_MSP_ISAAC_LUT_MANIFEST_DIR=/absolute/server/path/to/luts \
@@ -215,11 +217,11 @@ DS_MSP_ISAAC_LUT_OUTPUT_DIR=./lut_report \
   --exec tools/verify_isaac_lut_in_kit.py
 ```
 
-Inspect `report.json` and the PNG captures in the output directory. Every model shipped with DS-MSP has also passed this validator on Isaac Sim 6.0.1.0 / Kit 110.1.2.
+Inspect `report.json` and the PNG captures in the output directory. The project records passing results for the five supported models on Isaac Sim 6.0.1.0 / Kit 110.1.2; that result does not establish compatibility with every build or GPU.
 
 That validator shows that the LUT loads and distorts the image. It does not measure where a point lands.
 
-For geometric accuracy, render small emissive points along rays unprojected from known pixels, and compare their centroids with those pixels. Measured on Isaac Sim 6.0.1 / RTX 5090 with format v2:
+For geometric accuracy, render small emissive points along rays unprojected from known pixels, and compare their centroids with those pixels. The recorded experiment used Isaac Sim 6.0.1 / RTX 5090 and format v2, with these results for its tested lens parameters:
 
 - KB, double-sphere, UCM, EUCM and RadTan LUT cameras matched to 0.05 to 0.08 px median (0.66 px worst point).
 - Every point rendered out to 120 degrees off axis.
@@ -227,7 +229,9 @@ For geometric accuracy, render small emissive points along rays unprojected from
 
 ## What the output contains
 
-Each content-addressed bundle contains:
+A bundle is a group of files whose names include a hash of the export settings. EXR files hold floating-point texture values; USD files describe the scene camera. NDC means normalized image coordinates.
+
+Each bundle contains:
 
 - `*_ray_enter_direction.exr`: RGB float32, image NDC to RTX camera-local XYZ ray;
 - `*_ray_exit_position.exr`: RGB float32, with RG holding ray-to-image NDC and B unused;
@@ -255,7 +259,11 @@ Model parameters in an old manifest can still be rebaked:
 ds-msp lut --path old_manifest.json
 ```
 
-## Python API
+<span id="python-api"></span>
+
+## Export from Python
+
+In an application that already has a calibrated `camera_model`, call `export_lut` with its image width and height. To construct or load that object, follow [the first Python example](../learn/first-steps.md) or [load a camchain](read_write_kalibr.md).
 
 ```python
 from ds_msp.isaac_sim import export_lut
@@ -264,9 +272,11 @@ bundle = export_lut(camera_model, 2592, 1800, "./isaac_lut")
 print(bundle.manifest)
 ```
 
-Generation checks `project(unproject(pixel))` on the valid sensor domain and refuses to write a bundle when the maximum error exceeds `1e-5` pixels. Invalid input pixels use RTX's documented `(0, 0, +1)` ray sentinel; non-projectable directions in the exit map are placed off-screen rather than incorrectly mapped to pixel `(0, 0)`.
+Generation checks `project(unproject(pixel))` at sampled valid sensor pixels and refuses to write a bundle when the maximum error exceeds `1e-5` pixels. Invalid input pixels use RTX's documented `(0, 0, +1)` ray sentinel; non-projectable directions in the exit map are placed off-screen rather than incorrectly mapped to pixel `(0, 0)`.
 
-## Related
+<span id="related"></span>
+
+## Continue with device or browser export
 
 - [Export a TI LDC mesh](export_ldc_mesh.md): the on-chip counterpart, written by the same `ds-msp export` command.
 - [Studio export guide](../studio-tutorial/06-export-ldc-lut.md): the same files from the browser, with a preview.

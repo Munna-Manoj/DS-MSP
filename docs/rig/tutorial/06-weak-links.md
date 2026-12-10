@@ -2,7 +2,9 @@
 description: "Find weak camera-pair constraints in a rig report and identify which additional board observations could strengthen them."
 ---
 
-# 6. Weak links
+<span id="6-weak-links"></span>
+
+# 6. Improve weak camera connections
 
 Find the camera pair that holds the rig together least well and see what to capture to fix it.
 
@@ -14,7 +16,7 @@ You need `rig_data/` and `calib_param.yml` from [page 1](01-install-and-data.md)
 
 ## Step 1: list the links
 
-Two cameras are linked when they see the board in the same image. Few shared images give an uncertain relative pose. Save this as `list_links.py`:
+A shared frame means two cameras see the board at the same time, each in its own image. Too few shared frames, or too little variety in board positions, can leave the transform between them poorly constrained. Save this as `list_links.py`:
 
 {* docs_src/rig/weak_links/list_links.py *}
 
@@ -62,7 +64,7 @@ DECISION: PROCEED WITH CAUTION   (exit code 2)
 
 </div>
 
-The fix names three things:
+The recorded report suggests three capture changes. Treat the frame count as an estimate, then rerun the checks:
 
 - The partner cameras (3 or 0).
 - The number of frames (about 1).
@@ -91,7 +93,7 @@ pair 3-4:  4 shared frames, rotation 1-sigma 0.0336 deg
 
 </div>
 
-The uncertainty fell from 0.0424 to 0.0336 degrees, and the decision is `PROCEED`.
+In this recorded experiment, the link’s estimated uncertainty fell from 0.0424 to 0.0336 degrees, and the decision became `PROCEED`. Adding one image is not a general guarantee; the new view must add useful information.
 
 ## Step 4: a camera cut off gives DO NOT USE
 
@@ -123,6 +125,8 @@ The lens of camera 4 still fits well (0.015 px median in the per-camera table), 
 
 **Do not use the poses of a `DO NOT USE` run.** The file holds a pose for camera 4, but it is a placeholder.
 
-## Next
+<span id="next"></span>
+
+## Continue with a second capture
 
 [7. Validate](07-validate.md)

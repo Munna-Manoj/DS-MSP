@@ -4,7 +4,7 @@ description: "Export a calibrated camera from Studio as a TI LDC mesh or an Isaa
 
 # Export a TI LDC mesh and an Isaac Sim LUT
 
-Turn a calibrated camera into the files a TI Jacinto board and Isaac Sim load.
+Export a calibrated camera for TI Jacinto hardware or Isaac Sim. A lens distortion correction (LDC) mesh corrects a hardware image; a lookup table (LUT) gives the simulator the calibrated lens projection.
 
 You need:
 
@@ -36,7 +36,7 @@ Leave **camera_0** ticked <span class="mk">1</span> (**Fisheye · 2592 × 1800 p
 
 ## Step 5: Turn on both files
 
-Turn on **TI LDC mesh** <span class="mk">1</span> and **Isaac Sim lens LUT** <span class="mk">2</span>. Studio measures the mesh with the default settings: **0.048 / 0.13** px, **Usable**.
+Turn on **TI LDC mesh** <span class="mk">1</span> and **Isaac Sim lens LUT** <span class="mk">2</span>. In the sample, Studio measures the mesh with the default settings: **0.048 / 0.13** px, **Usable**. These are typical and worst sampled differences from the calibrated model, not physical camera accuracy. Read the status for your own settings.
 
 Click **Next: Name and start**.
 
@@ -50,13 +50,13 @@ Type a name <span class="mk">1</span> and click **Start the export** <span class
 
 ## Step 7: Read the result
 
-Check that Studio says **The export finished**. The mesh is **Usable** <span class="mk">1</span>, typical error 0.047 px, worst 0.13 px. The LUT is **Written** <span class="mk">2</span>.
+Check that Studio says **The export finished**. In this sample the mesh is **Usable** <span class="mk">1</span>, with typical error 0.047 px and worst error 0.13 px. The LUT is **Written** <span class="mk">2</span>. If your export reports a problem, inspect its reason before loading the device.
 
 ![The mesh marked Usable and the LUT marked Written](../assets/studio/guide/export/07-export-finished.webp){ .shot }
 
 ## Step 8: Look at the mesh
 
-Under **See the exports**, **On the TI board (LDC)** shows the test room as the camera sees it (left) and after the mesh correction (right). Straight lines on the right mean the mesh corrects the lens.
+Under **See the exports**, **On the TI board (LDC)** shows the test room as the camera sees it (left) and after the mesh correction (right). Straight lines on the right are a useful visual check of the simulated correction. Confirm the result on your actual device and images before relying on it.
 
 ![The test room before and after the mesh correction](../assets/studio/guide/export/08-preview-ldc.webp){ .shot }
 
@@ -68,9 +68,9 @@ Click **In Isaac Sim (LUT)**.
 
 The files are in the folder you named, under the folder Studio saves results in:
 
-- `ldc/camera_0_ldc_mesh.bin` and `ldc/camera_0_ldc.json`
-- `isaac_lut/`: two EXR files, a manifest and a USD camera
-- `exports.json`
+- `ldc/camera_0_ldc_mesh.bin`: the hardware mesh. The adjacent JSON file records its dimensions and settings.
+- `isaac_lut/`: two floating-point image textures (EXR), a JSON settings file (manifest), and a scene camera (USD).
+- `exports.json`: the list of exported files and any failures.
 
 ## From the command line
 
@@ -78,6 +78,8 @@ This is an optional terminal route. You can finish the browser steps above witho
 
 <details markdown="1">
 <summary>Show the commands and recorded output</summary>
+
+The optional listing commands (`find`, `sort`, and `ls`) use Unix tools; omit them if your shell does not provide them.
 
 One command writes both. Point `--input` at the result's `calibrated_cameras_data.yml`:
 
@@ -147,6 +149,6 @@ kb_2592x1800_538ed95f589c_ray_exit_position.exr
 
 ## Use the result
 
-A camera is going onto a TI Jacinto board, or into Isaac Sim. Export both files from the one calibration. Here the mesh is Usable at a typical error of 0.047 px, worst 0.13 px.
+Load the files using [the TI board instructions](../how-to/export_ldc_mesh.md#use-a-mesh-on-the-board) or [the Isaac Sim instructions](../how-to/export_isaac_sim_lut.md#step-4-load-it-in-isaac-sim). These explain device prerequisites and how to verify the exported projection.
 
 Next: [Write the lens picture](07-lens-picture.md).

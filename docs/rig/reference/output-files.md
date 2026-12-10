@@ -4,14 +4,14 @@ description: "Locate rig calibration output files and understand the result, dia
 
 # Output files
 
-Everything a run writes into its results folder:
+Find the camera parameters, reports, and diagnostic data saved by a rig calibration. The results folder is chosen by:
 
 - `save_path` in a config run.
 - `--save-dir` (default `<scenario>/Results_dsmsp`) in a scenario run.
 
 `<prefix>` in a file name is `cam_prefix` (default `Cam_`).
 
-This is the folder after the 5-camera run of the [tutorial](../tutorial/04-full-rig.md):
+The following folder listing records the 5-camera run of the [tutorial](../tutorial/04-full-rig.md):
 
 <div class="termy">
 
@@ -42,31 +42,125 @@ Start with three files:
 - `calibrated_cameras_data.yml`, the lenses and the poses ([load a camera](../tutorial/08-export.md)).
 - `report.html`, the same result as an interactive page that opens in any browser.
 
-The table below was checked against this run. Rows marked *config* come from the code path named in the Source column.
+The file reference below distinguishes core outputs from optional exports and diagnostics. Source names identify the implementation for developers investigating a file.
 
 ## Accepted run
 
-| File | Contents | Written when | Source |
-|---|---|---|---|
-| `calibrated_cameras_data.yml` | Per camera `camera_<i>`: `camera_matrix`, `distortion_vector`, `camera_model`, `camera_group`, `img_width`, `img_height`, `camera_pose_matrix` (camera -> reference, [Pose convention](pose-convention.md)); top-level `nb_camera`. Name set by `camera_params_file_name`. | always | `io.mccalib.save_mccalib_cameras` |
-| `calibrated_objects_pose_data.yml` | Pose of the target in each frame. | always | `io.mccalib.save_mccalib_object_poses` |
-| `calibrated_objects_data.yml` | 3D target points (after structure refinement). | always | `io.mccalib.save_mccalib_objects` |
-| `reprojection_error_data.yml` | Per-observation reprojection errors. | always | `io.mccalib.save_mccalib_reprojection_error` |
-| `detected_keypoints_data.yml` | The detected corners used. | always | `io.mccalib.save_mccalib_detected_keypoints` |
-| `lensinfo/<prefix><cam:03d>.dsl`, `.png` | Per-camera lens record for `ds-msp convert --lensinfo`; camera index counted from 0 (`Cam_000`). A camera whose boards do not lie on one planar lattice is skipped with a warning. | `write_lensinfo` (default true) | `rig.lensinfo_export.write_rig_lensinfo` |
-| `diagnostics/residuals.npz` | Per-corner residual table. | always | `rig.diagnostics.write_diagnostics` |
-| `diagnostics/lens_sigma.npz` | Per-camera lens 1-sigma grids (`cam<id>_<field>`). | lens check ran (intrinsics free, `lens_gate` not `off`) | `rig.diagnostics.write_diagnostics` |
-| `calibration_acceptance.json` | The full decision record: every check's result. Top-level keys: `accuracy_status`, `accuracy_gate`, `observability_gate`, `fit_scope`, `structure_mode`, `structure_refined`, `structure_prior_sigma`, `accuracy_evaluation_status`, `limit_checks`, `accuracy_profile`, `profile`, `uncertainty_gate`, `extrinsic_uncertainty`, `convergence_gate`, `solver`, `coverage_gate`, `min_camera_coverage`, `coverage_band_px`, `coverage`, `outlier_gate_px`, `rejected_observations`, `excluded_views`, `config_warnings`, `observability`, `lens_gate`, `lens`, `crossval_gate`, `crossval`, `diagnostics`, `lens_consistency`, `validation`, `refusals`, `decision`. | always | `pipeline.calibrate_scenario` |
-| `calibration_report.txt`, `calibration_report.json` | The full report (no colour) and the same data as JSON. Top-level keys: `report`, `scenario`, `decision`, `validation`, `lens_consistency`, `fit`, `verdict`, `capture`, `models`, `per_camera_errors_px`, `overall_errors_px`, `gross_outlier_px`, `intrinsics`, `extrinsics`, `covariance`, `metrics`, `audit`, `lens`, `crossval`, `certificate`, `provenance`, `detector`, `output_files`. | CLI | `report.write_report_files` |
-| `evaluation.txt` | The [one-page evaluation](#the-one-page-evaluation), no colour. The terminal adapts this evaluation to its width, showing next actions before camera details; `calibration_report.txt` keeps the full report. | CLI, accepted run | `evaluation.render_evaluation` |
-| `calibration_manifest.json` | Run manifest: configuration and its SHA-256, inputs, invocation (replay command), environment, software, output hashes, `run_id`. | CLI | `provenance.write_manifest` |
-| `report.html` | Self-contained interactive report. | CLI, unless `--report ""` | `report.write_html_report` |
-| `intrinsics/<prefix><i+1:03d>.intrinsics.json` | One record per camera: lens, that camera's reprojection statistics, lens checks (`heldout`), board and detector settings, SHA-256 of its images. Camera index counted from 1. | *config* run | `calib_param.write_intrinsics_records` |
-| `ldc/camera_<i>_ldc.json`, `camera_<i>_ldc_mesh.bin` | TI LDC mesh and its record per camera. | `export_ldc: true` | `exports.write_exports` |
-| `isaac_lut/camera_<i>_isaac_lut.json`, `_camera.usda`, `_ray_enter_direction.exr`, `_ray_exit_position.exr` | Isaac Sim lens LUT per camera. | `export_isaac_lut: true` | `exports.write_exports` |
-| `exports.json` | Summary of both exports, including per-camera failures. | either export on | `exports.write_exports` |
-| `Reprojection/<cam:03d>/<frame:06d>.<ext>`, `Detection/...` | Overlay images of reprojected / detected corners. | `save_reprojection` (config) or `--save-reprojection` (scenario), with images available | `io.mccalib.save_reprojection_images`, `save_detection_images` |
-| `validation/` | A complete results folder of the second capture, solved with this run's lenses fixed. | `validate_config` set | `calib_param._validate_on_second_session` |
+An accepted run writes the following calibration and diagnostic files. Inspect the acceptance report before using its exports.
+
+### `calibrated_cameras_data.yml`
+
+Per camera `camera_<i>`: `camera_matrix`, `distortion_vector`, `camera_model`, `camera_group`, `img_width`, `img_height`, `camera_pose_matrix` (camera -> reference, [Pose convention](pose-convention.md)); top-level `nb_camera`. Name set by `camera_params_file_name`.
+
+**Written when:** always. **Source:** `io.mccalib.save_mccalib_cameras`.
+
+### `calibrated_objects_pose_data.yml`
+
+Pose of the target in each frame.
+
+**Written when:** always. **Source:** `io.mccalib.save_mccalib_object_poses`.
+
+### `calibrated_objects_data.yml`
+
+3D target points (after structure refinement).
+
+**Written when:** always. **Source:** `io.mccalib.save_mccalib_objects`.
+
+### `reprojection_error_data.yml`
+
+Per-observation reprojection errors.
+
+**Written when:** always. **Source:** `io.mccalib.save_mccalib_reprojection_error`.
+
+### `detected_keypoints_data.yml`
+
+The detected corners used.
+
+**Written when:** always. **Source:** `io.mccalib.save_mccalib_detected_keypoints`.
+
+### `lensinfo/<prefix><cam:03d>.dsl`, `.png`
+
+Per-camera lens record for `ds-msp convert --lensinfo`; camera index counted from 0 (`Cam_000`). A camera whose boards do not lie on one planar lattice is skipped with a warning.
+
+**Written when:** `write_lensinfo` (default true). **Source:** `rig.lensinfo_export.write_rig_lensinfo`.
+
+### `diagnostics/residuals.npz`
+
+Per-corner residual table.
+
+**Written when:** always. **Source:** `rig.diagnostics.write_diagnostics`.
+
+### `diagnostics/lens_sigma.npz`
+
+Per-camera lens 1-sigma grids (`cam<id>_<field>`).
+
+**Written when:** lens check ran (intrinsics free, `lens_gate` not `off`). **Source:** `rig.diagnostics.write_diagnostics`.
+
+### `calibration_acceptance.json`
+
+The full decision record: every check's result. Top-level keys: `accuracy_status`, `accuracy_gate`, `observability_gate`, `fit_scope`, `structure_mode`, `structure_refined`, `structure_prior_sigma`, `accuracy_evaluation_status`, `limit_checks`, `accuracy_profile`, `profile`, `uncertainty_gate`, `extrinsic_uncertainty`, `convergence_gate`, `solver`, `coverage_gate`, `min_camera_coverage`, `coverage_band_px`, `coverage`, `outlier_gate_px`, `rejected_observations`, `excluded_views`, `config_warnings`, `observability`, `lens_gate`, `lens`, `crossval_gate`, `crossval`, `diagnostics`, `lens_consistency`, `validation`, `refusals`, `decision`.
+
+**Written when:** always. **Source:** `pipeline.calibrate_scenario`.
+
+### `calibration_report.txt`, `calibration_report.json`
+
+The full report (no colour) and the same data as JSON. Top-level keys: `report`, `scenario`, `decision`, `validation`, `lens_consistency`, `fit`, `verdict`, `capture`, `models`, `per_camera_errors_px`, `overall_errors_px`, `gross_outlier_px`, `intrinsics`, `extrinsics`, `covariance`, `metrics`, `audit`, `lens`, `crossval`, `certificate`, `provenance`, `detector`, `output_files`.
+
+**Written when:** CLI. **Source:** `report.write_report_files`.
+
+### `evaluation.txt`
+
+The [one-page evaluation](#the-one-page-evaluation), no colour. The terminal adapts this evaluation to its width, showing next actions before camera details; `calibration_report.txt` keeps the full report.
+
+**Written when:** CLI, accepted run. **Source:** `evaluation.render_evaluation`.
+
+### `calibration_manifest.json`
+
+Run manifest: configuration and its SHA-256, inputs, invocation (replay command), environment, software, output hashes, `run_id`.
+
+**Written when:** CLI. **Source:** `provenance.write_manifest`.
+
+### `report.html`
+
+Self-contained interactive report.
+
+**Written when:** CLI, unless `--report ""`. **Source:** `report.write_html_report`.
+
+### `intrinsics/<prefix><i+1:03d>.intrinsics.json`
+
+One record per camera: lens, that camera's reprojection statistics, lens checks (`heldout`), board and detector settings, SHA-256 of its images. Camera index counted from 1.
+
+**Written when:** *config* run. **Source:** `calib_param.write_intrinsics_records`.
+
+### `ldc/camera_<i>_ldc.json`, `camera_<i>_ldc_mesh.bin`
+
+TI LDC mesh and its record per camera.
+
+**Written when:** `export_ldc: true`. **Source:** `exports.write_exports`.
+
+### `isaac_lut/camera_<i>_isaac_lut.json`, `_camera.usda`, `_ray_enter_direction.exr`, `_ray_exit_position.exr`
+
+Isaac Sim lens LUT per camera.
+
+**Written when:** `export_isaac_lut: true`. **Source:** `exports.write_exports`.
+
+### `exports.json`
+
+Summary of both exports, including per-camera failures.
+
+**Written when:** either export on. **Source:** `exports.write_exports`.
+
+### `Reprojection/<cam:03d>/<frame:06d>.<ext>`, `Detection/...`
+
+Overlay images of reprojected / detected corners.
+
+**Written when:** `save_reprojection` (config) or `--save-reprojection` (scenario), with images available. **Source:** `io.mccalib.save_reprojection_images`, `save_detection_images`.
+
+### `validation/`
+
+A complete results folder of the second capture, solved with this run's lenses fixed.
+
+**Written when:** `validate_config` set. **Source:** `calib_param._validate_on_second_session`.
 
 `--progress-file PATH` writes JSON-lines progress to the path you give (not into the results
 folder unless you choose so).
@@ -100,14 +194,14 @@ Two failures stop earlier, write nothing, and exit 1 with an error:
 
 ## The one-page evaluation
 
-At the end of a run the terminal shows `evaluation.txt`, not the long report. It has:
+At the end of a run, the terminal shows a width-adapted evaluation using the same data as `evaluation.txt`. The saved text file keeps the table layout. The evaluation contains:
 
 - A RESULT line.
 - A table with one row per camera: status (`ok`, `check` or `FIX`), position and turn relative to the reference camera, 1-sigma precision, repeatability against the second capture when `validate_config` is set, and fit median in px.
 - An Accuracy block.
 - A "What to do" list.
 
-To print it again for a saved folder, without running anything:
+To print the evaluation for a saved folder without recalibrating:
 
 <div class="termy">
 
@@ -138,11 +232,11 @@ Three things to know:
 | Columns | Meaning |
 |---|---|
 | `cam`, `frame`, `object`, `row`, `board`, `corner` | Which corner it is. |
-| `u`, `v` | Where it was seen. |
-| `dx`, `dy` | The residual. |
-| `valid`, `within_band` | Flags. |
+| `u`, `v` | Detected image coordinates, in pixels. |
+| `dx`, `dy` | Predicted minus detected image coordinates, in pixels. |
+| `valid`, `within_band` | Whether the corner projects validly; whether its residual also lies within the configured pixel-error band. |
 
-This computes the RMS residual of camera 0, on the tutorial run:
+The following program computes the RMS residual of camera 0, on the tutorial run:
 
 ```python
 import numpy as np
@@ -164,9 +258,9 @@ print(np.sqrt(np.mean(r["dx"][cam0] ** 2 + r["dy"][cam0] ** 2)))   # camera 0 RM
 - The count and digest of the decoded observations and of the target geometry.
 - Size and SHA-256 of each output.
 
-It records absolute paths and the working directory; review it before sharing.
+The manifest records absolute paths and the working directory; review it before sharing.
 
-`tools/replay_rig_manifest.py` (in a source checkout) checks it. This verifies the inputs:
+From [a source checkout](../../learn/README.md#setup-once), run `tools/replay_rig_manifest.py` from the repository root. This command verifies the recorded inputs:
 
 <div class="termy">
 
@@ -189,7 +283,7 @@ The two modes:
 | 2 | `REPLAY REFUSED`, `REPLAY INPUT ERROR`, `REPLAY ERROR` | A precondition failed: manifest missing or unreadable, a recorded input missing or changed (paths are not remapped), the output folder not empty, no replay command recorded. |
 | other | child exit code | The calibration itself failed. |
 
-Identical hashes prove the same code, data and environment gave the same files. They do not prove the calibration is physically accurate.
+Matching hashes establish that the compared files have the same contents. Review the recorded software and environment separately; file equality does not establish physical calibration accuracy.
 
 Byte-identical output across machines needs the same Python, NumPy, SciPy, OpenCV and BLAS:
 

@@ -55,9 +55,13 @@ def sample_incidence_rings(source, width: int, height: int, theta_max_deg: float
 
 
 def coverage_fov_deg(source, keypoints_list, percentile: float = 99.5) -> float:
-    """Full-angle FOV (deg) actually covered by a calibration's observed corners: twice the
-    ``percentile`` of their incidence angles under ``source``. Pass it as ``max_fov_deg`` so a
-    conversion never fits where the source is extrapolating. May exceed 180 deg."""
+    """Summarize observed corner angles as a full-angle field of view in degrees.
+
+    Returns twice the requested percentile of valid corners' incidence angles
+    under ``source``. The value may exceed 180 degrees. Using it as
+    ``max_fov_deg`` limits the conversion's angular extent, but does not establish
+    coverage at every azimuth or prevent extrapolation within that extent.
+    """
     rays = []
     for u in keypoints_list:
         r, v = source.unproject(np.asarray(u, float))

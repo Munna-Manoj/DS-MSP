@@ -134,7 +134,7 @@ def chordal_bearing_residual_jacobian(
 
 
 def _chordal_bearing_residual(predicted, observed, eps: float = 1e-12):
-    """The residual and ``valid`` of :func:`chordal_bearing_residual_jacobian`, with the unit
+    """The residual and ``valid`` of `chordal_bearing_residual_jacobian`, with the unit
     predicted directions and their norms, without the Jacobian."""
     y = np.asarray(predicted, float)
     f = np.asarray(observed, float)

@@ -2,11 +2,12 @@
 description: "Look up monocular trajectory estimation, similarity alignment, and absolute and relative trajectory-error metrics."
 ---
 
-# `ds_msp.vo`
+<span id="ds_mspvo"></span>
 
-Monocular visual odometry — composes the bearing-vector two-view stack (`ds_msp.mvg`) into a
-trajectory estimator, plus Sim(3) alignment and ATE/RPE evaluation metrics.
+# Camera-trajectory API
 
-For a complete runnable example, use [Estimate a trajectory](../learn/visual_odometry.md).
+Estimate a moving camera’s trajectory from supplied feature tracks using `ds_msp.vo`. A track assigns the same landmark ID to observations of one scene point across frames.
+
+This API does not detect or match image features for you. Follow [the trajectory example](../learn/visual_odometry.md) for inputs and scale limits. Sim(3) alignment adjusts rotation, translation, and scale; ATE measures camera-position error, while RPE measures relative-motion error.
 
 ::: ds_msp.vo

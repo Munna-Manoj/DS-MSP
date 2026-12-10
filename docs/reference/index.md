@@ -44,7 +44,7 @@ Start with the camera contract, then select a model or an operation on its pixel
 
 ## Fit and compare calibrations
 
-These interfaces connect observations to camera parameters and rig poses.
+The calibration interfaces connect observations to camera parameters and rig poses.
 
 | Module | Look here for |
 |---|---|

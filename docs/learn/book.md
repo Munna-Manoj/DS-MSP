@@ -38,7 +38,7 @@ After this part, you should distinguish a small training residual from evidence 
 Use calibrated cameras to relate observations in different coordinate systems. You should understand intrinsics and validity masks before starting. The stereo example needs synchronized TUM-VI images; the image-chart example uses bundled fixtures.
 
 1. [Recover stereo extrinsics](stereo_extrinsics_calibration.md): estimate the transform between two cameras observing one board.
-2. [Calibrate a full rig](../rig/tutorial/index.md): follow the terminal workflow from data to a decision and independent validation.
+2. [Calibrate a full rig](../rig/tutorial/index.md): follow the terminal workflow from data to a decision and second-capture validation.
 3. [Diagnose lens coverage and board poses](rig_intrinsics_and_pose_recovery.md): investigate separate sources of calibration error.
 4. [Reproject onto a sphere or cylinder](spherical_and_cylindrical_reprojection.md): change image coordinates while retaining viewing directions.
 
@@ -53,7 +53,7 @@ Build on calibrated rays and transforms to connect observations of a scene. The 
 3. [Estimate a trajectory](visual_odometry.md): consume point tracks and evaluate aligned position error.
 4. [Verify loop closure](loop_closure_on_fisheye.md): check candidate revisits using appearance and geometry.
 
-These are geometry building blocks. The trajectory lesson explains its scale limits, and the stereo lesson explains why a valid depth hypothesis is not necessarily an accurate one. Read the [two-view derivation](../explain/two_view_geometry.md) for the essential-matrix equations.
+The motion and depth APIs are geometry building blocks. The trajectory lesson explains its scale limits, and the stereo lesson explains why a valid depth hypothesis is not necessarily an accurate one. Read the [two-view derivation](../explain/two_view_geometry.md) for the essential-matrix equations.
 
 ## Part 5: Use a calibrated lens elsewhere
 

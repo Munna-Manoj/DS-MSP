@@ -147,8 +147,8 @@ def main():
 
 
 def _write_md(rows, mean_red, lev_ns, lev_s, lev_red):
-    out = os.path.join("docs", "RIG_OUTLIER_BENCHMARK.md")
-    os.makedirs("docs", exist_ok=True)
+    out = os.path.join("work", "benchmarks", "outliers.md")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     L = [
         "# Outlier-handling benchmark — better weighting, no rejection",
         "",
@@ -188,7 +188,7 @@ def _write_md(rows, mean_red, lev_ns, lev_s, lev_red):
          f"{mean_red:.1f}%  ({'PASS >50%' if mean_red > 50 else 'see table'})"),
         ("self-masking leverage outlier — studentize cuts rotation error by "
          f"{lev_red:.1f}% ({lev_ns:.3f}° -> {lev_s:.3f}°)"),
-        "wrote docs/RIG_OUTLIER_BENCHMARK.md",
+        "wrote work/benchmarks/outliers.md",
         "```",
         "",
         "</div>",

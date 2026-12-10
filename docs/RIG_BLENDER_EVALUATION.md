@@ -22,7 +22,7 @@ Related pages:
 
 ## Step 1: Hold the given intrinsics and solve the extrinsics
 
-The `given` mode holds MC-Calib's own intrinsics fixed (`cam_params_path`, `fix_intrinsic`) and solves the extrinsics only. Take the config of the [tutorial](rig/tutorial/01-install-and-data.md) and add two keys:
+The `given` mode holds MC-Calib's own intrinsics fixed (`cam_params_path`, `fix_intrinsic`) and solves the extrinsics only. Take the config of the [tutorial](rig/tutorial/01-install-and-data.md) and add two keys. Save the following as `given.yml` in the tutorial working folder:
 
 ```yaml
 %YAML:1.0
@@ -75,7 +75,7 @@ Full details: calibration_report.txt
 
 </div>
 
-The decision is PROCEED and the median fit is **0.04 px**.
+The recorded decision is PROCEED and the median fit is **0.04 px**. PROCEED means the enabled checks passed; the transcript itself says independent truth was not supplied. The next step compares against the scene ground truth.
 
 The precision is tighter than the tutorial's run because the lenses are held fixed:
 
@@ -87,6 +87,8 @@ The report says so in a note: with fixed intrinsics the pose 1-sigma values assu
 ## Step 2: Compare the baselines with the ground truth
 
 The dataset's `GroundTruth.yml` stores a world-to-camera pose `P_i` per camera. Take the camera centre `C = -R^T t` of each, and compare the baseline lengths to camera 0 with the report's.
+
+Save this as `baselines.py` in the same working folder:
 
 ```python
 import json
@@ -178,7 +180,7 @@ by baseline length: Blender
 | auxiliary baseline-length error | 0.00734% | 0.00843% |
 | declared 10 mm p95 profile | **PASS** | **FAIL** |
 
-This is the decisive example for the new evaluator. DS+ from scratch has a slightly *better* training fit and an excellent baseline-length number, yet it carries a rotation error that becomes a large displacement:
+The full-pose comparison exposes a failure hidden by baseline length. DS+ from scratch has a slightly *better* training fit and an excellent baseline-length number, yet it carries a rotation error that becomes a large displacement:
 
 - Rotation error: 2.41°.
 - p95 displacement over the 1–10 m workspace: 425 mm.
@@ -186,132 +188,286 @@ This is the decisive example for the new evaluator. DS+ from scratch has a sligh
 
 The old baseline-only wording would have called this result accurate; the full-pose result correctly rejects the 10 mm deployment goal.
 
-These are complete full-pose/task-space results for Scenario 1. The older five-scenario tables
+The preceding measurements are full-pose and task-space results for Scenario 1. The older five-scenario tables
 below remain explicitly legacy baseline-length evidence until each row is regenerated through the
 versioned evaluator.
 
 ## Legacy tables
 
-<details>
+<details markdown="1">
 <summary>Summary, per-camera detail, reference parity and the focal-error note</summary>
 
-These tables come from earlier runs of the scenarios, before the full-pose evaluator. Only the Scenario_2 `given` row was re-run above.
+The legacy tables come from earlier runs of the scenarios, before the full-pose evaluator. Only the Scenario_2 `given` row was re-run above.
 
 ### Summary (one row per scenario × mode)
 
 The `dsplus` and `dsplus_seeded` rows are historical measurements from the removed DS+ model.
 
-| dataset | ncam | mode | model | fix | max rms px | mean rms px | worst base%GT | max foc%GT | median foc%GT |
-|---|---|---|---|---|---|---|---|---|---|
-| Scenario_1 | 2 | given | radtan | true | 0.085 | 0.085 | 0.012 | 4.102 | 2.340 |
-| Scenario_1 | 2 | dsplus | dsplus | false | 0.085 | 0.085 | 0.013 | 4.154 | 3.068 |
-| Scenario_1 | 2 | dsplus_seeded | dsplus | false | 0.085 | 0.085 | 0.014 | 4.099 | 2.362 |
-| Scenario_2 | 5 | given | radtan | true | 0.090 | 0.072 | 0.029 | 0.639 | 0.575 |
-| Scenario_2 | 5 | dsplus | dsplus | false | 0.090 | 0.072 | 0.024 | 0.707 | 0.618 |
-| Scenario_2 | 5 | dsplus_seeded | dsplus | false | 0.090 | 0.072 | 0.021 | 1.038 | 0.689 |
-| Scenario_3 | 4 | given | radtan | true | 0.066 | 0.046 | 0.131 | 4.106 | 2.345 |
-| Scenario_3 | 4 | dsplus | dsplus | false | 0.067 | 0.046 | 0.156 | 4.108 | 2.381 |
-| Scenario_3 | 4 | dsplus_seeded | dsplus | false | 0.067 | 0.046 | 0.156 | 4.120 | 2.395 |
-| Scenario_4 | 4 | given | radtan | true | 0.097 | 0.058 | 0.102 | 4.093 | 2.333 |
-| Scenario_4 | 4 | dsplus | dsplus | false | 0.097 | 0.058 | 0.072 | 4.177 | 2.338 |
-| Scenario_4 | 4 | dsplus_seeded | dsplus | false | 0.097 | 0.058 | 0.080 | 4.096 | 2.489 |
-| Scenario_5 | 4 | given | radtan | true | 0.704 | 0.413 | 0.010 | 0.596 | 0.592 |
-| Scenario_5 | 4 | dsplus | dsplus | false | 0.706 | 0.414 | 0.005 | 0.614 | 0.589 |
-| Scenario_5 | 4 | dsplus_seeded | dsplus | false | 0.706 | 0.413 | 0.004 | 0.595 | 0.592 |
+#### Scenario_1
+
+| Measurement | given | dsplus | dsplus_seeded |
+|---|---|---|---|
+| ncam | 2 | 2 | 2 |
+| model | radtan | dsplus | dsplus |
+| fix | true | false | false |
+| max rms px | 0.085 | 0.085 | 0.085 |
+| mean rms px | 0.085 | 0.085 | 0.085 |
+| worst base%GT | 0.012 | 0.013 | 0.014 |
+| max foc%GT | 4.102 | 4.154 | 4.099 |
+| median foc%GT | 2.340 | 3.068 | 2.362 |
+
+#### Scenario_2
+
+| Measurement | given | dsplus | dsplus_seeded |
+|---|---|---|---|
+| ncam | 5 | 5 | 5 |
+| model | radtan | dsplus | dsplus |
+| fix | true | false | false |
+| max rms px | 0.090 | 0.090 | 0.090 |
+| mean rms px | 0.072 | 0.072 | 0.072 |
+| worst base%GT | 0.029 | 0.024 | 0.021 |
+| max foc%GT | 0.639 | 0.707 | 1.038 |
+| median foc%GT | 0.575 | 0.618 | 0.689 |
+
+#### Scenario_3
+
+| Measurement | given | dsplus | dsplus_seeded |
+|---|---|---|---|
+| ncam | 4 | 4 | 4 |
+| model | radtan | dsplus | dsplus |
+| fix | true | false | false |
+| max rms px | 0.066 | 0.067 | 0.067 |
+| mean rms px | 0.046 | 0.046 | 0.046 |
+| worst base%GT | 0.131 | 0.156 | 0.156 |
+| max foc%GT | 4.106 | 4.108 | 4.120 |
+| median foc%GT | 2.345 | 2.381 | 2.395 |
+
+#### Scenario_4
+
+| Measurement | given | dsplus | dsplus_seeded |
+|---|---|---|---|
+| ncam | 4 | 4 | 4 |
+| model | radtan | dsplus | dsplus |
+| fix | true | false | false |
+| max rms px | 0.097 | 0.097 | 0.097 |
+| mean rms px | 0.058 | 0.058 | 0.058 |
+| worst base%GT | 0.102 | 0.072 | 0.080 |
+| max foc%GT | 4.093 | 4.177 | 4.096 |
+| median foc%GT | 2.333 | 2.338 | 2.489 |
+
+#### Scenario_5
+
+| Measurement | given | dsplus | dsplus_seeded |
+|---|---|---|---|
+| ncam | 4 | 4 | 4 |
+| model | radtan | dsplus | dsplus |
+| fix | true | false | false |
+| max rms px | 0.704 | 0.706 | 0.706 |
+| mean rms px | 0.413 | 0.414 | 0.413 |
+| worst base%GT | 0.010 | 0.005 | 0.004 |
+| max foc%GT | 0.596 | 0.614 | 0.595 |
+| median foc%GT | 0.592 | 0.589 | 0.592 |
+
 
 ### Per-camera detail
 
 The `dsplus` and `dsplus_seeded` rows are historical, as above.
 
-| dataset | mode | cam | model | rms px | base%GT | foc%GT |
-|---|---|---|---|---|---|---|
-| Scenario_1 | given | 0 | radtan | 0.085 | — | 4.102 |
-| Scenario_1 | given | 1 | radtan | 0.085 | 0.012 | 0.577 |
-| Scenario_1 | dsplus | 0 | dsplus | 0.085 | — | 4.154 |
-| Scenario_1 | dsplus | 1 | dsplus | 0.085 | 0.013 | 1.981 |
-| Scenario_1 | dsplus_seeded | 0 | dsplus | 0.085 | — | 4.099 |
-| Scenario_1 | dsplus_seeded | 1 | dsplus | 0.085 | 0.014 | 0.624 |
-| Scenario_2 | given | 0 | radtan | 0.077 | — | 0.575 |
-| Scenario_2 | given | 1 | radtan | 0.073 | 0.016 | 0.607 |
-| Scenario_2 | given | 2 | radtan | 0.054 | 0.003 | 0.639 |
-| Scenario_2 | given | 3 | radtan | 0.066 | 0.029 | 0.525 |
-| Scenario_2 | given | 4 | radtan | 0.090 | 0.011 | 0.521 |
-| Scenario_2 | dsplus | 0 | dsplus | 0.078 | — | 0.580 |
-| Scenario_2 | dsplus | 1 | dsplus | 0.073 | 0.024 | 0.592 |
-| Scenario_2 | dsplus | 2 | dsplus | 0.054 | 0.015 | 0.633 |
-| Scenario_2 | dsplus | 3 | dsplus | 0.066 | 0.006 | 0.707 |
-| Scenario_2 | dsplus | 4 | dsplus | 0.090 | 0.006 | 0.618 |
-| Scenario_2 | dsplus_seeded | 0 | dsplus | 0.078 | — | 0.689 |
-| Scenario_2 | dsplus_seeded | 1 | dsplus | 0.073 | 0.021 | 0.834 |
-| Scenario_2 | dsplus_seeded | 2 | dsplus | 0.054 | 0.013 | 0.668 |
-| Scenario_2 | dsplus_seeded | 3 | dsplus | 0.066 | 0.007 | 0.618 |
-| Scenario_2 | dsplus_seeded | 4 | dsplus | 0.090 | 0.001 | 1.038 |
-| Scenario_3 | given | 0 | radtan | 0.038 | — | 4.101 |
-| Scenario_3 | given | 1 | radtan | 0.043 | 0.033 | 4.106 |
-| Scenario_3 | given | 2 | radtan | 0.037 | 0.131 | 0.590 |
-| Scenario_3 | given | 3 | radtan | 0.066 | 0.022 | 0.587 |
-| Scenario_3 | dsplus | 0 | dsplus | 0.038 | — | 4.102 |
-| Scenario_3 | dsplus | 1 | dsplus | 0.043 | 0.033 | 4.108 |
-| Scenario_3 | dsplus | 2 | dsplus | 0.037 | 0.156 | 0.641 |
-| Scenario_3 | dsplus | 3 | dsplus | 0.067 | 0.036 | 0.660 |
-| Scenario_3 | dsplus_seeded | 0 | dsplus | 0.038 | — | 4.102 |
-| Scenario_3 | dsplus_seeded | 1 | dsplus | 0.043 | 0.035 | 4.120 |
-| Scenario_3 | dsplus_seeded | 2 | dsplus | 0.037 | 0.156 | 0.592 |
-| Scenario_3 | dsplus_seeded | 3 | dsplus | 0.067 | 0.031 | 0.688 |
-| Scenario_4 | given | 0 | radtan | 0.045 | — | 4.086 |
-| Scenario_4 | given | 1 | radtan | 0.036 | 0.102 | 4.093 |
-| Scenario_4 | given | 2 | radtan | 0.097 | 0.031 | 0.579 |
-| Scenario_4 | given | 3 | radtan | 0.053 | 0.003 | 0.580 |
-| Scenario_4 | dsplus | 0 | dsplus | 0.045 | — | 4.177 |
-| Scenario_4 | dsplus | 1 | dsplus | 0.036 | 0.072 | 4.090 |
-| Scenario_4 | dsplus | 2 | dsplus | 0.097 | 0.027 | 0.575 |
-| Scenario_4 | dsplus | 3 | dsplus | 0.053 | 0.003 | 0.587 |
-| Scenario_4 | dsplus_seeded | 0 | dsplus | 0.045 | — | 4.089 |
-| Scenario_4 | dsplus_seeded | 1 | dsplus | 0.036 | 0.080 | 4.096 |
-| Scenario_4 | dsplus_seeded | 2 | dsplus | 0.097 | 0.026 | 0.890 |
-| Scenario_4 | dsplus_seeded | 3 | dsplus | 0.053 | 0.003 | 0.581 |
-| Scenario_5 | given | 0 | radtan | 0.704 | — | 0.583 |
-| Scenario_5 | given | 1 | radtan | 0.703 | 0.006 | 0.596 |
-| Scenario_5 | given | 2 | radtan | 0.094 | 0.010 | 0.590 |
-| Scenario_5 | given | 3 | radtan | 0.150 | 0.001 | 0.594 |
-| Scenario_5 | dsplus | 0 | dsplus | 0.706 | — | 0.586 |
-| Scenario_5 | dsplus | 1 | dsplus | 0.704 | 0.003 | 0.592 |
-| Scenario_5 | dsplus | 2 | dsplus | 0.094 | 0.005 | 0.614 |
-| Scenario_5 | dsplus | 3 | dsplus | 0.150 | 0.002 | 0.585 |
-| Scenario_5 | dsplus_seeded | 0 | dsplus | 0.706 | — | 0.593 |
-| Scenario_5 | dsplus_seeded | 1 | dsplus | 0.704 | 0.003 | 0.595 |
-| Scenario_5 | dsplus_seeded | 2 | dsplus | 0.094 | 0.004 | 0.590 |
-| Scenario_5 | dsplus_seeded | 3 | dsplus | 0.150 | 0.002 | 0.587 |
+#### Scenario_1
+
+**given**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / radtan | 0.085 | — | 4.102 |
+| 1 / radtan | 0.085 | 0.012 | 0.577 |
+
+**dsplus**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / dsplus | 0.085 | — | 4.154 |
+| 1 / dsplus | 0.085 | 0.013 | 1.981 |
+
+**dsplus_seeded**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / dsplus | 0.085 | — | 4.099 |
+| 1 / dsplus | 0.085 | 0.014 | 0.624 |
+
+#### Scenario_2
+
+**given**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / radtan | 0.077 | — | 0.575 |
+| 1 / radtan | 0.073 | 0.016 | 0.607 |
+| 2 / radtan | 0.054 | 0.003 | 0.639 |
+| 3 / radtan | 0.066 | 0.029 | 0.525 |
+| 4 / radtan | 0.090 | 0.011 | 0.521 |
+
+**dsplus**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / dsplus | 0.078 | — | 0.580 |
+| 1 / dsplus | 0.073 | 0.024 | 0.592 |
+| 2 / dsplus | 0.054 | 0.015 | 0.633 |
+| 3 / dsplus | 0.066 | 0.006 | 0.707 |
+| 4 / dsplus | 0.090 | 0.006 | 0.618 |
+
+**dsplus_seeded**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / dsplus | 0.078 | — | 0.689 |
+| 1 / dsplus | 0.073 | 0.021 | 0.834 |
+| 2 / dsplus | 0.054 | 0.013 | 0.668 |
+| 3 / dsplus | 0.066 | 0.007 | 0.618 |
+| 4 / dsplus | 0.090 | 0.001 | 1.038 |
+
+#### Scenario_3
+
+**given**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / radtan | 0.038 | — | 4.101 |
+| 1 / radtan | 0.043 | 0.033 | 4.106 |
+| 2 / radtan | 0.037 | 0.131 | 0.590 |
+| 3 / radtan | 0.066 | 0.022 | 0.587 |
+
+**dsplus**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / dsplus | 0.038 | — | 4.102 |
+| 1 / dsplus | 0.043 | 0.033 | 4.108 |
+| 2 / dsplus | 0.037 | 0.156 | 0.641 |
+| 3 / dsplus | 0.067 | 0.036 | 0.660 |
+
+**dsplus_seeded**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / dsplus | 0.038 | — | 4.102 |
+| 1 / dsplus | 0.043 | 0.035 | 4.120 |
+| 2 / dsplus | 0.037 | 0.156 | 0.592 |
+| 3 / dsplus | 0.067 | 0.031 | 0.688 |
+
+#### Scenario_4
+
+**given**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / radtan | 0.045 | — | 4.086 |
+| 1 / radtan | 0.036 | 0.102 | 4.093 |
+| 2 / radtan | 0.097 | 0.031 | 0.579 |
+| 3 / radtan | 0.053 | 0.003 | 0.580 |
+
+**dsplus**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / dsplus | 0.045 | — | 4.177 |
+| 1 / dsplus | 0.036 | 0.072 | 4.090 |
+| 2 / dsplus | 0.097 | 0.027 | 0.575 |
+| 3 / dsplus | 0.053 | 0.003 | 0.587 |
+
+**dsplus_seeded**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / dsplus | 0.045 | — | 4.089 |
+| 1 / dsplus | 0.036 | 0.080 | 4.096 |
+| 2 / dsplus | 0.097 | 0.026 | 0.890 |
+| 3 / dsplus | 0.053 | 0.003 | 0.581 |
+
+#### Scenario_5
+
+**given**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / radtan | 0.704 | — | 0.583 |
+| 1 / radtan | 0.703 | 0.006 | 0.596 |
+| 2 / radtan | 0.094 | 0.010 | 0.590 |
+| 3 / radtan | 0.150 | 0.001 | 0.594 |
+
+**dsplus**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / dsplus | 0.706 | — | 0.586 |
+| 1 / dsplus | 0.704 | 0.003 | 0.592 |
+| 2 / dsplus | 0.094 | 0.005 | 0.614 |
+| 3 / dsplus | 0.150 | 0.002 | 0.585 |
+
+**dsplus_seeded**
+
+| Camera / model | RMS (px) | Baseline error (%) | Focal error (%) |
+|---|---|---|---|
+| 0 / dsplus | 0.706 | — | 0.593 |
+| 1 / dsplus | 0.704 | 0.003 | 0.595 |
+| 2 / dsplus | 0.094 | 0.004 | 0.590 |
+| 3 / dsplus | 0.150 | 0.002 | 0.587 |
+
 
 ### Reference parity — DS-MSP[dsplus] vs MC-Calib's own published reprojection (historical)
 
-These rows were measured with the removed DS+ model. Same 2D corners for both. `MC rms`/`MC med` come from each scenario's shipped
+The reference-parity rows were measured with the removed DS+ model. Same 2D corners for both. `MC rms`/`MC med` come from each scenario's shipped
 `Results/reprojection_error_data.yml`.
 
 Our per-camera RMS matches MC-Calib's — including the cameras whose RMS is inflated by a few
 outlier corners (low median, high RMS) present in the shared detections.
 
-| dataset | cam | ours rms px | MC rms px | ours/MC | MC median px |
-|---|---|---|---|---|---|
-| Scenario_1 | 0 | 0.085 | 0.084 | 1.00× | 0.047 |
-| Scenario_1 | 1 | 0.085 | 0.086 | 0.99× | 0.051 |
-| Scenario_2 | 0 | 0.078 | 0.077 | 1.01× | 0.053 |
-| Scenario_2 | 1 | 0.073 | 0.073 | 1.01× | 0.045 |
-| Scenario_2 | 2 | 0.054 | 0.054 | 1.00× | 0.038 |
-| Scenario_2 | 3 | 0.066 | 0.066 | 1.00× | 0.040 |
-| Scenario_2 | 4 | 0.090 | 0.090 | 1.00× | 0.057 |
-| Scenario_3 | 0 | 0.038 | 0.039 | 0.98× | 0.028 |
-| Scenario_3 | 1 | 0.043 | 0.045 | 0.97× | 0.031 |
-| Scenario_3 | 2 | 0.037 | 0.038 | 0.97× | 0.029 |
-| Scenario_3 | 3 | 0.067 | 0.066 | 1.01× | 0.038 |
-| Scenario_4 | 0 | 0.045 | 0.049 | 0.92× | 0.031 |
-| Scenario_4 | 1 | 0.036 | 0.036 | 0.98× | 0.028 |
-| Scenario_4 | 2 | 0.097 | 0.090 | 1.07× | 0.039 |
-| Scenario_4 | 3 | 0.053 | 0.056 | 0.95× | 0.036 |
-| Scenario_5 | 0 | 0.706 | 0.690 | 1.02× | 0.057 |
-| Scenario_5 | 1 | 0.704 | 0.693 | 1.02× | 0.054 |
-| Scenario_5 | 2 | 0.094 | 0.097 | 0.97× | 0.036 |
-| Scenario_5 | 3 | 0.150 | 0.150 | 1.00× | 0.035 |
+#### Scenario_1
+
+| Camera | DS-MSP / MC RMS (px) | Ratio | MC median (px) |
+|---|---|---|---|
+| 0 | 0.085 / 0.084 | 1.00× | 0.047 |
+| 1 | 0.085 / 0.086 | 0.99× | 0.051 |
+
+#### Scenario_2
+
+| Camera | DS-MSP / MC RMS (px) | Ratio | MC median (px) |
+|---|---|---|---|
+| 0 | 0.078 / 0.077 | 1.01× | 0.053 |
+| 1 | 0.073 / 0.073 | 1.01× | 0.045 |
+| 2 | 0.054 / 0.054 | 1.00× | 0.038 |
+| 3 | 0.066 / 0.066 | 1.00× | 0.040 |
+| 4 | 0.090 / 0.090 | 1.00× | 0.057 |
+
+#### Scenario_3
+
+| Camera | DS-MSP / MC RMS (px) | Ratio | MC median (px) |
+|---|---|---|---|
+| 0 | 0.038 / 0.039 | 0.98× | 0.028 |
+| 1 | 0.043 / 0.045 | 0.97× | 0.031 |
+| 2 | 0.037 / 0.038 | 0.97× | 0.029 |
+| 3 | 0.067 / 0.066 | 1.01× | 0.038 |
+
+#### Scenario_4
+
+| Camera | DS-MSP / MC RMS (px) | Ratio | MC median (px) |
+|---|---|---|---|
+| 0 | 0.045 / 0.049 | 0.92× | 0.031 |
+| 1 | 0.036 / 0.036 | 0.98× | 0.028 |
+| 2 | 0.097 / 0.090 | 1.07× | 0.039 |
+| 3 | 0.053 / 0.056 | 0.95× | 0.036 |
+
+#### Scenario_5
+
+| Camera | DS-MSP / MC RMS (px) | Ratio | MC median (px) |
+|---|---|---|---|
+| 0 | 0.706 / 0.690 | 1.02× | 0.057 |
+| 1 | 0.704 / 0.693 | 1.02× | 0.054 |
+| 2 | 0.094 / 0.097 | 0.97× | 0.036 |
+| 3 | 0.150 / 0.150 | 1.00× | 0.035 |
+
 
 ### Extrinsics: original intrinsics held fixed vs DS+ seeded and optimized (historical)
 
@@ -325,13 +481,56 @@ Both `given` and `dsplus_seeded` start from the same authors' original intrinsic
 `base%GT` is the worst inter-camera baseline-**length** error — lower is better, but it does not
 measure rotation or translation direction.
 
-| dataset | given base%GT (fixed) | dsplus_seeded base%GT (optimized) | Δ base%GT | given max rms | dsplus_seeded max rms |
-|---|---|---|---|---|---|
-| Scenario_1 | 0.012 | 0.014 | +0.001 | 0.085 | 0.085 |
-| Scenario_2 | 0.029 | 0.021 | -0.009 | 0.090 | 0.090 |
-| Scenario_3 | 0.131 | 0.156 | +0.025 | 0.066 | 0.067 |
-| Scenario_4 | 0.102 | 0.080 | -0.022 | 0.097 | 0.097 |
-| Scenario_5 | 0.010 | 0.004 | -0.006 | 0.704 | 0.706 |
+#### Scenario_1
+
+| Measurement | Value |
+|---|---|
+| given base%GT (fixed) | 0.012 |
+| dsplus_seeded base%GT (optimized) | 0.014 |
+| Δ base%GT | +0.001 |
+| given max rms | 0.085 |
+| dsplus_seeded max rms | 0.085 |
+
+#### Scenario_2
+
+| Measurement | Value |
+|---|---|
+| given base%GT (fixed) | 0.029 |
+| dsplus_seeded base%GT (optimized) | 0.021 |
+| Δ base%GT | -0.009 |
+| given max rms | 0.090 |
+| dsplus_seeded max rms | 0.090 |
+
+#### Scenario_3
+
+| Measurement | Value |
+|---|---|
+| given base%GT (fixed) | 0.131 |
+| dsplus_seeded base%GT (optimized) | 0.156 |
+| Δ base%GT | +0.025 |
+| given max rms | 0.066 |
+| dsplus_seeded max rms | 0.067 |
+
+#### Scenario_4
+
+| Measurement | Value |
+|---|---|
+| given base%GT (fixed) | 0.102 |
+| dsplus_seeded base%GT (optimized) | 0.080 |
+| Δ base%GT | -0.022 |
+| given max rms | 0.097 |
+| dsplus_seeded max rms | 0.097 |
+
+#### Scenario_5
+
+| Measurement | Value |
+|---|---|
+| given base%GT (fixed) | 0.010 |
+| dsplus_seeded base%GT (optimized) | 0.004 |
+| Δ base%GT | -0.006 |
+| given max rms | 0.704 |
+| dsplus_seeded max rms | 0.706 |
+
 
 Worst baseline-length error vs ground truth: **0.131%** with the original intrinsics held
 fixed, **0.156%** with DS+ seeded and optimized.
@@ -339,22 +538,11 @@ fixed, **0.156%** with DS+ seeded and optimized.
 Both stay far below the legacy 1% baseline-length bar. This comparison does not establish equal
 full-pose or task-space accuracy; use the Stage-1 results above for that conclusion.
 
-### On the `foc%GT` ≈ 4% rows (an observability limit, not an error)
+### Interpret focal differences separately
 
-A few cameras show a focal error vs ground truth of about 4% in **both** modes.
+Some cameras show about 4% focal difference from ground truth in both modes. The fixed MC-Calib intrinsics already differ by up to 4.11% on those cameras. Similar results across solvers are a reason to investigate coverage and parameter sensitivity; they do not prove that focal length is unrecoverable from every such view.
 
-That is not a DS-MSP deficiency. On exactly those cameras, the scenario's own prior MC-Calib
-calibration — the intrinsics `given` mode holds fixed — already deviates from ground truth by
-up to 4.11%.
-
-Those camera views do not constrain the focal, a known property of these Blender camera
-placements. The focal is inherently unrecoverable from that view, regardless of solver.
-
-The decisive check: DS+ calibrated from scratch lands at the same ~4% gap as the given
-MC-Calib intrinsics. Per-camera `foc%GT` agrees to within 0.1% between modes — DS+ is exactly
-as close to ground truth as the established MC-Calib reference.
-
-Where the focal *is* observable, every camera recovers it to under 0.7% of ground truth.
+The other recorded cameras have smaller focal differences. Assess the complete projection map and independent observations before using a focal-only comparison to judge a calibration.
 
 **Worst baseline-length error vs ground truth:** 0.156% (legacy threshold <1%).
 **Worst training reprojection RMS:** 0.706 px (legacy threshold <1 px).

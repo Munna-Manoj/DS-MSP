@@ -11,7 +11,7 @@ Fit camera intrinsics from AprilGrid images and compare the result with TUM-VI�
 <figcaption>Detected corners and the fitted model’s projections overlaid on TUM-VI frames. Inspect residuals as well as the picture when judging a calibration.</figcaption>
 </figure>
 
-## Before you start
+## Prepare the TUM-VI calibration data { #before-you-start }
 
 Complete [the repository and TUM-VI setup](README.md#setup-once), including the `[calib]` extra. Run commands from the repository root. The example uses the `dataset-calib-cam1_512_16` images and the `dataset-room1_512_16` reference calibration.
 
@@ -33,17 +33,17 @@ graph LR
    a tag backend; see the detector diagnosis below).
 2. Correspond — `ds_msp.calib.AprilGridTarget` knows where every tag corner sits in 3D
    board metres, so a detected `tag_id` becomes a `(X,Y,Z) ↔ (u,v)` pair.
-3. Calibrate — `ds_msp.calib.calibrate` jointly refines the 6/8 intrinsics and a pose
-   per frame by Levenberg-Marquardt, using each model's analytic projection Jacobian
-   (see the [camera-model API](../reference/models.md)).
+3. Calibrate — `ds_msp.calib.calibrate` repeatedly predicts corner positions and adjusts the lens parameters and each board pose to reduce disagreement. It uses Levenberg–Marquardt optimization and model derivatives; see the [camera-model API](../reference/models.md) for the parameter definitions.
 4. Compare — line our `fx, fy, cx, cy, k1..k4` up against the published reference.
 
 We calibrate a Kannala-Brandt model precisely because TUM-VI's published reference is
 KB, which allows a direct comparison of parameters in the same model family.
 
-### The code, trimmed
+<span id="the-code-trimmed"></span>
 
-Here are those four steps as real, runnable code — the actual pipeline
+### Follow the Python pipeline
+
+After preparing the datasets above, save this as `calibrate_example.py` in the repository root and run `python calibrate_example.py`. It illustrates the pipeline in
 [`examples/03_calibrate_tumvi_aprilgrid.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/03_calibrate_tumvi_aprilgrid.py)
 runs, trimmed of argument parsing and print formatting:
 
@@ -51,7 +51,7 @@ runs, trimmed of argument parsing and print formatting:
 import glob, os
 from ds_msp.calib import AprilGridTarget, calibrate, detect_aprilgrid
 from ds_msp.io.kalibr import load_kalibr_with_resolution
-from ds_msp.models import KannalaBrandtModel
+from ds_msp.models import KannalaBrandtModel, DoubleSphereModel
 
 CALIB_DIR = "datasets/tumvi/dataset-calib-cam1_512_16/mav0/cam0/data"
 CAMCHAIN = "datasets/tumvi/dataset-room1_512_16/dso/camchain.yaml"
@@ -84,7 +84,7 @@ The output below records a run of the complete script. The shortened code illust
 
 The transcript records a particular run on TUM-VI. Compare the statistic definitions and settings before comparing your output.
 
-### Recorded run
+### Recorded TUM-VI calibration output { #recorded-run }
 
 <div class="termy">
 
@@ -104,11 +104,9 @@ mine       191.017   191.004   254.950   256.860   0.00642  -0.00493   0.00172  
 
 </div>
 
-![Reprojected corners vs detected corners](../assets/learn/calibration_reprojection.gif)
-
 Green markers show detected corners; red markers show the fitted projections. The overlay helps locate disagreement, but the reported median does not bound every corner’s error. Inspect the residual distribution as well as the image.
 
-### Reading the numbers
+### Interpret parameter differences and residuals { #reading-the-numbers }
 
 - Principal point to ~0.04 px. `cx` lands within 0.018 px; `cy` within 0.037 px.
 - Focal length to ~0.02%. `fx` agrees to 0.039 px — from a single camera, against a
@@ -119,12 +117,7 @@ Green markers show detected corners; red markers show the fitted projections. Th
 - The recorded median residual is 0.080 px on the observations used for fitting. This measures training fit; independent observations are needed to assess physical accuracy.
 - Report the median, the inlier RMS with its threshold and retained fraction, and the full residual distribution. Large residuals still matter even when a robust loss reduces their influence.
 
-This near-exact agreement is recent: it took multi-scale detection to recover the
-wide-FOV corners that pin down focal length and distortion — see the deep-dive
-[detecting every AprilGrid tag](robust_aprilgrid_detection.md).
-
-With single-scale detection the focal agreed only to ~0.7%; the periphery is where the
-constraint lives.
+The [detection comparison](robust_aprilgrid_detection.md) reports how multi-scale detection affected coverage and parameter agreement on this dataset. More peripheral observations can improve constraints, provided their corner locations are reliable.
 
 ### Same corners, different model
 
@@ -132,8 +125,7 @@ The recorded Double Sphere fit has the same median residual on these corners
 (0.080 px median — run the snippet above with `DoubleSphereModel(fx=180, fy=180, cx=256,
 cy=256, xi=0.0, alpha=0.5)` as the seed to see it yourself).
 
-Its focal lands elsewhere (`fx≈249.0, ξ≈0.30`) — not a bug: `fx` is model-relative (the true
-paraxial focal is `fx_DS/(1+ξ) ≈ 191.1`, close to the KB focal scale).
+Its stored focal parameter differs (`fx≈249.0, ξ≈0.30`) because `fx` is model-relative. The near-axis angular-to-pixel scale is `fx_DS/(1+ξ) ≈ 191.1` for this fit, close to the KB value.
 
 DS parameters can be strongly correlated in a fit. Different seeds can produce different parameter values with similar sampled projections; compare those projections across the observed field rather than treating raw parameter agreement as the only criterion.
 
@@ -144,51 +136,25 @@ Judge a model by reprojection error, not by its raw focal.
 
 When a visible board produces no detections, check that the tag family and border convention match the printed target.
 
-Our first attempts with OpenCV's `aruco` AprilTag detector and `pupil-apriltags` (the
-standard AprilTag-3 binding) returned 0 tags on every frame — even on frames where the
-grid is large and sharp. The tags were obviously *there*. So what gives?
+<span id="check-the-board-convention"></span>
 
-### Check tag-border sampling
+<span id="check-tag-border-sampling"></span>
 
-The detectors weren't broken: a *synthetic* `tag36h11` decoded fine. The difference is the
-board:
+### Check the tag-border convention
 
-- Kalibr-style AprilGrids print each tag with a 2-cell-wide black border.
-- Stock AprilTag-3 / aruco assume a 1-cell border.
+The [AprilGrid package](https://github.com/powei-lin/AprilGrid) defaults to the two-cell black border used by Kalibr-style boards. A one-cell AprilTag border requires a matching detector configuration. A mismatch can leave visible tags undecoded because the detector samples the code at the wrong locations.
 
-The detector finds the tag's outer quad either way, but then samples the 6×6 code bits at
-the wrong grid positions → every tag fails its checksum → silently dropped. Zero detections,
-no error message.
+In the recorded investigation, changing to the matching detector recovered roughly 15–33 tags per frame. These counts depend on the images and settings; they are not expected results for every board.
 
-The fix is a detector that matches the board: the pure-Python
-[`aprilgrid`](https://github.com/powei-lin/aprilgrid) package, which *defaults to Kalibr's
-2-cell border*. One line changes, and detection jumps from 0 to ~15–33 tags per frame.
+Test the configured detector on a known tag with the same family and border as your printed target. Then inspect several real frames, including the image edges, before fitting a camera.
 
-### The off-centre problem
+<span id="the-off-centre-problem"></span>
 
-But that's only half the battle — off-centre boards still lose most of their tags (a
-fully-visible corner board can drop to 4 of 36), because the fisheye shrinks peripheral tags
-below the detector's size gate.
+### Improve peripheral coverage
 
-Those are the wide-FOV corners that constrain the distortion, so losing them is exactly what
-kept the focal at ~0.7% instead of ~0.02%.
+Small peripheral tags may need detection at a larger scale. The [AprilGrid recovery lesson](robust_aprilgrid_detection.md) explains scale-aware refinement and coordinate mapping, both of which affect corner accuracy.
 
-The fix — *multi-scale detection* plus two subpixel/pixel-centre subtleties that decide
-whether the recovered corners *help or hurt* — is its own deep-dive:
-[detecting every AprilGrid tag](robust_aprilgrid_detection.md).
-
-It's why this capstone now uses `scales=(1, 2, 3)` by default and lands on the published
-numbers near-exactly.
-
-### Check the board convention
-
-The lesson isn't "use library X." It's: when a detector returns nothing on data you can
-see is valid, suspect a layout/convention mismatch, not your eyes — and confirm it the way
-we did.
-
-Check that the *same* detector succeeds on a synthetic tag and fails on a 2-border one.
-(`blackTagBorder = 2` is the default in Kalibr's own `GridCalibrationTargetAprilgrid` — this
-is exactly how the official benchmark detected the same board.)
+This example uses `scales=(1, 2, 3)` by default. Compare coverage and residuals on your data rather than assuming that additional detections always improve the calibration.
 
 ### Refine corners and choose a loss
 
@@ -208,32 +174,23 @@ The recorded experiment also uses corner refinement and a robust loss:
 
 ## Locate the calibration implementation
 
-The capstone adds two small modules that mirror the rest of the library — terse core,
-heavy dependencies isolated at the edge:
+Use these modules when adapting the example to another target or application:
 
-| Module | Depends on | Role |
-|---|---|---|
-| [`ds_msp/calib/targets.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/targets.py) | numpy only | `AprilGridTarget`: board geometry + correspondence assembly. Pure, unit-tested without any image. |
-| [`ds_msp/calib/detect.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/detect.py) | OpenCV + `aprilgrid` (optional) | the *only* place that touches a tag backend; lazily imported so `import ds_msp` never needs it. |
-| [`ds_msp/calib/bundle.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/bundle.py) | scipy + the model contract | the model-agnostic LM optimizer; calibrates *any* `CameraModel`, with `loss=`/`f_scale=` for robust kernels. |
+| Module | Responsibility |
+|---|---|
+| [`calib/targets.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/targets.py) | Board coordinates and correspondence assembly |
+| [`detect/detect.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/detect/detect.py) | AprilGrid image detection and refinement |
+| [`calib/bundle.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/bundle.py) | Calibration interface and robust-loss settings |
 
-`detect_aprilgrid` is exposed through a lazy `__getattr__`, and `aprilgrid` lives in the
-`[calib]` optional extra.
+Install the `[calib]` extra for the optional AprilGrid detector. The [calibration API](../reference/calib.md) describes the inputs and outputs used in this pipeline.
 
-Install the core lean; opt into the detector only when you calibrate from real images.
-That's the "layer it, don't blend it" rule the whole repo follows.
+## Compare capture and fitting settings { #try-it-yourself }
 
-## Try it yourself
+1. Run with `--stride 2` to use more frames. Compare coverage, runtime, fitted parameters, and residuals with the original run.
+2. Calibrate `cam1` and compare against its own published row in the camchain.
+3. Disable subpixel refinement, then separately change the loss to `linear`. Record how each change affects the fit; do not change both at once.
 
-1. Run with `--stride 2` (more frames). Does `fx` tighten toward 191? More wide-angle
-   coverage constrains focal length better.
-2. Calibrate `cam1` instead of `cam0` and compare to that camera's published row in the
-   camchain — the two stereo lenses differ slightly.
-3. Turn off subpixel refinement (`refine=False` in `detect_aprilgrid`) and watch the median
-   climb. Then switch the Cauchy loss back to plain `loss="linear"` and watch `fx` drift away
-   from 191.
-
-   Compare the results with the [loss and evaluation lesson](robust_losses_and_evaluation.md).
+Use the [loss and evaluation lesson](robust_losses_and_evaluation.md) to interpret the differences.
 
 ## Beyond one camera: the stereo rig
 
@@ -244,8 +201,7 @@ instant sees the *same* board from both:
 ![Synchronized stereo views of the AprilGrid](../assets/learn/stereo_pair.gif)
 
 Calibrate each camera, compose the per-frame board poses, and you recover the stereo extrinsic
-`T_cam1_cam0` — matching TUM-VI's published transform to 0.062° rotation and 0.22 mm
-translation (~0.2% of the baseline, `--stride 8`).
+`T_cam1_cam0`. A recorded run differed from TUM-VI's published transform by 0.062° rotation and 0.22 mm translation (~0.2% of the baseline, `--stride 8`). These are comparison results for that run, not guaranteed accuracy.
 
 That's the next step up: see the [stereo extrinsics chapter](stereo_extrinsics_calibration.md)
 and run `python examples/06_stereo_extrinsics_tumvi.py --stride 8`.

@@ -111,8 +111,8 @@ def main(seed=0, root="../MC-Calib/Blender_Images", save_images=False):
 
 
 def _write_markdown(rows, worst_base, worst_foc_mc, base_ok, foc_ok, mc_vs_gt_max, seed):
-    out = os.path.join("docs", "RIG_EVALUATION_TABLE.md")
-    os.makedirs("docs", exist_ok=True)
+    out = os.path.join("work", "benchmarks", "rig-evaluation.md")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     L = ["# DS-MSP[rig] evaluation vs MC-Calib Blender datasets",
          "",
          f"Random valid model per camera (seed={seed}); each camera calibrated with intrinsics "

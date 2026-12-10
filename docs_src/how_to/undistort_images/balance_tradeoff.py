@@ -3,8 +3,8 @@
 `balance` slides between two extremes of the same rectified image: `0.0` keeps the widest
 field of view at the cost of black corners, `1.0` crops in until the borders are gone. This
 script builds all three reference points (`0.0`, `0.5`, `1.0`) and measures the
-black-border fraction of each -- the share of output pixels that fell outside the fisheye's
-coverage and were filled with black.
+pure-black pixel fraction of each. This includes border pixels and any real image pixels
+that are exactly black; it is not a projection-validity mask.
 """
 import cv2
 import numpy as np
@@ -14,7 +14,7 @@ import ds_msp.cv as ds_cv
 
 
 def black_fraction(im: np.ndarray) -> float:
-    """Fraction of pixels that are pure black (outside the fisheye coverage)."""
+    """Fraction of pixels whose channels are all zero, including real black content."""
     return float(np.mean(np.all(im == 0, axis=2)))
 
 

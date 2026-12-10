@@ -6,7 +6,7 @@ description: "Compare least squares, Cauchy loss, and hard rejection on calibrat
 
 Compare least squares, a robust loss and hard rejection when calibration observations contain outliers. This guide helps you choose an error statistic and understand what each fit preserves or discards.
 
-## Before you start
+## Prepare the loss-comparison experiment { #before-you-start }
 
 Complete the [camera calibration lesson](capstone_calibrating_a_real_camera.md) and [TUM-VI setup](README.md#setup-once), including `[calib]`. Run `python examples/04_robust_vs_rejection.py --scales 1` from the repository root.
 
@@ -18,7 +18,10 @@ A **residual** is the difference between a detected board corner and where the f
 
 Plain least squares, also called L2, minimizes the sum of squared errors:
 
-$$\min \; \sum_i r_i^2, \qquad r_i = \lVert \operatorname{project}(X_i) - u_i \rVert$$
+$$
+\min \; \sum_i r_i^2, \qquad r_i = \lVert \operatorname{project}(X_i) - u_i \rVert
+$$
+
 
 Here, $X_i$ is a board point in camera coordinates, $u_i$ is its detected image position, and $r_i$ is the distance between the predicted and observed positions. A 6 px error contributes 36 to this sum; a 0.2 px error contributes 0.04. The larger error contributes 900 times as much.
 
@@ -43,16 +46,22 @@ Report the threshold and how many observations remain. Repeat the evaluation on 
 A robust loss keeps the eligible observations in the fit but replaces `r²` with a function `ρ(r)` that
 grows more slowly for large `r`:
 
-$$\min \; \sum_i \rho(r_i)$$
+$$
+\min \; \sum_i \rho(r_i)
+$$
+
 
 The derivative describes how changing a residual changes the cost. The optimizer effectively solves a weighted least
 squares where each corner's weight is
 
-$$w(r) = \frac{\rho'(r)}{r}$$
+$$
+w(r) = \frac{\rho'(r)}{r}
+$$
+
 
 For $r=0$, use the limiting weight. The functions below all give a weight of 1 at zero.
 
-This is <abbr title="Iteratively Reweighted Least Squares">IRLS</abbr>: each iteration
+The repeated weighted solve is <abbr title="Iteratively Reweighted Least Squares">IRLS</abbr>: each iteration
 re-weights every corner by its *current* residual, so an outlier's pull shrinks as the fit
 reveals it to be an outlier.
 
@@ -75,7 +84,7 @@ graph LR
 
 Huber limits the influence of large errors. Cauchy reduces their influence further as their size increases. For example, a 6 px residual with Cauchy scale `c = 0.5 px` receives weight `1/(1+144) ≈ 0.007`.
 
-This does not identify the cause of an error. Inspect observations with large residuals even when the robust fit gives them little weight.
+Robust weighting does not identify the cause of an error. Inspect observations with large residuals even when the robust fit gives them little weight.
 
 ### Choosing the scale
 
@@ -166,7 +175,7 @@ Keep the evaluation population explicit. Comparing one method on its retained co
 
 A low inlier fraction calls for investigation of the data, threshold, model, initialization, and fitting method. No one statistic establishes calibration quality. Use independent observations when assessing whether the fitted camera generalizes.
 
-## Try it yourself
+## Compare losses and residual statistics { #try-it-yourself }
 
 1. Run `python examples/04_robust_vs_rejection.py --scales 1` yourself and compare against
    the recorded run above. Then repeat with `--scales 1,2,3`, the library default, to measure how using multiple detection scales changes the observations and results.

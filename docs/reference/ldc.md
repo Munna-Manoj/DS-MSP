@@ -2,13 +2,12 @@
 description: "Look up TI LDC displacement-mesh generation, binary mesh handling, and export validation interfaces."
 ---
 
-# `ds_msp.ldc`
+<span id="ds_mspldc"></span>
 
-Lens-distortion-correction mesh export — for embedded/ISP undistortion pipelines that need a
-precomputed remap mesh rather than a per-frame closed-form call. Works with **any**
-`CameraModel`: the generator uses only `project()` and `K`, so every registered model and any
-model added later exports without changes here. See
-[Export an LDC mesh](../how-to/export_ldc_mesh.md); for the renderer-side counterpart see
-[Isaac Sim LUT export](isaac_sim.md).
+# TI lens-correction mesh API
+
+Generate and check a displacement mesh for TI Jacinto lens distortion correction hardware with `ds_msp.ldc`. The mesh stores where each output image location samples the camera image.
+
+Follow [the LDC export guide](../how-to/export_ldc_mesh.md) for a complete example and board setup. Use `write_ldc_mesh` to write the device’s binary layout; a NumPy array dump has a different layout. Inspect overflow, folded cells, and sampled approximation error before loading the board.
 
 ::: ds_msp.ldc

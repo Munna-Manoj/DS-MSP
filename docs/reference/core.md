@@ -2,16 +2,12 @@
 description: "Look up the CameraModel protocol, core types, and coordinate conventions shared by DS-MSP modules."
 ---
 
-# `ds_msp.core`
+<span id="ds_mspcore"></span>
 
-The `CameraModel` protocol and the shared data conventions every other module exchanges. It is the bottom of the package's dependency graph and needs only numpy and typing.
+# Camera interface and array conventions
 
-The shared types:
+Use `CameraModel` to write code that accepts any supported camera class. A model maps camera-frame points to image pixels and pixels to unit viewing directions; both `project` and `unproject` return validity masks.
 
-- `Points3D`
-- `Pixels`
-- `Rays`
-- `Valid`
-- `Params`
+Start with [projecting three points](../learn/first-steps.md) and [mask handling](../learn/validity-masks.md). A Jacobian records how pixel coordinates change with a point or model parameter. The tables below specify the array shapes.
 
 ::: ds_msp.core.contracts

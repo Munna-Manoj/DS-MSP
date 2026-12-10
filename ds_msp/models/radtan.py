@@ -60,7 +60,7 @@ class RadTanModel:
         The pinhole projects onto the normalized plane (``a=x/z, b=y/z``)
         and applies polynomial radial distortion (``k1, k2, k3`` on
         ``r2=a^2+b^2``) plus tangential distortion (``p1, p2``, modeling lens
-        decentering). Unlike the other 7 models in this package, RadTan does
+        decentering). RadTan does
         **not** attempt to represent fisheye FOV: it is only valid for
         ``z > 0`` and cannot represent rays at or beyond 90° off-axis.
 
@@ -190,7 +190,7 @@ class RadTanModel:
 
     @classmethod
     def from_dict(cls, d: dict) -> "RadTanModel":
-        """Reconstruct from :meth:`to_dict` output."""
+        """Reconstruct from `to_dict` output."""
         return cls(**{k: d[k] for k in cls.param_names})
 
     def __repr__(self) -> str:

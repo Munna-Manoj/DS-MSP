@@ -66,8 +66,8 @@ class EUCMModel:
         uv : ndarray, shape (..., 2)
             Projected pixel coordinates ``(u, v)``, origin top-left.
         valid : ndarray, shape (...,)
-            ``True`` iff the perspective-division denominator
-            ``alpha*d + (1-alpha)*z`` is bounded away from zero. See
+            True when the point satisfies the model’s angular-domain condition
+            `z > -w(alpha)*d` and `alpha*d + (1-alpha)*z > 1e-8`. See
             ``ds_msp.models.eucm_math.eucm_project``.
 
         References
@@ -188,7 +188,7 @@ class EUCMModel:
 
     @classmethod
     def from_dict(cls, d: dict) -> "EUCMModel":
-        """Reconstruct from :meth:`to_dict` output."""
+        """Reconstruct from `to_dict` output."""
         return cls(**{k: d[k] for k in cls.param_names})
 
     def __repr__(self) -> str:

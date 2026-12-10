@@ -21,10 +21,11 @@ Press Ctrl+C to stop.
 
 </div>
 
-Studio opens in your browser. On a remote machine, add `--no-browser` and open the printed link,
-access key included. [Reference](reference.md) lists every option.
+Studio opens in your browser. Keep the terminal running while you work. For a remote machine, follow the [SSH connection instructions](reference.md#remote-access); a `127.0.0.1` link refers to the computer where the browser runs.
 
-## Calibrate
+<span id="calibrate"></span>
+
+## Choose a calibration task
 
 | You have | Guide |
 |---|---|

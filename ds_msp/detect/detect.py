@@ -193,11 +193,9 @@ def detect_aprilgrid(
         Skip frames where fewer than this many tags are found (a near-empty frame
         contributes little and risks outliers).
     refine : bool
-        Apply ``cv2.cornerSubPix`` to each corner **at the scale it was detected**
-        (window auto-sized to the tag), then map back. The raw detector localizes to
-        ~pixel; subpixel refinement is what brings calibration RMS from ~0.6 px to
-        ~0.2 px (Kalibr does the same). Refining up-scaled peripheral tags this way is
-        what makes multi-scale corners calibration-grade.
+        Apply `cv2.cornerSubPix` at the detection scale, then map corners back
+        to the original image. This refines positions to subpixel precision;
+        the resulting calibration error depends on the images and target.
     subpix_window : int
         Half-window (pixels) for ``cv2.cornerSubPix``.
     scales : sequence of float
@@ -210,9 +208,12 @@ def detect_aprilgrid(
         Enable board-guided recovery of still-missing tags (needs ``target``).
         Predicts each missing tag from a local homography of nearby detected tags
         and re-detects in an up-scaled ROI; only id-verified tags are added.
-    recover_neighbors, recover_roi_pad, recover_roi_px :
-        Recovery knobs — nearest detected tags used for the local homography, ROI
-        padding (× tag size), and the pixel size each ROI tag is up-scaled to.
+    recover_neighbors : int
+        Nearest detected tags used to estimate the local homography.
+    recover_roi_pad : float
+        Recovery-region padding, as a multiple of tag size.
+    recover_roi_px : float
+        Target tag size in pixels after upscaling the recovery region.
 
     Returns
     -------

@@ -92,14 +92,14 @@ class Equirectangular(Chart):
         self.cx, self.cy = width / 2.0, height / 2.0
 
     def pixel_to_ray(self, u, v):
-        """See :meth:`Chart.pixel_to_ray`. Covers the full sphere; never invalid."""
+        """See `Chart.pixel_to_ray`. Covers the full sphere; never invalid."""
         lam = (u - self.cx) / self.f
         psi = (self.cy - v) / self.f
         c = np.cos(psi)
         return np.stack([c * np.sin(lam), -np.sin(psi), c * np.cos(lam)], axis=-1)
 
     def ray_to_pixel(self, rays):
-        """See :meth:`Chart.ray_to_pixel`. ``valid`` is always all-``True``."""
+        """See `Chart.ray_to_pixel`. ``valid`` is always all-``True``."""
         x, y, z = rays[..., 0], rays[..., 1], rays[..., 2]
         lam = np.arctan2(x, z)
         psi = np.arctan2(-y, np.hypot(x, z))
@@ -116,15 +116,15 @@ class Cylindrical(Chart):
         self.cx, self.cy = width / 2.0, height / 2.0
 
     def pixel_to_ray(self, u, v):
-        """See :meth:`Chart.pixel_to_ray`. Row ``v`` maps through ``tan(elevation)``."""
+        """See `Chart.pixel_to_ray`. Row ``v`` maps through ``tan(elevation)``."""
         lam = (u - self.cx) / self.f
         h = (self.cy - v) / self.f                       # = tan(elevation)
         return _unit(np.stack([np.sin(lam), -h, np.cos(lam)], axis=-1))
 
     def ray_to_pixel(self, rays):
-        """See :meth:`Chart.ray_to_pixel`. ``valid`` requires ``z > 0`` (front
-        hemisphere of the azimuth branch; the cylinder projection is undefined
-        past ±90° from the forward axis)."""
+        """See `Chart.ray_to_pixel`. ``valid`` requires ``z > 0`` (front
+        hemisphere). This mask is an implementation restriction, not the
+        mathematical azimuth limit of a central cylindrical chart."""
         x, y, z = rays[..., 0], rays[..., 1], rays[..., 2]
         lam = np.arctan2(x, z)
         h = -y / np.hypot(x, z)
@@ -165,14 +165,14 @@ class Pinhole(Chart):
         self.R = np.eye(3) if R is None else np.asarray(R, float)   # chart→camera rotation
 
     def pixel_to_ray(self, u, v):
-        """See :meth:`Chart.pixel_to_ray`. Never invalid (every pixel has a ray)."""
+        """See `Chart.pixel_to_ray`. Never invalid (every pixel has a ray)."""
         x = (u - self.cx) / self.fx
         y = (v - self.cy) / self.fy
         local = _unit(np.stack([x, y, np.ones_like(x)], axis=-1))
         return local @ self.R.T
 
     def ray_to_pixel(self, rays):
-        """See :meth:`Chart.ray_to_pixel`. ``valid`` requires the ray to lie in
+        """See `Chart.ray_to_pixel`. ``valid`` requires the ray to lie in
         front of the chart plane (``z > 1e-9`` in the chart's rotated frame)."""
         d = rays @ self.R                                # into chart frame
         x, y, z = d[..., 0], d[..., 1], d[..., 2]
@@ -194,7 +194,7 @@ class TangentImage(Chart):
         unit-norm; it is normalized internally.
     fov_deg : float
         Horizontal field of view of the (square) patch, degrees. Must be
-        ``< 180.0`` (see :class:`Pinhole`).
+        ``< 180.0`` (see `Pinhole`).
     size : int
         Output patch width and height, pixels (square).
 
@@ -217,11 +217,11 @@ class TangentImage(Chart):
         self.center = n
 
     def pixel_to_ray(self, u, v):
-        """See :meth:`Chart.pixel_to_ray`. Delegates to the underlying `Pinhole`."""
+        """See `Chart.pixel_to_ray`. Delegates to the underlying `Pinhole`."""
         return self._pin.pixel_to_ray(u, v)
 
     def ray_to_pixel(self, rays):
-        """See :meth:`Chart.ray_to_pixel`. Delegates to the underlying `Pinhole`."""
+        """See `Chart.ray_to_pixel`. Delegates to the underlying `Pinhole`."""
         return self._pin.ray_to_pixel(rays)
 
 
@@ -265,9 +265,9 @@ def reproject_maps(cam, chart: Chart) -> Tuple[np.ndarray, np.ndarray, np.ndarra
     ----------
     cam : CameraModel
         Any calibrated model implementing ``project`` (see
-        :class:`ds_msp.core.contracts.CameraModel`).
+        `ds_msp.core.contracts.CameraModel`).
     chart : Chart
-        The output chart (e.g. :class:`Equirectangular`, :class:`Pinhole`) whose
+        The output chart (e.g. `Equirectangular`, `Pinhole`) whose
         grid is being resampled from ``cam``'s image.
 
     Returns
@@ -296,7 +296,7 @@ def reproject_image(cam, img: np.ndarray, chart: Chart,
                     ) -> Tuple[np.ndarray, np.ndarray]:
     """Resample a fisheye image into a chart (e.g. equirectangular, cubemap face).
 
-    Builds the lookup with :func:`reproject_maps` and applies it with ``cv2.remap``.
+    Builds the lookup with `reproject_maps` and applies it with ``cv2.remap``.
 
     Parameters
     ----------
@@ -317,7 +317,7 @@ def reproject_image(cam, img: np.ndarray, chart: Chart,
         ``cv2.BORDER_CONSTANT`` (zero).
     valid : ndarray of shape (H, W), bool
         Per-pixel mask, ``True`` where ``out`` holds a real sample (see
-        :func:`reproject_maps`).
+        `reproject_maps`).
     """
     mapx, mapy, valid = reproject_maps(cam, chart)
     out = cv2.remap(img, mapx, mapy, interpolation, borderMode=cv2.BORDER_CONSTANT)

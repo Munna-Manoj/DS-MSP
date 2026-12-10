@@ -4,9 +4,9 @@ description: "Find Python recipes for using DS-MSP camera models, image operatio
 
 # Python recipes and verified numbers
 
-The README is a front door. The Python API recipes that used to be on it live in these guides.
+Find a runnable Python recipe for your camera task and inspect the recorded measurements behind selected examples. Start with [the first Python program](../learn/first-steps.md) if you are new to the camera interface.
 
-## Recipes
+## Choose a Python workflow { #recipes }
 
 | You want to | Read |
 |---|---|
@@ -23,17 +23,19 @@ The README is a front door. The Python API recipes that used to be on it live in
 
 ## Rule of thumb for the model
 
-This is directional, not a guarantee.
+Compare candidate models on the same observations and inspect errors across the image. Field of view alone does not determine the best model.
 
-- At 170° field of view or more, start with Double Sphere, the cheapest closed form that fits.
-- At about 120 to 150°, the spherical family (UCM, EUCM, DS) can collapse. If it does, use KB.
-- Always confirm with the median reprojection error, not the model class.
+- Double Sphere offers closed-form unprojection for wide-angle lenses.
+- Kannala–Brandt is another candidate when a spherical model gives a poor fit or unstable parameters.
+- Check held-out observations and parameter uncertainty as well as median reprojection error. The [model-choice guide](../explain/choosing_a_camera_model.md) explains the trade-offs.
 
 DS+ and OCam are no longer shipped, because both leave rig extrinsics undetermined. The decision and the evidence are in [ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md).
 
-## Verified numbers
+<span id="verified-numbers"></span>
 
-Each number comes from a reproducible run. The live CI badge on the README shows the status of the full test suite.
+## Recorded example measurements
+
+The recorded measurements describe the repository’s example data and test conditions. They are not accuracy promises for another lens or capture; the README’s CI badge reports test status separately.
 
 - Inverse projection, all undistort modes: mean error below 0.00003 px.
 - 3D reconstruction of checkerboard corners: 0.835 mm mean. The recovered square is 20.00 cm (target 20.00).
@@ -45,7 +47,7 @@ A single-view or two-view planar fit does not fully pin the DS focal, xi and alp
 
 Judge the fit above by reprojection RMS, not by how closely the raw parameters match the reference.
 
-To reproduce them, run these from the repo root:
+To reproduce the repository checks, use [a source checkout](../learn/README.md#setup-once) with the test dependencies in `requirements-dev.txt` installed (`pip install -r requirements-dev.txt`). The optional shell script needs Bash; run all commands from the repository root:
 
 - `pytest`
 - `bash verify_all.sh`
@@ -57,7 +59,7 @@ A rig report separates the training reprojection fit from truth-referenced accur
 
 - Rotation.
 - Camera-center vector and direction.
-- Exact p50, p95 and max displacement over the declared physical ROI.
+- Median (p50), 95th-percentile (p95), and maximum displacement over sampled points in the declared 3D region of interest (ROI).
 
 The older Blender tables report 0.16%, which measured baseline length only and is not full pose accuracy. A full-pose rerun of Scenario 1 shows why. The since-removed DS+ model from scratch had:
 
@@ -75,4 +77,4 @@ Every persisted rig run also writes `calibration_manifest.json`. It ties the res
 
 The [run manifest reference](../rig/reference/output-files.md#run-manifest-and-replay) shows how to verify inputs or replay a run without overwriting the original.
 
-Any of the five shipped models determines the rig extrinsics, so one bench can mix `kb` fisheye and `radtan` pinhole cameras.
+A rig can mix the five supported models, such as `kb` fisheye and `radtan` pinhole cameras. Recovering the camera positions still requires informative, correctly associated observations.

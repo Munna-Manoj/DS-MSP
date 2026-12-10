@@ -1,11 +1,11 @@
 """``lensinfo``: a 1 KB calibration export from which another camera model can be re-derived.
 
-A lens-only conversion (:func:`ds_msp.adapt.convert`) knows the source lens and the image
+A lens-only conversion (`ds_msp.adapt.convert`) knows the source lens and the image
 size, but not *where the board was seen* nor that *each view's corners move together under one
 rigid pose*. A direct calibration of the target model uses both. ``lensinfo`` keeps exactly
 that, compactly: about 95 representative board views (pose + the corners that were actually
 detected) chosen by k-medoids over the calibration's views, plus the source lens. A converter
-(:func:`ds_msp.adapt.convert_from_lensinfo`) renders those corners through the source lens and
+(`ds_msp.adapt.convert_from_lensinfo`) renders those corners through the source lens and
 re-fits the target with the poses free. Measured on 4 real cameras (130-190 deg), 7 model pairs
 and in-sample / held-out splits (3 view selections, 174 runs), the result is within +1% (worst
 +0.52%, median about -1.7%) of a direct DS-MSP calibration of the target, at 1024 bytes. No
@@ -70,7 +70,7 @@ def residual_scale(
     poses: Sequence,
 ) -> float:
     """The calibration's robust inlier noise in pixels: ``kappa * MAD`` of the per-corner
-    reprojection error norms at the solved poses (:func:`ds_msp.core.robust.mad_scale`, the
+    reprojection error norms at the solved poses (`ds_msp.core.robust.mad_scale`, the
     estimator ``robust_scale="auto"`` re-estimates each iteration, here without its floor).
     It is the per-axis corner noise sigma for Gaussian noise. ``0.0`` when no corner projects."""
     norms = []
@@ -497,7 +497,7 @@ def build_lensinfo(
     ``X_world_list``/``visibility_list`` are the per-view board corners and detection masks the
     calibration used, ``poses`` its solved per-view poses as ``(rvec, tvec)``. As many
     representative views as fit in ``limit`` bytes are kept (1024 B holds about 95).
-    ``robust_scale`` is the calibration's inlier corner noise in px (:func:`residual_scale`);
+    ``robust_scale`` is the calibration's inlier corner noise in px (`residual_scale`);
     it is recorded for the reader and not used by the conversion. ``0`` means unknown."""
     xs, ys, index = board_lattice(X_world_list)
     V = (

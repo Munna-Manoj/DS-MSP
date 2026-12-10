@@ -8,19 +8,19 @@ Compare a Kannala-Brandt and a Double Sphere calibration of the same lens, and s
 
 ![Left: the two radial profiles lie on top of each other. Right: the distance between the two projections stays under 0.03 px out to 75 degrees](../assets/guide/two-models-curve.webp){ .shot }
 
-Run `pip install -e .[calib]`, `bash scripts/download_datasets.sh tumvi`, then `python examples/05_model_equivalence.py` and read the printed numbers next to this page. The figure plots the two calibrated models of the run below.
+Complete the [source and TUM-VI setup](../learn/README.md#setup-once), then run `python examples/05_model_equivalence.py` from the repository root. The figure and transcripts record a particular run; use them to interpret your output. Optional filters and `2>/dev/null` in the transcripts use a Unix shell; omit them on other shells.
 
 In the [capstone](../learn/capstone_calibrating_a_real_camera.md) we calibrated the *same*
 TUM-VI lens two ways and
 got parameters that look nothing alike:
 
-| model | fx | fy | cx | cy | shape parameters |
-|---|---|---|---|---|---|
-| Kannala-Brandt | 190.987 | 190.971 | 254.956 | 256.840 | `k=[0.0067, -0.0052, 0.0019, -0.0006]` |
-| Double Sphere | 248.489 | 248.467 | 254.951 | 256.842 | `xi=0.3007  alpha=0.7190` |
+| Parameter | Kannala–Brandt | Double Sphere |
+|---|---|---|
+| `fx`, `fy` | 190.987, 190.971 | 248.489, 248.467 |
+| `cx`, `cy` | 254.956, 256.840 | 254.951, 256.842 |
+| Shape | `k=[0.0067, -0.0052, 0.0019, -0.0006]` | `xi=0.3007`, `alpha=0.7190` |
 
-The focal lengths differ by **58 pixels (30%)**. Either one calibration is wrong, or
-something subtler is going on.
+The stored `fx` values differ by **58 pixels (30%)**, because their parameter definitions differ.
 
 The derivation explains the focal-length difference. The measurements show close agreement
 between these two calibrations at the sampled field angles, with larger differences near the
@@ -31,7 +31,7 @@ rim. They do not prove that the two maps are identical.
 Both lenses here are central and (very nearly) radially symmetric: `fx≈fy`, and the
 principal points agree to a fraction of a pixel.
 
-For such a camera *all* the physics lives in one 1-D curve — the **radial profile**
+For this radially symmetric projection, compare the **radial profile**
 `r(θ)`: a ray arriving at angle `θ` off the optical axis lands at distance `r` from the
 principal point.
 
@@ -41,50 +41,81 @@ So the real question isn't "do the parameter vectors match" — they're just two
 systems. It's **do the two `r(θ)` curves coincide?** Parameters are coordinates; the camera
 is the curve.
 
-## 2. The focal mystery, solved: `fx` is model-relative
+<span id="2-the-focal-mystery-solved-fx-is-model-relative"></span>
+
+## 2. Compare focal scales near the optical axis
 
 Near the optical axis every reasonable model is locally linear: `r(θ) ≈ f_eff · θ` for small `θ`.
 
-That slope `f_eff = dr/dθ|₀` is the **paraxial focal length** — the honest,
-model-independent focal. Compute it for each model.
+That slope `f_eff = dr/dθ|₀` is the **paraxial focal length** — a model-independent local angular-to-pixel scale. Compute it for each model.
 
-#### Kannala-Brandt: `fx` already *is* the paraxial focal
+### Kannala-Brandt: `fx` already *is* the paraxial focal
 
 Kannala-Brandt defines the profile directly as a polynomial in the angle:
 
-$$r(\theta) = f_{KB} \left(\theta + k_1\theta^3 + k_2\theta^5 + k_3\theta^7 + k_4\theta^9\right)$$
+$$
+r(\theta) = f_{KB} \left(\theta + k_1\theta^3 + k_2\theta^5 + k_3\theta^7 + k_4\theta^9\right)
+$$
+
 
 Differentiating at `θ = 0` kills every higher-order term, since each one carries a positive
 power of `θ`:
 
-$$\left.\frac{dr}{d\theta}\right|_0 = f_{KB}$$
+$$
+\left.\frac{dr}{d\theta}\right|_0 = f_{KB}
+$$
 
-#### Double Sphere: `fx` is *not* the paraxial focal
+
+### Double Sphere: `fx` is *not* the paraxial focal
 
 Double Sphere builds the profile geometrically (see
 [Chapter 2](../learn/02_double_sphere_model.md)). For a unit ray `(sinθ, 0, cosθ)` the
 projection in [`ds_math.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/models/ds_math.py#L20-L51)
 gives, with `d1 = 1`:
 
-$$z_1 = \cos\theta + \xi$$
+$$
+z_1 = \cos\theta + \xi
+$$
 
-$$d_2 = \sqrt{\sin^2\theta + (\cos\theta+\xi)^2} = \sqrt{1 + 2\xi\cos\theta + \xi^2}$$
 
-$$\mathrm{den} = \alpha\, d_2 + (1-\alpha)\, z_1$$
+$$
+d_2 = \sqrt{\sin^2\theta + (\cos\theta+\xi)^2} = \sqrt{1 + 2\xi\cos\theta + \xi^2}
+$$
 
-$$r(\theta) = f_{DS} \cdot \frac{\sin\theta}{\mathrm{den}}$$
 
-Now take `θ → 0` (`sinθ → θ`, `cosθ → 1`):
+$$
+\mathrm{den} = \alpha\, d_2 + (1-\alpha)\, z_1
+$$
 
-$$d_2 \to \sqrt{1 + 2\xi + \xi^2} = \sqrt{(1+\xi)^2} = 1 + \xi$$
 
-$$\mathrm{den} \to \alpha(1+\xi) + (1-\alpha)(1+\xi) = 1 + \xi$$
+$$
+r(\theta) = f_{DS} \cdot \frac{\sin\theta}{\mathrm{den}}
+$$
 
-$$r(\theta) \to f_{DS}\, \frac{\theta}{1+\xi}$$
 
-$$\left.\frac{dr}{d\theta}\right|_0 = \frac{f_{DS}}{1+\xi}$$
+For `ξ > −1`, as in this example, take `θ → 0` (`sinθ → θ`, `cosθ → 1`):
 
-**So in Double Sphere, `fx` is *not* the focal length — `fx/(1+ξ)` is.**
+$$
+d_2 \to \sqrt{1 + 2\xi + \xi^2} = \sqrt{(1+\xi)^2} = 1 + \xi
+$$
+
+
+$$
+\mathrm{den} \to \alpha(1+\xi) + (1-\alpha)(1+\xi) = 1 + \xi
+$$
+
+
+$$
+r(\theta) \to f_{DS}\, \frac{\theta}{1+\xi}
+$$
+
+
+$$
+\left.\frac{dr}{d\theta}\right|_0 = \frac{f_{DS}}{1+\xi}
+$$
+
+
+For Double Sphere with `ξ > −1`, the horizontal paraxial scale is `fx/(1+ξ)`. Keep the stored `fx` when constructing the model; use the paraxial scale for this cross-model comparison.
 
 The bundled fixture checks this general identity directly: finite-differencing the real
 `DoubleSphereModel.project` at a tiny angle off-axis reproduces `fx/(1+ξ)` to
@@ -109,13 +140,12 @@ difference                     = 1.56e-09 px
 
 Now plug in the calibrated TUM-VI numbers from the top of the page:
 
-| | paraxial focal `dr/dθ|₀` |
+| Model | Paraxial focal scale at the axis |
 |---|---|
 | KB | `fx_KB` = **190.987** |
 | DS | `fx_DS/(1+ξ)` = 248.489 / 1.3007 = **191.041** |
 
-**0.055 px apart — 0.03%.** The 30% gap in the raw `fx` was an illusion of reading a
-model-relative number literally.
+The paraxial scales are **0.055 px apart — 0.03%**. The raw `fx` gap therefore does not imply a comparable difference in near-axis projection.
 
 ## 3. Do the full maps agree? (measured, across the field)
 
@@ -179,10 +209,6 @@ At 45°, the models are still sub-0.02 px apart. At the sampled angles through 7
 their projection gaps remain below 0.03 px, smaller than the reported ~0.08 px
 calibration residual.
 
-Today's multi-scale AprilGrid detection recovers far more of the periphery than when this
-comparison was first measured, which is why the agreement now extends further out than it
-once did.
-
 At the sampled angles through 75°, the largest measured gap is below 0.03 px. Whether that
 is acceptable depends on the application; the finite samples do not establish identical maps
 at every ray between them.
@@ -190,9 +216,7 @@ at every ray between them.
 Only at the 90° rim do they still part ways — a ray parallel to the image plane, which a
 lens like this barely if ever observes directly.
 
-And each model is internally exact — `project(unproject(·))` round-trips to **1e-13 px**
-(machine precision) for both. Neither is "broken": they're each self-consistent maps that
-happen to disagree at the edges.
+The recorded `project(unproject(·))` round trips are about **1e-13 px** on the tested samples. Small internal numerical error does not imply that two models agree with one another or with the physical lens.
 
 ## 4. Why the rim diverges — and why it's not a contradiction
 
@@ -215,16 +239,16 @@ The 90° comparison lies beyond the maximum detected angle in this run.
 Neither calibration has a detected corner at 90° in this run. Their different functional
 forms extrapolate beyond the observed range:
 
-- KB's `k₄θ⁹` term grows explosively past the fitted range.
-- DS's geometric profile cannot follow that growth at all.
+KB uses a polynomial in angle; DS uses a different geometric expression. Their extrapolations need not agree.
 
 The 0.5 px gap at 90° isn't two models disagreeing about a measured fact — it's two models
 *guessing* about the sliver of the field neither one ever saw.
 
-A calibration is trustworthy only inside its data. Better peripheral detection directly
-shrinks how much of the field is left to guess about.
+Better peripheral observations reduce extrapolation. Agreement inside the observed field still needs validation on independent observations; coverage alone is not an accuracy guarantee.
 
-## Verdict
+<span id="verdict"></span>
+
+## What the comparison establishes
 
 - These fitted maps are not identical: the measured projection gap reaches about 0.51 px
   at 90°, beyond the largest observed corner angle of 86.4°.
@@ -242,7 +266,7 @@ Compare them by **behavior** instead: the `r(θ)` curve, or directly the reproje
 of one model's rays through the other. Report the sampled domain, residuals and application
 tolerance together; close agreement on a finite sample is not proof of equivalence everywhere.
 
-## Try it yourself
+## Compare another focal scale or angular range { #try-it-yourself }
 
 1. In the example, also print `fy_DS/(1+ξ)` vs `fy_KB`. Does the vertical paraxial focal
    match too? (It should — same derivation, `y` instead of `x`.)

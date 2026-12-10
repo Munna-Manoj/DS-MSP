@@ -4,21 +4,25 @@ description: "Interpret rig calibration decisions and reason codes, including in
 
 # Decision and reasons
 
-Every check a run performs becomes a reason; the run's decision is derived from the reasons (`ds_msp.rig.decision.decide`). The decision is stored in three places:
+Use the decision to find what needs attention before using a calibration. Each check contributes a reason with an explanation and a recommended action.
+
+`ds_msp.rig.decision.decide` combines these reasons. The decision is stored in three places:
 
 - `calibration_acceptance.json` -> `decision`.
 - `calibration_report.json` -> `decision`.
 - The process exit code ([CLI](cli.md#exit-codes)).
 
-## Rule
+<span id="rule"></span>
+
+## How reasons determine the decision
 
 Each reason has a level. The decision is the worst level present (`decision.decide_level`):
 
 | Worst level | Decision | Exit code | Meaning |
 |---|---|---|---|
 | `block` | `DO_NOT_USE` | 3 | The result must not be used for the cameras or links named. |
-| `caution` | `PROCEED_WITH_CAUTION` | 2 | Usable; a named quantity is weaker than its limit. |
-| `info` or none | `PROCEED` | 0 | Context only. |
+| `caution` | `PROCEED_WITH_CAUTION` | 2 | Inspect the named weakness before deciding whether the result suits your task. |
+| `info` or none | `PROCEED` | 0 | Enabled checks passed; read notes about checks not performed. |
 
 Adding a reason never improves the decision. A gate's value decides the level of its own reasons ([Gates and profiles](gates-profiles.md)):
 
@@ -70,51 +74,295 @@ The worst camera is the one with the highest `score`, else the first. The score 
 
 ## Reason codes
 
+Find the code from your report below, read its trigger, then follow its action. “Intrinsics” means lens parameters; “extrinsics” means camera position and orientation. Sigma is estimated uncertainty; a residual is the difference between predicted and detected image coordinates.
+
 Source: `decision.decide`, the numbered step in brackets. Three terms in the table:
 
 - Level `gate` means the level follows the gate named in the *Fires when* column: caution for a gate set to warn, block for refuse.
 - `pass_px` is `--pass-px` (1.0).
 - `warn_px` is `--warn-px` (3.0).
 
-| Code | Level | Fires when | Fix text (pattern) |
-|---|---|---|---|
-| `solver_numerical_failure` [1] | block | a bundle-adjustment stage hit a non-finite cost. In `calibrate_scenario` this aborts the run first (error, nothing written), so the reason appears only when `decide` is called directly. | "check the detections and camera models for NaN/inf or points outside the lens model" |
-| `not_converged` [1] | gate: `convergence_gate` | final adjustment status is not `CONVERGED` | "raise number_iterations, or remove the views the report lists as outliers" |
-| `lens_seeded` [1] | caution | a camera's starting lens came from a fallback seed instead of a fit | "give camera C a starting lens (cam_params_path) or more frames" |
-| `frames_unsupported` [1] | caution | a board pose does not fit its corners: fewer than 75% of them lie within the support band (`solver.frame_support[*].supported` false). The reason names up to 5 frames with their supported and observed corner counts and counts the rest, for example "1 board pose(s) do not fit their corners: frame 44 (4 of 36 corners within 3.0 px); a mis-identified board or a wrong pose, down-weighted by the robust solve" | "add exclude_views entries for these frames or capture them again" |
-| `camera_not_linked` [2] | block | camera is outside the reference camera's group of shared views (`audit.camera_components`) or in `solver.unlinked_groups`; its pose is a placeholder | "capture at least 10 frames where camera C and camera P see the same board at the same time, tilting the board 20-40 degrees between frames; fill its empty image regions (...)" |
-| `audit_<kind>` [3] | block; `frame_weak`: gate `audit_gate` | an audit finding (relative eigenvalue < 1e-6) of that kind. Skipped: `disconnected_component`; `global_gauge` when any camera is `camera_not_linked`; `extrinsic_weak` for such a camera. Duplicates folded. | per kind, see below |
-| `camera_no_data` [4] | block | camera has 0 corners or a NaN median | "check camera C's images and board detection" |
-| `camera_fit_bad` [4] | block | median > `warn_px`, or more than 50% of the camera's corners are gross (>= 5 px, `report.GROSS_PX`). A camera whose shared-frame poses disagree from frame to frame (offset frame numbering) starts from its most consistent edge with a `RuntimeWarning` (`extrinsics.py`), and this reason then blocks it if the fit fails | "check camera C's frame numbering against the other cameras ..., its lens model and starting intrinsics" |
-| `camera_fit_weak` [4] | caution | not bad, and median > `pass_px`, or RMS over non-gross corners > 2 x `pass_px` | "calibrate camera C's lens on its own and check its worst views" |
-| `camera_gross_corners` [4] | caution | more than 2% of the camera's corners are gross (>= 5 px), or, below that share, at least one frame that passes the support check has a gross corner in this camera (`solver.frame_support[*].gross_by_cam`), as a partly mis-identified board does. The reason names up to 5 such frames, worst first, for example "8 of camera 0's corners (0.4%) are more than 5 px off, in frame 44 (8 of 36); the robust solve down-weights them". Frames already reported by `frames_unsupported` are not named again. Can accompany `camera_fit_weak` | "inspect camera C's detection overlays for mis-detected corners or bad views and exclude them (exclude_views)"; with named frames, "inspect camera C's detection overlays of frame F for ..." |
-| `camera_coverage_low` [5] | gate: `coverage_gate` | share of the camera's corners within 3.03 x `noise_bound` px is below `min_camera_coverage` (0.75) | "check camera C's detections and lens model; its views may be from another board" |
-| `intrinsics_shared` [6] | caution | intrinsics held fixed and two or more cameras have identical supplied lens parameters (same model, 9-decimal match) | "calibrate each of these cameras on its own (intrinsics session) and use those lenses" |
-| `lens_unbounded` [7] | block | `lens_gate` not `off`, intrinsics free, and the widened median lens 1-sigma is unbounded (a camera with one frame, or a singular lens block) | "fill the empty image regions (...)", else "add views that put the board across the whole image, including corners" |
-| `lens_uncertain` [7] | gate: `lens_gate` | widened median lens 1-sigma > limit (`max_lens_sigma_px`, else `noise_bound`, else 1 px); widening t(0.975, frames-1)/z(0.975) | same "fill the empty image regions" text |
-| `lens_edge_uncertain` [7] | caution | median passes but the 95th-percentile 1-sigma > 3 x limit | same |
-| `lens_at_bound` [7] | gate: `lens_gate` | a lens parameter sits at an optimizer bound (relative tolerance 1e-6) | "check camera C's lens model choice" |
-| `lens_crossval` [8] | gate: `crossval_gate` | half the median lens difference between the two half-data solves > limit (cameras with >= 3 frames per half) | "add views of camera C across its whole image, or validate on a second capture" |
-| `link_undetermined` [9] | block | uncertainty computed and a pair that includes the reference camera is not identifiable (singular information matrix) | "fix the observability findings first; with free intrinsics, check the lens model's starting values" |
-| `link_uncertain` [9] | gate: `uncertainty_gate` | a pair that includes the reference camera has widened rotation sigma > `max_rotation_sigma_deg` or centre sigma > `max_centre_sigma` | "capture about N more frames where camera C and camera P both see the board" + axis advice; N = frames x (sigma/limit)^2 - frames |
-| `link_limits_unset` [9] | info | uncertainty computed, both limits unset, and at least one pair has a rotation sigma | "set max_rotation_sigma_deg and max_centre_sigma to what your application needs" |
-| `sigma_assumes_exact_lens` [9b] | info | intrinsics held fixed and uncertainty computed | "use per-unit lenses calibrated for each camera, and validate on a second capture" |
-| `fixed_lens_disagrees` [9b] | caution | intrinsics fixed, then one joint re-solve with every lens free (`validate.lens_consistency`, a Hausman-type test): the Mahalanobis distance of camera C's pose shift under the free solve's covariance exceeds the threshold of `validate.pose_threshold`: Hotelling T^2 for a covariance from G frames (`3 nu / (nu - 2) F(3, nu - 2)`, `nu = G - 1`) with Bonferroni over the rig's tests at a family rate of 0.01 (`validate.FAMILY_ALPHA`); chi-square(3) when G is unknown, in rotation or in centre, tested separately. A wrong reference lens moves every camera. `z` = sqrt(max d^2 / 3), for display. Status `unknown` (no covariance) gives no reason. Message includes the focal change in percent. | "calibrate camera C's lens on its own (per-unit, not copied from a sibling camera) and re-run" |
-| `gate_refused` [9c, 11] | block | a refusal message not modelled by another reason (`accuracy_gate: refuse`, caller-supplied); also added for a fired `refuse` gate (`gate_refusals`) when no other reason is already `block` | "see the reason above; the gate was configured to refuse" |
-| `truth_failed` [10] | block | independent ground truth `EVALUATED` and `limit_checks.all_pass` is false (whatever `accuracy_gate` is) | "see the reference comparison table; re-check the camera mounts" |
-| `validation_disagrees` [10] | block | second-capture comparison: a camera's rotation or centre d^2 under the sum of both sessions' covariances exceeds the threshold of `validate.pose_threshold`: Hotelling T^2 for a covariance from G frames (`3 nu / (nu - 2) F(3, nu - 2)`, `nu = G - 1`) with Bonferroni over the rig's tests at a family rate of 0.01 (`validate.FAMILY_ALPHA`); chi-square(3) when G is unknown. All failing cameras form one item | per camera: "the fixed lens is also flagged; calibrate it per unit and validate again" when its lens is flagged, else "check the mount (did it move between captures?), then the lens" |
-| `validation_incomplete` [10] | caution | a camera could not be compared: missing from the second session, no covariance in one session, or too few frames | "make sure every camera sees the board in the second capture and that uncertainty_gate is not off" |
-| `validation_session_unusable` [10] | caution | the second capture's own decision is DO NOT USE | "fix the second capture (see validation/calibration_report.txt) and validate again" |
-| `validated` [10] | info | every camera was compared and agrees (`decision.add_validation`) | "no action" |
-| `not_validated` [10] | info | no second capture given (`validate_config` unset) | "set validate_config to a second capture of the rig before relying on the poses" |
-| `config_warning` [11] | caution | one per config warning: unknown key, or an MC-Calib key that is ignored | "fix or remove the config key" |
+<details markdown="1">
+<summary>solver_numerical_failure [1] — block</summary>
 
-Measured false-alarm rate of both tests, on 4-camera manufactured rigs with exact lenses that did not move (200 rigs per frame count):
+**Trigger:** a bundle-adjustment stage hit a non-finite cost. In `calibrate_scenario` this aborts the run first (error, nothing written), so the reason appears only when `decide` is called directly.
+
+**Action:** "check the detections and camera models for NaN/inf or points outside the lens model"
+
+</details>
+
+<details markdown="1">
+<summary>not_converged [1] — gate: convergence_gate</summary>
+
+**Trigger:** final adjustment status is not `CONVERGED`
+
+**Action:** "raise number_iterations, or remove the views the report lists as outliers"
+
+</details>
+
+<details markdown="1">
+<summary>lens_seeded [1] — caution</summary>
+
+**Trigger:** a camera's starting lens came from a fallback seed instead of a fit
+
+**Action:** "give camera C a starting lens (cam_params_path) or more frames"
+
+</details>
+
+<details markdown="1">
+<summary>frames_unsupported [1] — caution</summary>
+
+**Trigger:** a board pose does not fit its corners: fewer than 75% of them lie within the support band (`solver.frame_support[*].supported` false). The reason names up to 5 frames with their supported and observed corner counts and counts the rest, for example "1 board pose(s) do not fit their corners: frame 44 (4 of 36 corners within 3.0 px); a mis-identified board or a wrong pose, down-weighted by the robust solve"
+
+**Action:** "add exclude_views entries for these frames or capture them again"
+
+</details>
+
+<details markdown="1">
+<summary>camera_not_linked [2] — block</summary>
+
+**Trigger:** camera is outside the reference camera's group of shared views (`audit.camera_components`) or in `solver.unlinked_groups`; its pose is a placeholder
+
+**Action:** "capture at least 10 frames where camera C and camera P see the same board at the same time, tilting the board 20-40 degrees between frames; fill its empty image regions (...)"
+
+</details>
+
+<details markdown="1">
+<summary>audit_&lt;kind&gt; [3] — block; frame_weak: gate audit_gate</summary>
+
+**Trigger:** an audit finding (relative eigenvalue < 1e-6) of that kind. Skipped: `disconnected_component`; `global_gauge` when any camera is `camera_not_linked`; `extrinsic_weak` for such a camera. Duplicates folded.
+
+**Action:** per kind, see below
+
+</details>
+
+<details markdown="1">
+<summary>camera_no_data [4] — block</summary>
+
+**Trigger:** camera has 0 corners or a NaN median
+
+**Action:** "check camera C's images and board detection"
+
+</details>
+
+<details markdown="1">
+<summary>camera_fit_bad [4] — block</summary>
+
+**Trigger:** median > `warn_px`, or more than 50% of the camera's corners are gross (>= 5 px, `report.GROSS_PX`). A camera whose shared-frame poses disagree from frame to frame (offset frame numbering) starts from its most consistent edge with a `RuntimeWarning` (`extrinsics.py`), and this reason then blocks it if the fit fails
+
+**Action:** "check camera C's frame numbering against the other cameras ..., its lens model and starting intrinsics"
+
+</details>
+
+<details markdown="1">
+<summary>camera_fit_weak [4] — caution</summary>
+
+**Trigger:** not bad, and median > `pass_px`, or RMS over non-gross corners > 2 x `pass_px`
+
+**Action:** "calibrate camera C's lens on its own and check its worst views"
+
+</details>
+
+<details markdown="1">
+<summary>camera_gross_corners [4] — caution</summary>
+
+**Trigger:** more than 2% of the camera's corners are gross (>= 5 px), or, below that share, at least one frame that passes the support check has a gross corner in this camera (`solver.frame_support[*].gross_by_cam`), as a partly mis-identified board does. The reason names up to 5 such frames, worst first, for example "8 of camera 0's corners (0.4%) are more than 5 px off, in frame 44 (8 of 36); the robust solve down-weights them". Frames already reported by `frames_unsupported` are not named again. Can accompany `camera_fit_weak`
+
+**Action:** "inspect camera C's detection overlays for mis-detected corners or bad views and exclude them (exclude_views)"; with named frames, "inspect camera C's detection overlays of frame F for ..."
+
+</details>
+
+<details markdown="1">
+<summary>camera_coverage_low [5] — gate: coverage_gate</summary>
+
+**Trigger:** share of the camera's corners within 3.03 x `noise_bound` px is below `min_camera_coverage` (0.75)
+
+**Action:** "check camera C's detections and lens model; its views may be from another board"
+
+</details>
+
+<details markdown="1">
+<summary>intrinsics_shared [6] — caution</summary>
+
+**Trigger:** intrinsics held fixed and two or more cameras have identical supplied lens parameters (same model, 9-decimal match)
+
+**Action:** "calibrate each of these cameras on its own (intrinsics session) and use those lenses"
+
+</details>
+
+<details markdown="1">
+<summary>lens_unbounded [7] — block</summary>
+
+**Trigger:** `lens_gate` not `off`, intrinsics free, and the widened median lens 1-sigma is unbounded (a camera with one frame, or a singular lens block)
+
+**Action:** "fill the empty image regions (...)", else "add views that put the board across the whole image, including corners"
+
+</details>
+
+<details markdown="1">
+<summary>lens_uncertain [7] — gate: lens_gate</summary>
+
+**Trigger:** widened median lens 1-sigma > limit (`max_lens_sigma_px`, else `noise_bound`, else 1 px); widening t(0.975, frames-1)/z(0.975)
+
+**Action:** same "fill the empty image regions" text
+
+</details>
+
+<details markdown="1">
+<summary>lens_edge_uncertain [7] — caution</summary>
+
+**Trigger:** median passes but the 95th-percentile 1-sigma > 3 x limit
+
+**Action:** same
+
+</details>
+
+<details markdown="1">
+<summary>lens_at_bound [7] — gate: lens_gate</summary>
+
+**Trigger:** a lens parameter sits at an optimizer bound (relative tolerance 1e-6)
+
+**Action:** "check camera C's lens model choice"
+
+</details>
+
+<details markdown="1">
+<summary>lens_crossval [8] — gate: crossval_gate</summary>
+
+**Trigger:** half the median lens difference between the two half-data solves > limit (cameras with >= 3 frames per half)
+
+**Action:** "add views of camera C across its whole image, or validate on a second capture"
+
+</details>
+
+<details markdown="1">
+<summary>link_undetermined [9] — block</summary>
+
+**Trigger:** uncertainty computed and a pair that includes the reference camera is not identifiable (singular information matrix)
+
+**Action:** "fix the observability findings first; with free intrinsics, check the lens model's starting values"
+
+</details>
+
+<details markdown="1">
+<summary>link_uncertain [9] — gate: uncertainty_gate</summary>
+
+**Trigger:** a pair that includes the reference camera has widened rotation sigma > `max_rotation_sigma_deg` or centre sigma > `max_centre_sigma`
+
+**Action:** "capture about N more frames where camera C and camera P both see the board" + axis advice; N = frames x (sigma/limit)^2 - frames
+
+</details>
+
+<details markdown="1">
+<summary>link_limits_unset [9] — info</summary>
+
+**Trigger:** uncertainty computed, both limits unset, and at least one pair has a rotation sigma
+
+**Action:** "set max_rotation_sigma_deg and max_centre_sigma to what your application needs"
+
+</details>
+
+<details markdown="1">
+<summary>sigma_assumes_exact_lens [9b] — info</summary>
+
+**Trigger:** intrinsics held fixed and uncertainty computed
+
+**Action:** "use per-unit lenses calibrated for each camera, and validate on a second capture"
+
+</details>
+
+<details markdown="1">
+<summary>fixed_lens_disagrees [9b] — caution</summary>
+
+**Trigger:** intrinsics fixed, then one joint re-solve with every lens free (`validate.lens_consistency`, a Hausman-type test): the Mahalanobis distance of camera C's pose shift under the free solve's covariance exceeds the threshold of `validate.pose_threshold`: Hotelling T^2 for a covariance from G frames (`3 nu / (nu - 2) F(3, nu - 2)`, `nu = G - 1`) with Bonferroni over the rig's tests at a family rate of 0.01 (`validate.FAMILY_ALPHA`); chi-square(3) when G is unknown, in rotation or in centre, tested separately. A wrong reference lens moves every camera. `z` = sqrt(max d^2 / 3), for display. Status `unknown` (no covariance) gives no reason. Message includes the focal change in percent.
+
+**Action:** "calibrate camera C's lens on its own (per-unit, not copied from a sibling camera) and re-run"
+
+</details>
+
+<details markdown="1">
+<summary>gate_refused [9c, 11] — block</summary>
+
+**Trigger:** a refusal message not modelled by another reason (`accuracy_gate: refuse`, caller-supplied); also added for a fired `refuse` gate (`gate_refusals`) when no other reason is already `block`
+
+**Action:** "see the reason above; the gate was configured to refuse"
+
+</details>
+
+<details markdown="1">
+<summary>truth_failed [10] — block</summary>
+
+**Trigger:** independent ground truth `EVALUATED` and `limit_checks.all_pass` is false (whatever `accuracy_gate` is)
+
+**Action:** "see the reference comparison table; re-check the camera mounts"
+
+</details>
+
+<details markdown="1">
+<summary>validation_disagrees [10] — block</summary>
+
+**Trigger:** second-capture comparison: a camera's rotation or centre d^2 under the sum of both sessions' covariances exceeds the threshold of `validate.pose_threshold`: Hotelling T^2 for a covariance from G frames (`3 nu / (nu - 2) F(3, nu - 2)`, `nu = G - 1`) with Bonferroni over the rig's tests at a family rate of 0.01 (`validate.FAMILY_ALPHA`); chi-square(3) when G is unknown. All failing cameras form one item
+
+**Action:** per camera: "the fixed lens is also flagged; calibrate it per unit and validate again" when its lens is flagged, else "check the mount (did it move between captures?), then the lens"
+
+</details>
+
+<details markdown="1">
+<summary>validation_incomplete [10] — caution</summary>
+
+**Trigger:** a camera could not be compared: missing from the second session, no covariance in one session, or too few frames
+
+**Action:** "make sure every camera sees the board in the second capture and that uncertainty_gate is not off"
+
+</details>
+
+<details markdown="1">
+<summary>validation_session_unusable [10] — caution</summary>
+
+**Trigger:** the second capture's own decision is DO NOT USE
+
+**Action:** "fix the second capture (see validation/calibration_report.txt) and validate again"
+
+</details>
+
+<details markdown="1">
+<summary>validated [10] — info</summary>
+
+**Trigger:** every camera was compared and agrees (`decision.add_validation`)
+
+**Action:** "no action"
+
+</details>
+
+<details markdown="1">
+<summary>not_validated [10] — info</summary>
+
+**Trigger:** no second capture given (`validate_config` unset)
+
+**Action:** "set validate_config to a second capture of the rig before relying on the poses"
+
+</details>
+
+<details markdown="1">
+<summary>config_warning [11] — caution</summary>
+
+**Trigger:** one per config warning: unknown key, or an MC-Calib key that is ignored
+
+**Action:** "fix or remove the config key"
+
+</details>
+
+### Recorded statistical checks
+
+The project records the following false-alarm checks on synthetic four-camera rigs with exact lenses and fixed camera mounts. These measurements describe the tested conditions, not a guarantee for real captures:
 
 - The second-capture test flagged 0 of 300 cameras at each of 10, 20 and 40 frames.
 - The lens test flagged at least one camera on 3 of 200 rigs at 10 frames, 2 of 200 at 20 and 2 of 200 at 40 (target: 1% per rig).
 
-The list of codes and levels is generated from the source by this script (it parses
+<details markdown="1">
+<summary>Inspect the code-list generator and its output</summary>
+
+From [a source checkout](../../learn/README.md#setup-once), the list of codes and levels is generated by this script (it parses
 `decision.py`, so a new or renamed code appears here first):
 
 {* docs_src/rig/reference/decision_codes.py *}
@@ -163,7 +411,11 @@ exit 3  DO_NOT_USE
 
 `lv` is the gate-derived level (`decision._gate_level`).
 
-### `audit_<kind>` fix text
+</details>
+
+<span id="audit_kind-fix-text"></span>
+
+### `audit_&lt;kind&gt;` fix text
 
 `kind` is one of these names (`audit._name_direction`):
 

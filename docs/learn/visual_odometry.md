@@ -39,7 +39,7 @@ The current API consumes correspondences; it does not detect or track image feat
 
 Monocular two-view translation has unknown absolute scale. DS-MSP fixes the first pair’s translation scale to 1, then uses previously triangulated landmarks shared with later pairs to propagate that scale. It takes the median ratio between established landmark distances and the new unit-scale triangulation.
 
-This propagation needs overlapping, correctly matched landmarks. If no usable known landmarks connect a pair to the existing map, its scale falls back to 1; the new step may then have the wrong length relative to earlier steps. Even with overlap, noisy geometry can cause drift. The trajectory remains subject to a global scale ambiguity and does not include loop-closure optimization.
+Scale propagation needs overlapping, correctly matched landmarks. If no usable known landmarks connect a pair to the existing map, its scale falls back to 1; the new step may then have the wrong length relative to earlier steps. Even with overlap, noisy geometry can cause drift. The trajectory remains subject to a global scale ambiguity and does not include loop-closure optimization.
 
 ## Connect trajectory estimation to loop closure
 

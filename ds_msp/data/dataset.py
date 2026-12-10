@@ -1,8 +1,8 @@
 """``CalibDataset`` — the single indexable collection calibration consumes.
 
 The torch-``Dataset`` analogue: build one from any detector or IO source, then hand it to
-single-camera calibration (via :meth:`CalibDataset.as_parallel_lists`) or group it for
-multi-camera rig calibration (via :meth:`CalibDataset.by_camera` / :meth:`by_frame`).
+single-camera calibration (via `CalibDataset.as_parallel_lists`) or group it for
+multi-camera rig calibration (via `CalibDataset.by_camera` / `by_frame`).
 
 Keeping this here means ``calib``'s historical ``(X_world_list, keypoints_list,
 visibility_list)`` signature becomes a *view* over a dataset rather than a separate data
@@ -21,7 +21,7 @@ from .observations import Observation
 
 @dataclass
 class CalibDataset:
-    """An ordered collection of :class:`Observation` records."""
+    """An ordered collection of `Observation` records."""
 
     observations: List[Observation]
 
@@ -50,7 +50,7 @@ class CalibDataset:
 
     def as_parallel_lists(self) -> Tuple[List[np.ndarray], List[np.ndarray], List[np.ndarray]]:
         """Return ``(X_world_list, keypoints_list, visibility_list)`` — the legacy
-        single-camera view that :func:`ds_msp.calib.calibrate` consumes."""
+        single-camera view that `ds_msp.calib.calibrate` consumes."""
         X = [o.points_3d for o in self.observations]
         kp = [o.pixels for o in self.observations]
         vis = [o.visibility for o in self.observations]

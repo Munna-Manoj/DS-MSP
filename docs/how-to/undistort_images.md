@@ -4,17 +4,14 @@ description: "Rectify a calibrated fisheye image into a pinhole view and choose 
 
 # Undistort a fisheye image
 
-Turn a distorted fisheye frame into a flat pinhole image, and control the
-field-of-view-vs-black-border trade-off with one knob.
+Create a perspective image from a calibrated Double Sphere fisheye frame in Python. The `balance` setting chooses how much scene to keep and how much empty border to crop.
 
-This is a task recipe. For *why* a wide fisheye can't fit into a pinhole image without either
-cropping or leaving black borders, see
-[Projection validity and FOV](../explain/projection_validity_and_fov.md).
+A pinhole view is a perspective image whose valid rays lie in a forward-facing half-space. It cannot contain a full view wider than 180 degrees; see [projection validity and field of view](../explain/projection_validity_and_fov.md) for the limits.
 
 What you need:
 
 - `ds_msp` installed, plus `opencv-python` and `numpy` (both come with it).
-- A calibrated camera, here a Double Sphere model with known intrinsics. To calibrate first, start from the [README usage](https://github.com/Munna-Manoj/DS-MSP#readme).
+- A calibrated camera, here a Double Sphere model with known intrinsics. To calibrate first, follow [camera calibration](../CALIBRATE_GUIDE.md).
 - The snippets read `assets/test_image.jpg`, which ships in the repo. Run them from the repo root, or point the path at your own fisheye frame.
 
 
@@ -24,7 +21,7 @@ For the Python example modules on this page, follow [the source-repository setup
 
 Build the camera, ask for a new pinhole intrinsic matrix, then remap. `ds_msp.cv` mirrors the
 [`cv2.fisheye`](https://docs.opencv.org/4.x/db/d58/group__calib3d__fisheye.html) function
-signatures, so it drops into existing OpenCV pipelines.
+calling style. These functions use Double Sphere parameters `D = [xi, alpha]`; do not substitute an OpenCV fisheye coefficient vector. For another DS-MSP camera model, use [the general image operations](../reference/ops.md).
 
 {* docs_src/how_to/undistort_images/estimate_and_undistort.py hl[20,21,28,29] *}
 
@@ -39,15 +36,15 @@ D = [0.183, 0.809]
 
 </div>
 
-You get a straight-line pinhole image: edges that curved in the fisheye are now straight.
+The program writes `undistorted.jpg` in the system temporary directory. With an accurate calibration, the perspective mapping straightens scene lines that curved under the fisheye projection.
 
 The new focal length (`284.56 px`) is shorter than the original (`711.57 px`) because `balance=0.0` zooms out to keep the widest possible view.
 
-`estimateNewCameraMatrixForUndistortRectify` returns a single matrix `K_new` with `fx_new == fy_new`, so nothing is stretched. Pass that exact `K_new` to `undistortImage` via `Knew=` so the map and the matrix agree.
+`estimateNewCameraMatrixForUndistortRectify` returns a single matrix `K_new` with `fx_new == fy_new`, so the chosen output focal scale is the same on both image axes. Pass that exact `K_new` to `undistortImage` via `Knew=` so the map and the matrix agree.
 
 ## Or use the object API
 
-Hold a `DoubleSphereCamera` already? `undistort_image` does the same job in one call and hands back the matrix it chose. Called with `K_new=None`, it builds a balanced matrix at `balance=0.5`.
+If you already have a `DoubleSphereCamera`, `undistort_image` does the same job in one call and hands back the matrix it chose. Called with `K_new=None`, it builds a balanced matrix at `balance=0.5`.
 
 `undistort_image` takes no `balance` argument, and passing one raises `TypeError`. To pick a different balance, build the matrix with `estimateNewCameraMatrixForUndistortRectify(..., balance=...)` and pass it as `K_new=`:
 
@@ -67,7 +64,7 @@ TypeError: DoubleSphereCamera.undistort_image() got an unexpected keyword argume
 
 The two APIs are equivalent:
 
-- OpenCV-style functions slot straight into an existing `cv2.fisheye` pipeline.
+- The OpenCV-style functions use familiar names but require the Double Sphere coefficient convention above.
 - The object method is the shorter path when you already hold the camera.
 
 ## Control the FOV-vs-border trade-off with `balance`
@@ -83,9 +80,11 @@ The two APIs are equivalent:
 | `0.5` | `426.84 px` | `0.001` | Compromise (object-API default) |
 | `1.0` | `569.12 px` | `0.000` | Tightest crop — no borders, least scene |
 
-#### Measure the trade-off yourself
+<span id="measure-the-trade-off-yourself"></span>
 
-The black-border fraction is the share of output pixels outside the fisheye's coverage, filled with black. Measure it directly instead of trusting the table:
+### Measure the trade-off on the bundled image
+
+The example’s `black_fraction` counts pixels whose three color channels are all zero. It is a useful border proxy on this sample, but a genuinely black object also counts; it is not a geometric validity mask. Run the example to compare this proxy across the three crops:
 
 {* docs_src/how_to/undistort_images/balance_tradeoff.py hl[27:34] *}
 
@@ -102,25 +101,25 @@ midpoint(0.0, 1.0) = 426.84  (balance=0.5 gives 426.84)
 
 </div>
 
-Going from `balance=0.0` to `balance=1.0`:
+For this bundled camera, going from `balance=0.0` to `balance=1.0`:
 
 - The black-border fraction drops from `0.075` to `0.000`.
 - The focal length exactly doubles, from `284.56 px` to `569.12 px`.
 - `balance=0.5` gives `426.84 px`, exactly the midpoint. `balance` interpolates the focal linearly, so you can predict any intermediate value.
 
-You trade visible scene for a clean frame. No value of `balance` gives you both.
+For this example, removing empty borders narrows the view. Check your own image and calibration rather than assuming the same focal ratio or black-pixel fraction.
 
 ## Troubleshooting: my undistorted image has black borders
 
-Black borders are expected, not a bug. Tune `balance` to control them:
+Black borders can occur where the output view asks for rays outside the source image. First check that the calibration and image dimensions match, then tune `balance`:
 
 - Raise it toward `1.0` to crop the empty corners away.
 - Lower it toward `0.0` to keep more scene.
 
-For why the trade-off is geometric — no value removes the borders without losing FOV — see
+For the geometric limits of the output view, see
 [Projection validity and FOV](../explain/projection_validity_and_fov.md).
 
-A missing image fails loudly. If `cv2.imread` returns `None`, `undistortImage` raises this before you reach `black_fraction`:
+Check that `cv2.imread` returned an image before passing it to `undistortImage`. The following error in this example means the image could not be read:
 
 ```text
 AttributeError: 'NoneType' object has no attribute 'shape'
@@ -128,7 +127,7 @@ AttributeError: 'NoneType' object has no attribute 'shape'
 
 The image path did not resolve. Run from the repo root so `assets/test_image.jpg` is found.
 
-## Try it yourself
+## Compare output views and coverage { #try-it-yourself }
 
 Set `balance=0.3` in `estimateNewCameraMatrixForUndistortRectify`. Before you run it, predict:
 
@@ -137,7 +136,9 @@ Set `balance=0.3` in `estimateNewCameraMatrixForUndistortRectify`. Before you ru
 
 Then pass the resulting `K_new` through `undistortImage(img, cam.K, cam.D, Knew=K_new)`, as in the setup snippet, and check your guess with `black_fraction(...)` on that result.
 
-## Related
+<span id="related"></span>
+
+## Continue with other camera models and projection limits
 
 - **Why this works:** [Projection validity and FOV](../explain/projection_validity_and_fov.md) explains why a > 180° FOV can't fit a pinhole and black borders are geometric, not a defect.
 - **Functions used here:** [`ds_msp/cv.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/cv.py) (`estimateNewCameraMatrixForUndistortRectify`, `undistortImage`).

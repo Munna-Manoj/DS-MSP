@@ -1,5 +1,8 @@
-"""Stereo depth on wide-FOV cameras (Tier-1). Sphere-sweep runs straight on calibrated
-fisheye views — no rectification — using only the camera's project/unproject."""
+"""Estimate stereo depth and rectify calibrated views.
+
+Sphere sweep compares candidate distances directly through camera projection and
+unprojection. Its validity mask indicates usable hypotheses, not depth confidence.
+"""
 
 from .rectify import rectify_image, rectify_maps, rectifying_rotation
 from .sphere_sweep import inverse_depth_samples, sphere_sweep, sweep_to_points

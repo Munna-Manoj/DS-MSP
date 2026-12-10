@@ -76,6 +76,7 @@ plugins:
         python:
           options:
             docstring_style: numpy
+            docstring_section_style: list
             show_source: false
             separate_signature: true
             show_root_heading: true

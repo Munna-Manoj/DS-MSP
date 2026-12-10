@@ -47,13 +47,13 @@ def _as_rays(f: np.ndarray) -> np.ndarray:
 def epipolar_residual(E: np.ndarray, f1: np.ndarray, f2: np.ndarray) -> np.ndarray:
     """Algebraic epipolar residual ``f2ᵀ E f1`` for each ray correspondence.
 
-    This is the raw algebraic constraint, not an angle — use :func:`~ds_msp.mvg.sampson_residual`
+    This is the raw algebraic constraint, not an angle — use `ds_msp.mvg.sampson_residual`
     for a threshold that is meaningful in radians (e.g. for RANSAC).
 
     Parameters
     ----------
     E : (3, 3) ndarray
-        Essential matrix, e.g. from :func:`essential_from_rays`.
+        Essential matrix, e.g. from `essential_from_rays`.
     f1, f2 : (N, 3) ndarray
         Unit (or non-unit; renormalized internally) bearing vectors in camera 1 and camera 2,
         one correspondence per row.
@@ -176,12 +176,12 @@ def decompose_essential(E: np.ndarray) -> List[Tuple[np.ndarray, np.ndarray]]:
 
     Every essential matrix factors as ``E = [t]_× R`` for exactly two rotations and two signs
     of ``t`` (Hartley & Zisserman, §9.6.2, Result 9.19) — ambiguous without an extra
-    cheirality test, which :func:`recover_pose` applies to pick the one physical solution.
+    cheirality test, which `recover_pose` applies to pick the one physical solution.
 
     Parameters
     ----------
     E : (3, 3) ndarray
-        Essential matrix, e.g. from :func:`essential_from_rays`. Need not already be exactly
+        Essential matrix, e.g. from `essential_from_rays`. Need not already be exactly
         rank 2 / equal-singular-value — only its left/right singular bases are used.
 
     Returns
@@ -228,9 +228,11 @@ def triangulate_rays(f1: np.ndarray, f2: np.ndarray, R: np.ndarray, t: np.ndarra
     ----------
     f1, f2 : (N, 3) ndarray
         Unit (or non-unit; renormalized internally) bearing vectors in camera 1 and camera 2.
-    R, t : (3, 3), (3,) ndarray
+    R : (3, 3) ndarray
+        Rotation from camera 1 to camera 2.
+    t : (3,) ndarray
         Relative pose mapping a point from camera 1 to camera 2: ``X2 = R @ X1 + t``
-        (the convention returned by :func:`recover_pose` / :func:`decompose_essential`).
+        (the convention returned by `recover_pose` / `decompose_essential`).
 
     Returns
     -------
@@ -241,7 +243,7 @@ def triangulate_rays(f1: np.ndarray, f2: np.ndarray, R: np.ndarray, t: np.ndarra
     depth2 : (N,) ndarray
         Signed distance of each point along ``f2`` from camera 2's centre. A point is in front
         of both cameras iff ``depth1 > 0`` and ``depth2 > 0`` — the ray-cheirality test used by
-        :func:`recover_pose` (positive depth *along the bearing ray*, not ``z > 0``: valid for
+        `recover_pose` (positive depth *along the bearing ray*, not ``z > 0``: valid for
         rays past 90° off-axis on a wide-FOV camera).
 
     Notes
@@ -276,19 +278,19 @@ def recover_pose(f1: np.ndarray, f2: np.ndarray, E: Optional[np.ndarray] = None
                  ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Relative pose ``(R, t)`` and triangulated points from ray correspondences.
 
-    Computes ``E`` (if not supplied), enumerates the four :func:`decompose_essential`
-    candidates, and via cheirality picks the one with the most :func:`triangulate_rays` points
+    Computes ``E`` (if not supplied), enumerates the four `decompose_essential`
+    candidates, and via cheirality picks the one with the most `triangulate_rays` points
     in front of **both** cameras.
 
     Parameters
     ----------
     f1, f2 : (N, 3) ndarray
         Unit (or non-unit; renormalized internally) bearing vectors in camera 1 and camera 2,
-        ``N >= 8`` when ``E`` is not supplied (needed by :func:`essential_from_rays`).
+        ``N >= 8`` when ``E`` is not supplied (needed by `essential_from_rays`).
     E : (3, 3) ndarray, optional
         A precomputed essential matrix (e.g. re-fit on a RANSAC inlier set by
-        :func:`ransac_relative_pose`). If ``None`` (default), computed from ``f1``, ``f2`` via
-        :func:`essential_from_rays` with ``normalize=False``.
+        `ransac_relative_pose`). If ``None`` (default), computed from ``f1``, ``f2`` via
+        `essential_from_rays` with ``normalize=False``.
 
     Returns
     -------

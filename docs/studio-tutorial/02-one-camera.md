@@ -10,7 +10,7 @@ Before starting, [set up Python and a virtual environment](../learn/install.md),
 
 You need:
 
-- A folder of 20 to 60 photos of the board, all from this camera.
+- A folder of roughly 20 to 60 sharp board photos from this camera, all at the same resolution. Include different positions and tilts; image count alone does not ensure useful coverage.
 - The size of one printed square, measured with a ruler.
 
 The screenshots show 58 photos of a 7 x 7 ChArUco board with 0.1 m squares. Use your own photo count and measured board dimensions; the sample values are not required results.
@@ -72,7 +72,9 @@ Click **Measure my lenses**.
 
 ![The Measure my lenses button](../assets/studio/guide/one/09-measure-lenses.webp){ .shot }
 
-Studio measures the lens and picks its type <span class="mk">1</span>: Standard for an ordinary lens, or a wide one it fits about as well as Fisheye; otherwise Fisheye. Here the lens sees 130 degrees <span class="mk">2</span> and fits as **Fisheye** at 0.30 px; the standard type fits 2.4 times worse.
+Studio fits candidate lens models and suggests a type <span class="mk">1</span>. **Standard** and **Fisheye** describe the projection models being compared.
+
+In this sample, the estimated field of view is 130 degrees <span class="mk">2</span>. The **Fisheye** fit has an error of 0.30 pixels; the Standard fit is 2.4 times worse. Inspect your own comparison before continuing.
 
 ![Lens type Fisheye, 130 degrees wide, this type fits at 0.30 px](../assets/studio/guide/one/10-lenses-measured.webp){ .shot }
 
@@ -163,8 +165,6 @@ view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/one_camera"
 
 ## Use the result
 
-You shot a folder of board photos of one lens and now need its values. Calibrate once and read the verdict.
-
-The same result then feeds the next guides: an [LDC mesh or LUT](06-export-ldc-lut.md) for hardware, or a [conversion](08-convert.md) to the camera model your software expects. Here 58 photos gave a typical error of 0.31 px.
+Keep the result folder so you can reload the calibration and inspect its report later. Continue with an [LDC mesh or LUT](06-export-ldc-lut.md) for hardware, or a [conversion](08-convert.md) to the camera model your software expects. Here 58 photos gave a typical error of 0.31 px.
 
 Next: [Calibrate a stereo pair](03-stereo.md).

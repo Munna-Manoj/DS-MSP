@@ -1,28 +1,18 @@
-"""
-Generic, robustly-initialized bundle-adjustment calibration for ANY camera model.
+"""Fit camera intrinsics and per-image board poses from correspondences.
 
-Given checkerboard correspondences and an initial model (for the model *type* + a rough
-intrinsics seed), jointly refines intrinsics and per-image extrinsics by Levenberg-
-Marquardt using the model's **analytic** projection Jacobian (no autodiff). Works for any
-``CameraModel`` (DS / UCM / EUCM / KB / RadTan) with **no
-Kannala-Brandt dependency** in the init path.
+``calibrate`` refines an initial camera model using Levenberg–Marquardt and the
+model's analytic projection Jacobian. Pose initialization accounts for planar and
+non-planar targets; it can still fail on ambiguous or poorly observed data.
 
-Robust by default (FR-CALIB-001, NFR-NUM-006):
-  * **Pose seeding** branches on target geometry and resolves the planar two-fold (mirror)
-    ambiguity by full-board reprojection, so near-fronto-parallel views cannot seed the
-    wrong basin and inflate mean / p95 error (the failure mode the median hides).
-  * The BA loop runs a redescending robust kernel with **MAD auto-scale** (50%-breakdown,
-    re-estimated each iteration), so a few mis-detected corners are down-weighted, never
-    dropped. A **graduated-non-convexity** anneal is available (``gnc=True``) for pathological
-    bad-init basins, but is **off by default**: with the two-fold seeding above the iterate
-    already starts in the right basin, and a wide early kernel would only re-admit the gross
-    outliers the auto-scale kernel is there to reject (measured: it degrades focal accuracy).
-  * Reports **median, mean, p95 and max** reprojection error — not just RMS — so a fit that
-    is good "on average" but has a flipped view is visible, not hidden.
+Robust losses reduce the influence of large residuals while retaining the supplied
+observations. The loss scale can be estimated from residuals; optional graduated
+non-convexity changes the optimization schedule. Neither initialization nor robust
+weighting guarantees convergence to the correct calibration.
 
-The model-agnostic BA loop lives in :mod:`ds_msp.geometry.calibrate_core`; planar/robust
-pose seeding lives in :mod:`ds_msp.geometry.resection`. The model type comes from the
-injected ``init_model`` (no concrete-model import). cv2 is used only to emit ``(rvec, tvec)``.
+Inspect median, mean, p95, and maximum residuals together with spatial coverage and
+independent observations. The optimization implementation is in
+``ds_msp.geometry.calibrate_core`` and pose initialization in
+``ds_msp.geometry.resection``.
 """
 
 from __future__ import annotations
@@ -145,7 +135,7 @@ _SCALE_FLOOR_PX = 0.3
 
 def _visible_errors(model, poses, X_world_list, keypoints_list, masks) -> np.ndarray:
     """Pixel error of every visible corner; corners ``model`` cannot project get
-    :data:`_UNPROJECTED_PX`."""
+    `_UNPROJECTED_PX`."""
     errs = []
     for (rvec, tv), Xw, uv, vis in zip(poses, X_world_list, keypoints_list, masks):
         R, _ = cv2.Rodrigues(np.asarray(rvec, float))
@@ -244,8 +234,22 @@ def calibrate(init_model: CameraModel,
 
     Parameters
     ----------
+    init_model : CameraModel
+        Starting camera model; its class selects the fitted model family.
+    X_world_list : list of ndarray
+        One `(N, 3)` array of board-frame points per view.
+    keypoints_list : list of ndarray
+        Matching `(N, 2)` detected pixel coordinates per view.
+    visibility_list : list of ndarray
+        Matching `(N,)` Boolean masks selecting observations per view.
+    max_nfev : int
+        Iteration budget passed to the final solver as `max_iter`.
+    verbose : int
+        Enable progress output when nonzero.
+    seed : int
+        Random seed for repeatable multi-start sampling.
     robust : str
-        Redescending IRLS kernel applied in the BA loop: ``"cauchy"`` (default),
+        Iteratively reweighted least-squares (IRLS) kernel applied in the BA loop: ``"cauchy"`` (default),
         ``"huber"``, ``"geman_mcclure"``, ``"barron"``, or ``"none"`` for plain L2.
         A robust kernel keeps *every* corner but **down-weights** large residuals instead of
         letting one mis-localized corner drag the L2 fit.
@@ -253,29 +257,19 @@ def calibrate(init_model: CameraModel,
         Inlier scale (px) where down-weighting begins, or ``"auto"`` (default) to
         re-estimate it each iteration from the residual MAD (50%-breakdown).
     gnc : bool
-        Run a graduated-non-convexity anneal (default ``False``): start with a wide kernel
-        that dissolves spurious minima, then sharpen. Useful only for pathological bad-init
-        basins; with two-fold seeding it is unnecessary and re-admits gross outliers, so it is
-        off by default (enable it for a known-hard initialization).
+        Start with a wider robust loss, then gradually narrow it. Disabled by
+        default; compare the resulting fit on your data before enabling it.
     multi_start : bool
-        Model-aware multi-start auto-init (default ``True``): screen the base seed plus
-        ``n_restarts`` seeds with the **shape** parameters dispersed across their bounds, keep
-        the one with the lowest robust cost at a shared scale (:func:`_screen_costs`), then
-        refine it fully. This is what makes a *poor* ``init_model`` (only the type + a rough
-        focal) converge — it rescues wrong-basin shape seeds (the DS ``ξ`` fold, etc.) and is
-        a no-op when the base seed is already good. Determinism is preserved via ``seed``.
-        Applies to **every** model, including RadTan/KB: an earlier version of this code
-        skipped dispersion for models
-        with no *documented* degenerate basin on the theory that a plain distortion tail is
-        well-conditioned — true on rich, real data, measurably **false** at scale on thinner
-        synthetic data (56/100 RadTan cameras with ~2x the reprojection error in one real test —
-        see :func:`_shape_seeds`'s docstring). Set ``multi_start=False`` only when you have
-        independently verified it is safe for your data, not by model class alone.
+        Screen the initial model and `n_restarts` dispersed shape-parameter seeds.
+        Compare them at a shared robust scale, then refine the selected seed.
+        Applies to all supported model families; `seed` makes sampling repeatable.
+        Multiple starts can reduce initialization sensitivity but do not guarantee
+        convergence or a global optimum.
     n_restarts : int
         Number of dispersed shape seeds for ``multi_start`` (default 4).
     force_multistart : bool
         Kept for API stability (default ``True``, matching the always-disperse default above);
-        see :func:`_shape_seeds`.
+        see `_shape_seeds`.
     loss : str, optional
         SciPy-style loss name (``"linear"``, ``"huber"``, ``"soft_l1"``, ``"cauchy"``) for
         backward compatibility. Passing this (with or without ``f_scale``) reproduces the
@@ -292,7 +286,7 @@ def calibrate(init_model: CameraModel,
     -------
     dict
         The refined ``model``, per-image ``poses`` as ``(rvec, tvec)``, ``success``, the
-        final solve's termination ``status`` (:mod:`ds_msp.core.optimize`), ``excluded`` (points
+        final solve's termination ``status`` (`ds_msp.core.optimize`), ``excluded`` (points
         outside the model's valid domain at the start, left out of the solve), ``n_obs``,
         and reprojection statistics over valid observations — ``rms_px``, ``mean_px``,
         ``median_px``, ``p95_px``, ``max_px`` (all in pixels, independent of the robust kernel

@@ -2,17 +2,19 @@
 description: "Convert a lens from its saved lensinfo file and inspect the output model without processing the original photos again."
 ---
 
-# Convert to any model from a calibration's lensinfo
+<span id="convert-to-any-model-from-a-calibrations-lensinfo"></span>
 
-Get another camera model of a calibrated lens from one small file, with no photos, no corner lists and no logs.
+# Convert a saved lens calibration
+
+Use a saved `lensinfo.dsl` or `lens.png` to fit another supported camera model without reopening the original photos. This guide covers terminal commands, Python integration, and the checks needed before using the converted lens.
 
 ![Studio's convert page: a Kannala-Brandt lens converted to RadTan, with the fit line and the new values](../assets/studio/guide/convert/04-result.webp){ .shot }
 
 The picture is Studio's result for the sample photos. Studio calibrates through the rig pipeline, so its numbers differ slightly from the `ds-msp-calibrate` run used below.
 
-Every `ds-msp-calibrate` run writes `lensinfo.dsl` (at most 1 KB) next to its camchain.
+A calibration run with a save directory writes `lensinfo.dsl` beside its camchain by default. The default calibration payload limit is 1 KB; the file stores the source model and a compact selection of representative board views.
 
-The converted model fits the original calibration images within about 1% of calibrating that model on them directly. That was measured on 7 source and target pairs on 4 real fisheye cameras ([How close is it?](#how-close-is-it)). Models added later use the same fit, since it needs only their projection.
+A recorded comparison on four real fisheye cameras found gaps below 1% for the selected cases described in [the conversion evaluation](#how-close-is-it). That result is conditional on the source fit and tested data; inspect the error and usable field of view for every new conversion.
 
 You need:
 
@@ -26,7 +28,11 @@ For the Python example modules on this page, follow [the source-repository setup
 
 If you already have `lensinfo.dsl` or `lens.png`, skip to [convert from the terminal](#step-2-convert-from-the-terminal). Otherwise, first prepare the photos and `calib_config.yml` using [calibrate a single camera](../CALIBRATE_GUIDE.md); set its output directory to `results` to match the commands below.
 
-## Step 1: Calibrate and look at the export
+<span id="step-1-calibrate-and-look-at-the-export"></span>
+
+## Step 1: Calibrate and inspect the saved lens file
+
+The following transcript is a recorded example. The optional `wc` file-size check and `/dev/null` redirection use Unix shell conventions; omit them on other systems or use your file manager to inspect the files.
 
 <div class="termy">
 
@@ -56,7 +62,7 @@ wrote radtan.json
 
 </div>
 
-Read the **fit** line: 0.977 px RMS over all 1954 corners, which reach 67.0 degrees off axis. RadTan is a pinhole model, so on a wider lens the converter fits it only inside the field of view where it stays within 1 px and prints a note. [Fisheye to pinhole](#fisheye-to-pinhole-what-radtan-can-cover) explains the choice.
+Read the `fit` line: the recorded conversion has 0.977 px RMS over 1954 reconstructed corners, reaching 67.0 degrees from the optical axis (the direction straight ahead). These corners are generated from the saved source model and representative views; this number is not a new error measurement on the original photos. RadTan is a pinhole model, so on a wider lens the converter searches for the widest tested field meeting the 1 px RMS target and prints a note. If no candidate meets the target, it returns the lowest-error candidate; inspect the reported RMS and coverage. [Fisheye to pinhole](#fisheye-to-pinhole-what-radtan-can-cover) explains the choice.
 
 Another target:
 
@@ -73,13 +79,15 @@ wrote eucm.yaml
 
 </div>
 
-`--output` writes JSON (`.json`) or a Kalibr camchain (`.yaml`). The tool prints a note when a parameter sits at the edge of its valid range.
+`--output` writes JSON (`.json`) or a Kalibr camchain (`.yaml`). The tool prints a note when a parameter reaches its allowed bound. That note describes the fitted result; it does not prove a global optimum or the target model’s best possible accuracy.
 
-Calibrating EUCM directly on the same 58 photos with `ds-msp-calibrate` ends at 3.872 px RMS (see [Calibrate a single camera](../CALIBRATE_GUIDE.md#step-6-try-another-model)). Here the conversion is no worse than the direct fit.
+Calibrating EUCM directly on the same 58 photos with `ds-msp-calibrate` ends at 3.872 px RMS (see [Calibrate a single camera](../CALIBRATE_GUIDE.md#step-6-try-another-model)). The conversion’s 3.433 px is measured on reconstructed source observations, whereas the direct fit’s 3.872 px uses real detections. Those two numbers alone do not establish which model is more physically accurate.
 
 ## Step 3: Share the lens as a picture
 
-`lens.png` draws the stored board views through the lens over rings of constant incidence angle. Each view is coloured by how far off the optical axis it sits, blue at the centre to yellow at the widest view, and drawn brighter the more views it stands for, so you can see at a glance where the calibration had data.
+`lens.png` draws the stored board views through the lens. Rings mark incidence angle: how far a viewing direction is from the optical axis.
+
+The views are blue near the image centre and yellow at wider angles. Brighter views represent more of the original observations. Use the picture to inspect where the saved calibration had data, not as a display of independent accuracy.
 
 ![lens.png of the sample calibration, from its Studio result](../assets/studio/guide/lenspng/lens-plain.webp){ .shot }
 
@@ -94,9 +102,9 @@ wrote lens_share.png (with QR codes)
 
 </div>
 
-It adds 10 QR codes (8 data, 2 parity) in a row above and below the picture; one unreadable code in each half is rebuilt. Set `lensinfo_png_qr: true` in `calib_config.yml` to have `ds-msp-calibrate` write the QR version directly.
+The QR export adds 10 QR codes (8 data, 2 parity) in a row above and below the picture; one unreadable code in each half is rebuilt. Set `lensinfo_png_qr: true` in `calib_config.yml` to have `ds-msp-calibrate` write the QR version directly.
 
-Only the QR version survives a screenshot. It was tested under these conditions:
+A screenshot needs readable QR codes because it does not retain the original PNG payload. The QR decoder was tested under these conditions:
 
 - Size: 0.35x to 2x of its saved size, resized with area or linear filtering.
 - Format: PNG, and JPEG down to quality 40.
@@ -135,13 +143,15 @@ params: 996.135, 996.006, 1276.3, 876.135, 0.239801, -0.0273987, -0.0907627, 0.0
 
 </div>
 
-The parameters are exactly the original KB values. So a chain such as KB, DS, EUCM, UCM, KB gives at every step what converting the original KB calibration straight to that model gives. Without this, the error locks in at the worst model in the chain.
+The parameters are exactly the original KB values. So a chain such as KB, DS, EUCM, UCM, KB gives at every step what converting the original KB calibration straight to that model gives. If only each converted model were saved, later conversions would instead fit an approximation that may already have lost information.
 
 - On a 140 degree benchmark camera, KB converted back from an EUCM step scored 3.25 px on the original photos.
 - Converted straight from the original, it scored 0.35 px.
 - A converted file is about 30 to 50 bytes larger than the calibration it came from.
 
 ## Step 5: Convert in Python
+
+The example builds a synthetic camera, writes its lensinfo bytes, and calls `convert_from_lensinfo`. Its final value is the error of the target fit on reconstructed observations.
 
 {* docs_src/how_to/convert_with_lensinfo/write_and_convert.py hl[55:56,61] *}
 
@@ -158,7 +168,7 @@ fit_rms_px=0.09
 
 This recipe builds a synthetic KB camera, so it runs with no files. With 40 views every view fits and the file is 474 bytes. With a real calibration of a few hundred images the writer keeps the most representative views up to 1024 bytes.
 
-## In DS-MSP Studio
+## Convert saved lenses in Studio { #in-ds-msp-studio }
 
 A Studio result shows each camera's **lens fingerprint**: its `lens.png`, what its lensinfo file holds, and buttons to download the file, the picture, or a picture to share with QR codes.
 
@@ -170,7 +180,9 @@ Pick a model under **Convert to another model** to run `ds-msp convert` on it:
 
 The **Convert** tab opens a lens you were sent: drop, choose or paste a `lensinfo.dsl`, a `lens.png`, or a screenshot of a picture written to share. **Open this lens** under a result shows the converted lens there, with the calibration it came from.
 
-## Why not just `convert()`?
+<span id="why-not-just-convert"></span>
+
+## Choose lensinfo when you have representative board views
 
 [`convert()`](convert_between_models.md) needs only the lens parameters and the image size, and that is all it can use. A direct calibration of the target model knows two more things:
 
@@ -186,7 +198,7 @@ RadTan is a pinhole model. It maps a ray at angle theta off the optical axis to 
 A ray at 90 degrees or more has no pinhole image, and near 90 degrees the radius grows without bound. A wide fisheye converted to RadTan therefore only fits a central field of view. The converter handles this for you:
 
 - Corners at 90 degrees or more off axis are always left out.
-- If RadTan cannot fit the rest within 1 px RMS (`--fov-tol`), the converter fits narrower fields of view in 10 degree steps and keeps the widest one that is within the tolerance.
+- If RadTan’s initial fit exceeds 1 px RMS (`--fov-tol`), the converter tries narrower fields in 10 degree steps. It selects the widest tested field within tolerance; if none qualifies, it retains the lowest-error tested fit. Check the printed result rather than assuming the tolerance was met.
 - It prints every field of view it tried and what it left out. Use the model only inside that field of view.
 
 On a 190 degree fisheye from the benchmark (its data reaches 100 degrees off axis):
@@ -201,7 +213,7 @@ On a 190 degree fisheye from the benchmark (its data reaches 100 degrees off axi
 
 To choose the field of view yourself, pass `--max-fov 150` (or `max_fov_deg=150`).
 
-Narrower lenses need no limit:
+The recorded narrower-lens examples met the tolerance without further restriction:
 
 - The 140 degree fisheyes in the benchmark reach about 70 degrees off axis. RadTan fits all of their data (0.7 to 0.9 px), so nothing is left out.
 - The sample lens in Step 2 is similar: its data reaches 67.0 degrees off axis, and RadTan covers all of them (0.977 px RMS).
@@ -210,9 +222,9 @@ The other direction needs no limit. A pinhole calibration converted to a fisheye
 
 A fit whose RMS is a quarter of the image diagonal or more is not a fit: the command prints an error, writes nothing and exits with status 1.
 
-## How close is it?
+## Compare conversion with recorded calibration fits { #how-close-is-it }
 
-These results compare against a direct DS-MSP calibration of the target model on the same images, measured on the same corners with poses re-solved. They cover fisheye targets (DS, EUCM, UCM, KB); RadTan is covered in the section above.
+The following recorded evaluation compares converted models against direct DS-MSP fits of the target model. Both were measured on the same real corners with board poses estimated again for evaluation. They cover fisheye targets (DS, EUCM, UCM, KB); RadTan is covered in the section above.
 
 - **Real cameras:** 4 fisheye cameras (130 to 190 degrees), 7 model pairs, in-sample and held-out splits, 3 different view selections.
     - Of the 252 runs, 174 were fair: the source model fits at least as well as the target's direct calibration.
@@ -228,4 +240,4 @@ A negative gap means the converted model fits the real corners better than the d
 | 1024 B (default) | about 95 | 0 of 174 (worst +0.52%) |
 | 1280 B | about 120 | 0 of 174 (worst +0.34%) |
 
-Pass `limit=1280` to `build_lensinfo` if you want more margin. Conversion took 0.49 s on average in these runs (4.0 s worst case), on one CPU core of a workstation.
+Pass `limit=1280` to `build_lensinfo` to store more representative views. The improvement shown here is a measurement on this evaluation set, not a guaranteed gain for another capture. Conversion took 0.49 s on average in these runs (4.0 s worst case), on one CPU core of a workstation.

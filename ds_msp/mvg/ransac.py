@@ -21,8 +21,8 @@ def sampson_residual(E: np.ndarray, f1: np.ndarray, f2: np.ndarray) -> np.ndarra
     First-order (Sampson) approximation of how far each ray pair is from satisfying
     ``f2ᵀ E f1 = 0``, with the gradient taken in the **tangent planes** of the unit rays so the
     result is an **angle in radians**, not the unitless algebraic residual of
-    :func:`~ds_msp.mvg.epipolar_residual`. This is the FOV-independent scoring function
-    :func:`ransac_relative_pose` thresholds against — a fixed radian cutoff means the same
+    `ds_msp.mvg.epipolar_residual`. This is the FOV-independent scoring function
+    `ransac_relative_pose` thresholds against — a fixed radian cutoff means the same
     angular tolerance at the image centre and at the rim of a wide-FOV lens, unlike a pixel
     threshold.
 
@@ -58,8 +58,8 @@ def ransac_relative_pose(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Robust ``(R, t)`` from ray correspondences via RANSAC over the eight-point.
 
-    Repeatedly samples 8 correspondences, fits :func:`~ds_msp.mvg.essential_from_rays`, and
-    scores every correspondence with :func:`sampson_residual`; keeps the largest inlier
+    Repeatedly samples 8 correspondences, fits `ds_msp.mvg.essential_from_rays`, and
+    scores every correspondence with `sampson_residual`; keeps the largest inlier
     consensus and (optionally) re-fits on it. The iteration budget is adaptive: once the best
     inlier fraction seen implies an all-inlier 8-sample has probably already been drawn (at
     the given ``confidence``), remaining iterations are skipped.

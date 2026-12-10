@@ -8,7 +8,7 @@ When two images contain the same scene points, their viewing directions can reve
 
 The result does not include an absolute distance in metres. A small scene nearby and a proportionally larger scene farther away can produce the same images. Keep that scale limit in mind when using the reconstructed points.
 
-## Before you start
+## Prepare the two-view examples { #before-you-start }
 
 Complete [pixels and rays](01_fisheye_and_camera_models.md) and [validity masks](validity-masks.md), then [get the example files](README.md#setup-once). Run all module commands below from the repository root in that environment.
 
@@ -50,7 +50,7 @@ translation-dir error: 0.00e+00 deg
 
 ### Interpret the recovered pose
 
-These errors compare the estimated motion with the synthetic motion used to create the observations. With no added noise, they are close to the rounding limit of the numerical calculations. Exactly zero and a small value such as `1e-6` can both occur on different numerical-library versions.
+The reported pose errors compare the estimated motion with the synthetic motion used to create the observations. With no added noise, they are close to the rounding limit of the numerical calculations. Exactly zero and a small value such as `1e-6` can both occur on different numerical-library versions.
 
 The transform follows `X2 = R @ X1 + t`. Since `t` has unit length, the reconstructed scene uses the same arbitrary scale. It is not a measurement of the physical distance travelled by a camera.
 
@@ -71,7 +71,10 @@ For a matched scene point, the two viewing rays and the line joining the camera 
 
 The equation is:
 
-$$f_2^\top E\, f_1 = 0, \qquad E = [t]_\times R$$
+$$
+f_2^\top E\, f_1 = 0, \qquad E = [t]_\times R
+$$
+
 
 Here `f1` and `f2` are matched unit rays. `E`, the **essential matrix**, combines the rotation `R` and translation direction `t`; `[t]×` represents the cross product with `t`. The [two-view explanation](../explain/two_view_geometry.md) derives the equation and its rank constraint.
 
@@ -83,7 +86,7 @@ For a pinhole model, an intrinsic matrix `K` relates image coordinates to direct
 
 `essential_from_rays` estimates `E` from at least eight correspondences; fewer raise `ValueError`. `epipolar_residual` then evaluates `f2ᵀ E f1` for each matched pair.
 
-This is an **algebraic residual**: it measures the raw equation above. It is not a pixel error or an angle. Use the angular residual introduced with RANSAC when choosing an angular matching threshold.
+The value `f2ᵀ E f1` is an **algebraic residual**: it measures the raw equation above. It is not a pixel error or an angle. Use the angular residual introduced with RANSAC when choosing an angular matching threshold.
 
 <details markdown="1">
 <summary>Open the complete runnable program</summary>
@@ -219,13 +222,13 @@ RANSAC relative pose (20 inliers / 22 = 90.9%):
 
 </div>
 
-This pair produced 22 tracked matches, of which RANSAC accepted 20. Its median angular residual was about `0.02 rad`, or `1.1°`. Do not compare that number directly with the earlier `5.69e-16` algebraic residual: they are different quantities.
+The recorded image pair produced 22 tracked matches, of which RANSAC accepted 20. Its median angular residual was about `0.02 rad`, or `1.1°`. Do not compare that number directly with the earlier `5.69e-16` algebraic residual: they are different quantities.
 
 The reported angle of approximately `108°` is **not a validated translation error**. The recovered translation and the motion-capture baseline are expressed in different coordinate systems. Their camera-to-body transformation and reference-point offset must be accounted for before making an accuracy comparison.
 
 The printed camera model is Kannala–Brandt because that is the calibration supplied with TUM-VI. The estimator still receives rays, as it did for the Double Sphere example. These observations demonstrate the input workflow; they do not establish motion accuracy on this sequence.
 
-## Try it yourself
+## Vary motion, noise, and matching errors { #try-it-yourself }
 
 Change one thing at a time and compare the output with the unchanged program:
 

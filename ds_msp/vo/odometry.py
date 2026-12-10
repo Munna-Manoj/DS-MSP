@@ -34,7 +34,7 @@ __all__ = ["VOResult", "estimate_trajectory"]
 
 @dataclass
 class VOResult:
-    """Output of :func:`estimate_trajectory`."""
+    """Output of `estimate_trajectory`."""
     poses: np.ndarray                       # (N, 4, 4) camera-to-world per frame
     landmarks: Dict[int, np.ndarray] = field(default_factory=dict)  # id -> world xyz
 
@@ -68,8 +68,10 @@ def estimate_trajectory(model, frames: Sequence[Frame], *, min_common: int = 8,
     min_common : int
         Minimum shared correspondences required between consecutive frames (≥ 8 for the
         eight-point estimator).
-    threshold, seed :
-        Forwarded to the robust two-view estimator (angular RANSAC threshold / RNG seed).
+    threshold : float
+        Angular RANSAC threshold in radians, forwarded to the two-view estimator.
+    seed : int
+        Random-generator seed for repeatable RANSAC sampling.
 
     Returns
     -------
