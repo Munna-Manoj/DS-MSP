@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 from . import configio, lineup
+from .paths import result_path
 
 JOB_FILE = "studio_job.json"
 LOG_FILE = "studio_run.log"
@@ -97,7 +98,7 @@ class Job:
         return doc
 
     def save(self) -> None:
-        tmp = self.folder / (JOB_FILE + ".tmp")
+        tmp = result_path(self.folder, JOB_FILE + ".tmp")
         tmp.write_text(json.dumps(self.record(), indent=1), encoding="utf-8")
         os.replace(tmp, self.folder / JOB_FILE)
 
@@ -115,7 +116,7 @@ class _Progress:
 
     def update(self) -> Dict[str, Any]:
         try:
-            with open(self.path, "rb") as f:
+            with open(result_path(self.path.parent, self.path.name), "rb") as f:
                 f.seek(self.offset)
                 data = f.read()
         except OSError:
@@ -159,7 +160,7 @@ def log_tail(path: Path, max_lines: int = 200, max_bytes: int = 48_000) -> List[
     keeps what followed its last carriage return, colour codes are removed, and a run of
     per-camera counter lines (``[detect] cam 0: 7/30 ...``) keeps each camera's latest."""
     try:
-        with open(path, "rb") as f:
+        with open(result_path(path.parent, path.name), "rb") as f:
             f.seek(0, os.SEEK_END)
             size = f.tell()
             f.seek(max(0, size - max_bytes))
@@ -224,7 +225,10 @@ class JobManager:
             stack = [(root, 0)]
             while stack:
                 folder, depth = stack.pop()
-                record = folder / JOB_FILE
+                try:
+                    record = result_path(folder, JOB_FILE)
+                except PermissionError:
+                    continue
                 if record.is_file():
                     try:
                         doc = json.loads(record.read_text(encoding="utf-8"))
@@ -260,7 +264,7 @@ class JobManager:
         values, tuned = _rig_detector(values)
         clean, problems = configio.check_values(values)
         problems = early + tuned + problems
-        problems += configio.path_problems(clean, None if self.anywhere else self.roots, skip=("save_path",))
+        problems += self._input_problems(clean)
         if not problems and not (clean.get("root_path") or clean.get("keypoints_path")):
             problems.append({"key": "root_path", "message": "choose the folder with the photos"})
         elif not problems:
@@ -270,6 +274,26 @@ class JobManager:
             problems += later
         return {"ok": not problems, "problems": problems, "warnings": [],
                 "yaml": configio.render_config(clean), "values": clean, "sources": sources}
+
+    def _input_problems(self, values: Dict[str, Any]) -> List[Dict[str, str]]:
+        """Validate primary inputs and the one optional second-capture configuration."""
+        inside = None if self.anywhere else self.roots
+        problems = configio.path_problems(values, inside, skip=("save_path",))
+        config = values.get("validate_config")
+        if config and not any(p["key"] == "validate_config" for p in problems):
+            from .sources import config_file
+            try:
+                doc = config_file(Path(config))
+                # The pipeline replaces these three fields for the second capture.
+                nested = configio.path_problems(doc['values'], inside,
+                    skip=("save_path", "cam_params_path", "validate_config"))
+                nested += configio.output_name_problems(doc['values'])
+                nested += doc['problems']
+                problems.extend({"key": "validate_config", "message": f"{p['key']}: {p['message']}"}
+                                for p in nested)
+            except (OSError, ValueError) as exc:
+                problems.append({"key": "validate_config", "message": str(exc)})
+        return problems
 
     def submit(self, root: int, name: str, values: Dict[str, Any], parent: str = "",
                reuse: Optional[str] = None) -> Job:
@@ -370,6 +394,19 @@ class JobManager:
         folder = self._target(root, name)
         try:
             args = replay.replay_command(original, folder, self.roots)
+            from ..rig.calib_param import load_config
+            # Validate exactly the config and --set values the child process will use.
+            overrides = {}
+            for i, arg in enumerate(args[:-1]):
+                if arg == '--set':
+                    key, _, value = args[i + 1].partition('=')
+                    overrides[key.strip()] = value
+            config = load_config(args[1], overrides)
+            values = {key: getattr(config, key) for key in configio.PATH_KEYS}
+            values['camera_params_file_name'] = config.camera_params_file_name
+            problems = self._input_problems(values) + configio.output_name_problems(values)
+            if problems:
+                raise JobError('The recorded inputs are outside the available folders.', problems)
         except ValueError as exc:
             raise JobError(f"This result cannot be repeated: {exc}.") from None
         folder.mkdir(parents=True)
@@ -536,7 +573,7 @@ def result_errors(folder: Path) -> Optional[Dict[str, float]]:
     pixels, over every corner of every camera (``overall_errors_px`` of the report). A job page
     shows these rather than the progress log's final RMS, so both pages give the same numbers."""
     try:
-        overall = json.loads((Path(folder) / REPORT_FILE).read_text(encoding="utf-8")) \
+        overall = json.loads(result_path(Path(folder), REPORT_FILE).read_text(encoding="utf-8")) \
             .get("overall_errors_px") or {}
     except (OSError, ValueError, AttributeError):
         return None

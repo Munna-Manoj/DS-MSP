@@ -1,3 +1,7 @@
+---
+description: "Look up rig calibration configuration keys, defaults, accepted values, and per-run overrides."
+---
+
 # Config keys
 
 Every key of the rig `calib_param.yml`. Set a key in the file, or override it for one run with `--set key=value`. A key that is absent takes the default shown.
@@ -243,7 +247,28 @@ solution (`calib_param._validate_on_second_session`).
 | Needs | `save_path` set (`ValueError` otherwise) |
 | Skipped | when the main run was refused |
 | Second-run overrides | `fix_intrinsic: true`, `audit_gate: off`, `lens_gate: off`, `crossval_gate: off`, `uncertainty_gate: warn`, `profile: default`, `save_path: <save_path>/validation/` |
-| Per camera, `fail` when | rotation or centre Mahalanobis distance squared > 16.266 (chi-square, 3 degrees of freedom, p = 0.001; `validate.CHI2_3_P001`), under the sum of both sessions' covariances |
-| `unknown` when | one session has no covariance for that pair (no reason is emitted) |
-| Decision | `fail` -> `validation_disagrees` (block); no `fail` -> `validated` (info); key unset -> `not_validated` (info) |
 | Recorded in | `calibration_acceptance.json` -> `validation` |
+
+`validate.compare_sessions` compares each non-reference camera's rotation and centre
+separately, using the Mahalanobis distance squared under the sum of both sessions'
+covariances. Either distance exceeding the threshold makes that camera's result `fail`.
+
+`validate.pose_threshold` uses Hotelling T² with the smaller session's frame count and
+Bonferroni correction over both tests per expected camera (`FAMILY_ALPHA = 0.01`). If the
+frame count is unknown, it uses chi-square with 3 degrees of freedom instead.
+
+The threshold therefore depends on the capture and camera count; it is not a fixed 16.266.
+The comparison records `unknown` when either covariance is unavailable or unusable, or too
+few frames are available to calculate the threshold.
+
+| Comparison result | Decision reason (`decision._validation_reasons`) |
+|---|---|
+| Any camera has `fail` | `validation_disagrees` (block). |
+| Any camera is `unknown`, or `missing` from one solution | `validation_incomplete` (caution). |
+| Every expected camera is checked and passes | `validated` (info). |
+| Second capture's own decision is `DO_NOT_USE` | Adds `validation_session_unusable` (caution), even if the compared poses agree. |
+| `validate_config` is unset | `not_validated` (info). |
+
+These behaviors are covered by the validation tests in `tests/rig/test_decision.py`
+(FR-RIG-039). See [Decision and reasons](decision.md) for how the reasons determine the
+overall decision.

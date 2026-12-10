@@ -1,3 +1,7 @@
+---
+description: "Calibrate two synchronized cameras in DS-MSP Studio and inspect their lenses and relative camera transform."
+---
+
 # Calibrate a stereo pair
 
 Get the lens values of two cameras and where one camera sits from the other.

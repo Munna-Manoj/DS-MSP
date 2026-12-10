@@ -1,3 +1,7 @@
+---
+description: "Load camera calibration from Kalibr YAML and write supported DS-MSP models back to Kalibr format."
+---
+
 # Read and write Kalibr camchain YAML
 
 Load a Kalibr camchain YAML into a DS-MSP camera model, and write a DS-MSP model back out as Kalibr YAML.
@@ -9,6 +13,9 @@ What you need:
 - DS-MSP installed: `pip install ds-msp`.
 - A Kalibr `camchain*.yaml` file to read, or a DS-MSP model to write out. The write recipe needs no files.
 - To follow the read recipes, run from the repo root. They read the TUM-VI dataset fetched by `scripts/download_datasets.sh tumvi` into `datasets/tumvi/`.
+
+
+For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
 
 ## Read a camchain in one call
 

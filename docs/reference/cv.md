@@ -1,3 +1,7 @@
+---
+description: "Look up DS-MSP’s OpenCV-compatible camera operations and their model-specific projection and pose behavior."
+---
+
 # `ds_msp.cv`
 
 A `cv2`/`cv2.fisheye`-signature-compatible shim over the library's own models, so existing

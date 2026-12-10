@@ -1,3 +1,7 @@
+---
+description: "Export a calibrated camera to an Isaac Sim lens lookup table and inspect its settings and generated files."
+---
+
 # Export a calibrated camera to Isaac Sim
 
 Write a lens look-up table (LUT) so an Isaac Sim camera reproduces the same projection as a camera calibrated by DS-MSP.
@@ -12,6 +16,8 @@ You need:
 - `pip install ds-msp`. Isaac Sim is needed only for Steps 4 and 5.
 
 The commands run on the sample calibration of 58 photos (2592 x 1800, Kannala-Brandt). To click through the same export, follow the [Studio export guide](../studio-tutorial/06-export-ldc-lut.md).
+
+Choose the route that matches your input. For an existing calibration file, go to [generate from an existing result](#step-2-generate-from-an-existing-result). For explicit model parameters, use [typed lens values](#step-3-generate-from-typed-lens-values). The calibration-time route below requires the photos and configuration from [calibrate a single camera](../CALIBRATE_GUIDE.md).
 
 ## Step 1: Generate the LUT while calibrating
 
@@ -195,6 +201,8 @@ apply_lut_manifest(
 ```
 
 The manifest and EXRs must be on the machine running Isaac Sim. A WebRTC client displays the remote application but does not make local client paths visible to the server.
+
+The validation script below comes from the [DS-MSP source checkout](../learn/README.md#setup-once). Put that checkout on the host running Isaac Sim and run the command from its root so `tools/verify_isaac_lut_in_kit.py` resolves. The validator must run inside Isaac Sim, not ordinary system Python.
 
 ## Step 5: Validate in your Isaac Sim build
 

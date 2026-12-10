@@ -1,17 +1,23 @@
 # DS-MSP — interactive studio (`web/`)
 
-A small Vite + React + TypeScript + three.js app that teaches wide-FOV camera
-projection live: pick any of the six models the library ships, drag a 3D point,
-and step its projection onto a sphere / cylinder / plane.
+Build prerequisites: Node.js 22.12 or newer and npm. The lockfile is audited by the Security workflow.
+
+The Vite + React + TypeScript + three.js interface for DS-MSP Studio and the public
+lens lab. Studio supports calibration, result inspection, and export. The lens lab
+teaches projection with the five models (KB, DS, EUCM, UCM, RadTan) and converts
+calibrated lenses in the browser.
 
 **Live demo:** https://munna-manoj.github.io/DS-MSP/studio/
 
-## Not part of the Python package
+## How the interface ships
 
-This folder is **learning tooling, not the library**. It is excluded from the
-PyPI distribution (`MANIFEST.in` prunes `web/`; the wheel only contains
-`ds_msp*`), so `pip install ds-msp` never downloads any of it. Cloning the repo
-pulls only the small source here — `node_modules/` and `dist/` are git-ignored.
+The release workflow runs `npm run build:studio` before building the Python package.
+The resulting `ds_msp/studio/static/` assets ship in the wheel, so users of
+`ds-msp[ui]` can run `ds-msp studio` without Node.js.
+
+The TypeScript sources in `web/` are excluded from the PyPI distribution by
+`MANIFEST.in`. A source checkout needs the Studio build to serve the interface.
+`npm run build` instead creates the public lens lab in `web/dist/`.
 
 ## How it stays correct
 
@@ -59,7 +65,8 @@ byte for byte against `ds_msp.io.lensinfo`.
 cd web
 npm install
 npm run dev      # http://localhost:5173/
-npm run build    # type-check + production bundle into web/dist (base /DS-MSP/)
+npm run build    # type-check + public lens lab into web/dist (base /DS-MSP/studio/)
+npm run build:studio  # bundle into ds_msp/studio/static for ds-msp studio
 npm run preview  # serve the production bundle locally
 ```
 

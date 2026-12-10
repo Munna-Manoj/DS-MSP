@@ -61,3 +61,11 @@ def test_model_flags_with_config_are_an_error_not_silently_ignored(tmp_path, mon
         cli.main()
     assert e.value.code == 1  # usage error; 2 means PROCEED WITH CAUTION
     assert "camera_models" in capsys.readouterr().err
+
+
+@pytest.mark.req('FR-RIG-016')
+def test_unified_help_is_success_and_describes_commands(capsys):
+    from ds_msp.cli import run
+    assert run(['--help']) == 0
+    text = capsys.readouterr().out
+    assert 'studio' in text and 'ds-msp-calibrate-rig' in text

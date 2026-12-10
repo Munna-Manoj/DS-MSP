@@ -1,42 +1,21 @@
-# Deep-dive — detecting every AprilGrid tag, even at the fisheye periphery
+---
+description: "Diagnose missing AprilGrid corners near fisheye image edges and compare detection scales, refinement, and coordinate conventions."
+---
 
-> **Run alongside this:** the capstone (`python examples/03_calibrate_tumvi_aprilgrid.py`)
-> uses the robust detector by default; the snippets below run on the same TUM-VI calib frames
-> (`pip install -e .[calib]`, then `bash scripts/download_datasets.sh tumvi`).
+# Recover AprilGrid corners near the image edge
 
-A calibration is only as good as the corners you feed it. On a fisheye, the corners that
-matter most are the hardest to detect.
+Investigate missing AprilGrid detections before changing your camera calibration. This guide is for readers who have run the [calibration lesson](capstone_calibrating_a_real_camera.md) and need better observation coverage.
 
-The wide-angle tags near the image edge are exactly the ones that pin down the distortion,
-and a naïve detector drops them.
+<figure markdown="span">
+![AprilGrid detections on TUM-VI frames. Peripheral tags can require a different detection scale from tags near the image center.](../assets/learn/aprilgrid_detection.gif)
+<figcaption>AprilGrid detections on TUM-VI frames. Peripheral tags can require a different detection scale from tags near the image center.</figcaption>
+</figure>
 
-This page is the story of finding that out on real data and fixing it, with a number at
-every step. The detection logic lives in
-[`ds_msp/detect/detect.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/detect/detect.py)
-(`ds_msp/calib/detect.py` re-exports it for backward compatibility).
+## Before you start
 
-These snippets need the downloaded TUM-VI dataset (see Prerequisites) — they are
-hand-verified excerpts, not standalone `docs_src/` files. Paste one into a
-`python3 -c "…"` session, or save it as a script, to reproduce these numbers yourself.
+Use the [repository and TUM-VI setup](README.md#setup-once), with the `[calib]` extra installed, and run from the repository root. The snippets on this page use downloaded calibration images; they are excerpts from the experiment, not dataset-free examples.
 
-**You'll learn**
-- Why a fisheye detector can miss most of a fully-visible, sharp AprilGrid board (down to
-  4/36 tags) — peripheral tags shrink below the detector's minimum-size gate — and prove it
-  by upscaling alone (4 → 26 of 36 tags).
-- Apply multi-scale detection (`detect_aprilgrid(..., scales=(1, 2, 3))`) and watch recall
-  jump **36% → 94%** across a 12-frame spread.
-- Avoid the two pitfalls that make multi-scale detection *hurt* a calibration if done
-  carelessly: refining at the wrong scale (0.105 px vs. 0.87 px median reprojection) and
-  mismapping upscaled corners back without the pixel-centre convention (0.03 px vs. 0.83 px
-  principal-point error).
-- See the payoff on the full capstone calibration: corners 5,180 → 14,472 and
-  focal-length agreement 0.7% → ~0.02%.
-
-**Prerequisites**
-- Finish the [capstone](capstone_calibrating_a_real_camera.md) — this deep-dive puts its
-  detection step under a microscope; the [learn README](README.md) lists it as a companion
-  to read after the capstone.
-- Same `[calib]` install and TUM-VI dataset as the capstone.
+The capstone command, `python examples/03_calibrate_tumvi_aprilgrid.py`, uses multi-scale detection by default. The tables below record particular detection experiments; compare settings on the same images before drawing a conclusion.
 
 ## 1. The symptom: most of the board goes undetected
 
@@ -60,7 +39,7 @@ frame 316: 4/36 tags
 frame 276: 0/36 tags
 ```
 
-Frame 316 is the damning one: the **entire board is in the image** — fully visible,
+Frame 316 is the damning one: the entire board is in the image — fully visible,
 well-lit, no blur — sitting in the top-right corner, and the detector finds 4 of 36 tags.
 
 This is not a data problem. You can see the tags; the detector can't.
@@ -71,10 +50,10 @@ The intuitive guess is "fisheye bends the tag edges, so the square-quad detector
 That's real, but secondary.
 
 The dominant cause is size. A fisheye *compresses* the periphery, so a peripheral tag
-shrinks to a handful of pixels across, and the detector's **minimum-cluster-size gate**
+shrinks to a handful of pixels across, and the detector's minimum-cluster-size gate
 throws it out before it ever tries to decode.
 
-The proof: **upscaling the image recovers the tags** — same pixels, same edges, just
+In this experiment, upscaling the image recovers the tags — same pixels, same edges, just
 bigger:
 
 Continuing the `paths` and `det` from §1's setup:
@@ -92,21 +71,21 @@ native     : 4 /36
 multi-scale: 26 /36
 ```
 
-4 → 26 from upscaling alone. Across a 12-frame spread the recall goes from **155/432 (36%)
-to 408/432 (94%)**.
+4 → 26 from upscaling alone. Across a 12-frame spread the recall goes from 155/432 (36%)
+to 408/432 (94%).
 
 ## 3. What the "robust" libraries actually do (myth vs. reality)
 
 It's tempting to assume Kalibr and Basalt have a distortion-aware detector. They don't:
 
-- **Kalibr** (`GridCalibrationTargetAprilgrid`) runs a per-tag C++ detector on the raw image
-  and keeps only what it finds — **no recovery of missed tags**. It wins by a mature backend
+- Kalibr (`GridCalibrationTargetAprilgrid`) runs a per-tag C++ detector on the raw image
+  and keeps only what it finds — no recovery of missed tags. It wins by a mature backend
   at full resolution and the fact that each tag is small enough to be *locally* near-planar.
-- **Basalt** wraps AprilTag-3 (C) and aggregates **many frames** — a tag missed in one frame
+- Basalt wraps AprilTag-3 (C) and aggregates many frames — a tag missed in one frame
   is caught in another.
-- The libraries that genuinely recover hard tags are **ChArUco** (`refineDetectedMarkers` +
-  corner interpolation from the board model) and **TartanCalib** (reproject expected corners
-  via a partial model and re-detect locally). Both do **board-guided recovery**.
+- The libraries that genuinely recover hard tags are ChArUco (`refineDetectedMarkers` +
+  corner interpolation from the board model) and TartanCalib (reproject expected corners
+  via a partial model and re-detect locally). Both do board-guided recovery.
 
 So the answer isn't a magic detector — it's feed the detector better, and use the board to
 recover what's still missing. Two techniques, below.
@@ -121,7 +100,7 @@ from ds_msp.calib import detect_aprilgrid
 dets = detect_aprilgrid(paths, scales=(1, 2, 3))     # default; pass (1,) for the old behaviour
 ```
 
-Adding corners the wrong way makes the calibration **worse**, not better. Two subtleties
+Adding corners the wrong way makes the calibration worse, not better. Two subtleties
 decide whether multi-scale detection helps or hurts.
 
 ### Subtlety A: refine at the *detection* scale, not at native resolution
@@ -135,8 +114,8 @@ you just gained:
 | | median reproj | focal error |
 |---|---|---|
 | single-scale | 0.126 px | 0.84% |
-| multi-scale, refine at **native** res | **0.87 px** | 1.7% |
-| multi-scale, refine at **detection** scale | **0.105 px** | 0.7% |
+| multi-scale, refine at native res | 0.87 px | 1.7% |
+| multi-scale, refine at detection scale | 0.105 px | 0.7% |
 
 The fix is to refine each tag *in the up-scaled image where it's big*, with a window sized
 to the tag, and only then map the corner back
@@ -150,7 +129,7 @@ at `(N + 0.5)·s − 0.5` in the up-scaled image.
 
 Inverting that naïvely as `c / s` over-shifts every corner by a constant `0.5·(1 − 1/s)`
 (0.25 px at 2×, 0.33 px at 3×). A *constant* shift in all corners doesn't blur the fit — it
-moves the **principal point**:
+moves the principal point:
 
 | | principal-point error |
 |---|---|
@@ -191,8 +170,8 @@ which is where the next idea comes in.
 
 The extreme image-edge tags (curved *and* truncated) defeat both fixes.
 
-The production answer (TartanCalib's first method) is to **reproject the fisheye into a
-virtual pinhole pointed at the board**, where the tags become near-frontal with straight
+The production answer (TartanCalib's first method) is to reproject the fisheye into a
+virtual pinhole pointed at the board, where the tags become near-frontal with straight
 edges, detect there, and map the corners back through the camera model.
 
 On frame 316 this recovers 6 more tags (26 → 32). That is exactly the library's
@@ -204,14 +183,14 @@ Experimental.
 ## 7. The payoff — a tighter calibration, for free
 
 Multi-scale detection (with both subtleties fixed) doesn't just find more tags. It makes the
-[capstone](capstone_calibrating_a_real_camera.md) **strictly better on every metric**,
+[capstone](capstone_calibrating_a_real_camera.md) strictly better on every metric,
 because the recovered tags are the wide-<abbr title="Field of View">FOV</abbr> corners that
 constrain focal length and distortion:
 
 | | corners | median reproj | focal agreement | principal point |
 |---|---|---|---|---|
 | single-scale | 5,180 | 0.110 px | ~0.7% | ~0.11 px |
-| **multi-scale (default)** | **14,472** | **0.080 px** | **~0.02%** | **~0.04 px** |
+| multi-scale (default) | 14,472 | 0.080 px | ~0.02% | ~0.04 px |
 
 <div class="termy">
 
@@ -231,7 +210,7 @@ mine       191.020   191.007   254.951   256.859
 
 </div>
 
-`|Δfx| = 0.042 px` on an `fx ≈ 191 px` focal — a **0.02%** agreement with TUM-VI's published
+`|Δfx| = 0.042 px` on an `fx ≈ 191 px` focal — a 0.02% agreement with TUM-VI's published
 Kannala-Brandt calibration, tightened from ~0.7% with single-scale detection.
 
 ## Try it yourself

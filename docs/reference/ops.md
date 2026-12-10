@@ -1,3 +1,7 @@
+---
+description: "Look up model-independent undistortion and pose-estimation services built on the DS-MSP CameraModel interface."
+---
+
 # `ds_msp.ops`
 
 Model-agnostic services built on top of any `CameraModel`:

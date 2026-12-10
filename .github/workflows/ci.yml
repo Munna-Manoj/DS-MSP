@@ -51,6 +51,8 @@ jobs:
               - '.github/workflows/**'
             docs:
               - 'docs/**'
+              - 'assets/**'
+              - 'tools/docs_hooks.py'
               - 'mkdocs.yml'
             web:
               - 'web/**'
@@ -69,7 +71,7 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         uses: actions/checkout@v5
       - if: needs.changes.outputs.code == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -103,7 +105,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -113,6 +115,14 @@ jobs:
         run: python tools/check_tree_hygiene.py
       - name: docs zone (every top-level docs/ entry is on the allowlist)
         run: python tools/check_docs_zone.py
+      - name: documentation inventory (generate from this commit)
+        run: python tools/check_doc_inventory.py --write
+      - name: retain documentation inventory
+        uses: actions/upload-artifact@v6
+        with:
+          name: documentation-inventory-${{ github.sha }}
+          path: docs/process/governance/documentation-inventory.csv
+          if-no-files-found: error
       - name: docs_src coverage (every doc code sample is real, referenced, and tested)
         run: python tools/check_docs_src_coverage.py
       - name: packaging (docs match the wheel — no advertised-but-excluded subpackage)
@@ -133,7 +143,7 @@ jobs:
       - if: needs.changes.outputs.code == 'true' || needs.changes.outputs.docs == 'true'
         uses: actions/checkout@v5
       - if: needs.changes.outputs.code == 'true' || needs.changes.outputs.docs == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -175,7 +185,7 @@ jobs:
       - if: needs.changes.outputs.code == 'true'
         uses: actions/checkout@v5
       - if: needs.changes.outputs.code == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -185,7 +195,7 @@ jobs:
       # tests/studio run the web app's TypeScript in Node, and the Convert page's QR reader
       # imports an npm package (jsqr), so the web dependencies must be installed.
       - if: needs.changes.outputs.code == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: npm
@@ -215,7 +225,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: npm
@@ -226,7 +236,7 @@ jobs:
           npm ci
           npm run build:studio
           npm run build
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip

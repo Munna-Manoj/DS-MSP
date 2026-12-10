@@ -1,7 +1,13 @@
+---
+description: "Choose a Studio walkthrough for live capture, camera or rig calibration, lens conversion, and hardware or simulator export."
+---
+
 # Studio and command-line guides
 
 Each guide is one task, step by step: what to click, what you should see, and the same task
 as a terminal command.
+
+Use Python 3.10 or later in an isolated environment; [install Python and DS-MSP](../learn/install.md) covers that setup.
 
 ## Install and start Studio
 

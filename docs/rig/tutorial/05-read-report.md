@@ -1,3 +1,7 @@
+---
+description: "Read a rig calibration report, locate the decision and diagnostics, and interpret the coordinate conventions of saved poses."
+---
+
 # 5. Read the report
 
 Read the one-page evaluation, find the sections of the full report and learn what a pose means.

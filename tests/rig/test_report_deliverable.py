@@ -150,7 +150,9 @@ def test_color_render_differs_only_by_ansi_codes():
 
 
 @pytest.mark.req("FR-RIG-023", "NFR-REPRO-002")
-def test_cli_tail_prints_the_same_content_it_persists(tmp_path, capsys):
+@pytest.mark.parametrize("width", [60, 100])
+def test_cli_tail_prints_the_same_content_it_persists(tmp_path, capsys, monkeypatch, width):
+    monkeypatch.setattr("ds_msp.rig.cli.terminal_width", lambda: width)
     rig, scn = _consistent_rig()
     models = {c: rig.cameras[c].name for c in rig.cameras}
     code = _report_and_exit_code(
@@ -163,9 +165,14 @@ def test_cli_tail_prints_the_same_content_it_persists(tmp_path, capsys):
     out = _ANSI.sub("", capsys.readouterr().out)
     with open(tmp_path / "evaluation.txt") as f:
         page = f.read().rstrip("\n")
-    assert page in out                  # terminal shows verbatim the one-page evaluation file
     assert "RESULT:" in page
     report_data = json.loads((tmp_path / "calibration_report.json").read_text())
+    from ds_msp.rig.evaluation import render_evaluation
+    # Both views use the saved data; terminal layout adapts to its available width.
+    assert page == render_evaluation(report_data)
+    terminal_page = render_evaluation(report_data, width=width)
+    assert terminal_page in out
+    assert max(map(len, terminal_page.splitlines())) <= width
     with open(tmp_path / "calibration_report.txt") as f:      # the full report, from the same data
         assert f.read().rstrip("\n") == rpt.render_full_report(report_data, color=False)
     manifest_path = tmp_path / "calibration_manifest.json"

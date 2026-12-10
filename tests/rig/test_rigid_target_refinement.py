@@ -225,7 +225,10 @@ def test_bend_measures_the_bow_of_a_single_board():
     assert abs(bow_bend - true_bow) < 0.15 * true_bow, (bow_bend, true_bow)
     # the shape, free of where the target sits: distances between corners
     err = np.abs(_pairwise(bend.objects[0].pts_3d) - _pairwise(truth.pts_3d)).max()
-    assert err < 2e-5 < np.abs(_pairwise(flat.pts_3d) - _pairwise(truth.pts_3d)).max()
+    flat_err = np.abs(_pairwise(flat.pts_3d) - _pairwise(truth.pts_3d)).max()
+    # Keep the absolute tolerance and require recovery to improve the actual fixture.
+    assert err < 2e-5
+    assert err < flat_err / 2, (err, flat_err)
     assert max(bundle.reprojection_rms(bend, obs).values()) < max(bundle.reprojection_rms(rigid, obs).values())
     assert any(s["stage"] == "d_bend_boards" for s in bend.solver_report["stages"])
     assert not any(s["stage"].startswith("d_") for s in rigid.solver_report["stages"])

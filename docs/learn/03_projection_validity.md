@@ -1,170 +1,110 @@
-# Chapter 3 — Projection validity & the >180° cone
+---
+description: Check which rays a Double Sphere model accepts, distinguish model validity from image coverage, and choose a rectification crop.
+---
 
-> **Run alongside this:** `python examples/07_fov_and_validity.py` (after the
-> [setup](README.md#setup-once)). Read this, then read the printed numbers.
+# Check projection validity
 
-A fisheye lens sees **more than a hemisphere** — past 90° off-axis, even slightly behind
-the camera. That's the whole point of it.
+A projected pixel is usable only when the model accepts the direction and the pixel falls in the image area you intend to use. This lesson shows how to keep those checks separate when working with wide-angle cameras.
 
-But it raises a question almost no tutorial answers clearly: exactly where does "the
-camera can see this" end? This chapter draws that boundary and puts a number on it.
+<figure markdown="span">
+![Top-down view of the Double Sphere model's valid and invalid directions](../assets/fov_cone_diagram.jpg)
+<figcaption>The model's angular domain can extend beyond 90° from the forward axis. That mathematical domain does not, by itself, measure the field of view captured by a particular sensor.</figcaption>
+</figure>
 
-It's also the reason a rectified fisheye image always has a black border.
+You will measure the valid directions of the bundled model, compare the mask with the analytic boundary, and see how rectification trades output coverage for field of view.
 
-**You'll learn**
-- Why `z > 0` is the classic fisheye validity bug, and the correct test: a tilted
-  half-space `z > -w₂·d₁` (Usenko et al. 2018, Eq. 43–45).
-- Measure the actual valid cone of a real Double Sphere calibration:
-  **θ_max = 113.4°**, i.e. a **227°** total field of view — not the 180° a `z > 0` test
-  would give you.
-- Why a rectified pinhole view can never keep that whole cone, and how the `balance` knob
-  trades field of view against black border (147.0° / 92.5% filled at `balance=0` vs.
-  118.7° / 100% filled at `balance=1`).
+## Prepare the validity examples
 
-**Prerequisites**
-- Finish [Chapter 1](01_fisheye_and_camera_models.md) (undistortion and the `balance`
-  knob) and [Chapter 2](02_double_sphere_model.md) (the `ξ`, `α` parameters this
-  chapter's half-space test is built from).
-- Same [setup](README.md#setup-once) as Chapters 1–2; no new installs.
+Complete [the validity-mask introduction](validity-masks.md) and [the Double Sphere lesson](02_double_sphere_model.md). Use the [repository setup](README.md#setup-once) and run the commands from the repository root.
 
-## 1. The boundary nobody draws
+The examples use the bundled `test_config.json` and `assets/test_image.jpg`. No external dataset is needed. The image experiment also imports OpenCV, which is a dependency of the installed DS-MSP package.
 
-Here is the camera's world from directly above — the `XZ` plane, camera at the origin
-looking along `+Z`:
+## Separate validity from image coverage
 
-![Top-down Double Sphere FOV analysis](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/fov_cone_diagram.jpg)
+The model mask answers whether its projection or inverse is defined. Image width and height answer a different question: whether the resulting pixel lies in the sensor rectangle. An image-circle mask or application crop may impose a third restriction.
 
-- **Green** — where the model can project a ray to a pixel.
-- **Blue** — the *invalid cone* it cannot reach.
+| Check | Question it answers |
+|---|---|
+| Model validity mask | Is this mapping valid for the model and parameters? |
+| Pixel bounds | Is the pixel inside the image width and height? |
+| Image or application mask | Does this location contain usable captured data? |
 
-The black stars are real calibration keypoints. Notice they arc well past the `X`-axis
-(90°), into rays pointing slightly *backward* (`z < 0`) — and are still green.
+A valid model ray may project outside the image. A pixel inside the image rectangle may belong to a dark, unused corner. Apply the checks your operation needs instead of treating one mask as a complete visibility test.
 
-A pinhole camera's valid region is only the top half (`z > 0`). A fisheye's valid region
-is much larger — that gap is exactly what this chapter puts a number on.
+## Measure the model's angular boundary { #2-the-validity-test-is-a-half-space-not-z-0 }
 
-## 2. The validity test is a half-space — not `z > 0`
+For Double Sphere, testing only `z > 0` would discard every direction more than 90° from the forward axis. The model instead uses a parameter-dependent angular condition, together with a numerical denominator check. Use the returned mask in application code.
 
-The naive guess for "can the camera see this point?" is `z > 0` — is it in front? For a
-fisheye, that guess is **wrong**.
-
-It's the single most common implementation bug: it silently throws away every ray past
-90°, capping a >180° lens at exactly 180°.
-
-The correct test (Usenko et al. 2018, Eq. 43–45), implemented in
-[`ds_msp/models/ds_math.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/models/ds_math.py#L33-L45), is a tilted
-<abbr title="the set of points lying on one side of a plane">half-space</abbr>:
-
-$$z > -w_2\, d_1, \qquad d_1 = \sqrt{x^2 + y^2 + z^2}$$
-
-where `w₂` is a constant built from the model's `α` and `ξ`. For a unit-length ray
-(`d₁ = 1`) at incidence angle `θ`, `z = cos θ` — so the test becomes `cos θ > −w₂`.
-
-Every ray out to
-
-$$\theta_{\max} = \arccos(-w_2)$$
-
-is valid. Here's that computed directly, plus a numeric check that sweeps 4000 rays and
-asks the model itself which ones it accepts, for the original calibration
-(`ξ=0.183, α=0.809`):
+The following example computes the analytic boundary from the bundled `xi` and `alpha`, then sweeps 4,000 directions to compare it with `project()`.
 
 {* docs_src/learn/projection_validity/validity_cone.py hl[24:27,33] *}
 
-<div class="termy">
+Run the module:
 
-```console
-$ python -m docs_src.learn.projection_validity.validity_cone
+```bash
+python -m docs_src.learn.projection_validity.validity_cone
+```
+
+Expected rounded output:
+
+```text
 xi=0.1832, alpha=0.8086
 w2 = 0.3967, theta_max = 113.4 deg
 numeric check: 113.3 deg
-total field of view: 227 deg
+model-domain angular span: 227 deg
 ```
 
-</div>
+The script's `model-domain angular span` is twice the analytic angle: the model's mathematical domain for these parameters. It does not establish that the physical camera captures a 227° image. The sampled boundary is slightly smaller because the sweep has finite angular spacing.
 
-**113.4°**, not 90° — the camera accepts rays 23° *behind* its own side. The analytic
-value matches a brute-force sweep of 4000 rays to the first decimal, so the formula is
-right.
+<details markdown="1">
+<summary>Read the angular-domain equation</summary>
 
-A `z > 0` test would have stopped at 90° and quietly discarded a quarter of the lens.
+For a camera-frame point `(x, y, z)`, Double Sphere's angular condition is
 
-## 3. The same cone, painted onto a real frame
+$$z > -w_2 d_1.$$
 
-The top-down diagram shows the geometry. Here's that same valid region mapped onto a
-real fisheye image:
+Here `d1` is the point's distance from the camera origin and `w2` is derived from `xi` and `alpha`, as calculated in the example. The boundary is conical in 3D; it is not a fixed planar half-space.
 
-![FOV zones on a real fisheye frame](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/fov_zones_augmented.jpg)
+For a unit ray, `d1 = 1` and `z` is the cosine of its angle from the forward axis. The boundary angle is therefore
 
-- **Green — frontal (`θ < 90°`):** ordinary forward rays; a pinhole could handle these.
-- **Yellow — side/back (`90° ≤ θ < θ_max`):** valid in Double Sphere (`z ≤ 0`!), but
-  impossible to put into a single pinhole image. These are the rays the naive bug drops.
-- **Red — the invalid cone (`θ ≥ θ_max`):** outside the model's domain entirely.
-- **White stars:** the real calibration keypoints — all safely inside the valid region.
+$$\theta_{\max} = \arccos(-w_2).$$
 
-This is the picture to keep in your head: "in front of the camera" (pinhole) is a small
-green disc inside the much larger green-plus-yellow region a fisheye actually sees.
+The implementation also requires a sufficiently positive denominator. Read [the projection equations and parameter domain](../explain/projection_validity_and_fov.md) for the full conditions.
 
-## 4. Why you can't undistort it all away
+</details>
 
-If the lens sees 227°, why does the rectified "pinhole view" always cut some of it off?
-Because a **pinhole image plane is infinite at 90°**: a ray at exactly 90° projects to
-`x/z → ∞`.
+## Compare rectification crops
 
-There is no finite image that holds the yellow zone. Those pixels aren't lost to a bug —
-they are *geometrically un-pinhole-able*.
+A pinhole output has its own optical axis and a finite image plane. Rays at or beyond 90° from that axis cannot all fit into that view. Rectification chooses which portion of the fisheye image to sample.
 
-#### The balance trade-off
-
-Rectification forces a trade instead, controlled by the `balance` knob. The sweep below
-runs five settings, from widest field of view to a fully filled frame:
+Run the balance sweep to compare five crops of the bundled frame:
 
 {* docs_src/learn/projection_validity/balance_sweep.py hl[23:28] *}
 
-<div class="termy">
-
-```console
-$ python -m docs_src.learn.projection_validity.balance_sweep
-balance=0.00  hfov=147.0 deg  filled=92.5%
-balance=0.25  hfov=139.3 deg  filled=97.8%
-balance=0.50  hfov=132.1 deg  filled=99.9%
-balance=0.75  hfov=125.2 deg  filled=100.0%
-balance=1.00  hfov=118.7 deg  filled=100.0%
+```bash
+python -m docs_src.learn.projection_validity.balance_sweep
 ```
 
-</div>
+The recorded results for this image are:
 
-![Fisheye rectification sweeping the balance knob](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/undistort_demo.gif)
+| `balance` | Horizontal field of view | Nonblack output pixels |
+|---|---|---|
+| `0.00` | `147.0°` | `92.5%` |
+| `0.25` | `139.3°` | `97.8%` |
+| `0.50` | `132.1°` | `99.9%` |
+| `0.75` | `125.2°` | `100.0%` |
+| `1.00` | `118.7°` | `100.0%` |
 
-- **`balance = 0`** keeps the widest view (147° here) but leaves a **black border** — the
-  corners of the output map to rays the source frame never captured.
-- **`balance = 1`** crops until the frame is 100% filled, but throws ~30° of field of view
-  away.
+The script prints the last column as `filled`. It counts pixels whose grayscale value is greater than zero, so it is an image-specific proxy for coverage, not an exact geometric validity mask. A genuinely black scene region would also reduce that count.
 
-#### The coverage footprint
+## Choose a view for your task
 
-The original "coverage" frame below makes the same point from the other direction. The
-red circle is the lens's actual image footprint.
+Use a tighter crop when you need a filled pinhole image. Keep a wider crop when preserving more of the scene matters and downstream code can handle unmapped borders. The exact trade-off depends on the calibration, image dimensions and source image.
 
-*Everything outside it* (the dark corners) is sensor with no light — which is why a flat
-rectification can never fill those corners without zooming in:
+If your geometry needs directions outside the pinhole crop, keep the [bearing rays](08_two_view_geometry_on_rays.md) or choose [spherical reprojection](spherical_and_cylindrical_reprojection.md). Resampling into a pinhole is not required before ray-based geometry.
 
-![Original fisheye with its valid image circle](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/coverage_vis.jpg)
+## Try directions near the boundary
 
-## 5. What you can now reason about
+Change the sampled angles to include 113° and 114° for the bundled calibration, then inspect the mask. The former lies within the computed angular domain and the latter lies outside it. Pixel bounds remain a separate check even for the accepted ray.
 
-- A fisheye's "can I see it?" test is a **tilted half-space `z > −w₂·d₁`**, not `z > 0`.
-- That half-space corresponds to a **valid cone** wider than a hemisphere — here 227°.
-- Undistortion to a pinhole **cannot keep the part past 90°**, so `balance` trades field of
-  view against black border; you choose where on that curve to sit.
-
-## Try it yourself
-1. Re-run the example after editing `test_config.json` to set `alpha = 0.5`. Predict whether
-   `θ_max` grows or shrinks before you look. (Hint: at `α ≤ 0.5` the model degenerates toward
-   UCM and `w₂` changes piecewise.)
-2. Add a `balance = -0.5` row to the sweep. What happens to the hFOV and the fill percentage?
-3. Project a single ray at exactly `θ = 113°` and at `θ = 114°` and check the `valid` mask —
-   you've found the edge of the cone by hand.
-
-**Next:** Chapter 4 — analytic Jacobians vs autodiff: derive the
-projection's exact derivative and gradient-check it. *(planned, no page yet; see
-[`../ROADMAP.md`](../ROADMAP.md))*
+Continue to [calibrate a real camera](capstone_calibrating_a_real_camera.md) to fit parameters from board observations. Use [projection validity and field of view](../explain/projection_validity_and_fov.md) when you need the full mathematical derivation.

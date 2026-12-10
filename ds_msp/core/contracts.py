@@ -22,6 +22,7 @@ J_param               (N, 2, P)     float64    d(u, v) / d(params)
 ====================  ============  =========  ==========================================
 
 Additional rules:
+
 - Leading batch dimensions are preserved: ``(..., 3)`` / ``(..., 2)`` are accepted.
 - Invalid rows are zeroed, never NaN, so masks compose without poisoning arithmetic.
 - Parameter vectors are always produced/consumed in ``param_names`` order.

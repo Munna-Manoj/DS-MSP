@@ -1,3 +1,7 @@
+---
+description: "Evaluate rig calibration against a synthetic Blender scene with known camera poses and inspect the measured errors."
+---
+
 # Rig evaluation on MC-Calib's Blender scenarios
 
 Run a rig calibration on a synthetic scene with known ground truth and read its error against that truth.

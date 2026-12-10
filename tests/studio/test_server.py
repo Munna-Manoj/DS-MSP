@@ -55,8 +55,8 @@ def test_token_gate(results_root):
     assert c.get("/api/runs").status_code == 401
     assert c.get("/api/runs", headers={"x-dsmsp-token": "wrong"}).status_code == 401
     assert c.get("/api/runs", headers={"x-dsmsp-token": "s3cret"}).status_code == 200
-    first = c.get("/?token=s3cret")
-    assert first.status_code == 200 and "dsmsp_token" in first.headers.get("set-cookie", "")
+    first = c.get("/?token=s3cret", follow_redirects=False)
+    assert first.status_code == 303 and "dsmsp_token" in first.headers.get("set-cookie", "")
     assert c.get("/api/runs").status_code == 200                # cookie kept by the client
 
 

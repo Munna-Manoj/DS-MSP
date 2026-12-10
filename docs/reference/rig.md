@@ -1,3 +1,7 @@
+---
+description: "Look up multi-camera rig calibration interfaces and the pipeline components that combine camera observations."
+---
+
 # `ds_msp.rig`
 
 Multi-camera rig calibration — the N-camera analogue of MC-Calib, extending single-camera

@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+
+from .paths import result_path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -22,6 +24,7 @@ MAX_IMAGE_WIDTH = 2000
 
 
 def _json(path: Path) -> Dict[str, Any]:
+    path = result_path(path.parent, path.name)
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -31,7 +34,7 @@ def _json(path: Path) -> Dict[str, Any]:
 def _residuals(folder: Path) -> Optional[Dict[str, np.ndarray]]:
     acc = _json(folder / ACCEPTANCE_FILE)
     rel = ((acc.get("diagnostics") or {}).get("files") or {}).get("residuals")
-    path = folder / rel if rel else folder / "diagnostics" / "residuals.npz"
+    path = result_path(folder, rel or "diagnostics/residuals.npz")
     if not path.is_file():
         return None
     with np.load(path) as z:
@@ -113,7 +116,8 @@ def _flat_ints(node) -> List[int]:
     return [] if m is None else [int(v) for v in np.asarray(m).ravel()]
 
 
-def photo_index(folder: os.PathLike | str) -> Dict[str, Any]:
+def photo_index(folder: os.PathLike | str,
+                inside: Optional[Sequence[Path]] = None) -> Dict[str, Any]:
     """Which photo is which ``(camera, frame)``.
 
     Exact when the result's keypoints file records ``frame_paths``. Otherwise the photos listed
@@ -126,8 +130,12 @@ def photo_index(folder: os.PathLike | str) -> Dict[str, Any]:
     index: Dict[Tuple[int, int], str] = {}
     # the run's own detections, else the detections file it was given (it kept their frames)
     given = ((_json(folder / MANIFEST_FILE).get("configuration") or {}).get("resolved") or {}).get("keypoints_path")
-    for kp in (folder / KEYPOINTS_FILE, Path(str(given)) if given else None):
-        if index or kp is None or not kp.is_file():
+    for kp in (result_path(folder, KEYPOINTS_FILE), Path(str(given)).resolve() if given else None):
+        if index or kp is None:
+            continue
+        if inside is not None and not any(r.resolve() in kp.parents for r in inside):
+            continue
+        if not kp.is_file():
             continue
         fs = cv2.FileStorage(str(kp), cv2.FILE_STORAGE_READ)
         nb_node = fs.getNode("nb_camera")
@@ -172,7 +180,7 @@ def photo_path(folder: os.PathLike | str, cam: int, frame: int,
                inside: Optional[Sequence[Path]]) -> Optional[Path]:
     """The photo of ``(cam, frame)`` when it exists and lies under one of ``inside`` (``None``:
     anywhere)."""
-    raw = photo_index(folder)["index"].get((cam, frame))
+    raw = photo_index(folder, inside)["index"].get((cam, frame))
     if not raw:
         return None
     path = Path(raw).resolve()
@@ -220,7 +228,8 @@ def _board_outline(points: np.ndarray) -> List[List[float]]:
             for x, y in ((lo_a, lo_b), (hi_a, lo_b), (hi_a, hi_b), (lo_a, hi_b))]
 
 
-def run_scene(folder: os.PathLike | str) -> Dict[str, Any]:
+def run_scene(folder: os.PathLike | str, *,
+              inside: Optional[Sequence[Path]] = None) -> Dict[str, Any]:
     """The target and its pose in every frame, in the reference camera's frame.
 
     ``boards``: per board its corner points and an outline rectangle, in target coordinates.
@@ -229,8 +238,9 @@ def run_scene(folder: os.PathLike | str) -> Dict[str, Any]:
     import cv2
 
     folder = Path(folder)
-    out: Dict[str, Any] = {"boards": [], "frames": [], "photos": photo_index(folder)["how"]}
-    obj_path, pose_path = folder / "calibrated_objects_data.yml", folder / "calibrated_objects_pose_data.yml"
+    out: Dict[str, Any] = {"boards": [], "frames": [], "photos": photo_index(folder, inside)["how"]}
+    obj_path = result_path(folder, "calibrated_objects_data.yml")
+    pose_path = result_path(folder, "calibrated_objects_pose_data.yml")
     if not obj_path.is_file():
         return out
     fs = cv2.FileStorage(str(obj_path), cv2.FILE_STORAGE_READ)

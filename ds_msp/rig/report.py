@@ -12,6 +12,8 @@ a robust fit — report the full distribution instead.
 from __future__ import annotations
 
 import json
+import html as html_lib
+import re
 import math
 import os
 import sys
@@ -25,61 +27,8 @@ from ..core.lie import so3_log
 from . import bundle
 from .types import RigState
 
-# ---------------------------------------------------------------------------------------
-# Live single-line progress (used for the long silent stretches: per-image detection, BA)
-# ---------------------------------------------------------------------------------------
-
-_last_len = 0
-
-
-def live_line(msg: str, *, stream=None, throttle_every: int = 25) -> None:
-    """Update one live status line. On a TTY this rewrites the current line in place; when
-    output is redirected (CI logs, ``| tee``) it throttles to avoid spamming a log with one
-    line per image — full detail every ``throttle_every`` calls plus the first/last."""
-    global _last_len
-    stream = stream or sys.stdout
-    if stream.isatty():
-        pad = max(0, _last_len - len(msg))
-        stream.write("\r" + msg + (" " * pad))
-        stream.flush()
-        _last_len = len(msg)
-    else:
-        stream.write(msg + "\n")
-
-
-def end_live(*, stream=None) -> None:
-    """Terminate a live-line run — newline on a TTY, no-op otherwise."""
-    global _last_len
-    stream = stream or sys.stdout
-    if stream.isatty() and _last_len:
-        stream.write("\n")
-        stream.flush()
-    _last_len = 0
-
-
-class Stage:
-    """Context manager that brackets a calibration stage with a start/elapsed banner, so a
-    stage that takes tens of seconds to minutes is visibly *running*, not silent."""
-
-    def __init__(self, title: str, verbose: bool = True, stream=None):
-        self.title = title
-        self.verbose = verbose
-        self.stream = stream or sys.stdout
-        self.t0 = 0.0
-
-    def __enter__(self) -> "Stage":
-        self.t0 = time.time()
-        if self.verbose:
-            self.stream.write(f"-> {self.title}...\n")
-            self.stream.flush()
-        return self
-
-    def __exit__(self, exc_type, exc, tb) -> None:
-        end_live(stream=self.stream)
-        if self.verbose and exc_type is None:
-            dt = time.time() - self.t0
-            self.stream.write(f"   done ({dt:.1f}s)\n")
-            self.stream.flush()
+# Re-export the terminal helpers for existing library callers.
+from .._terminal import Stage as Stage, end_live as end_live, live_line as live_line
 
 
 _BRAILLE_BITS = {
@@ -1425,30 +1374,31 @@ document.getElementById('play').addEventListener('click', e => {
 
 // ---- side tables ----
 function fmt(v) { return (v === null || v === undefined || Number.isNaN(v)) ? '--' : v.toFixed(3); }
+function esc(v) { const el = document.createElement('span'); el.textContent = String(v); return el.innerHTML; }
 function sig(v) { return (v === null || v === undefined || Number.isNaN(v)) ? '--' : Number(v).toPrecision(6); }
 (function buildTables() {
   const ct = document.getElementById('camtable');
   ct.innerHTML = '<tr><th>cam</th><th>model</th><th>n</th><th>mean</th><th>median</th>' +
     '<th>p95</th><th>max</th><th>rms</th></tr>' + DATA.cameras.map(c =>
-    `<tr><td>${c.id}</td><td>${c.model}</td><td>${c.stats.n}</td><td>${fmt(c.stats.mean)}</td>` +
+    `<tr><td>${esc(c.id)}</td><td>${esc(c.model)}</td><td>${esc(c.stats.n)}</td><td>${fmt(c.stats.mean)}</td>` +
     `<td>${fmt(c.stats.median)}</td><td>${fmt(c.stats.p95)}</td><td>${fmt(c.stats.max)}</td>` +
     `<td>${fmt(c.stats.rms)}</td></tr>`).join('');
   const ot = document.getElementById('overalltable');
   const o = DATA.overall;
   ot.innerHTML = '<tr><th>n</th><th>mean</th><th>median</th><th>p95</th><th>max</th><th>rms</th></tr>' +
-    `<tr><td>${o.n}</td><td>${fmt(o.mean)}</td><td>${fmt(o.median)}</td><td>${fmt(o.p95)}</td>` +
+    `<tr><td>${esc(o.n)}</td><td>${fmt(o.mean)}</td><td>${fmt(o.median)}</td><td>${fmt(o.p95)}</td>` +
     `<td>${fmt(o.max)}</td><td>${fmt(o.rms)}</td></tr>`;
   const box = document.getElementById('accuracy');
   const a = DATA.accuracy && DATA.accuracy.ground_truth;
   if (a && a.status !== 'NOT_EVALUATED') {
     const s = a.summary || {}, t = s.task_space || {}, u = a.length_unit || 'scene_unit';
-    box.innerHTML = `<b>independent ground truth: ${a.status}</b><br>` +
+    box.innerHTML = `<b>independent ground truth: ${esc(a.status)}</b><br>` +
       `rotation max: ${sig(s.rotation_error_deg_max)} deg<br>` +
-      `camera-center max: ${sig(s.camera_center_error_max)} ${u}<br>` +
-      `translation max: ${sig(s.relative_translation_error_max)} ${u}<br>` +
+      `camera-center max: ${sig(s.camera_center_error_max)} ${esc(u)}<br>` +
+      `translation max: ${sig(s.relative_translation_error_max)} ${esc(u)}<br>` +
       `translation-direction max: ${sig(s.translation_direction_error_deg_max)} deg<br>` +
-      `ROI p95 / max: ${sig(t.p95)} / ${sig(t.max)} ${u}<br>` +
-      `worst pair: ${t.worst_pair || '--'}<br>` +
+      `ROI p95 / max: ${sig(t.p95)} / ${sig(t.max)} ${esc(u)}<br>` +
+      `worst pair: ${esc(t.worst_pair || '--')}<br>` +
       `baseline-length max (auxiliary): ${sig(s.baseline_length_error_pct_max)}%`;
   }
 })();
@@ -1467,11 +1417,14 @@ def write_html_report(path: str, rig: RigState, scn, models: Dict[int, str],
     Returns ``path``."""
     data = build_report_data(rig, scn, models, per_cam, overall, level, message,
                              max_frames=max_frames, metrics=metrics)
-    html = (_HTML_TEMPLATE
-           .replace("__SCENARIO__", str(data["scenario"]))
-           .replace("__LEVEL__", level)
-           .replace("__MESSAGE__", message)
-           .replace("__DATA_JSON__", json.dumps(data)))
+    # Encode for each output context. One substitution pass prevents data containing a
+    # placeholder name from being interpreted as another template instruction.
+    encoded = json.dumps(data).replace('&', r'\u0026').replace('<', r'\u003c').replace('>', r'\u003e')
+    values = {'SCENARIO': html_lib.escape(str(data['scenario'])),
+              'LEVEL': html_lib.escape(level), 'MESSAGE': html_lib.escape(message),
+              'DATA_JSON': encoded}
+    html = re.sub(r'__(SCENARIO|LEVEL|MESSAGE|DATA_JSON)__',
+                  lambda match: values[match[1]], _HTML_TEMPLATE)
     os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
     with open(path, "w") as f:
         f.write(html)

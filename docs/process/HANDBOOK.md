@@ -50,7 +50,7 @@ Root: [`CONTRIBUTING.md`](../../CONTRIBUTING.md), [`SECURITY.md`](../../SECURITY
 `STK-NN` · `FR-<AREA>-NNN` · `NFR-<AREA>-NNN` · `CON-NN` · `ARC-<LAYER>` · `ADR-NNNN` · `RSK-NN` ·
 `IFC-NN` · `REL-vX.Y.Z` · `ISS`/`CR` = GitHub issue/PR numbers.
 Areas mirror packages and shared capabilities: CORE, MODEL, CALIB, RIG, MVG, STEREO, OPS, ADAPT,
-IO, VO, INTEROP; NFR areas: NUM, ARCH, PORT, REPRO, PRIV, PERF, DOCS.
+IO, VO, INTEROP; NFR areas: NUM, ARCH, PORT, REPRO, PRIV, PERF, DOCS, SEC.
 
 The chain is **`STK → FR/NFR ↔ ARC ↔ code ↔ test ↔ ISS ↔ REL`**. The REQ↔test link is a
 `@pytest.mark.req("FR-…")` marker co-located with each test (it can't drift); the matrix joins it all

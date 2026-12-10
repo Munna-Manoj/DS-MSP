@@ -1,180 +1,90 @@
+---
+description: See what DS-MSP offers today, which lessons and capabilities are planned, and which research directions remain deferred.
+---
+
 # Roadmap
 
-DS-MSP has two intertwined goals, and the roadmap serves both:
+See what DS-MSP supports today, which lessons are still to write, and where the library is heading. Planned items have no committed release dates.
 
-1. **A clean, correct, well-tested wide-FOV camera library** — Double Sphere plus a
-   uniform multi-model layer (UCM, EUCM, Kannala-Brandt, RadTan), model
-   conversion, analytic Jacobians, and Kalibr I/O.
-2. **A learning resource** — a [guided, runnable curriculum](learn/README.md) that teaches
-   the geometry behind SLAM / AR / robot perception on real public data.
+## What you can use today { #shipped-foundation }
 
-The principle that keeps these from fighting each other: **the library stays terse and
-production-grade; the teaching lives in `docs/learn/` and `examples/`.** New features land
-with both a clean implementation *and* a chapter that explains them.
+Start with the guide that matches your task. Each linked page explains its inputs, output, and limits.
 
-## Shipped foundation
-- Double Sphere model with the correct >180° projection-validity condition.
-- Multi-model library + parameter conversion between models.
-- Generic Levenberg–Marquardt calibration with analytic Jacobians.
-- Kalibr camchain I/O; OpenCV-compatible wrappers; TI LDC hardware export.
-- Reproducible setup: `pip install -e .`, a tiered deterministic test suite, and a dataset fetcher.
-- Learning track: **Chapters 1–2** — camera models on real TUM-VI data, and the
-  Double Sphere model reproducing TUM-VI's published calibration to 0.025 px.
-- **Capstone**: calibrate a real fisheye end-to-end from AprilGrid footage
-  (`detect → correspond → bundle-adjust`) and match the published intrinsics to
-  ~0.02% focal / 0.08 px median (multi-scale, periphery-robust detection — see the
-  [deep-dive](learn/robust_aprilgrid_detection.md)). AprilGrid detection adds `ds_msp/calib/{targets,detect}.py`
-  and the `[calib]` extra.
-- **Model-choice deep-dives** — a measurable framework for picking a camera model
-  ([choosing a camera model](explain/choosing_a_camera_model.md): capacity, Jacobian-conditioning
-  identifiability, parameter redundancy, cost, FOV weighting) and an honest worked case study
-  applying it ([EUCM⁺ vs DS⁺ vs KB (historical)](explain/case_study_eucmplus_dsplus_kb.md) — including a
-  retracted hypothesis), both runnable via `examples/10_evaluating_camera_models.py`.
+| You want to… | Start here |
+|---|---|
+| Understand camera models and validity masks | [Pixels, rays, and camera models](learn/01_fisheye_and_camera_models.md) |
+| Calibrate one camera or a rig | [Studio walkthroughs](studio-tutorial/index.md) or the [terminal tutorial](rig/tutorial/index.md) |
+| Recover motion or depth from calibrated views | [Two-view geometry](learn/08_two_view_geometry_on_rays.md), [stereo depth](learn/stereo_depth.md), or [visual odometry](learn/visual_odometry.md) |
+| Change image representation or camera model | [Spherical and cylindrical images](learn/spherical_and_cylindrical_reprojection.md) or [model conversion](how-to/convert_between_models.md) |
+| Use a calibration in another system | [COLMAP and nerfstudio](how-to/export_reconstruction.md), [TI LDC](how-to/export_ldc_mesh.md), or [Isaac Sim](how-to/export_isaac_sim_lut.md) |
 
-## Learning curriculum
-Chapters 1, 2, 3 and 8 exist in [`docs/learn/`](learn/README.md), next to the deep-dive pages. Chapters
-4-7 and 9-12 are planned and have no page yet. Each chapter is anchored to existing code and a
-runnable real-data script:
-- **Ch.2** Double Sphere from first principles → `ds_msp/models/ds_math.py` (shipped)
-- **Ch.3** Projection validity & the >180° cone (why `z>0` is the classic bug) (shipped) —
-  measures the 227° valid cone + the balance/coverage trade (`examples/07_fov_and_validity.py`)
-- **Ch.4** (planned) Analytic Jacobians vs autodiff — derive, then gradient-check
-- **Ch.5** (planned) Calibration by Levenberg–Marquardt from corner detections — the theory behind
-  the **[capstone](learn/capstone_calibrating_a_real_camera.md)** (already runnable) and the
-  **[how-to recipe](how-to/calibrate_any_model.md)** (already shipped)
-- **Ch.6** (planned) Model conversion without re-shooting images — the practical recipe is
-  already shipped as the **[how-to guide](how-to/convert_between_models.md)**; this chapter
-  would add the narrative "why" derivation
-- **Ch.7** (planned) Reproducing a *published* calibration — the capstone already does this
-  for TUM-VI; the chapter would write up the method and extend it to EuRoC
+The motion APIs are building blocks. A trajectory from supplied point tracks is available; a complete visual-inertial SLAM system is not. The [loop-closure lesson](learn/loop_closure_on_fisheye.md) demonstrates retrieval and geometric verification, rather than a production loop-closure service.
 
-## Later (capability — geometry → systems)
-Extensions that turn "camera models" into "perception systems", each laptop-runnable on
-the public datasets already wired up:
-- **Stereo extrinsic calibration** (shipped) — recovers `T_cam1_cam0` from TUM-VI's synced
-  stereo AprilGrid footage, matching the published `T_cn_cnm1` to **0.062° / 0.22 mm** (~0.2% baseline; `--stride 8`, 55 frames).
-  - See the [chapter](learn/stereo_extrinsics_calibration.md) and `examples/06_stereo_extrinsics_tumvi.py`.
-  - Planned next: **camera–IMU calibration** (`T_cam_imu`).
-- **Monocular visual odometry** on EuRoC / TUM-VI, reusing the bundle adjuster; reported
-  with standard ATE/RPE against ground truth. The first version is shipped, see Tier 2.
-- **A C++ core** (planned; pybind11) for the hot kernels, plus one Ceres/Eigen calibration.
-- **Inference-only modern-3D demos** (planned): learned features (SuperPoint/LightGlue) in the VO
-  loop; monocular metric depth metrically corrected by the fisheye calibration.
+## Lessons still to write { #learning-curriculum }
 
-## Tier 1 — representation-aware 3D: stereo · SfM · reconstruction
-This tier covers how image-domain charts (pinhole / equirectangular / cubemap / tangent) are
-used across 3D tasks, building each capability with its math, algorithm, verification number,
-and target module.
+The book now includes stereo-depth and trajectory examples. The remaining teaching work is to explain the optimization underneath those workflows and extend the recorded experiments.
 
-The thread tying
-it together: **a fisheye measures rays, so the wide-FOV 3D stack is built on `project` /
-`unproject`, not on a pinhole detour** — epipolar lines become curves, disparity becomes angular,
-and the essential matrix still holds on **unit bearing vectors**.
+### Derive and check Jacobians
 
-Builds on the verified pixel↔ray reprojection already shipped
-([deep-dive](learn/spherical_and_cylindrical_reprojection.md), `examples/08`).
+Connect projection derivatives to calibration updates, then compare analytic derivatives with numerical checks and automatic differentiation. The [camera-model reference](reference/models.md) exposes the existing Jacobian interfaces.
 
-**Core library capability, shipped and tested.** The wide-FOV 3D stack exists in code:
-- **Two-view geometry on rays** (`ds_msp/mvg/two_view.py`, `ransac.py`): essential
-  matrix via 8-point on bearing vectors (+ spherical 360-8PA normalization), pose recovery with
-  **ray cheirality**, ray triangulation, on-sphere (angular) RANSAC, and an end-to-end
-  `estimate_relative_pose`. *(5-point minimal solver deferred.)*
-- **Chart library** (`ds_msp/ops/reproject.py`): sphere / cylinder / pinhole / **cubemap** /
-  **tangent-image (gnomonic)** charts with valid masks and FOV-aware auto-intrinsics.
-- **Sphere-sweep stereo** (`ds_msp/stereo/sphere_sweep.py`): depth directly on calibrated
-  fisheye, **no rectification**.
-- **Angular BA residual** (`ds_msp/mvg/bundle.py`) + **Schur-complement sparse BA** for
-  calibration (`ds_msp/calib/bundle.py`).
-- **Spherical epipolar rectification** (`ds_msp/stereo/rectify.py`): the clean teaching
-  complement to sphere-sweep; depth agrees to `<1%`.
+### Explain the calibration solver
 
-**Manifold-optimization foundation, shipped and tested.** It underpins all of the above:
-- **SO(3)/SE(3) Lie primitives** (`ds_msp/core/lie.py`) — manifold-correct pose updates; flat
-  parameterization is a *correctness* bug, not just slower.
-- **In-house Levenberg–Marquardt solver** (`ds_msp/core/optimize.py`) — re-basing manifold LM that
-  replaced scipy; made the Lie path both fast and robust. Plus robust M-estimation kernels with
-  graduated non-convexity (`ds_msp/core/robust.py`).
+Develop Levenberg–Marquardt, rotation and pose updates, robust losses, and sparse bundle adjustment as a connected lesson. The current [calibration capstone](learn/capstone_calibrating_a_real_camera.md) teaches the workflow; the [calibration reference](reference/calib.md) documents the fitting interfaces.
 
-**Ecosystem interop, shipped and tested** (`ds_msp/io/`): export calibrated intrinsics, camera poses and sparse points to:
+### Explain conversion and reproduce more datasets
 
-- **COLMAP** (`export_colmap`): KB maps to `OPENCV_FISHEYE`, RadTan to `OPENCV`, other models are converted to KB first.
-- **nerfstudio** (`export_nerfstudio`).
+Add the derivation behind [camera-model conversion](how-to/convert_between_models.md), and extend the TUM-VI calibration comparison to EuRoC. The proposed EuRoC comparison is additional work, not a result reported by the existing capstone.
 
-It leans on the existing model-conversion and Kalibr I/O layers with no new heavy dependencies. There
-is no openMVG or OpenMVS exporter; those are planned, not present.
+### Teach the remaining image charts
 
-**Deferred to a research extra (`[recon]`), not started:**
-- **Multi-chart MVS depth fusion** and **optical-flow ERP dense reconstruction**. Both need a
-  heavy external ML estimator (monocular depth or dense optical flow), which cuts against the
-  "free, small, laptop-runnable, no special hardware" design rule, so they would live behind an
-  optional `[recon]` extra after the inertial arc. The extra does not exist in `pyproject.toml`
-  yet.
+Explain cubemap and tangent-image views, spherical epipolar rectification, and how to choose between them. The [reprojection lesson](learn/spherical_and_cylindrical_reprojection.md) already covers sphere, cylinder, and pinhole coordinates; the [stereo reference](reference/stereo.md) includes rectification interfaces.
 
-**Teaching layer gap.** The Tier-1 library shipped ahead of its curriculum.
+## Planned capabilities
 
-Chapter 8 covers
-two-view geometry on rays, with `examples/08_reproject_sphere_cylinder.py` and
-`examples/11_two_view_pose_tumvi.py`. The rest of Part II (Ch.9-12) has no page yet, and the
-manifold foundation and sphere-sweep stereo have passing tests but no chapter.
+These items describe library work beyond the current learning examples. They are not installation options or completed workflows.
 
-This breaks the
-design rule below ("each unit lands with a chapter"), so closing it is the next priority.
+### Longer visual-odometry sequences { #tier-2-monocular-visual-odometry-vo }
 
-**Killed assumption to honor:** there is *no* canonical spherical chart — keep everything
-chart-agnostic, keyed off `project` / `unproject`.
+Add keyframe selection, local sliding-window bundle adjustment, and a pluggable loop-closure service. The goal is to connect the existing geometry and trajectory tools into a more complete sequence-processing workflow.
 
-## Tier 2 — Monocular visual odometry (VO)
-Track the camera trajectory from a single fisheye stream directly on bearing vectors
-(`unproject` / `project`, no pinhole detour), reusing the Tier-1 two-view geometry, ray
-triangulation, angular BA residual, and the manifold LM. Reported with standard **ATE / RPE**
-against ground truth on the public datasets already wired up (TUM-VI, EuRoC).
+Retrieval should remain replaceable, with an external vocabulary backend where appropriate. The existing [loop-closure example](learn/loop_closure_on_fisheye.md) supplies a learning and verification starting point.
 
-**Shipped and tested** (`ds_msp/vo/`):
-- `estimate_trajectory` — two-view relative pose chained with landmark scale-propagation; a
-  monocular trajectory recovered up to one global similarity.
-- `metrics` — `align_sim3` (Umeyama), `ate_rmse`, `rpe_rmse`: the up-to-scale evaluation toolkit.
-- Verified on synthetic trajectories to ATE `< 1e-6`; a runnable example evaluates against TUM-VI
-  room1 ground truth (`examples/09_monocular_vo_tumvi.py`).
+### Camera and IMU together { #tier-3-visual-inertial-odometry-vio }
 
-**Planned:** keyframing + local sliding-window BA + a pluggable loop-closure service for
-full-sequence robustness.
+Visual-inertial odometry needs three dependent pieces. None is implemented as a DS-MSP inertial pipeline yet.
 
-The loop-closure learning companion is shipped: [`learn/loop_closure_on_fisheye.md`](learn/loop_closure_on_fisheye.md) and `examples/12_loop_closure_tumvi.py` demonstrate:
+1. **Camera–IMU calibration:** estimate the sensor transform and time offset, then compare with a published calibration.
+2. **IMU preintegration:** accumulate inertial measurements with bias and uncertainty information, checked against numerical integration.
+3. **Joint trajectory estimation:** combine visual and inertial observations in a sliding window and evaluate against ground-truth trajectories.
 
-- deterministic binary BoW retrieval
-- temporal exclusion
-- held-out vocabulary images
-- mocap labels
-- calibrated bearing-ray verification
+Metric scale and improved drift behavior are goals to validate, not current performance guarantees.
 
-The production service should reuse that verification contract while delegating
-retrieval to DBoW3 or another backend; DS-MSP should not duplicate a C++ vocabulary engine in
-its camera-model core. The production service is not implemented.
+### Complete reconstruction examples { #tier-4-integration-with-external-3d-reconstruction }
 
-## Tier 3 — Visual-inertial odometry (VIO)
-Planned, not started: none of the modules below exist in the repository yet. The aim is to fuse
-the IMU the datasets already carry to recover a **metric, drift-resistant** trajectory. Three
-dependent units, each to be validated against ground truth:
-- **Camera–IMU calibration** (planned module `ds_msp/calib/cam_imu.py`, not present) — estimate `T_cam_imu` + time offset;
-  validated against the published Kalibr camchain.
-- **IMU preintegration** (planned module `ds_msp/inertial/preintegration.py`, not present) — on-manifold preintegrated factors
-  (Forster et al.) with bias Jacobians and covariance; verified against numerical integration.
-- **Tightly-coupled VIO** (planned package `ds_msp/vio/`, not present) — sliding-window optimization fusing the angular
-  reprojection residual with IMU factors on the SE(3)+velocity+bias manifold; evaluated by
-  full-sequence SE(3) metric ATE on the public benchmarks, aiming for parity with established
-  open-source VIO.
+Use the existing exporters in complete external Structure-from-Motion, multi-view stereo, or Gaussian-splatting examples. Exporting a camera file is already supported; running and evaluating those external reconstruction workflows is still planned.
 
-## Tier 4 — Integration with external 3D reconstruction
-Planned. The ecosystem-interop exporters (COLMAP and nerfstudio) are shipped.
+openMVG and OpenMVS exporters are also planned. Reconstruction engines and their heavier dependencies should remain outside the camera-model core.
 
-This tier would use them so a DS-MSP calibration + poses + sparse points feed external Structure-from-Motion, MVS, and Gaussian-Splatting tools.
+## Performance and inference plans { #later-capability-geometry-systems }
 
-DS-MSP provides the wide-FOV
-geometry front-end; the reconstruction / splatting backend stays an external tool, exercised from
-`examples/` with no heavy dependency in the core library. No such example exists yet.
+Two further extensions remain planned:
 
-## Design rules (so the two goals stay aligned)
-- Every new capability ships with a test that **proves a number**, not a screenshot.
-- Teaching verbosity goes in `docs/`/`examples/`, never in `ds_msp/`.
-- Demos run on **free, small (<10 GB) public data** on a laptop — no special hardware.
-- Prefer **validating against a published reference** over self-asserted correctness.
+- C++ kernels with Python bindings and a Ceres/Eigen calibration example.
+- Demonstrations using external learned-feature or monocular-depth inference tools.
+
+These need implementation and evaluation before they become supported workflows. Their presence here does not establish a delivery order relative to the capabilities above.
+
+## Deferred research
+
+The five-point minimal relative-pose solver remains deferred. Multi-chart depth fusion and dense reconstruction from equirectangular optical flow are also deferred, with heavier external estimators kept outside the core library.
+
+A possible `recon` extra has been discussed for the heavier reconstruction dependencies. It does not currently exist, so `pip install ds-msp[recon]` is not a supported setup step.
+
+## What a completed item needs { #design-rules-so-the-two-goals-stay-aligned }
+
+A feature needs a documented interface, relevant tests, an example with interpretable output, and a place in the learning or task guides. Numerical checks must state what they measure; a small residual alone does not establish physical accuracy.
+
+Learning demos should use free public datasets below 10 GB and run on a laptop. State download, compute, and hardware requirements before the first command. When a published reference is available, report the comparison and its limits alongside the result.
+
+Continue with [the book](learn/book.md) to learn what is available, or [find a guide](learn/features.md) for the task you want to complete now.

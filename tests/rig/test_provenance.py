@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -82,7 +83,11 @@ def test_reference_lock_and_shipped_profile_cannot_drift():
     assert pins == prov.load_reference_environment()["packages"]
 
 
-def test_git_dirty_means_tracked_change_while_untracked_paths_are_separate(tmp_path):
+def test_git_dirty_means_tracked_change_while_untracked_paths_are_separate(tmp_path, monkeypatch):
+    # A pre-push hook must not redirect this temporary repository to the caller.
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     tracked = tmp_path / "tracked.txt"
     tracked.write_text("committed\n", encoding="utf-8")

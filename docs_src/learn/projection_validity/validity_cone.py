@@ -1,6 +1,6 @@
-"""Chapter 3 -- the Double Sphere valid-ray half-space (Usenko et al. 2018, Eq. 43-45).
+"""Chapter 3 -- the Double Sphere valid-ray domain (Usenko et al. 2018, Eq. 43-45).
 
-For a unit-length ray at incidence angle theta, the half-space test z > -w2*d1
+For a unit-length ray at incidence angle theta, the angular-domain test z > -w2*d1
 collapses to cos(theta) > -w2, so theta_max = arccos(-w2) is the widest ray the
 model accepts. This checks that analytic value against a brute-force sweep.
 """
@@ -20,7 +20,7 @@ def main() -> None:
     xi, alpha = cam.xi, cam.alpha
     print(f"xi={xi:.4f}, alpha={alpha:.4f}")
 
-    # analytic: for a unit ray (d1=1) the half-space test z > -w2*d1 becomes cos(theta) > -w2
+    # analytic: for a unit ray (d1=1) the angular-domain test z > -w2*d1 becomes cos(theta) > -w2
     w1 = (1 - alpha) / alpha if alpha > 0.5 else alpha / (1 - alpha)
     w2 = (w1 + xi) / np.sqrt(2 * w1 * xi + xi * xi + 1.0)
     theta_max = np.degrees(np.arccos(-w2))
@@ -32,7 +32,7 @@ def main() -> None:
     _, valid = cam.project(rays)
     numeric_theta_max = np.degrees(thetas[valid].max())
     print(f"numeric check: {numeric_theta_max:.1f} deg")
-    print(f"total field of view: {2 * theta_max:.0f} deg")
+    print(f"model-domain angular span: {2 * theta_max:.0f} deg")
 
 
 if __name__ == "__main__":

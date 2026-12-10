@@ -27,6 +27,10 @@ same run keeps coverage from regressing.
 
 ## Workflows
 
+The PR and Security workflows use `actions/setup-python@v6`, `actions/setup-node@v6`
+and `actions/upload-artifact@v6`, which run on Node.js 24. This action runtime is separate
+from the Node.js 22 environment selected for web builds and dependency audits.
+
 ### `ci.yml` — the PR / push gate (fast, < 15 min)
 
 | Job | Steps | Guards |
@@ -69,6 +73,22 @@ xdist pool would multiply the per-calibration worker pools and starve them. The 
 modules run in dedicated hosted jobs; a catch-all shard selects every other current or future slow
 test. A POSIX signal timeout preserves the 1,200-second per-test cap without starting a watchdog
 thread before the calibration workers fork.
+
+### `security.yml` — pull requests, main, weekly and manual
+
+The Studio boundary job runs authentication, result-file, browser-policy and request-size
+regressions on Linux, macOS and Windows with Python 3.12. The dependency job audits the installed
+Python runtime and the complete web lockfile, and fails on high-severity Bandit findings.
+Audit JSON is retained as a workflow artifact, including when a check fails. A scheduled run
+checks for newly published dependency advisories even when the source has not changed.
+
+**Runner availability.** A job with no executed steps and an annotation saying that a hosted
+runner could not acquire it failed during provisioning. Check GitHub's runner-capacity notice
+and rerun the failed job when capacity returns. Increasing test timeouts does not resolve this
+queue failure. When steps did execute, inspect their logs before classifying the failure.
+
+These checks complement the existing test matrix. They do not certify multi-user hosting,
+native decoder safety, or production infrastructure settings.
 
 ### `release.yml` — on push to `main`
 

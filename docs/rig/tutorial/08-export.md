@@ -1,3 +1,7 @@
+---
+description: "Load a calibrated camera in Python and export TI LDC meshes or Isaac Sim lookup tables from rig results."
+---
+
 # 8. Export
 
 Load a camera in Python and write meshes and look-up tables for hardware and simulators.

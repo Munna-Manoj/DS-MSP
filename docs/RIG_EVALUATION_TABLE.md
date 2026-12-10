@@ -1,3 +1,7 @@
+---
+description: "Inspect historical per-camera fits and baseline diagnostics on MC-Calib Blender datasets, with the measurement context."
+---
+
 # DS-MSP[rig] evaluation vs MC-Calib Blender datasets
 
 Historical per-camera fit and baseline-length diagnostics for DS-MSP's rig calibration on the

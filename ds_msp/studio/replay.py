@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 from ..rig.config_schema import PROPERTIES
+from .paths import result_path
 
 MANIFEST_FILE = "calibration_manifest.json"
 #: Outputs that differ between two identical calibrations: they carry times, paths or the
@@ -26,8 +27,9 @@ _MAX_LISTED = 40
 
 
 def _manifest(folder: Path) -> Optional[Dict[str, Any]]:
+    path = result_path(Path(folder), MANIFEST_FILE)
     try:
-        return json.loads((Path(folder) / MANIFEST_FILE).read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
 
@@ -79,7 +81,7 @@ def manifest_file_sha(folder: Path, path: Path) -> Optional[str]:
     return None
 
 
-def check_inputs(folder: Path) -> Dict[str, Any]:
+def check_inputs(folder: Path, inside: Optional[Sequence[Path]] = None) -> Dict[str, Any]:
     """Re-hash every input file the manifest lists. Returns counts and, for at most 40 files,
     which are ``missing`` or ``changed``. ``same`` is true only when every file still has its
     recorded SHA-256."""
@@ -97,7 +99,9 @@ def check_inputs(folder: Path) -> Dict[str, Any]:
         if not path:
             continue
         checked += 1
-        p = Path(path)
+        p = Path(path).resolve()
+        if inside is not None and not any(r.resolve() in p.parents for r in inside):
+            raise PermissionError("manifest input is outside the served folders")
         if rec.get("exists") is False:
             if p.exists():
                 appeared.append(path)

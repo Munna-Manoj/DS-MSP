@@ -1,67 +1,59 @@
-# DS-MSP
+---
+description: "Calibrate fisheye cameras and rigs with DS-MSP, use the Python camera models, and find guides for conversion and export."
+---
 
-A tested wide-<abbr title="Field of View">FOV</abbr> (fisheye / Double Sphere) camera library —
-project and unproject through 5 camera models to **~1e-13 px** round-trip.
+# Calibrate a camera. Understand the result.
 
-It doubles as a guided course in the geometry behind
-<abbr title="Simultaneous Localization And Mapping">SLAM</abbr> and
-<abbr title="Structure from Motion">SfM</abbr>: every chapter proves a number.
+DS-MSP is a Python library for fisheye and wide-angle cameras. Calibrate one camera or a rig, work with pixels and rays, and export the result to the tools you use.
 
-## Quickstart
+[Find a guide for your task](learn/features.md) or follow [the DS-MSP book](learn/book.md) from camera geometry to calibration, motion, depth, and export.
+
+[Start the tutorial](learn/install.md){ .md-button .md-button--primary }
+[Open the Python reference](reference/index.md){ .md-button }
+
+## Your first camera model
+
+Start with a small Python example. You will project three points, turn the pixels back into ray directions, and check the result. You need Python 3.10 or later; no camera, photos, or dataset is required.
+
+1. [Install DS-MSP](learn/install.md) in a virtual environment.
+2. [Run your first projection](learn/first-steps.md) and read the output.
+3. [Handle validity masks](learn/validity-masks.md) before using pixels in another calculation.
+
+The [full tutorial map](learn/README.md) continues into camera geometry, calibration, stereo, and multi-camera rigs.
+
+## Calibrate your own cameras
+
+Choose a path based on how you want to work. The Studio guides show each action in the browser; the rig tutorial walks through terminal commands and their outputs.
+
+| Your task | Start here |
+|---|---|
+| Capture photos from a connected camera | [Live capture in Studio](studio-tutorial/01-live.md) |
+| Calibrate one camera from a photo folder | [One-camera walkthrough](studio-tutorial/02-one-camera.md) |
+| Calibrate two cameras together | [Stereo walkthrough](studio-tutorial/03-stereo.md) |
+| Calibrate a multi-camera rig from the terminal | [Rig calibration tutorial](rig/tutorial/index.md) |
+| Understand whether a rig result is usable | [Read the calibration report](rig/tutorial/05-read-report.md) |
+
+## Find a specific answer
+
+- [How-to guides](how-to/README.md): convert a lens, undistort an image, solve a pose, or export a mesh.
+- [Explanation](explain/README.md): understand the geometry and the assumptions behind a result.
+- [Reference](reference/index.md): look up Python signatures, command-line options, and output files.
+- [Camera-model demo](https://munna-manoj.github.io/DS-MSP/studio/): explore projection in your browser. This standalone demo is separate from the local calibration Studio.
+
+## Check a larger example
+
+After the first steps, this example tests a Double Sphere camera on 500 points. Save the code as `quickstart.py` and run it in the environment where you installed DS-MSP.
+
+{* docs_src/guides/index/quickstart.py hl[19,20,21] title["quickstart.py"] *}
 
 <div class="termy">
 
 ```console
-$ pip install ds-msp
-```
-
-</div>
-
-{* docs_src/guides/index/quickstart.py hl[12,13,19,20,21] *}
-
-<div class="termy">
-
-```console
-$ python -m docs_src.guides.index.quickstart
+$ python quickstart.py
 500/500 points valid through the round trip
 max round-trip error: 2.27e-13 px
 ```
 
 </div>
 
-Every model behind that `cam` exposes the same `project`/`unproject` pair, plus analytic
-Jacobians for bundle adjustment. Swap the camera, not the code.
-
-## Pick a door
-
-<div class="grid cards" markdown>
-
-- :material-school: **[Learn](learn/README.md)** — the ordered tutorial path, calibration first.
-- :material-toolbox: **[How-to](how-to/README.md)** — task recipes: calibrate, convert,
-  undistort, solve PnP, export an LDC mesh.
-- :material-book-open-variant: **[Explanation](explain/README.md)** — the math and the *why*
-  behind the library's design choices.
-- :material-api: **[API Reference](reference/index.md)** — complete signatures, generated from
-  the library's own docstrings.
-- :material-camera-iris: **[Calibrate a camera](CALIBRATE_GUIDE.md)** — config-driven,
-  `ds-msp-calibrate`.
-- :material-camera-burst: **[Calibrate a rig](rig/tutorial/index.md)** — multi-camera,
-  `ds-msp-calibrate-rig`.
-- :material-shield-check: **[Reproduce a rig result](rig/reference/output-files.md#run-manifest-and-replay)** — verify
-  inputs, replay safely, and retain attributable calibration evidence.
-- :material-swap-horizontal: **[Multi-model library & conversion](MULTI_MODEL.md)** — calibrate
-  in one model, convert to any other, no re-shooting.
-- :material-cube-scan: **[Interactive camera-model demo →](studio/)** — drive the Double Sphere
-  model live in 3D, in your browser. It is a standalone demo, separate from DS-MSP Studio.
-
-</div>
-
-DS-MSP Studio, the browser app for calibrating and inspecting a rig, has its own
-[Studio tutorial](studio-tutorial/index.md). The command-line path is the
-[rig tutorial](rig/tutorial/index.md).
-
-New here? Start with **[Learn](learn/README.md)**.
-
-Want the full recipe cookbook (undistort,
-PnP, rig calibration, hardware export)? See the
-[README quick start](https://github.com/Munna-Manoj/DS-MSP#readme).
+The final digits can vary with the numerical libraries on your machine. This checks the forward and inverse calculations on these points; it does not measure the accuracy of a calibration against real photos.

@@ -1,3 +1,7 @@
+---
+description: "Locate rig calibration output files and understand the result, diagnostic, lens, and pose data each contains."
+---
+
 # Output files
 
 Everything a run writes into its results folder:
@@ -53,8 +57,8 @@ The table below was checked against this run. Rows marked *config* come from the
 | `diagnostics/residuals.npz` | Per-corner residual table. | always | `rig.diagnostics.write_diagnostics` |
 | `diagnostics/lens_sigma.npz` | Per-camera lens 1-sigma grids (`cam<id>_<field>`). | lens check ran (intrinsics free, `lens_gate` not `off`) | `rig.diagnostics.write_diagnostics` |
 | `calibration_acceptance.json` | The full decision record: every check's result. Top-level keys: `accuracy_status`, `accuracy_gate`, `observability_gate`, `fit_scope`, `structure_mode`, `structure_refined`, `structure_prior_sigma`, `accuracy_evaluation_status`, `limit_checks`, `accuracy_profile`, `profile`, `uncertainty_gate`, `extrinsic_uncertainty`, `convergence_gate`, `solver`, `coverage_gate`, `min_camera_coverage`, `coverage_band_px`, `coverage`, `outlier_gate_px`, `rejected_observations`, `excluded_views`, `config_warnings`, `observability`, `lens_gate`, `lens`, `crossval_gate`, `crossval`, `diagnostics`, `lens_consistency`, `validation`, `refusals`, `decision`. | always | `pipeline.calibrate_scenario` |
-| `calibration_report.txt`, `calibration_report.json` | The terminal report verbatim (no colour) and the same data as JSON. Top-level keys: `report`, `scenario`, `decision`, `validation`, `lens_consistency`, `fit`, `verdict`, `capture`, `models`, `per_camera_errors_px`, `overall_errors_px`, `gross_outlier_px`, `intrinsics`, `extrinsics`, `covariance`, `metrics`, `audit`, `lens`, `crossval`, `certificate`, `provenance`, `detector`, `output_files`. | CLI | `report.write_report_files` |
-| `evaluation.txt` | The [one-page evaluation](#the-one-page-evaluation), no colour. The terminal shows this page at the end of a run; `calibration_report.txt` keeps the full report. | CLI, accepted run | `evaluation.render_evaluation` |
+| `calibration_report.txt`, `calibration_report.json` | The full report (no colour) and the same data as JSON. Top-level keys: `report`, `scenario`, `decision`, `validation`, `lens_consistency`, `fit`, `verdict`, `capture`, `models`, `per_camera_errors_px`, `overall_errors_px`, `gross_outlier_px`, `intrinsics`, `extrinsics`, `covariance`, `metrics`, `audit`, `lens`, `crossval`, `certificate`, `provenance`, `detector`, `output_files`. | CLI | `report.write_report_files` |
+| `evaluation.txt` | The [one-page evaluation](#the-one-page-evaluation), no colour. The terminal adapts this evaluation to its width, showing next actions before camera details; `calibration_report.txt` keeps the full report. | CLI, accepted run | `evaluation.render_evaluation` |
 | `calibration_manifest.json` | Run manifest: configuration and its SHA-256, inputs, invocation (replay command), environment, software, output hashes, `run_id`. | CLI | `provenance.write_manifest` |
 | `report.html` | Self-contained interactive report. | CLI, unless `--report ""` | `report.write_html_report` |
 | `intrinsics/<prefix><i+1:03d>.intrinsics.json` | One record per camera: lens, that camera's reprojection statistics, lens checks (`heldout`), board and detector settings, SHA-256 of its images. Camera index counted from 1. | *config* run | `calib_param.write_intrinsics_records` |

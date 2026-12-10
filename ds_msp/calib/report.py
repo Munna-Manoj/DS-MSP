@@ -2,77 +2,21 @@
 detection, a distribution-stats summary (not just one RMS number), and a pass/warn/fail
 verdict — the ``ds_msp.calib`` analogue of :mod:`ds_msp.rig.report`.
 
-A fresh, independent module rather than an import of ``ds_msp.rig.report``: the import-linter
-contract forbids a capability (``ds_msp.calib``) from importing a pipeline (``ds_msp.rig``),
-and rig's own module is release-gated, tested against real 8-camera data (ADR-0006) -- not
-worth touching for a bit of code sharing. The terminal-facing pieces below (``Stage``,
-``live_line``, the stats/verdict shape) are ported in spirit, not copy-pasted line for line:
-single-camera calibration has no per-camera table dimension (there is exactly one camera), so
-``render_report`` is a single summary line, not a per-camera table.
+Single-camera statistics stay independent of the rig pipeline. Both command-line tools
+use the dependency-free presentation helpers in ``ds_msp._terminal``.
 """
 
 from __future__ import annotations
 
+import os
 import sys
-import time
+import textwrap
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
-# ---------------------------------------------------------------------------------------
-# Live single-line progress (used for the long silent stretch: per-image detection)
-# ---------------------------------------------------------------------------------------
-
-_last_len = 0
-
-
-def live_line(msg: str, *, stream=None, throttle_every: int = 25) -> None:
-    """Update one live status line. On a TTY this rewrites the current line in place; when
-    output is redirected (CI logs, ``| tee``) it throttles to avoid spamming a log with one
-    line per image — full detail every ``throttle_every`` calls plus the first/last."""
-    global _last_len
-    stream = stream or sys.stdout
-    if stream.isatty():
-        pad = max(0, _last_len - len(msg))
-        stream.write("\r" + msg + (" " * pad))
-        stream.flush()
-        _last_len = len(msg)
-    else:
-        stream.write(msg + "\n")
-
-
-def end_live(*, stream=None) -> None:
-    """Terminate a live-line run — newline on a TTY, no-op otherwise."""
-    global _last_len
-    stream = stream or sys.stdout
-    if stream.isatty() and _last_len:
-        stream.write("\n")
-        stream.flush()
-    _last_len = 0
-
-
-class Stage:
-    """Context manager that brackets a calibration stage with a start/elapsed banner, so a
-    stage that takes seconds to minutes is visibly *running*, not silent."""
-
-    def __init__(self, title: str, verbose: bool = True, stream=None):
-        self.title = title
-        self.verbose = verbose
-        self.stream = stream or sys.stdout
-        self.t0 = 0.0
-
-    def __enter__(self) -> "Stage":
-        self.t0 = time.time()
-        if self.verbose:
-            self.stream.write(f"-> {self.title}...\n")
-            self.stream.flush()
-        return self
-
-    def __exit__(self, exc_type, exc, tb) -> None:
-        end_live(stream=self.stream)
-        if self.verbose and exc_type is None:
-            dt = time.time() - self.t0
-            self.stream.write(f"   done ({dt:.1f}s)\n")
-            self.stream.flush()
+# Re-export the terminal helpers for existing library callers.
+from .._terminal import Stage as Stage, end_live as end_live, live_line as live_line
+from .._terminal import terminal_width
 
 
 def make_detect_progress(*, verbose: bool = True, stream=None):
@@ -84,7 +28,9 @@ def make_detect_progress(*, verbose: bool = True, stream=None):
     def _cb(i: int, n: int, path: str) -> None:
         if not verbose:
             return
-        live_line(f"[detect] {i}/{n}  {os.path.basename(path)}", stream=stream)
+        live_line(f"[detect] {i}/{n}  {os.path.basename(path)}", stream=stream, force=i in (1, n))
+        if i == n:
+            end_live(stream=stream)
 
     return _cb
 
@@ -175,18 +121,18 @@ def render_report(board_type: str, model_name: str, n_detected: int, n_total: in
     ``color`` overrides). One board+model, not a per-camera table — single-camera calibration
     has exactly one of each."""
     if color is None:
-        color = sys.stdout.isatty()
-    lines = [f"board: {board_type}   model: {model_name}   "
-            f"images: {n_detected}/{n_total} detected"]
-    header = f"{'n':>6} {'mean':>7} {'median':>7} {'p95':>7} {'max':>7} {'rms':>7}"
-    lines.append(header)
-    lines.append("-" * len(header))
-    lines.append(f"{overall.n:>6d} {overall.mean:>7.3f} {overall.median:>7.3f} "
-                f"{overall.p95:>7.3f} {overall.max:>7.3f} {overall.rms:>7.3f}")
-    lines.append("")
-    badge = _c(_COLOR.get(level, "0"), f" {level} ", enabled=color)
-    lines.append(f"training-fit verdict:{badge} {message}")
-    lines.append("Physical accuracy: NOT_EVALUATED (requires independent metric validation).")
+        color = sys.stdout.isatty() and 'NO_COLOR' not in os.environ
+    badge = _c(_COLOR.get(level, "0"), level, enabled=color)
+    lines = [f"RESULT: {badge} (training fit)", ""]
+    lines.extend(textwrap.wrap(message, terminal_width()))
+    lines += ["", "Capture", f"  Board: {board_type}; model: {model_name}",
+              f"  Images detected: {n_detected}/{n_total}",
+              f"  Observations: {overall.n}", "", "Reprojection error (px)"]
+    for label, value in (("Median", overall.median), ("95th percentile", overall.p95),
+                         ("Mean", overall.mean), ("RMS", overall.rms), ("Maximum", overall.max)):
+        lines.append(f"  {label:<16} {value:.3f}")
+    lines += ["", "Physical accuracy: NOT_EVALUATED",
+              "  Requires independent metric validation."]
     return "\n".join(lines)
 
 

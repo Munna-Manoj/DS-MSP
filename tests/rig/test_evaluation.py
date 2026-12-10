@@ -179,3 +179,22 @@ def test_multi_camera_precision_line_names_the_gate_only_when_it_is_off(gate, wo
     rep = _report(validation=False)
     page = render_evaluation(rep, {"uncertainty_gate": gate}, "m")
     assert words in page
+
+
+def test_narrow_terminal_keeps_pose_and_uncertainty_without_wrapping_table():
+    page = render_evaluation(_report(), _ACCEPTANCE, 'm', width=60)
+    assert all(len(line) <= 60 for line in page.splitlines())
+    assert 'Camera 1' in page and '1200' in page
+    assert '0.065' in page and '0.020' in page
+    assert 'DO NOT USE' in page and 'check the mount of camera 2' in page
+
+
+def test_terminal_puts_next_actions_before_detailed_camera_numbers():
+    page = render_evaluation(_report(), _ACCEPTANCE, 'm', width=80)
+    assert page.index('What to do') < page.index('Where each camera is')
+
+
+def test_missing_decision_does_not_claim_calibration_is_usable():
+    rep = _report()
+    rep.pop('decision')
+    assert 'can be used as it is' not in render_evaluation(rep)

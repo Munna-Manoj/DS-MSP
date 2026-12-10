@@ -19,7 +19,7 @@ def test_main_prints_expected_values(capsys):
     assert "xi=0.1832, alpha=0.8086" in out
     assert "w2 = 0.3967, theta_max = 113.4 deg" in out
     assert "numeric check: 113.3 deg" in out
-    assert "total field of view: 227 deg" in out
+    assert "model-domain angular span: 227 deg" in out
 
 
 def test_module_runs_as_script():

@@ -1,3 +1,7 @@
+---
+description: "Rectify a calibrated fisheye image into a pinhole view and choose a crop using DS-MSP’s balance setting."
+---
+
 # Undistort a fisheye image
 
 Turn a distorted fisheye frame into a flat pinhole image, and control the
@@ -12,6 +16,9 @@ What you need:
 - `ds_msp` installed, plus `opencv-python` and `numpy` (both come with it).
 - A calibrated camera, here a Double Sphere model with known intrinsics. To calibrate first, start from the [README usage](https://github.com/Munna-Manoj/DS-MSP#readme).
 - The snippets read `assets/test_image.jpg`, which ships in the repo. Run them from the repo root, or point the path at your own fisheye frame.
+
+
+For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
 
 ## Undistort an image in three calls
 

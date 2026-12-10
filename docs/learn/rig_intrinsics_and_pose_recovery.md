@@ -1,11 +1,16 @@
-# Rig calibration: lens information and frame-pose recovery
+---
+description: "Diagnose weak lens coverage and bad board poses in a rig calibration using independent observations and recovery reports."
+---
 
-A rig can estimate accurate relative camera poses while its fitted lens map is
-poor near the edge of the intended field of view. A small training residual
-does not establish accuracy at unobserved angles.
+# Diagnose lens coverage and board-pose failures
 
-Conversely, a single bad frame pose can produce enormous residuals even when its
-corner detections and the rest of the rig are accurate. Diagnose these cases separately.
+Separate a poorly constrained lens from a bad board pose when reviewing a rig calibration. Use this guide after a rig run reports weak coverage or large residuals on particular frames.
+
+## Before you start
+
+Complete [a rig calibration](../rig/tutorial/04-full-rig.md) and [read its report](../rig/tutorial/05-read-report.md). Keep the run’s configuration, observation data and report available. The code excerpts explain the pipeline; use the linked tutorial for a complete command sequence.
+
+A small training residual does not establish lens accuracy at unobserved angles. A bad board pose can also produce large residuals even when the lens and corner detections are sound. Inspect those cases separately before discarding data or changing the model.
 
 ## Preserve independently measured lens information
 
@@ -26,7 +31,7 @@ Supply the complete calibrated camera models through `cam_params_path`. The
 - `fix_intrinsic: true`: every observed camera needs a matching model, and all its parameters stay fixed through camera, frame and target refinement.
 - `fix_intrinsic: false`: the supplied models initialize the fit, and missing cameras are calibrated from scratch.
 
-In the second case, subsequent bundle adjustment may change **all** lens parameters,
+In the second case, subsequent bundle adjustment may change all lens parameters,
 including high-order distortion, not just focal length and centre.
 
 Initialization alone does not retain the independent sequence's information.
@@ -139,7 +144,7 @@ each object-frame's supported-corner fraction.
 
 - Frames below 75% support receive fresh per-camera PnP candidates.
 - Support uses the existing pixel noise band (`3.03 * noise_bound`, or 3.03 pixels for the legacy API).
-- Candidates are judged against **all cameras observing that object-frame**; invalid projections count as unsupported.
+- Candidates are judged against all cameras observing that object-frame; invalid projections count as unsupported.
 - A local pose polish holds the camera models, extrinsics and target fixed.
 
 ### When a replacement is accepted
@@ -169,7 +174,7 @@ reprojection alone, so independent validation remains necessary. A frame with fe
 supported corners may legitimately remain unresolved.
 
 The separate `solver.frame_support` audit measures every observed object-frame
-**after the last joint solve**, so an accepted recovery does not hide a later regression.
+after the last joint solve, so an accepted recovery does not hide a later regression.
 
 - Missing poses or camera models count as unsupported.
 - Support pools corners across cameras; it does not require a separate consensus from every camera.

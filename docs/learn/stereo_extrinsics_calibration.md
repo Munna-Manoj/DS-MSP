@@ -1,56 +1,21 @@
-# Stereo extrinsics — recovering a rig's camera-to-camera transform
+---
+description: "Recover the transform between synchronized cameras from shared board observations and compare it with a published reference."
+---
 
-Recover the rigid transform between two synced cameras from a shared board, and check it against the published value: **0.062 degrees** of rotation and **0.22 mm** of translation.
+# Recover the transform between two cameras
 
-![Synchronized stereo views of the AprilGrid](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/stereo_pair.gif)
+Estimate the rigid transform between synchronized cameras that observe the same calibration board. Use this lesson after calibrating one camera to understand how board poses become stereo extrinsics.
 
-Run `python examples/06_stereo_extrinsics_tumvi.py --stride 8` (after the [setup](README.md#setup-once)) and read the printed numbers next to this page. The same transform for a rig of any size is what `ds-msp-calibrate-rig` solves; see the [rig tutorial](../rig/tutorial/index.md) or the [Studio stereo guide](../studio-tutorial/03-stereo.md).
+<figure markdown="span">
+![Synchronized views of one AprilGrid. Each paired frame provides two observations of the same board pose.](../assets/learn/stereo_pair.gif)
+<figcaption>Synchronized views of one AprilGrid. Each paired frame provides two observations of the same board pose.</figcaption>
+</figure>
 
-**On this page**
-- §1: Run the example and interpret the results
-- §2: Understand why a shared board cancels the unknown motion
-- §3–5: Code your way through per-frame poses, alignment, and averaging
-- §6: Score against the reference and learn the rotation/translation scale trade-off
+## Before you start
 
-The [capstone](capstone_calibrating_a_real_camera.md) recovered one camera's *intrinsics* —
-the numbers that map a 3D ray to a pixel.
+Complete [the repository and TUM-VI setup](README.md#setup-once), including `[calib]`, and the [single-camera lesson](capstone_calibrating_a_real_camera.md). Run commands from the repository root.
 
-A stereo rig adds a second number that matters just as much: the **extrinsic**, the rigid
-transform `T_cam1_cam0` that places one camera relative to the other. Every depth-from-stereo
-and visual-inertial pipeline needs it.
-
-You recover that transform here from TUM-VI's real, hardware-synced fisheye footage and check
-it against the dataset authors' published value — landing **rotation to 0.06°** and **baseline
-within ~0.2%**. The whole method rests on one cancellation, which §2 shows you.
-
-**You'll learn**
-- The mental model: why two synced cameras watching the *same* board hand you their relative
-  pose for free, even though the board is moving and its pose is unknown.
-- How to turn per-frame board poses into a single rig transform with
-  [`estimate_relative_pose`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/stereo.py#L29-L78).
-- How to score the result against a published reference with `relative_pose_error`, and what
-  "rotation is scale-free, translation is not" means in practice.
-
-**Prerequisites**
-- Finish [Chapter 2](02_double_sphere_model.md) and skim the
-  [capstone](capstone_calibrating_a_real_camera.md) — this chapter reuses its per-camera
-  calibration step and assumes you've seen AprilGrid detection.
-- The `[calib]` install and the TUM-VI calib data:
-  ```bash
-  uv pip install -e ".[calib]"
-  bash scripts/download_datasets.sh tumvi
-  ```
-
-Two different functions share the name `estimate_relative_pose`:
-
-- `ds_msp.calib.estimate_relative_pose` — averages per-frame board poses into a rig transform.
-  This chapter's topic.
-- `ds_msp.mvg.estimate_relative_pose` — recovers pose from raw feature matches instead (the
-  essential matrix on bearing vectors). That's
-  [Chapter 8](README.md#part-ii-geometry-3d)'s
-  topic.
-
-This chapter anchors only to `ds_msp.calib`.
+The command `python examples/06_stereo_extrinsics_tumvi.py --stride 8` uses the TUM-VI calibration sequence. The recorded comparison below is against that dataset’s published transform. For your own captures, follow the [stereo rig tutorial](../rig/tutorial/03-stereo-pair.md).
 
 ## 1. The minimal working example
 
@@ -79,7 +44,7 @@ Stereo extrinsics  T_cam1_cam0  (from 55 frames)
 </div>
 
 That last block is the result. Starting from raw footage, the recovered `T_cam1_cam0` matches
-the published reference to **0.062° in rotation** and **0.22 mm in translation** — baseline
+the published reference to 0.062° in rotation and 0.22 mm in translation — baseline
 101.23 mm vs 101.09 mm, about 0.2% off.
 
 The rest of the chapter walks through how those numbers appear, one step at a time.
@@ -96,7 +61,7 @@ stride that produced it.
 ## 2. The mental model: the shared board cancels out
 
 One insight carries the whole chapter: a shared board lets the rig transform fall out for free.
-Both cameras are **hardware-synced**, so at each timestamp `i` they photograph the board in the
+Both cameras are hardware-synced, so at each timestamp `i` they photograph the board in the
 *exact same position*.
 
 Calibrating each camera gives you, per frame, the board's pose in that camera's coordinate
@@ -132,12 +97,12 @@ graph LR
 ### Why you average across frames
 
 Every frame gives one estimate of `T_cam1_cam0`. With 55 frames you get 55 estimates of the
-same fixed quantity — so you **average** them.
+same fixed quantity — so you average them.
 
 The spread across frames tells you how much to trust the result; that averaging is the next
 step.
 
-![AprilGrid board sweeping through diverse poses while the two camera frusta and the T_cam1_cam0 rig arrow stay fixed (top-down view).](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/stereo_extrinsics_invariance.gif)
+![AprilGrid board sweeping through diverse poses while the two camera frusta and the T_cam1_cam0 rig arrow stay fixed (top-down view).](../assets/learn/stereo_extrinsics_invariance.gif)
 *Cameras bolted in place (blue = cam0, orange = cam1); an AprilGrid board sweeps through ten
 positions. Each frame recovers `T_cam1_cam0` via `estimate_relative_pose` — the rig arrow stays
 pinned while the board moves, the §2 cancellation in action.*
@@ -184,9 +149,9 @@ Each entry of `poses` is a `(rvec, tvec)` pair encoding `T_camN_board` for that 
 - `tvec`: a translation in metres.
 - The pair is exactly the `Pose` type `estimate_relative_pose` expects.
 
-Each `tvec` points from the board origin to the camera, expressed in the camera's
-frame — not from the camera to the board. Get this direction backwards and the §2
-cancellation composes the wrong way.
+Each `tvec` is the board origin's position in the camera frame: it points from the
+camera origin to the board origin. It is the translation in `T_camN_board`, which
+maps board coordinates into camera coordinates; keep the §2 composition order.
 
 The translation unit is metres because the board's metric size is set by `tag_size=0.088`
 (88 mm tags). Hold that thought.
@@ -197,7 +162,7 @@ needs no scale at all.
 ## 4. Frame alignment: same index, same timestamp
 
 `estimate_relative_pose(poses_from, poses_to)` assumes `poses_from[i]` and `poses_to[i]` are
-the **same frame** seen by the two cameras. Keep that alignment airtight. Mix in board poses
+the same frame seen by the two cameras. Keep that alignment airtight. Mix in board poses
 from *different* moments and the §2 cancellation breaks.
 
 TUM-VI makes alignment easy: cam0 and cam1 store synced frames under the *same filename* (the
@@ -241,12 +206,12 @@ print(f"{rig['rot_rms_deg']:.2f}")             # -> 0.10  per-frame rotation spr
 
 Under the hood it does exactly §2, then averages robustly across frames:
 
-- **Rotation** — it averages the 55 rotation matrices element-wise, then projects the result
+- Rotation — it averages the 55 rotation matrices element-wise, then projects the result
   back onto a valid rotation with an
   <abbr title="Singular Value Decomposition">SVD</abbr> (`R = U Vᵀ`). Averaging matrices then
-  re-orthonormalizing is the standard **chordal mean** on SO(3); a plain element-wise average
+  re-orthonormalizing is the standard chordal mean on SO(3); a plain element-wise average
   isn't a rotation, the SVD fixes that.
-- **Translation** — it takes the **component-wise median** of the 55 translation vectors, which
+- Translation — it takes the component-wise median of the 55 translation vectors, which
   shrugs off the occasional bad-<abbr title="Perspective-n-Point pose estimation">PnP</abbr>
   frame far better than a mean.
 
@@ -278,7 +243,7 @@ print(round(np.linalg.norm(published[:3, 3]) * 1000, 2))    # -> 101.09  publish
 rotations (how far you'd have to rotate one to match the other), and `trans_mm`, the Euclidean
 distance between the two translation vectors.
 
-**0.062° and 0.22 mm** — recovered from raw footage, matching a published reference to a
+0.062° and 0.22 mm — recovered from raw footage, matching a published reference to a
 sixteenth of a degree.
 
 ### Rotation vs. translation: the scale trade-off
@@ -287,8 +252,8 @@ The critical scale subtlety — the one thing readers get wrong — is this:
 
 | Quantity | Source | Why it matters |
 |---|---|---|
-| **Rotation (0.062°)** | Comes from *directions* only; never needs metric size. | Unconditional. It would hold even if you'd guessed the tag size wrong by 10%. |
-| **Translation (0.22 mm / ~0.2%)** | Carries the scale you assumed (`tag_size=0.088`). Get that wrong by 1% and every distance scales by 1%. | Proof that 88 mm is the right tag size *and* a proxy for overall measurement fidelity. |
+| Rotation (0.062°) | Comes from *directions* only; never needs metric size. | Uniform board scaling does not set rotation scale, but detection, intrinsics and pose-estimation errors still affect the result. |
+| Translation (0.22 mm / ~0.2%) | Carries the scale you assumed (`tag_size=0.088`). Get that wrong by 1% and every distance scales by 1%. | Agreement with the reference is conditional on the assumed board scale and the other calibration errors; it does not independently prove the tag size. |
 
 This is why the result is phrased as "rotation to a sixteenth of a degree, baseline to ~0.2%": the two numbers are trustworthy for *different* reasons and speak to different kinds of error.
 
@@ -296,10 +261,10 @@ This is why the result is phrased as "rotation to a sixteenth of a degree, basel
 
 Deepen your understanding by modifying the code. Each of the following exercises isolates one part of the method:
 
-1. **Swap the argument order.** Call `estimate_relative_pose(poses1, poses0)` instead.
+1. Swap the argument order. Call `estimate_relative_pose(poses1, poses0)` instead.
    - You've asked for `T_cam0_cam1`, the *inverse* rig transform. Predict the baseline sign first.
    - Does `rot_deg` against `published` change? It should jump: you're now comparing inverse to forward.
-2. **Break the scale on purpose.** Re-run with `tag_size=0.066` in the `AprilGridTarget`.
+2. Break the scale on purpose. Re-run with `tag_size=0.066` in the `AprilGridTarget`.
    Predict what happens to `rot_deg` vs `trans_mm` before you look.
 
    The baseline scales by 66/88, so the translation error blows up while rotation stays
@@ -307,7 +272,7 @@ Deepen your understanding by modifying the code. Each of the following exercises
 
    If you followed the snippets rather than the full script, redefine `target` with the new
    `tag_size`. Then re-call `calibrate_camera` on both cameras before re-running §5.
-3. **Use more frames.** Drop `--stride` to 4. Does the per-frame spread (`rot_rms_deg`) shrink,
+3. Use more frames. Drop `--stride` to 4. Does the per-frame spread (`rot_rms_deg`) shrink,
    and does the agreement with the reference improve? More frames usually tighten the average.
 
 ## Where this connects
@@ -317,7 +282,7 @@ a point in one image can land in the other.
 
 Where to go next:
 
-- Sphere-sweep stereo depth, which gets dense depth straight from raw fisheye, is planned for Part II of the [learning path](README.md) and has no page yet.
+- [Estimate depth with sphere sweep](stereo_depth.md) uses calibrated views and explains range, validity, and ambiguous matches.
 - Recovering pose without a board, from feature matches alone, is [Chapter 8, two-view geometry on rays](08_two_view_geometry_on_rays.md).
 
 The two functions used here live in

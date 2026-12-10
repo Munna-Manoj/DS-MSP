@@ -1,3 +1,7 @@
+---
+description: "Save a calibrated lens as a lens.png image, with optional QR codes for recovering the lens data after image changes."
+---
+
 # Write the lens picture
 
 Save a calibrated lens as a picture, `lens.png`, that holds the lens values inside it. You can write it plain, or with QR codes so it still opens after a screenshot or a resize.
@@ -5,6 +9,11 @@ Save a calibrated lens as a picture, `lens.png`, that holds the lens values insi
 You need:
 
 - A finished calibration (the screenshots use `one_camera`, a Kannala-Brandt lens), or its `lensinfo/Cam_000.dsl` file.
+
+
+Before the first step, [install and start Studio](index.md#install-and-start-studio). Keep it running in your browser. The terminal alternatives use the same installed DS-MSP environment.
+
+If you have only a `.dsl` file, go directly to [From the command line](#from-the-command-line) and replace the example input path with your file. The Studio steps below require a saved calibration result.
 
 ## Step 1: Open the result
 

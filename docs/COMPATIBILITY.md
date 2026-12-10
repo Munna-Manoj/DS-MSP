@@ -1,3 +1,7 @@
+---
+description: "Check supported dependencies, coordinate conventions, and known version-specific behavior before running DS-MSP."
+---
+
 # Dependency compatibility & known issues
 
 DS-MSP's math foundation (`ds_msp/core`, `data`, `geometry`, `models`) is NumPy-only and
@@ -20,6 +24,8 @@ nobody has to rediscover them.
 
 ## Known per-version behavioral caveats
 
+Check the dependency version and coordinate convention before reusing observations or comparing calibration runs.
+
 ### OpenCV 5.0: ChArUco corner coordinates shift by half a pixel
 
 OpenCV 5.0 changed the ChArUco corner coordinate convention by exactly half a pixel
@@ -30,15 +36,26 @@ Measured on the MC-Calib Blender Scenario_2 reference data (2026-07-19):
 - Every corner detected by OpenCV 5.0.0 sits at a constant offset of `(-0.4995, -0.4990)` px from the same corners detected by the OpenCV 4.x build that produced MC-Calib's `detected_keypoints_data.yml`.
 - The residual scatter after removing that constant is ≤ 0.022 px (detection quality itself is unchanged).
 
-Mitigation and impact:
+DS-MSP uses integer coordinates at pixel centres. Fresh ChArUco detections pass through
+`ds_msp.detect.charuco._canonical_charuco_corners` before optional subpixel refinement:
 
-- **Fresh detections are normalized at the source.** `ds_msp.detect.charuco.detect_image`
-  adds `(0.5, 0.5)` to OpenCV 5.0.x output, producing the OpenCV-4/MC-Calib convention
-  before observations enter calibration. The original strict parity test therefore applies
-  unchanged on every supported OpenCV version.
-- **Previously stored unnormalized 5.0.x detections remain different.** Mixing those files
-  with canonical detections introduces a systematic half-pixel disagreement; regenerate
-  them or translate both coordinates by `(0.5, 0.5)` once at ingestion.
+| OpenCV version | Coordinate adjustment |
+|---|---|
+| Supported 4.x | Subtract 0.5 px from both coordinates. |
+| 5.0.x | Keep the coordinates unchanged. |
+| Unmeasured versions | Raise an error. |
+
+This replaces the earlier policy of adding 0.5 px to OpenCV 5.0 output. The detector-level
+checks in `tests/calib/test_charuco_compat.py` cover both version branches, refusal of
+unmeasured versions and agreement with rendered pixel-centre truth (FR-CALIB-004).
+
+New keypoint caches carry `pixel_convention: pixel_center`. Unlabeled caches are read
+unchanged with a warning. For a cache in the old OpenCV-4 convention, set
+`keypoints_pixel_convention: opencv4_charuco` to subtract 0.5 px, or re-detect the corners.
+
+Raw OpenCV 5.0 coordinates already use the pixel-centre convention; do not apply the old
+positive shift. See [ADR-0024](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0024-pixel-centre-corner-convention.md)
+and [Reusing detections](rig/reference/config-keys.md#reusing-detections) for cache migration.
 
 ### OpenCV builds that mis-decode ChArUco ids (ADR-0013)
 
@@ -66,3 +83,14 @@ If a dependency upgrade changes calibration output silently (no exception, diffe
 numbers), please open an issue with: dependency + both versions, a minimal input, and the
 two outputs. Confirmed instances get (1) an algorithmic mitigation close to the source of
 the risk and (2) an entry here — both, per the project's dependency-variability policy.
+
+## Studio server and frontend
+
+The Studio extra uses FastAPI `>=0.162,<0.166` and Uvicorn `>=0.54,<0.55`. Use a maintained
+Python release; Python 3.11 or newer is recommended. Compatibility with Python 3.10 in the
+numerical library is not a promise of upstream interpreter security updates.
+
+The frontend builds with Vite 7 and React plugin 5. Node.js 22.12 or newer is the recommended
+build environment; the package engine range also permits Node.js 20.19. The prebuilt Python
+wheel does not require Node.js. Both the local Studio and static public builds must pass before
+a frontend dependency update is released.

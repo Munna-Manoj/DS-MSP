@@ -1,6 +1,12 @@
+---
+description: "Use DS-MSP Studio to calibrate one camera from board photos and inspect its lens values and diagnostic report."
+---
+
 # Calibrate one camera
 
 Get the lens values of one camera from a folder of board photos.
+
+Before starting, [set up Python and a virtual environment](../learn/install.md), then return here to install Studio.
 
 You need:
 

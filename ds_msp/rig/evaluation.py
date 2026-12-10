@@ -108,7 +108,7 @@ def evaluation_rows(report: Dict, acceptance: Optional[Dict], unit: Optional[str
 
 
 def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
-                      unit: Optional[str] = None) -> str:
+                      unit: Optional[str] = None, *, width: Optional[int] = None) -> str:
     """The one-page evaluation as plain text (about 20 lines plus one per camera)."""
     _, lu = _length(unit)
     rows = evaluation_rows(report, acceptance, unit)
@@ -134,27 +134,46 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
     if has_repeat:
         head += f" | {'2nd pos':>7} {'rot':>6} {'':<4}"
     head += " | fit px"
-    out.append(head)
-    for r in rows:
-        line = (f"{r['cam']:>3}  {r['status']:<10} {_num(r['x'], '7.0f'):>7} "
-                f"{_num(r['y'], '7.0f'):>7} {_num(r['z'], '7.0f'):>7} "
-                f"{_num(r['distance'], '7.0f'):>7} {_num(r['turn_deg'], '6.1f'):>6}")
-        if r["is_ref"]:
-            line += f" | {'':>6} {'':>6}"
-            if has_repeat:
-                line += f" | {'':>7} {'':>6} {'':<4}"
-        else:
-            line += (f" | {_num(r['sigma_pos'], '6.1f'):>6} {_num(r['sigma_rot_deg'], '6.3f'):>6}")
-            if has_repeat:
-                line += (f" | {_num(r['repeat_pos'], '7.1f'):>7} {_num(r['repeat_rot_deg'], '6.3f'):>6}"
-                         f" {r['repeat_status'] or '-':<4}")
-        line += f" | {_num(r['fit_median_px'], '.2f')}"
-        out.append(line)
-    out.append("  +-pos, +-rot: 1-sigma of the pose from this capture (precision).")
+    cards = width is not None and width < len(head)
+    if cards:
+        for r in rows:
+            out.append(f"  Camera {r['cam']}  [{r['status']}]")
+            out.append(f"    Position: x {_num(r['x'], '.0f')}, y {_num(r['y'], '.0f')}, "
+                       f"z {_num(r['z'], '.0f')} {lu}")
+            out.append(f"    Distance: {_num(r['distance'], '.0f')} {lu}; "
+                       f"turn: {_num(r['turn_deg'], '.1f')} deg")
+            if not r['is_ref']:
+                out.append(f"    1-sigma: {_num(r['sigma_pos'], '.1f')} {lu} / "
+                           f"{_num(r['sigma_rot_deg'], '.3f')} deg")
+                if has_repeat:
+                    out.append(f"    2nd capture: {_num(r['repeat_pos'], '.1f')} {lu} / "
+                               f"{_num(r['repeat_rot_deg'], '.3f')} deg "
+                               f"[{r['repeat_status'] or '-'}]")
+            out.append(f"    Fit median: {_num(r['fit_median_px'], '.2f')} px")
+            out.append("")
+    else:
+        out.append(head)
+        for r in rows:
+            line = (f"{r['cam']:>3}  {r['status']:<10} {_num(r['x'], '7.0f'):>7} "
+                    f"{_num(r['y'], '7.0f'):>7} {_num(r['z'], '7.0f'):>7} "
+                    f"{_num(r['distance'], '7.0f'):>7} {_num(r['turn_deg'], '6.1f'):>6}")
+            if r["is_ref"]:
+                line += f" | {'':>6} {'':>6}"
+                if has_repeat:
+                    line += f" | {'':>7} {'':>6} {'':<4}"
+            else:
+                line += (f" | {_num(r['sigma_pos'], '6.1f'):>6} {_num(r['sigma_rot_deg'], '6.3f'):>6}")
+                if has_repeat:
+                    line += (f" | {_num(r['repeat_pos'], '7.1f'):>7} {_num(r['repeat_rot_deg'], '6.3f'):>6}"
+                             f" {r['repeat_status'] or '-':<4}")
+            line += f" | {_num(r['fit_median_px'], '.2f')}"
+            out.append(line)
+    out.append("  1-sigma: precision estimated from this capture." if cards else
+               "  +-pos, +-rot: 1-sigma of the pose from this capture (precision).")
     if has_repeat:
         out.append("  2nd pos, rot: how far the camera lands when the rig is calibrated again "
                    "(repeatability);")
-        out.append("  'fail' means further than the +- of both captures allows.")
+        out.append("  'fail' means the change exceeds the uncertainty of both captures.")
     out.append("")
 
     out.append("Accuracy")
@@ -202,7 +221,9 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
     reasons.sort(key=lambda r: r.get("level") != "block")
     out.append("What to do")
     if not reasons:
-        out.append("  nothing: the calibration can be used as it is")
+        out.append("  nothing: the calibration can be used as it is"
+                   if decision.get("decision") == "PROCEED" else
+                   "  review the full report; no actionable reason was recorded")
     for i, r in enumerate(reasons[:5], 1):
         out += _wrapped(f"[{_LEVEL.get(r['level'], r['level'])}] {_first_sentence(r.get('what', ''))}",
                         f"  {i}. ", "     ")
@@ -212,10 +233,28 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
         out.append(f"  ... and {len(reasons) - 5} more in calibration_report.txt")
     out.append("")
     out.append("Full details: calibration_report.txt")
+    if width is not None:
+        result = next(i for i, line in enumerate(out) if line.startswith("RESULT:"))
+        out[result:result + 1] = [f"RESULT: {words}",
+                                  f"  Cameras besides reference: {count}"]
+        poses = next(i for i, line in enumerate(out)
+                     if line.startswith("Where each camera is"))
+        accuracy = out.index("Accuracy")
+        actions = out.index("What to do")
+        out = (out[:poses] + out[actions:-2] + [""] + out[accuracy:actions]
+               + out[poses:accuracy] + out[-2:])
+        wrapped = []
+        for line in out:
+            indent = len(line) - len(line.lstrip())
+            wrapped.extend(textwrap.wrap(line, max(20, width),
+                           subsequent_indent=' ' * (indent + 2),
+                           break_long_words=True, break_on_hyphens=False) or [''])
+        out = wrapped
     return "\n".join(out)
 
 
-def evaluate_result_dir(path: str, unit: Optional[str] = None) -> str:
+def evaluate_result_dir(path: str, unit: Optional[str] = None, *,
+                        width: Optional[int] = None) -> str:
     """Render the page for a saved result folder (its report and acceptance files)."""
     rp = os.path.join(path, "calibration_report.json")
     if not os.path.isfile(rp):
@@ -227,4 +266,4 @@ def evaluate_result_dir(path: str, unit: Optional[str] = None) -> str:
     if os.path.isfile(ap):
         with open(ap) as f:
             acceptance = json.load(f)
-    return render_evaluation(report, acceptance, unit or report.get("length_unit"))
+    return render_evaluation(report, acceptance, unit or report.get("length_unit"), width=width)

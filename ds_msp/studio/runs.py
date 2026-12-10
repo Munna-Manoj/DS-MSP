@@ -14,6 +14,8 @@ import json
 import math
 import os
 from pathlib import Path
+
+from .paths import result_path
 from typing import Any, Dict, Iterator, List, Optional
 
 RUN_SCHEMA = "ds-msp-studio-run"
@@ -50,6 +52,7 @@ def _finite(o: Any) -> Any:
 
 
 def _read_json(path: Path) -> Optional[Dict[str, Any]]:
+    path = result_path(path.parent, path.name)
     if not path.is_file():
         return None
     try:
@@ -62,7 +65,10 @@ def _read_json(path: Path) -> Optional[Dict[str, Any]]:
 
 def is_run_dir(folder: os.PathLike | str) -> bool:
     """True when ``folder`` holds a calibration report."""
-    return (Path(folder) / REPORT_FILE).is_file()
+    try:
+        return result_path(Path(folder), REPORT_FILE).is_file()
+    except PermissionError:
+        return False
 
 
 def iter_run_dirs(root: os.PathLike | str, max_depth: int = 6) -> Iterator[Path]:
@@ -153,7 +159,7 @@ def load_run(folder: os.PathLike | str) -> Dict[str, Any]:
     manifest = _read_json(folder / MANIFEST_FILE)
     files: List[Dict[str, Any]] = []
     for name in KNOWN_FILES:
-        p = folder / name
+        p = result_path(folder, name)
         if p.is_file():
             files.append({"name": name, "bytes": p.stat().st_size})
     from .verdict import run_verdict
@@ -168,7 +174,7 @@ def load_run(folder: os.PathLike | str) -> Dict[str, Any]:
         "manifest": _manifest_summary(manifest) if manifest else None,
         "verdict": run_verdict(report, acceptance),
         "has_diagnostics": bool(diag.get("files")),
-        "has_config": (folder / "calib_param.yml").is_file(),
+        "has_config": result_path(folder, "calib_param.yml").is_file(),
         "files": files,
     })
 

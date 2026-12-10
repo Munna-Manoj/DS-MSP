@@ -1,4 +1,10 @@
+---
+description: "Look up DS-MSP Studio launch options, supported tasks, and the corresponding command-line operations."
+---
+
 # Studio reference
+
+Look up Studio launch options and command equivalents after [installing and starting Studio](index.md#install-and-start-studio). The optional frontend-build section is for contributors using a source checkout.
 
 ## Options of `ds-msp studio`
 
@@ -29,10 +35,33 @@ A result folder is one that holds `calibration_report.json`.
 
 ## Security
 
-- Studio binds to `127.0.0.1` and answers only to `127.0.0.1`, `localhost` and `::1`, so a web page on another site cannot reach it.
-- Studio generates an access token when it can read any folder on the computer (the default), and whenever `--host` is not local. The printed link carries it as `?token=`.
-- Passing `--host 0.0.0.0` makes Studio listen on the network and generates a token if you give none. Pass `--token` to choose it.
-- With `--read-only` or `--only-roots` on the local address there is no token, because Studio then reads only under `--root`.
+Studio is a tool for one trusted user on one computer. Each installation has its own
+filesystem access and calibration queue. It does not provide separate user accounts or
+isolation between tenants. Use a maintained Python release; Python 3.11 or newer is
+recommended for Studio.
+
+- Studio binds to `127.0.0.1` and accepts local host names by default.
+- The default mode generates an access token because it can browse your computer's files.
+  The printed link exchanges its token for an HTTP-only, same-site cookie, then redirects
+  to a URL without the token. Keep the printed link private.
+- `--only-roots` restricts capture input paths to the served folders. `--read-only` also
+  removes calibration and capture controls. On a local address these restricted modes
+  do not require a generated token; pass `--token` if other local accounts must be excluded.
+- `--host 0.0.0.0` listens on the network and requires a token. An omitted token is
+  generated; an empty or whitespace-only supplied token is rejected. The token is shared
+  authority over this instance, not a user account. Use an SSH tunnel rather than exposing
+  the HTTP port to the internet.
+- Result artifacts must resolve inside their result folder. Symlinks and embedded paths
+  that escape that folder are rejected. Explicit capture-photo paths use the instance's
+  separate read-access policy.
+- HTML reports run in a browser sandbox. Their charts work, but their scripts cannot read
+  Studio's session or call its API. HTTP request bodies are limited to 24 MiB, including
+  streamed uploads.
+
+File validation does not isolate Studio from other processes that can modify its folders.
+Run it as a normal user, and do not grant an untrusted person write access to an active
+result directory. The native image decoders and calibration workers run with that user's
+permissions.
 
 To view results on another computer, forward the port over SSH and open the link Studio printed there:
 
@@ -125,6 +154,8 @@ $ ds-msp-calibrate-rig --config calib_param.yml --studio
 </div>
 
 Every saved calibration also ends with the line `view in DS-MSP Studio:  ds-msp studio --open "<result folder>"`. Run that command at any time to open the result.
+
+For the optional frontend build below, install Node.js 22.12 or newer and npm and use a source checkout. The released Python package already contains the built interface; normal Studio use does not need this build step.
 
 ## Build the interface from a source checkout
 

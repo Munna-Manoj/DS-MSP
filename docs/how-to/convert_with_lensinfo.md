@@ -1,3 +1,7 @@
+---
+description: "Convert a lens from its saved lensinfo file and inspect the output model without processing the original photos again."
+---
+
 # Convert to any model from a calibration's lensinfo
 
 Get another camera model of a calibrated lens from one small file, with no photos, no corner lists and no logs.
@@ -16,6 +20,11 @@ You need:
 - A `lensinfo.dsl` or `lens.png` from a calibration. Step 1 makes one.
 
 To convert in the browser, follow the [Studio convert guide](../studio-tutorial/08-convert.md).
+
+
+For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
+
+If you already have `lensinfo.dsl` or `lens.png`, skip to [convert from the terminal](#step-2-convert-from-the-terminal). Otherwise, first prepare the photos and `calib_config.yml` using [calibrate a single camera](../CALIBRATE_GUIDE.md); set its output directory to `results` to match the commands below.
 
 ## Step 1: Calibrate and look at the export
 

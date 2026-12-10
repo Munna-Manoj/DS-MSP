@@ -1,3 +1,7 @@
+---
+description: "Look up camera calibration services, target definitions, observation handling, and calibration result interfaces."
+---
+
 # `ds_msp.calib`
 
 Generic calibration (bundle adjustment) for any `CameraModel`. See

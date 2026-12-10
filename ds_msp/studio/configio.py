@@ -25,7 +25,7 @@ __all__ = ["CONFIG_NAME", "PATH_KEYS", "PROPERTIES", "check_values", "cli_comman
 
 #: Keys whose value is a file or folder on the computer that runs Studio.
 PATH_KEYS = ("root_path", "keypoints_path", "cam_params_path", "object_path",
-             "accuracy_profile_path", "save_path")
+             "accuracy_profile_path", "save_path", "validate_config")
 
 _HEADER = ("%YAML:1.0\n"
            "# DS-MSP rig calibration config, written by DS-MSP Studio.\n"
@@ -116,12 +116,21 @@ def check_values(values: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str,
             clean[key] = got
     if "number_camera" not in clean and not any(e["key"] == "number_camera" for e in errors):
         errors.append({"key": "number_camera", "message": "needs a value"})
+    errors.extend(output_name_problems(clean))
     models = clean.get("camera_models")
     n_cam = clean.get("number_camera")
     if models and n_cam and len(models) not in (1, n_cam):
         errors.append({"key": "camera_models",
                        "message": f"lists {len(models)} lens models for {n_cam} cameras"})
     return clean, errors
+
+
+def output_name_problems(values: Dict[str, Any]) -> List[Dict[str, str]]:
+    """An output name must remain a filename on every supported desktop OS."""
+    name = str(values.get("camera_params_file_name") or "")
+    if name in (".", "..") or any(c in name for c in ("/", "\\", ":")):
+        return [{"key": "camera_params_file_name", "message": "must be a filename, without a folder"}]
+    return []
 
 
 def _scalar(value: Any) -> str:

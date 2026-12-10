@@ -1,3 +1,7 @@
+---
+description: "Interpret rig calibration decisions and reason codes, including incomplete validation and corrective actions."
+---
+
 # Decision and reasons
 
 Every check a run performs becomes a reason; the run's decision is derived from the reasons (`ds_msp.rig.decision.decide`). The decision is stored in three places:
@@ -194,4 +198,6 @@ The `what` text is the audit's own message. The fix text per kind:
 - `link_uncertain` and `link_undetermined` are produced only for pairs that include the reference camera.
 - `uncertainty_gate: refuse` refuses on any pair; such a refusal appears as `gate_refused`.
 - Measured on a 4-camera synthetic rig: a limit exceeded only on a pair without camera 0 refused the run with decision `DO_NOT_USE`, exit 3, reasons `gate_refused` and `not_validated`.
-- A second-capture row with status `unknown` (no covariance for the pair) produces no reason.
+- A second-capture row with status `unknown` (unavailable or unusable covariance, or too few
+  frames) or `missing` produces `validation_incomplete` (caution). It does not count as a
+  successful comparison.

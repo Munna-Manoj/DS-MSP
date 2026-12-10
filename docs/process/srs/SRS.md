@@ -14,9 +14,10 @@ camera models, single-camera and multi-camera-rig calibration, model conversion,
 (two-view geometry, wide-FOV stereo, monocular visual odometry), plus interop with the SLAM/SfM
 ecosystem (Kalibr, COLMAP, nerfstudio, MC-Calib) and an OpenCV-compatible drop-in API.
 
-**In scope:** the camera-model contract and seven models; calibration and conversion; the 3D
-capabilities and pipelines above; IO formats; embedded export (TI Jacinto LDC mesh).
-**Out of scope:** dense multi-view reconstruction, learned/neural calibration, GUI tooling, and any
+**In scope:** the camera-model contract and five models (KB, DS, EUCM, UCM, RadTan); calibration
+and conversion; the 3D capabilities and pipelines above; IO formats; TI Jacinto LDC mesh and
+Isaac Sim LUT export; and the Studio browser interface.
+**Out of scope:** dense multi-view reconstruction, learned/neural calibration, and any
 internal research-process tooling (kept local and out of the tracked tree — CON-06).
 
 ## 2. Stakeholders `[STK]`
@@ -106,3 +107,12 @@ discovered from `@pytest.mark.req(...)` markers co-located with the tests, so th
 drift. `tools/check_traceability.py --check` fails CI on malformed/duplicate IDs, orphan requirements,
 dangling links, or a matrix out of sync; the rendered matrix is
 [`../traceability/TRACEABILITY.md`](../traceability/TRACEABILITY.md).
+
+## Studio security boundary
+
+NFR-SEC-001 defines Studio's browser, file and authentication boundaries for a single trusted
+workstation user. Result artifacts do not grant browser authority or access outside their result
+folder. Capture inputs follow the instance's configured read policy. Request bodies have a fixed
+24 MiB ceiling. The service does not claim isolation between users or from local processes with
+write access to its directories. [ADR-0046](../architecture/decisions/ADR-0046-studio-security-boundaries.md)
+records these limits and the prerequisites for a future hosted service.

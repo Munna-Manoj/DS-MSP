@@ -1,3 +1,7 @@
+---
+description: "Calibrate a camera rig in DS-MSP Studio and review the lenses, relative poses, and run decision."
+---
+
 # Calibrate a camera rig
 
 Get the lens values of five cameras and where each camera sits from the others.

@@ -1,3 +1,7 @@
+---
+description: "Calibrate a five-camera rig, inspect relative poses, and check the run decision before using the result."
+---
+
 # 4. Full rig
 
 Calibrate all five cameras together and read their poses. The browser version is the [Studio rig guide](../../studio-tutorial/04-rig.md).

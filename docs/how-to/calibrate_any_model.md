@@ -1,3 +1,7 @@
+---
+description: "Calibrate camera intrinsics from board correspondences with a chosen DS-MSP model and inspect the fitted result."
+---
+
 # Calibrate a camera
 
 Recover a camera's **intrinsics** from images of a calibration board, start to finish.
@@ -17,6 +21,9 @@ What you need:
 - Recipe 1 (AprilGrid, Python API): `pip install ds_msp[calib]` and AprilGrid footage, for example TUM-VI calib.
 - Recipe 2 (`ds-msp-calibrate` CLI), checkerboard or ChArUco: real photos of your printed board. `opencv-python` ships with the base install.
 - Recipe 2, AprilGrid: the same `pip install ds_msp[calib]` extra as recipe 1.
+
+
+For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
 
 ## Pick your recipe
 

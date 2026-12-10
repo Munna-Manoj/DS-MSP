@@ -1,3 +1,7 @@
+---
+description: "Find Python recipes for using DS-MSP camera models, image operations, calibration, conversion, and pose estimation."
+---
+
 # Python recipes and verified numbers
 
 The README is a front door. The Python API recipes that used to be on it live in these guides.

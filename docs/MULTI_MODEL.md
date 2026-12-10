@@ -1,3 +1,7 @@
+---
+description: "Use a common camera interface across DS-MSP models for projection, conversion, image rectification, and pose estimation."
+---
+
 # Many camera models, one API
 
 Calibrate in one camera model, convert to any other, and run the same project, undistort and PnP code on all of them.
@@ -178,7 +182,9 @@ Any model, calibrated directly or converted, writes to a standard Kalibr camchai
 
 Follow [Calibrate a single camera](CALIBRATE_GUIDE.md) for the command. To call the backend yourself with per-image board points, detected pixels and visibility masks, see [Calibrate any model](how-to/calibrate_any_model.md).
 
-## Reference
+## Multi-model API reference
+
+Compare model parameters and shared operations here after running the examples above.
 
 ### Supported models
 

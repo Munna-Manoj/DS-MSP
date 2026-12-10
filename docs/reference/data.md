@@ -1,3 +1,7 @@
+---
+description: "Look up observation containers, correspondences, and dataset abstractions used by calibration and rig services."
+---
+
 # `ds_msp.data`
 
 The neutral data layer — observation/correspondence containers and the dataset abstraction

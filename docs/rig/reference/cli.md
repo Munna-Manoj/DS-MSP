@@ -1,3 +1,7 @@
+---
+description: "Look up ds-msp-calibrate-rig commands, flags, calibration and validation modes, and exit codes."
+---
+
 # CLI: `ds-msp-calibrate-rig`
 
 Console command registered by the package (`ds_msp.rig.cli:main`). It has two modes:
@@ -9,6 +13,20 @@ Four flags do something else and exit:
 
 - `--init-config`, `--init-intrinsics` and `--init-accuracy-profile` write a template.
 - `--evaluate DIR` prints the one-page evaluation of a saved result.
+
+## Read the terminal output
+
+The result appears first, followed by actions to take, accuracy checks, and each camera's
+pose. The layout uses your terminal width. Narrow terminals show a block per camera
+instead of a wide table. Saved files are listed separately, with one path per line.
+
+Use `--quiet` to suppress progress. When you redirect output to a log, detection progress
+keeps the first image, every 25th update, and the last image for each camera.
+The final result still prints. For software that follows a run, use `--progress-file`
+rather than parsing the human-readable output.
+
+The saved `evaluation.txt` keeps its tabular layout. The terminal and saved evaluation
+use the same result data; [exit codes](decision.md) retain their meaning.
 
 ## `--help`
 
@@ -32,43 +50,7 @@ usage: ds-msp-calibrate-rig [-h] [--config CONFIG] [--init-config PATH]
                             [--bridge-graph {legacy,strict}]
                             [scenario]
 
-Calibrate a multi-camera rig on an MC-Calib dataset and write MC-Calib-format output.
-
-The DS-MSP analogue of MC-Calib's ``apps/calibrate``: pick a camera model per camera (like
-the config's ``camera_models`` / ``distortion_per_camera``), optimize intrinsics+extrinsics or
-extrinsics-only (``--fix-intrinsics``), and save ``calibrated_cameras_data.yml`` +
-``calibrated_objects_data.yml`` + ``calibrated_objects_pose_data.yml`` in MC-Calib's exact
-schema. Reuses MC-Calib's detected keypoints (identical 2D inputs) so the rig *math* is what
-is exercised.
-
-This is the real CLI logic behind two entry points:
-
-* ``pip install ds-msp`` gives you the ``ds-msp-calibrate-rig`` console command directly
-  (a ``[project.scripts]`` entry point registered in ``pyproject.toml``, ``main`` below).
-* A git-clone checkout can still run ``python scripts/calibrate_rig.py ...`` -- that file is
-  now a thin wrapper delegating here, kept for repo-root convenience.
-
-Only ``ds_msp*`` ships in the wheel (``scripts/`` does not), so this had to live inside the
-package for pip-only users to have a CLI at all -- ``--init-config``/``--init-intrinsics``
-below resolve their templates via :mod:`importlib.resources` against ``ds_msp.rig.configs``
-(shipped as package data) rather than a path relative to this file's location on disk, so it
-works identically whether installed from a wheel, an sdist, or an editable checkout.
-
-Examples
---------
-  # one model for all cameras
-  ds-msp-calibrate-rig ../MC-Calib/Blender_Images/Scenario_1 --model ds
-
-  # a different model per camera (camera 0 -> radtan, 1 -> double_sphere, 2 -> ucm, ...)
-  ds-msp-calibrate-rig <scn> --models radtan,double_sphere,ucm
-
-  # random valid model per camera (pinhole pool); extrinsics + intrinsics
-  ds-msp-calibrate-rig <scn> --random pinhole --seed 0
-
-  # MC-Calib style: drive everything from one config file (raw images or keypoints)
-  ds-msp-calibrate-rig --init-config calib_param.yml   # write a starter config
-  ds-msp-calibrate-rig --config calib_param.yml
-  ds-msp-calibrate-rig --config calib_param.yml --set root_path=/abs/Images --set save_path=/abs/out
+Calibrate a camera rig from board photos or saved keypoints.
 
 positional arguments:
   scenario              path to a Blender_Images/Scenario_* directory
@@ -129,6 +111,10 @@ options:
                         rigid camera-group bridge mode; strict refuses
                         unsupported or weak bridges and requires a new output
                         directory (default: legacy)
+
+Start: ds-msp-calibrate-rig --init-config calib_param.yml
+Run:   ds-msp-calibrate-rig --config calib_param.yml
+Read:  ds-msp-calibrate-rig --evaluate ./results
 ```
 
 </div>

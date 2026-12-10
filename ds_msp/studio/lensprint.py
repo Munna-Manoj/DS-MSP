@@ -19,6 +19,8 @@ import tempfile
 import threading
 from collections import OrderedDict
 from pathlib import Path
+
+from .paths import result_path
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -143,8 +145,9 @@ def read_payload(data: bytes) -> bytes:
 def camera_files(folder: Path) -> List[Dict[str, Any]]:
     """The lensinfo exports a result folder holds, one row per camera, sorted by name."""
     rows = []
-    found = sorted((folder / "lensinfo").glob("*.dsl")) if (folder / "lensinfo").is_dir() else []
-    if (folder / "lensinfo.dsl").is_file():
+    lens_dir = result_path(folder, "lensinfo")
+    found = sorted(lens_dir.glob("*.dsl")) if lens_dir.is_dir() else []
+    if result_path(folder, "lensinfo.dsl").is_file():
         found = [folder / "lensinfo.dsl", *found]
     for dsl in found:
         rel = dsl.relative_to(folder).as_posix()
@@ -152,7 +155,7 @@ def camera_files(folder: Path) -> List[Dict[str, Any]]:
         row: Dict[str, Any] = {"camera": _camera_name(dsl), "dsl": rel,
                                "png": png.relative_to(folder).as_posix() if png.is_file() else None}
         try:
-            blob = dsl.read_bytes()
+            blob = result_path(folder, dsl).read_bytes()
             row.update(summary(blob))
             row["_blob"] = blob
         except (OSError, ValueError) as exc:
@@ -172,7 +175,7 @@ def _camera_name(dsl: Path) -> str:
 def lens_file(folder: Path, path: str) -> Path:
     """A ``.dsl`` or ``.png`` the calibration wrote in ``folder`` (``lensinfo/`` or its top), or
     KeyError."""
-    target = (folder / path).resolve()
+    target = result_path(folder, path)
     ok_dir = target.parent == folder or target.parent == (folder / "lensinfo").resolve()
     ok_name = target.suffix in (".dsl", ".png") and (target.parent != folder
                                                      or target.name in ("lensinfo.dsl", "lens.png"))

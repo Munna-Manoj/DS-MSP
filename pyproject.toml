@@ -45,7 +45,7 @@ webviewer = []
 # DS-MSP Studio (`ds-msp studio`): the browser interface over calibration results. The
 # server needs FastAPI and Uvicorn; the interface itself is prebuilt and shipped in the wheel
 # (ds_msp/studio/static), so users need no Node.js.
-ui = ["fastapi>=0.110", "uvicorn>=0.29"]
+ui = ["fastapi>=0.162,<0.166", "uvicorn>=0.54,<0.55"]
 # Building the published MkDocs Material site (mkdocs.yml) -- not needed to use the library,
 # only to build/preview the docs locally (`pip install -e ".[docs]"`, then `mkdocs serve`).
 # pymdown-extensions 12 breaks mkdocstrings' code highlighting (docs/COMPATIBILITY.md)

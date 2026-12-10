@@ -1,228 +1,117 @@
-# Projection validity and field of view — why a fisheye can't fully un-distort
+---
+description: Derive Double Sphere projection-domain conditions and distinguish mathematical validity from image coverage and rectification crops.
+---
 
-Why does a rectified fisheye image always have a black border, and why are some
-pixels impossible to keep?
+# Understand projection validity and field of view
 
-This page explains the geometry behind the Double Sphere model's field of view: the
-exact half-space test that decides which 3D rays are projectable, why that boundary
-sits *past* 90°, and why no single pinhole image can hold the result.
+Double Sphere has a parameter-dependent domain of projectable directions. This explanation is for readers who want the equations behind the [validity-mask lesson](../learn/03_projection_validity.md), including the distinction between a mathematical domain and a physical camera's image coverage.
 
-It is the "why" companion to the hands-on
-[Chapter 3 tutorial](../learn/03_projection_validity.md); read this when you want the
-derivation and the proof, not the recipe.
+The formulas below correspond to [`ds_project` and `ds_unproject`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/models/ds_math.py). For the model definition, see [Usenko, Demmel and Cremers, “The Double Sphere Camera Model” (2018)](https://arxiv.org/abs/1807.08957).
 
-Every claim below is checked against the implementation in
-[`ds_msp/models/ds_math.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/models/ds_math.py)
-(`ds_project`), so the math and the code can't drift.
+## The projection domain is conical
 
-## The boundary is a tilted half-space, not `z > 0`
+For a camera-frame point `(x, y, z)`, the angular condition is
 
-The Double Sphere projection $\pi(\mathbf{x})$ is **not** defined for every 3D point.
-The naive guess for "can the camera see this point?" — is it in front of the camera? —
-is
+$$z > -w_2 d_1.$$
 
-$$z > 0.$$
+Here `d1` is the distance to the camera origin:
 
-For a fisheye that test is wrong. It is the single most common implementation bug: it
-silently discards every ray past 90°, capping a lens designed for more than 180° at
-exactly 180°.
+$$d_1 = \sqrt{x^2+y^2+z^2}.$$
 
-The exact projectability condition (Usenko et al. 2018, Eq. 43–45) is a **tilted
-half-space**:
+The coefficient `w2` is determined by the calibration parameters `alpha` and `xi`. Because the point norm appears on the right-hand side, this condition describes a cone of directions in 3D, not a fixed planar half-space. Using only `z > 0` would restrict the accepted directions to the forward hemisphere.
 
-$$z > -w_2\, d_1, \qquad d_1 = \sqrt{x^2 + y^2 + z^2}$$
+### Compute the boundary coefficient
 
-The tilt coefficient $w_2$ is a constant built from the model's distortion parameters
-$\alpha$ and $\xi$ through an intermediate term $w_1$:
+Define an intermediate coefficient from `alpha`:
 
 $$
-w_1 =
-\begin{cases}
-\dfrac{\alpha}{1-\alpha} & \text{if } \alpha \le 0.5 \\[2ex]
-\dfrac{1-\alpha}{\alpha} & \text{if } \alpha > 0.5
+w_1 = \begin{cases}
+\alpha/(1-\alpha) & \alpha \le 0.5,\\
+(1-\alpha)/\alpha & \alpha > 0.5.
 \end{cases}
-\qquad
-w_2 = \frac{w_1 + \xi}{\sqrt{2\, w_1 \xi + \xi^2 + 1}}
 $$
 
-This is exactly what `ds_project` computes: the piecewise $w_1$, then $w_2$, then the
-mask `valid = (z > -w2 * d1) & (den > 1e-8)`.
+Then use `xi` to obtain the angular-boundary coefficient:
 
-The second clause only guards the projection denominator against a near-zero divide.
-The geometry lives entirely in the tilted half-space $z > -w_2 d_1$.
+$$w_2 = \frac{w_1+\xi}{\sqrt{2w_1\xi+\xi^2+1}}.$$
 
-The consequence follows from the sign of the tilt. Because
+The implementation guards the square-root denominator numerically and also requires the final projection denominator to exceed `1e-8`. In application code, use the returned mask rather than duplicating only the angular inequality.
 
-$$w_2 > 0,$$
+## Convert the boundary to an angle
 
-the test admits points with $z \le 0$ — rays that point slightly *behind* the camera's
-own side. That is precisely why the model represents a field of view greater than 180°.
+For a unit ray, `d1 = 1` and `z` is the cosine of the incidence angle measured from the forward axis. The angular boundary is
 
-A $z > 0$ test would reject those rays and quietly cap the
-FOV
-at a hemisphere.
+$$\theta_{\max}=\arccos(-w_2).$$
 
-This library does not make that mistake; the comment in `ds_project` says so explicitly.
+When `w2` is positive, the angular domain extends beyond 90° from that axis. The sign depends on the parameters; greater-than-180° coverage is not an unconditional property of every parameter choice.
 
-## Reading the half-space as a maximum incidence angle
+| Bundled-calibration quantity | Rounded value |
+|---|---|
+| `xi` | `0.1832` |
+| `alpha` | `0.8086` |
+| `w2` | `0.3967` |
+| Maximum incidence angle | `113.4°` |
+| Twice that angle | `227°` |
 
-The half-space is easier to picture as an angle. Take a unit-length ray at incidence
-angle $\theta$ from the optical axis:
+These values describe the bundled model's mathematical angular domain. Sensor bounds, image-circle coverage, and application masks can restrict the usable image further. The [runnable boundary check](../learn/03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0) compares the formula with a sampled sweep.
 
-$$d_1 = 1, \qquad z = \cos\theta.$$
+## Follow the forward projection
 
-Substituting into the test $z > -w_2 d_1$ collapses it to a bound on the angle:
+The forward map first computes a shifted axial coordinate and a second norm:
 
-$$\cos\theta > -w_2 \quad\Longleftrightarrow\quad \theta < \theta_{\max},$$
+$$z_1=z+\xi d_1.$$
 
-$$\theta_{\max} = \arccos(-w_2).$$
+$$d_2=\sqrt{x^2+y^2+z_1^2}.$$
 
-Every ray out to $\theta_{\max}$ is projectable; everything beyond it is outside the
-model's domain. This library was calibrated from a camera with
+The projection denominator blends that norm with the shifted coordinate:
 
-$$\xi = 0.183, \qquad \alpha = 0.809.$$
+$$D=\alpha d_2+(1-\alpha)z_1.$$
 
-For it, the numbers are:
+Pixel coordinates then follow from the focal scales and principal point:
 
-| Quantity | Value |
-| :-- | :-- |
-| $w_1$ | $0.236$ |
-| $w_2$ | $0.396$ |
-| $\theta_{\max} = \arccos(-w_2)$ | $113.3°$ |
-| Total accepted FOV ($2\theta_{\max}$) | $\approx 227°$ |
+$$u=f_x x/D+c_x, \qquad v=f_y y/D+c_y.$$
 
-So the camera accepts rays roughly **23° behind its own side** — far past a 180°
-hemisphere.
+`fx` and `fy` scale normalized coordinates into pixels; `cx` and `cy` place the principal point. A point must satisfy both the angular condition and the numerical denominator check before its returned pixel is used. The [Double Sphere walkthrough](../learn/02_double_sphere_model.md) evaluates these quantities for one bundled observation.
 
-The [Chapter 3 tutorial](../learn/03_projection_validity.md) cross-checks this formula
-at runtime against the full-precision calibration. It prints 113.4° from $w_2 = 0.3967$
-— a rounding-of-inputs difference from the 113.3° / 0.396 shown here.
+## Check all inverse-domain conditions
 
-A brute-force sweep confirms the closed form to the first decimal, so the formula is
-verified against the code, not just asserted.
+Unprojection first normalizes the pixel:
 
-## The FOV zones, painted onto a real frame
+$$m_x=(u-c_x)/f_x, \qquad m_y=(v-c_y)/f_y.$$
 
-The same valid region, mapped back onto a real fisheye image, splits the frame into
-three zones:
+The squared normalized radius is `r² = mx² + my²`. One square-root condition is
 
-![FOV zones on a real fisheye frame](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/fov_zones_augmented.jpg)
+$$s=1-(2\alpha-1)r^2 \ge 0.$$
 
-- **Green — frontal ($\theta < 90°$):** ordinary forward rays. A pinhole camera could
-  handle exactly these.
-- **Yellow — side/back ($90° \le \theta < \theta_{\max}$):** valid in Double Sphere
-  ($z \le 0$ here), but impossible to place in a single pinhole image. These are the
-  rays the naive $z > 0$ bug throws away.
-- **Red ($\theta \ge \theta_{\max}$):** outside the model's domain entirely —
-  mathematically un-projectable.
-- **White stars:** real calibration keypoints, all sitting safely inside the valid
-  region.
+For `alpha > 0.5`, this gives an upper bound on `r²`; for `alpha <= 0.5`, this particular condition imposes no finite radial bound. It is not the only inverse-domain check.
 
-The picture to keep in mind: "in front of the camera" (the pinhole world) is a small
-green disc inside the much larger green-plus-yellow region a fisheye actually sees.
-
-## Why you can't undistort it all away
-
-If the lens sees 227°, why does the rectified "pinhole view" always cut some of it off?
-Because **a pinhole image plane is infinite at 90°**. A ray at exactly 90° projects to
-
-$$x / z \to \infty.$$
-
-There is no finite image plane that holds the yellow zone. Those pixels are not lost to
-a bug — they are *geometrically un-pinhole-able*. The model is fine; the destination is
-the problem.
-
-So rectification forces a trade between field of view and black border, controlled by a
-`balance` knob (see
-[`balanced_pinhole_K`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/core/pinhole.py)).
-The knob sets the rectified focal length as a fraction of the original:
-
-- `balance = 0.0` gives the shortest focal: widest view, most of the scene kept.
-- `balance = 1.0` gives the longest focal: narrowest view, least peripheral content.
-
-A shorter focal packs more wide-angle scene into the frame, at the cost of corners that
-map to rays the source never captured — the black border.
-
-Verified on real data (`assets/test_image.jpg`, `assets/test_image_96.jpg`), the same
-distorted frame rectified three ways:
-
-| Distorted | Undistorted (crop) | Undistorted (whole) | Undistorted (zoom) |
-| :---: | :---: | :---: | :---: |
-| ![Distorted](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/result_distorted_11.jpg) | ![Crop](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/result_undistort_crop_11.jpg) | ![Whole](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/result_undistort_whole_11.jpg) | ![Zoom](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/result_undistort_zoom_11.jpg) |
-| ![Distorted](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/result_distorted_96.jpg) | ![Crop](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/result_undistort_crop_96.jpg) | ![Whole](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/result_undistort_whole_96.jpg) | ![Zoom](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/result_undistort_zoom_96.jpg) |
-
-- **Crop (`balance = 1.0`)** — the longest focal keeps only center-valid pixels: no
-  black border, but the least field of view.
-- **Whole (`balance = 0.0`)** — the average of fx and fy, scaled to 0.4×, keeps every
-  pixel that still maps to the plane: full content, with black borders at the corners.
-- **Zoom (manually reduced focal)** — uses a focal shorter than `balanced_pinhole_K`
-  produces at `balance = 0.0`, so it is a hand-set focal rather than a balance value. The
-  shorter focal captures even more wide-angle content and shrinks the center of the scene.
-
-There is no setting that keeps the whole 227° in a flat image. You choose where on the
-trade-off curve to sit; you cannot leave it.
-
-The equations below are exactly what `ds_project` and `ds_unproject` implement, shown in
-full for reference.
+DS-MSP also checks that the inverse denominator exceeds `1e-9` and that the second square-root argument is nonnegative. All three checks contribute to the returned validity mask. Invalid rays are zeroed by the implementation; downstream code must still apply the mask.
 
 <details markdown="1">
-<summary>Forward / inverse equations</summary>
+<summary>Read the inverse calculation and numerical guards</summary>
 
+The intermediate axial value is
 
-**Forward projection.** Start from the ray norm and the first-sphere shift:
+$$m_z=\frac{1-\alpha^2r^2}{\alpha\sqrt{s}+(1-\alpha)}.$$
 
-$$d_1 = \sqrt{x^2 + y^2 + z^2}, \qquad z_1 = z + \xi d_1.$$
+The second square-root argument is
 
-Then:
+$$q=m_z^2+(1-\xi^2)r^2.$$
 
-$$
-d_2 = \sqrt{x^2 + y^2 + z_1^2}, \qquad
-\begin{bmatrix} u \\ v \end{bmatrix} =
-\begin{bmatrix}
-  f_x\, x \big/ \big(\alpha d_2 + (1-\alpha) z_1\big) + c_x \\[1ex]
-  f_y\, y \big/ \big(\alpha d_2 + (1-\alpha) z_1\big) + c_y
-\end{bmatrix}
-$$
+For valid inputs, compute
 
-This is the `den = alpha * d2 + (1.0 - alpha) * z1` line in `ds_project`.
+$$k=\frac{m_z\xi+\sqrt{q}}{m_z^2+r^2}.$$
 
-**Inverse (unprojection)** is closed-form. Start from the normalized image
-coordinates:
+The ray is proportional to `(k mx, k my, k mz - xi)` and is normalized to unit length. The implementation clamps intermediate values to avoid numerical exceptions, but those clamps do not make an invalid input valid. At `alpha=1` and `s=0`, the inverse denominator vanishes; the denominator check rejects that boundary.
 
-$$m_x = (u - c_x)/f_x, \qquad m_y = (v - c_y)/f_y, \qquad r^2 = m_x^2 + m_y^2.$$
-
-The back-projection's validity depends on $\alpha$:
-
-- for $\alpha \le 0.5$, it is valid for all $r^2$;
-- for $\alpha > 0.5$, it is valid when $r^2 \le 1/(2\alpha - 1)$.
-
-The implementation's check in `ds_unproject`,
-
-$$s = 1 - (2\alpha - 1)\, r^2 \ge 0,$$
-
-is exactly this domain test.
-
-**Valid parameter domain:**
-
-$$\alpha \in [0, 1], \qquad \xi \in [-1, 1].$$
-
-Outside it the model becomes non-injective: projection folds back on itself, so
-unprojection can no longer invert it.
+The rig optimizer's configured bounds include `alpha` in `[0,1]` and `xi` in `[-1,1]`. Bounds on parameters do not replace the per-point domain checks, and they should not be read as a proof about every possible parameter choice outside those bounds.
 
 </details>
 
-## What this lets you reason about
+## Choose a finite output view
 
-- A fisheye's "can I see it?" test is a tilted half-space $z > -w_2 d_1$, not
-  $z > 0$ — and the tilt is what buys the extra-hemispheric field of view.
-- That half-space is equivalently a **maximum incidence angle** $\theta_{\max} =
-  \arccos(-w_2)$; here $\approx 227°$ of total FOV.
-- Undistortion to a pinhole **cannot keep the part past 90°**, so `balance` trades
-  field of view against black border — a curve you position yourself on, not a defect.
+A pinhole divides by its forward coordinate. At 90° from its optical axis, that coordinate is zero, so a finite pinhole image cannot include the entire angular domain of a model that extends beyond the forward hemisphere.
 
-**Next:** work through the runnable version in
-[Chapter 3 — Projection validity & the >180° cone](../learn/03_projection_validity.md),
-or step back to [Chapter 1 — Fisheye and camera models](../learn/01_fisheye_and_camera_models.md)
-for where the Double Sphere model sits among the alternatives.
+DS-MSP's `balance` setting changes the virtual pinhole focal scale. `balance=0` favors a wider view and may leave unmapped borders; `balance=1` favors a tighter crop. Black borders are a consequence of a particular output mapping and coverage, not a requirement for every rectified image.
 
-Further reading: a complementary walk-through of the projection-failed region is in this public write-up: [projection-failed region analysis](https://jseobyun.tistory.com/457?category=1170976).
+The [rectification experiment](../learn/03_projection_validity.md#compare-rectification-crops) shows the trade-off on a bundled image. For wider representations, use [spherical or cylindrical charts](../learn/spherical_and_cylindrical_reprojection.md). For geometry that already accepts bearings, keep the rays directly and avoid resampling the image.

@@ -1,3 +1,7 @@
+---
+description: "Configure rig diagnostic gates and profiles and understand which checks warn, refuse, or remain disabled."
+---
+
 # Gates and profiles
 
 A gate is a check with a configurable consequence. Values:
