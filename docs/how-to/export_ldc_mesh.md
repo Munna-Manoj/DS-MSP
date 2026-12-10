@@ -1,3 +1,7 @@
+---
+description: "Generate a TI LDC displacement mesh from a calibrated camera and check mesh settings, output files, and preview errors."
+---
+
 # Export a TI Jacinto LDC displacement mesh
 
 Write a displacement mesh that the on-chip LDC engine of a TI Jacinto J7 / TDA4 reads, so the hardware undistorts each fisheye frame for you.
@@ -12,6 +16,11 @@ You need:
 - `pip install ds-msp`. This page does not cover the board-side flashing toolchain.
 
 The commands run on the sample calibration of 58 photos (2592 x 1800, Kannala-Brandt). To click through the same export, follow the [Studio export guide](../studio-tutorial/06-export-ldc-lut.md). To undistort on a CPU or GPU instead, see [Undistort a fisheye image](undistort_images.md).
+
+
+For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
+
+For an existing calibration file, start at [write files for every camera](#write-files-for-every-camera). The calibration-time route below requires the photos and configuration from [single-camera setup](../CALIBRATE_GUIDE.md) or [rig setup](../rig/tutorial/01-install-and-data.md). A saved camchain alone is sufficient for the existing-result route.
 
 ## Step 1: Write the mesh while calibrating
 
@@ -115,6 +124,10 @@ Measured on the 184 calibrated cameras of the seven MC-Calib sequences and six r
 The worst values come from standard (RadTan) lenses at the edge of the image. On the fisheye types (DS, EUCM, KB, UCM) the worst error at the usual settings was 0.29 px.
 
 ## Step 4: Use a mesh on the board { #use-a-mesh-on-the-board }
+
+This board-only example requires GStreamer with the `tiovxldc` element on the TI device. Check availability with `gst-inspect-1.0 tiovxldc`; if it is unavailable, complete your board SDK's GStreamer setup before continuing.
+
+The command below is an example for a 960 × 540 raw NV12 input, not a continuation of the earlier 2592 × 1800 camera example. Put `in.nv12` and a mesh generated for the matching input and output dimensions in the board's working directory. A 960 × 540 NV12 frame has 777,600 bytes. Export the mesh at the intended resolution and use the settings in that export's record; do not copy the illustrated dimensions to a differently sized mesh.
 
 The mesh file is the table TI's LDC module reads, so the `tiovxldc` GStreamer element loads it
 directly. Its record lists every setting to load it with, under `tiovxldc`:

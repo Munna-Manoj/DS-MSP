@@ -1,3 +1,7 @@
+---
+description: "Validate a calibrated rig against a separate capture and interpret the resulting drift and coverage diagnostics."
+---
+
 # 7. Validate
 
 Calibrate on one capture and check the poses against a second capture.

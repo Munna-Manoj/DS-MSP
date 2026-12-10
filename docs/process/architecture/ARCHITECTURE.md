@@ -44,7 +44,7 @@ deliberately tensor-library-like shape: single-purpose *capabilities* compose in
                  │   detect (OpenCV)     io           │
                  └────────────────────────────────────┘
         ┌──────────────────────── math foundation (cv2/scipy-free) ──────────────────────────┐
-        │   models (7 models + *_math, registry)                                              │
+        │   models (5 models + *_math, registry)                                              │
         │   geometry (resection · averaging · graph · single-camera BA driver)                │
         │   data (Observation / BoardObs / Object3D / RigState / CalibDataset)                │
         │   core (CameraModel contract · lie · optimize · robust · pinhole)                   │

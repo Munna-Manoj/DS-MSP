@@ -1,64 +1,28 @@
-# Chapter 8 — Two-view geometry on rays
-
-> **For:** readers who can already turn a fisheye pixel into a bearing ray (Chapters 1–3)
-> and now want the relative pose `(R, t)` between two views of the same scene — without ever
-> touching a pinhole.
-
-Two images of one rigid scene fix the camera's motion between them, **up to the scale of the
-translation**.
-
-This chapter recovers that motion from feature correspondences expressed as **unit bearing
-rays** — the native currency of a wide-<abbr title="Field of View">FOV</abbr> camera.
-
-You'll go from 8 ray pairs to a pose in five lines.
-
-You'll see why the math is identical for any central camera, make it robust to wrong matches,
-and finish on a real <abbr title="Technical University of Munich Visual-Inertial">TUM-VI</abbr>
-fisheye pair.
-
-<div class="ds-stats">
-  <div class="ds-stat"><span class="ds-stat__value">&lt;1e-3°</span><span class="ds-stat__label">synthetic round-trip pose error · CI-asserted</span></div>
-  <div class="ds-stat"><span class="ds-stat__value">0.107°</span><span class="ds-stat__label">RANSAC rotation error @ 30% outliers</span></div>
-  <div class="ds-stat"><span class="ds-stat__value">20 / 22</span><span class="ds-stat__label">inliers on a real TUM-VI pair</span></div>
-</div>
-
-> **You'll learn**
-> - Recover `(R, t)` from ray correspondences with `recover_pose` — and prove it on a
->   synthetic Double Sphere scene to **< 1e-3°**.
-> - Why the eight-point algorithm works on bearings, not just pixels.
-> - The cheirality step, and why "in front" is **positive depth along the bearing ray**
->   (`λ > 0`), not `z > 0` (the Chapter 3 callback).
-> - Make pose robust to outliers with `ransac_relative_pose`: **< 0.5°** under 30% bad matches.
->
-> **Prerequisites**
-> - **[Chapter 1](01_fisheye_and_camera_models.md)** — `project`/`unproject` are inverses; a
->   ray is `unproject(pixel)`.
-> - **[Chapter 3](03_projection_validity.md)** — why `z > 0` is the wrong validity/cheirality
->   test for a >180° lens.
-> - You've run the dataset fetcher (for §6). Setup: the [project README](README.md#setup-once).
->
-> **Theory lives elsewhere.** This is a tutorial: it runs code and reports numbers. For the
-> epipolar-constraint derivation, the four-fold decomposition proof, and numerical-stability
-> notes, read the explanation page **[Two-view geometry](../explain/two_view_geometry.md)**.
-> The chapter links to it; it does not restate it.
-
-## On this page
-- [The smallest thing that works](#1-the-smallest-thing-that-works-rays-in-pose-out)
-- [Why rays, not pixels](#2-why-rays-not-pixels)
-- [The eight-point estimator](#3-the-eight-point-estimator-on-rays)
-- [Cheirality and decomposition](#4-decompose-and-pick-the-physical-pose-the-cheirality-step)
-- [Robust matching with RANSAC](#5-make-it-robust-ransac-against-wrong-matches)
-- [Real data: TUM-VI](#6-on-real-data-a-tum-vi-fisheye-pair)
-- [Exercises](#try-it-yourself)
-
 ---
+description: "Recover relative camera motion from matching bearing rays and use RANSAC to handle incorrect feature correspondences."
+---
+
+# Recover motion from two views
+
+Estimate relative rotation and translation direction from matching viewing rays. Start here once you can unproject camera pixels and want to connect observations across two images.
+
+<figure markdown="span">
+![Corresponding rays and the baseline between two cameras lie in one epipolar plane. Translation scale remains unknown without additional measurements.](../assets/learn/two_view_epipolar.png)
+<figcaption>Corresponding rays and the baseline between two cameras lie in one epipolar plane. Translation scale remains unknown without additional measurements.</figcaption>
+</figure>
+
+## Before you start
+
+Complete [pixels and rays](01_fisheye_and_camera_models.md) and [validity masks](validity-masks.md). Use the [repository setup](README.md#setup-once) and run the modules from the repository root.
+
+The first examples create synthetic rays or use bundled calibration data. Only the final real-image experiment needs the TUM-VI download. Read [the two-view derivation](../explain/two_view_geometry.md) if you want the algebra behind the estimator.
 
 ## 1. The smallest thing that works: rays in, pose out
 
 Give `recover_pose` eight or more ray correspondences. It returns the relative rotation, the
 unit translation direction, and the triangulated 3D points.
 
-### The complete call
+### Run the synthetic pose example
 
 Here is the complete API call on a synthetic scene, before any theory:
 
@@ -74,10 +38,10 @@ translation-dir error: 0.00e+00 deg
 
 </div>
 
-### What just happened
+### Interpret the recovered pose
 
 You build the rays straight from the 3D points, so no pixel and no lens model ever touch
-them. With no noise to absorb, `recover_pose` inverts the geometry exactly.
+them. The noise-free synthetic scene lets you compare the estimated pose with its known input pose.
 
 Both errors come back at the float64 round-off floor — typically `0.00e+00`.
 
@@ -88,7 +52,7 @@ That is the entire workflow. The rest of this chapter walks each piece, makes it
 data, and replaces `0.00e+00` with the honest numbers a real fisheye stream gives you.
 
 Two views can't tell a small scene nearby from a big scene far away — both look identical. So
-`t` comes back **unit-length**; its scale is unobservable from two views. `recover_pose` fixes
+`t` comes back unit-length; its scale is unobservable from two views. `recover_pose` fixes
 the *sign* of `t` by cheirality (§4).
 
 ---
@@ -96,7 +60,7 @@ the *sign* of `t` by cheirality (§4).
 ## 2. Why rays, not pixels
 
 The eight-point algorithm you may have seen on pixels is really an algorithm on
-**directions**.
+directions.
 
 ### The epipolar constraint
 
@@ -104,13 +68,13 @@ The calibrated epipolar constraint holds on rays, for *any* central camera:
 
 $$f_2^\top E\, f_1 = 0, \qquad E = [t]_\times R$$
 
-`E` is the **essential matrix** (rank 2). This holds for the unit bearing rays `f1, f2` of
+`E` is the essential matrix (rank 2). This holds for the unit bearing rays `f1, f2` of
 pinhole, Double Sphere, Kannala-Brandt, or UCM cameras alike — nothing in it is
 pinhole-specific.
 
 <figure markdown="span">
-  ![Epipolar geometry on bearing rays](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/two_view_epipolar.png){ loading=lazy }
-  <figcaption>Two cameras see the same points as unit bearing rays **f₁** (blue) and **f₂** (red). For the highlighted point, the two rays and the baseline **t** are coplanar — exactly the constraint **f₂ᵀ E f₁ = 0**. Verified residual ≤ 3.5×10⁻¹⁶ on these rays, computed from `ds_msp.mvg.essential_from_rays`.</figcaption>
+  ![Epipolar geometry on bearing rays](../assets/learn/two_view_epipolar.png){ loading=lazy }
+  <figcaption>Two cameras see the same points as unit bearing rays f₁ (blue) and f₂ (red). For the highlighted point, the two rays and the baseline t are coplanar — exactly the constraint f₂ᵀ E f₁ = 0. Verified residual ≤ 3.5×10⁻¹⁶ on these rays, computed from `ds_msp.mvg.essential_from_rays`.</figcaption>
 </figure>
 
 ### A special case, not a different algorithm
@@ -126,7 +90,7 @@ works for a 195° lens.
 That is why everything in `ds_msp.mvg` takes `(N, 3)` rays.
 
 For *why* `f2ᵀ E f1 = 0` follows from the geometry, and why `E` has rank 2 with singular
-values `(1, 1, 0)`, see **[Two-view geometry → the epipolar constraint](../explain/two_view_geometry.md)**.
+values `(1, 1, 0)`, see [Two-view geometry → the epipolar constraint](../explain/two_view_geometry.md).
 
 ---
 
@@ -150,7 +114,7 @@ max epipolar residual: 5.69e-16
 `5.69e-16` is float64 round-off (the exact trailing digits vary by platform): on noise-free data
 the rays satisfy `f2ᵀ E f1 = 0` exactly.
 
-`essential_from_rays` needs **at least 8** correspondences; fewer raises `ValueError`. It also
+`essential_from_rays` needs at least 8 correspondences; fewer raises `ValueError`. It also
 takes an optional `normalize=True` for spherical pre-conditioning.
 
 `normalize=True` helps on noisy, narrow-baseline rays, and changes nothing in the noise-free
@@ -161,12 +125,12 @@ limit. You don't call it directly in this chapter; the real-data re-fit in
 
 ## 4. Decompose and pick the physical pose — the cheirality step
 
-An essential matrix does **not** uniquely give `(R, t)`: it factors into **four** candidates.
+An essential matrix does not uniquely give `(R, t)`: it factors into four candidates.
 
 The decomposition splits `E = [t]_× R` into two possible rotation matrices and two possible
 translation directions (±`t`).
 
-`recover_pose` builds all four, then applies **cheirality** to pick the one where the
+`recover_pose` builds all four, then applies cheirality to pick the one where the
 triangulated points lie in front of both cameras.
 
 ### Four candidates, one physical pose
@@ -177,7 +141,7 @@ The four-way split and cheirality selection flow:
 graph TD
     E["Essential matrix E<br/>(rank 2)"]
     E --> R1["R candidate 1"]
-    E --> R2["R candidate 2<br/>(= R1ᵀ)"]
+    E --> R2["R candidate 2"]
     R1 --> T1["t direction<br/>(from SVD)"]
     R1 --> T2["−t direction<br/>(sign flip)"]
     R2 --> T3["t direction"]
@@ -195,20 +159,20 @@ graph TD
     style OUT fill:#ccffcc
 ```
 
-**The >180° callback (Chapter 3).** "In front" means **positive depth along the bearing ray** — the scale `λ > 0` in
-`triangulate_rays` — **not** `z > 0`. A ray past 90° off-axis has a negative `z` and still
+The >180° callback (Chapter 3). "In front" means positive depth along the bearing ray — the scale `λ > 0` in
+`triangulate_rays` — not `z > 0`. A ray past 90° off-axis has a negative `z` and still
 observes a point the lens genuinely sees.
 
 Using `z > 0` as the cheirality test would reject every wide-angle correspondence and pick the
 wrong one of the four poses.
 [Chapter 3](03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0) made this
-point for the *validity* mask (the `z > -w₂·d₁` half-space, valid out to ~227°); cheirality is
+point for the *validity* mask (the `z > -w₂·d₁` angular-domain condition, valid out to ~227°); cheirality is
 the same point, one stage later.
 
-### Proving it on a real fisheye camera
+### Check a synthetic scene through Double Sphere
 
 The §1 demo used hand-made rays. This one drives them through a real wide-FOV camera model —
-`DoubleSphereModel` — to prove the pipeline is genuinely model-agnostic.
+`DoubleSphereModel` — to check the same pipeline with a camera projection in the loop.
 
 The steps: project 3D points to fisheye pixels in two views, unproject back to rays, recover
 the pose.
@@ -230,20 +194,17 @@ translation-dir error: 0.00e+00 deg
 
 </div>
 
-**Rotation error `~1.2e-6°`, translation-direction error `~0°`** — well under the `1e-3°` the
-test asserts. The pose is exact to the precision of the camera's project/unproject round-trip.
-
-The two-view geometry adds no error of its own. Notice that `mvg` never learns it was looking
-at a fisheye: it only ever saw rays. That is the payoff of working on bearings.
+Rotation error `~1.2e-6°`, translation-direction error `~0°` — well under the `1e-3°` the
+test asserts. This is a consistency check on the synthetic scene; camera inversion, matrix decomposition and floating-point arithmetic all contribute to the final numerical error. The estimator receives rays and does not need a model-specific branch.
 
 <figure markdown="span">
-  ![Double Sphere round-trip accuracy](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/two_view_roundtrip.png){ loading=lazy }
-  <figcaption>Recovered rotation error (1.21×10⁻⁶°) against the CI-asserted bound (&lt; 1×10⁻³°) — an 828× margin. Points are projected through a `DoubleSphereModel` to fisheye pixels, unprojected back to rays, then handed to `recover_pose`. The pose is exact to the camera's project/unproject round-trip.</figcaption>
+  ![Double Sphere round-trip accuracy](../assets/learn/two_view_roundtrip.png){ loading=lazy }
+  <figcaption>Recovered rotation error (1.21×10⁻⁶°) against the CI-asserted bound (&lt; 1×10⁻³°) — an 828× margin. Points are projected through a `DoubleSphereModel` to fisheye pixels, unprojected back to rays, then handed to `recover_pose`. This checks the sampled synthetic scene against the stated tolerance.</figcaption>
 </figure>
 
-Notice too that all **60** pairs survive the `ok` mask. Every point here falls inside the
+Notice too that all 60 pairs survive the `ok` mask. Every point here falls inside the
 lens's valid cone (the
-[Chapter 3](03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0) half-space),
+[Chapter 3](03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0) domain),
 so `project` flags none of them invalid and the mask filters nothing.
 
 Spread the scene wider — past the `θ_max` boundary Chapter 3 measures — and some points would
@@ -251,7 +212,7 @@ drop out, leaving fewer than 60 pairs. The pipeline handles that for free: it on
 the surviving rays to `recover_pose`.
 
 For the proof that exactly four decompositions exist and why cheirality selects one, see
-**[Two-view geometry → decomposing the essential matrix](../explain/two_view_geometry.md)**.
+[Two-view geometry → decomposing the essential matrix](../explain/two_view_geometry.md).
 
 ---
 
@@ -264,7 +225,7 @@ a real feature matcher — drag the whole fit off.
 it samples minimal sets, scores each candidate `E` by how many correspondences fit, and re-fits
 on the consensus.
 
-It scores with a **Sampson distance on the sphere**, which is an angle in radians. The inlier
+It scores with a Sampson distance on the sphere, which is an angle in radians. The inlier
 threshold is FOV-independent — the right currency for a fisheye, where a pixel threshold means
 different angles at the centre and the rim.
 
@@ -298,10 +259,10 @@ Here is a summary of how RANSAC recovers from 30% corrupted matches:
 | Inlier precision | — | 0.989 |
 | Inlier recall | — | 1.000 |
 
-The naïve fit is **~27° off** — useless. RANSAC recovers rotation to **0.107°** and the
-translation direction to **0.274°**.
+The naïve fit is ~27° off — useless. RANSAC recovers rotation to 0.107° and the
+translation direction to 0.274°.
 
-Inlier **precision 0.989 / recall 1.000**: it found every one of the ~91 good matches and
+Inlier precision 0.989 / recall 1.000: it found every one of the ~91 good matches and
 admitted almost no bad ones.
 
 `tests/mvg/test_ransac.py` asserts these thresholds, all met with margin:
@@ -314,7 +275,7 @@ admitted almost no bad ones.
 | Inlier recall | `> 0.9` |
 
 <figure markdown="span">
-  ![RANSAC robustness: sorted angular Sampson residual](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/learn/two_view_ransac.png){ loading=lazy }
+  ![RANSAC robustness: sorted angular Sampson residual](../assets/learn/two_view_ransac.png){ loading=lazy }
   <figcaption>Per-correspondence angular Sampson residual against the RANSAC consensus, sorted ascending. Blue: the 92 inliers, all below the 0.005 rad threshold. Red: the 28 corrupted matches, reaching ~1.8 rad. The naïve eight-point on all 120 contaminated rays gives 26.78° rotation error; RANSAC recovers 0.107°. From `ds_msp.mvg.ransac_relative_pose`.</figcaption>
 </figure>
 
@@ -334,7 +295,7 @@ runs the exact same pipeline on two real TUM-VI `room1` fisheye frames.
 
 It <abbr title="Kanade-Lucas-Tomasi">KLT</abbr>-tracks features between them (reusing the
 tracker from [`examples/09`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/09_monocular_vo_tumvi.py)),
-unprojects both pixel sets through the **loaded** calibrated model to rays, and runs
+unprojects both pixel sets through the loaded calibrated model to rays, and runs
 `ransac_relative_pose`.
 
 ### Run the example
@@ -357,15 +318,15 @@ RANSAC relative pose (20 inliers / 22 = 90.9%):
 The pipeline runs on a real TUM-VI fisheye stream. Only 22 KLT matches survive this particular
 4-frame gap (low-texture frames; try `--start 700` for ~80).
 
-RANSAC keeps **20 of 22** (90.9% inliers) with a median angular residual of **~0.02 rad
-(~1.1°)**.
+RANSAC keeps 20 of 22 (90.9% inliers) with a median angular residual of ~0.02 rad
+(~1.1°).
 
 That is an order of magnitude looser than the synthetic exercise's `5.69e-16`, because real
 KLT corners on a real fisheye carry real subpixel noise. The pipeline still recovers one
 consistent pose from noisy, real measurements. That consistency, not machine-precision
 agreement, is the point on real data.
 
-**Demonstration, not a guarantee.**
+Demonstration, not a guarantee.
 
 - The deterministic correctness claim is the synthetic round-trip in §4 (`< 1e-3°`, asserted in CI).
 - On real data the translation *direction* check against the mocap baseline is only coarse.
@@ -389,7 +350,7 @@ model-agnostic claim, demonstrated on a different model than §4 used.
 Predict first, then run. The exercises below ask you to change one parameter and observe how
 it affects the pose estimate:
 
-1. **Vary the rotation magnitude.** In §1, change `0.6` in `rodrigues(rng.standard_normal(3),
+1. Vary the rotation magnitude. In §1, change `0.6` in `rodrigues(rng.standard_normal(3),
    0.6)` to `0.05` (a tiny rotation, almost no parallax). Predict first: does the error grow or
    stay near zero?
 
@@ -397,15 +358,15 @@ it affects the pose estimate:
 
    Small-baseline two-view geometry is ill-conditioned. Watch the error climb far faster at
    `0.05` than at `0.6`.
-2. **Push the outlier fraction.** In §5, raise `0.30` to `0.50`, then `0.70`. Predict where
+2. Push the outlier fraction. In §5, raise `0.30` to `0.50`, then `0.70`. Predict where
    RANSAC's recall collapses before you run it.
-3. **Move the real pair apart.** Run `examples/11_two_view_pose_tumvi.py` with `--gap 1` (tiny
+3. Move the real pair apart. Run `examples/11_two_view_pose_tumvi.py` with `--gap 1` (tiny
    baseline) and `--gap 12` (large baseline, fewer surviving tracks). Which gives the lower
    Sampson residual, and why is the tiny-baseline case noisier even with more matches?
 
 ## Refining the pose
 
-The pose here is a closed-form two-view estimate. The next step is to **refine** it.
+The pose here is a closed-form two-view estimate. The next step is to refine it.
 `refine_two_view` runs iterative Levenberg–Marquardt on the rotation–translation manifold
 (SO(3) × S²), minimizing angular reprojection error to drive the residual below what the
 one-shot estimate reaches.

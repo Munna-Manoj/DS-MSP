@@ -1,3 +1,7 @@
+---
+description: "Compare different camera models through their predicted rays and pixels, accounting for focal conventions and sampled coverage."
+---
+
 # Are two different camera models the *same camera*?
 
 Compare a Kannala-Brandt and a Double Sphere calibration of the same lens, and see that two different parameter vectors can describe one camera.
@@ -18,9 +22,9 @@ got parameters that look nothing alike:
 The focal lengths differ by **58 pixels (30%)**. Either one calibration is wrong, or
 something subtler is going on.
 
-This page settles it — with a derivation and measured numbers, not hand-waving. The
-punchline: **they are the same camera where it was measured**, and provably so, once you
-compare the right things.
+The derivation explains the focal-length difference. The measurements show close agreement
+between these two calibrations at the sampled field angles, with larger differences near the
+rim. They do not prove that the two maps are identical.
 
 ## 1. A camera is a radial profile, not a parameter vector
 
@@ -171,15 +175,17 @@ Calibrating KB and DS on the same 73 frames of corners ...
 
 </div>
 
-At 45°, the models are still sub-0.02 px apart. Out to ~75° they agree to
-**better than 0.03 px** — an order of magnitude tighter than the ~0.08 px calibration
-residual itself.
+At 45°, the models are still sub-0.02 px apart. At the sampled angles through 75°,
+their projection gaps remain below 0.03 px, smaller than the reported ~0.08 px
+calibration residual.
 
 Today's multi-scale AprilGrid detection recovers far more of the periphery than when this
 comparison was first measured, which is why the agreement now extends further out than it
 once did.
 
-In that region the two models are, for any practical purpose, the identical map.
+At the sampled angles through 75°, the largest measured gap is below 0.03 px. Whether that
+is acceptable depends on the application; the finite samples do not establish identical maps
+at every ray between them.
 
 Only at the 90° rim do they still part ways — a ray parallel to the image plane, which a
 lens like this barely if ever observes directly.
@@ -195,21 +201,19 @@ Look at where the calibration board actually was:
 <div class="termy">
 
 ```console
-$ python examples/05_model_equivalence.py --stride 6 2>/dev/null | grep -A1 "field angle"
+$ python examples/05_model_equivalence.py --stride 6 2>/dev/null | grep "field angle"
   field angle of detected corners: median=42.0°  p95=70.3°  max=86.4°
-  72% of corners are within 55° — the periphery was never seen.
 ```
 
 </div>
 
-The two models agree to sub-0.03 px all the way out to 75° — matching how far the detected
-corners actually reach (p95 70°).
+The detected corners reach 86.4°, with 95% at or below 70.3°. The projection comparison
+samples angles through 90°; its sampled values through 75° differ by less than 0.03 px.
 
-Only at the 90° rim, past essentially every corner this lens ever measured, do they still
-part ways.
+The 90° comparison lies beyond the maximum detected angle in this run.
 
-Both **extrapolate with zero constraints** there, and they extrapolate differently by
-construction:
+Neither calibration has a detected corner at 90° in this run. Their different functional
+forms extrapolate beyond the observed range:
 
 - KB's `k₄θ⁹` term grows explosively past the fitted range.
 - DS's geometric profile cannot follow that growth at all.
@@ -222,29 +226,29 @@ shrinks how much of the field is left to guess about.
 
 ## Verdict
 
-- **DISPROVEN — they are not bit-exact identical maps.** Double Sphere and Kannala-Brandt
-  are different function families. There is no exact reparametrization from one to the
-  other, and they still differ right at the 90° rim, past any ray this lens's calibration
-  data ever reached. "Matches exactly everywhere" is false.
-- **PROVEN — they represent the same camera over the field that was calibrated.** The
-  paraxial focal agrees to 0.03%; projection agrees to under 0.03 px out to 75° and
-  unprojection to a 0.004° median — all well *below* the calibration's own ~0.08 px
-  residual. The differing parameter vectors are just two coordinate systems for one set of
-  optics.
+- These fitted maps are not identical: the measured projection gap reaches about 0.51 px
+  at 90°, beyond the largest observed corner angle of 86.4°.
+- They agree closely on the reported samples through 75°: projection differs by less than
+  0.03 px, and the paraxial focal lengths differ by 0.03%. The sampled projection gaps are
+  below the reported ~0.08 px calibration residual.
+- Over the sampled pixel grid, unprojection differs by a median of 0.0038° and a maximum
+  of 3.4655°. These angular measurements have different units from the pixel residual and
+  should be assessed separately.
 
 Do not compare cameras by their parameters — `fx`, `ξ`,
 the `k`'s mean different things in different models.
 
 Compare them by **behavior** instead: the `r(θ)` curve, or directly the reprojection error
-of one model's rays through the other. Two calibrations are "the same camera" exactly as far
-as their data reached, and no farther.
+of one model's rays through the other. Report the sampled domain, residuals and application
+tolerance together; close agreement on a finite sample is not proof of equivalence everywhere.
 
 ## Try it yourself
 
 1. In the example, also print `fy_DS/(1+ξ)` vs `fy_KB`. Does the vertical paraxial focal
    match too? (It should — same derivation, `y` instead of `x`.)
-2. Restrict the project-agreement loop to `θ ≤ 55°` (the data boundary) and report a single
-   max Δpx. That one number is the honest "are they the same camera" answer.
+2. Restrict the project-agreement loop to `θ ≤ 55°` and report the maximum sampled Δpx.
+   This is an inner-field subset, not the data boundary: the recorded maximum is 86.4°.
+   Compare it with the sampled gap at 90° and state both angular ranges.
 3. Re-run the capstone with `--stride 2` so more wide-angle corners are included, then redo
    this comparison. Does the agreement extend to larger θ as the data reaches further out?
 

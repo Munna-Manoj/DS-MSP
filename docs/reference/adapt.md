@@ -1,3 +1,7 @@
+---
+description: "Look up camera-model conversion interfaces, fitting controls, and conversion quality results."
+---
+
 # `ds_msp.adapt`
 
 Model conversion — re-express a calibrated model's parameters in another camera family. See

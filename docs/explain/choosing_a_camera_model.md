@@ -1,3 +1,7 @@
+---
+description: "Choose a camera model using measured fit, identifiability, parameter sensitivity, computation cost, and field-of-view coverage."
+---
+
 # Is this camera model right for *my* lens and task?
 
 Pick a camera model from six measurements on your lens, not from reputation or parameter count.

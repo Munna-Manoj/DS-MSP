@@ -1,3 +1,7 @@
+---
+description: "Inspect synthetic rig pose benchmarks with controlled corner outliers and compare the reported error statistics."
+---
+
 # Outlier-handling benchmark — better weighting, no rejection
 
 Per-view PnP on a synthetic camera, median over 60 views, with a controlled fraction of corners corrupted by a 50 px gross shift.

@@ -1,154 +1,107 @@
-# Chapter 1 — Fisheye lenses & what a "camera model" actually is
+---
+description: Understand fisheye camera models, turn pixels into rays in Python, and use a published calibration to straighten a real image.
+---
 
-> **Run alongside this:** `python examples/01_realdata_fisheye_tumvi.py`
-> (after the [setup](README.md#setup-once)). Read this, then read the printed numbers.
+# Understand a fisheye camera
 
-**You'll learn**
-- Why a pinhole model breaks for fisheye lenses (`X/Z` blows up past 90°), and what a
-  "camera model" actually is: a `project`/`unproject` pair sharing one
-  [`CameraModel`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/core/contracts.py) contract.
-- How to load a real published calibration — TUM-VI's Kannala-Brandt intrinsics, straight
-  from their Kalibr YAML — instead of calibrating one from scratch.
-- How to verify `project` and `unproject` are true inverses on real pixels, to **machine
-  precision** (mean round-trip 1.55e-14 px, max 9.10e-14 px over a 1600-pixel grid).
-- How fisheye undistortion works, and why the `balance` knob trades field of view against
-  black border in the rectified output.
+A camera model connects a point in an image to a direction in 3D. Start here if you want to understand what DS-MSP's `project()` and `unproject()` functions do before using them on your own camera.
 
-**Prerequisites**
-- None — this is the first chapter.
-- Install the core library and the TUM-VI dataset:
-  ```bash
-  uv pip install -e .
-  bash scripts/download_datasets.sh tumvi
-  ```
-  (see the [project setup](README.md#setup-once) for details).
+<figure markdown="span">
+![The same fisheye frame before and after conversion to a pinhole view](../assets/undistort_demo.gif)
+<figcaption>Left: the original fisheye frame. Right: a pinhole view made from it. Straightening the image changes how much of the scene fits in the output.</figcaption>
+</figure>
 
-## 1. The problem with straight lines
+You will turn three pixels into viewing directions, check that they map back to the same pixels, and then see how that operation produces the image above. The first example needs no photos or dataset.
 
-A **pinhole** camera has one defining property: straight lines in the world stay
-straight in the image. It's the model behind `cv2.solvePnP`, most SfM, and the matrix
-`K` you've seen a hundred times.
+## Before you start
 
-It works because projection is a clean perspective division: `u = fx·X/Z + cx`.
+Install Python 3.10 or later and [install DS-MSP](install.md). Basic Python and NumPy arrays are enough for the first example. You can copy the program into a file and run it from any directory.
 
-A **fisheye** lens deliberately breaks this to buy field of view — often **> 180°**, more
-than a hemisphere. Run the example and open `results/learn/01_fisheye_raw.png`: the
-ceiling lights bow into arcs. A pinhole model literally *cannot* describe this.
+The [real-image example](#try-a-real-fisheye-image) later in this page needs a repository checkout and the TUM-VI dataset. Its setup is separate so you can learn the API before downloading data.
 
-Worse than "can't describe it": `X/Z` blows up as a ray approaches 90° off-axis
-(`Z → 0`), and goes nonsensical beyond it (`Z < 0`, i.e. light from *behind* the
-pinhole). You need a different model.
+## Turn pixels into viewing directions
 
-## 2. A camera model is a pair of functions
+A pixel gives you a direction from the camera, not the distance to an object. DS-MSP represents that direction as a unit-length vector called a bearing ray. The camera frame uses `+X` to the right, `+Y` down and `+Z` forward.
 
-Strip away the mystique. A camera model is just two maps plus a handful of numbers
-(the **intrinsics**):
+| Operation | Input | Output |
+|---|---|---|
+| `unproject()` | Image pixels, shape `(N, 2)` | Unit rays, shape `(N, 3)`, and a validity mask |
+| `project()` | Camera-frame points or directions, shape `(N, 3)` | Image pixels, shape `(N, 2)`, and a validity mask |
 
-- **project**: 3D point in the camera frame → 2D pixel. `(X,Y,Z) ↦ (u,v)`
-- **unproject**: 2D pixel → 3D unit ray (<abbr title="A unit-length direction vector — magnitude carries no information, only direction.">bearing</abbr>).
-  `(u,v) ↦ (x,y,z)`, ‖·‖ = 1
+Save this complete program as `camera_rays.py`. The example creates an ideal equidistant fisheye; these parameters are for learning, not a calibration for your camera.
 
-That's the entire interface. In this library it's literally the
-[`CameraModel`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/core/contracts.py)
-contract every model implements. Pinhole, Double Sphere, Kannala-Brandt, and the rest only
-differ in the math inside those two functions — same interface, swappable internals.
+{* docs_src/learn/fisheye_and_camera_models/tutorial_py310.py hl[10:13] *}
 
-[`examples/01_realdata_fisheye_tumvi.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/01_realdata_fisheye_tumvi.py#L49-L59)
-puts this to work on a real TUM-VI calibration (it needs the dataset from the
-[setup](README.md#setup-once), so this excerpt doesn't run standalone):
+Run the program:
 
-```python
-cam, (W, H) = load_kalibr_with_resolution(CAMCHAIN, cam="cam0")
-rays, ok = cam.unproject(pix)   # 2D pixels -> 3D unit bearing rays
-back, ok2 = cam.project(rays)   # 3D rays   -> 2D pixels again
+```bash
+python camera_rays.py
 ```
 
-## 3. A calibration is just numbers in a file
+Expected output:
 
-We don't calibrate anything in this chapter — we *load* a calibration that the TUM-VI
-dataset authors already computed and published, straight from their Kalibr YAML.
-Running the example prints the loaded model:
-
-<div class="termy">
-
-```console
-$ python examples/01_realdata_fisheye_tumvi.py
-[1] loaded published TUM-VI cam0 calibration -> kb model (512x512)
-    KannalaBrandtModel(fx=190.978, fy=190.973, cx=254.932, cy=256.897, k=[0.00348, 0.00072, -0.00205, 0.00020])
+```text
+valid pixels: [True, True, True]
+unit rays: [[0.0, 0.0, 1.0], [0.479, 0.0, 0.878], [0.0, 0.479, 0.878]]
+round-trip below 1e-9 px: True
 ```
 
-</div>
+The center pixel `(320, 240)` points straight forward: `[0, 0, 1]`. Moving 100 pixels right gives the ray a positive `X` component. Moving 100 pixels down gives it a positive `Y` component. Unprojection does not recover object depth.
 
-Six-plus numbers fully describe this fisheye camera:
+## Check what the round trip tells you
 
-- `fx, fy` — focal lengths, in pixels.
-- `cx, cy` — the optical center.
-- `k` — four coefficients shaping the radial <abbr title="Deviation from an ideal pinhole projection — the reason straight lines bow into arcs near a fisheye lens's edge.">distortion</abbr>.
+The program unprojects each pixel and projects the resulting ray back into the image. A small difference checks that the two operations agree for those pixels. The program measures error only where both validity masks are `True`.
 
-TUM-VI's file says `pinhole + equidistant`, which is the **Kannala-Brandt** model — the
-same one behind OpenCV's `cv2.fisheye`.
+Passing this check does not show that the model matches a physical lens. Even incorrect calibration parameters can round-trip consistently. To assess calibration quality, compare predicted pixels with independent observations; the [camera calibration lesson](capstone_calibrating_a_real_camera.md) shows that distinction.
 
-The library reads it and hands you a working object. *(Later chapters swap in the Double
-Sphere model, which handles >180° more gracefully.)*
+Small floating-point differences are normal. The example checks a tolerance of `1e-9` pixels rather than requiring the last printed digit to be identical on every computer. See [validity masks](validity-masks.md) before using results outside the model's valid domain.
 
-## 4. The non-negotiable habit: verify, don't trust
+## Read the camera's parameters
 
-Here's the habit that separates 3D-vision work from "it looked fine on my test image":
-*project* and *unproject* must be **inverses**.
+The example uses a Kannala–Brandt model, abbreviated KB. Its focal scales and principal point locate pixels; its four distortion coefficients control how angle from the optical axis maps to image radius. Here, the coefficients default to zero, giving an ideal equidistant fisheye.
 
-Unproject a pixel to a ray, project it back, and you must land on the original pixel.
-The example measures exactly this on a grid of 1600 real pixels:
+| Parameters | Meaning | Units |
+|---|---|---|
+| `fx`, `fy` | Horizontal and vertical focal scales | Pixels |
+| `cx`, `cy` | Principal point, where the optical axis meets the image | Pixels |
+| `k1` to `k4` | Coefficients of the angle polynomial | Dimensionless |
 
-<div class="termy">
+A real calibration supplies these values. DS-MSP can [load them from Kalibr YAML](../how-to/read_write_kalibr.md). Kalibr's `pinhole` camera model with `equidistant` distortion maps to DS-MSP's KB model. Keep the model type with the numbers: coefficients from one model cannot be pasted into another.
 
-```console
-$ python examples/01_realdata_fisheye_tumvi.py
-[2] project(unproject(x)) round-trip on 1600 pixels: mean=1.55e-14px  max=9.10e-14px   (≈machine precision)
+## Understand the straightened image
+
+An ideal pinhole maps a point to a pixel by dividing its horizontal and vertical coordinates by its forward coordinate, `Z`. Rays near 90° from the optical axis have `Z` near zero, so their projected coordinates grow without bound.
+
+A fisheye model uses a different mapping to represent wide viewing angles. Rectification chooses a virtual pinhole camera and, for each output pixel, finds the corresponding ray and source fisheye pixel. The output samples the original image at that location.
+
+The `balance` setting in DS-MSP controls the virtual pinhole's crop:
+
+| Setting | What to expect |
+|---|---|
+| `balance=0.0` | A wider view, potentially with black borders |
+| `balance=1.0` | A tighter view, reducing unmapped borders |
+
+A single finite pinhole image cannot retain rays at or beyond 90° from its own optical axis. Use [spherical or cylindrical reprojection](spherical_and_cylindrical_reprojection.md) when a pinhole crop discards directions you need.
+
+## Try a real fisheye image
+
+The repository includes a complete example that loads TUM-VI's published calibration, checks a 1,600-pixel grid and rectifies one image. Follow [the repository and dataset setup](README.md#setup-once), then run this command from the repository root:
+
+```bash
+python examples/01_realdata_fisheye_tumvi.py
 ```
 
-</div>
+Look for `loaded published TUM-VI cam0 calibration` and the printed round-trip error. The script writes two files:
 
-`1e-14` is machine precision for `float64` — the functions are inverse to the last bit
-the hardware can represent. If that number were `0.3px` instead, your unprojection has a
-bug, full stop.
+| File | What to inspect |
+|---|---|
+| `results/learn/01_fisheye_raw.png` | Curved scene lines in the original frame |
+| `results/learn/01_fisheye_rectified.png` | The same scene sampled into a pinhole view |
 
-**Always have a number that proves correctness.** It's how you debug, and later, it's
-how you earn a reviewer's trust.
+If the script reports `TUM-VI room1 not found`, complete the dataset download before retrying. If Python cannot find the example file, change into the DS-MSP repository directory.
 
-Not every pixel is valid: some lie outside the lens's image circle, and not every 3D ray
-is projectable. A correct model tells you *which* — via the `ok` masks above. Chapter 3
-is entirely about that validity boundary for >180° lenses.
+## Change one pixel, then continue
 
-## 5. Undistortion: "what would a pinhole have seen?"
+Change `[420., 240.]` in `camera_rays.py` to `[220., 240.]`. Predict which ray component changes sign, then run it again. The horizontal component should become negative while the round-trip check remains `True`.
 
-Finally the example rectifies a real frame into a virtual pinhole view and saves
-`results/learn/01_fisheye_rectified.png`. Compare it to the raw frame: the bowed ceiling
-lines are now straight.
-
-![Fisheye rectification, sweeping the balance knob](https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/assets/undistort_demo.gif)
-
-*Left: the raw fisheye frame. Right: the rectified pinhole view as the `balance` knob sweeps
-from widest-FOV (more scene, black borders) to tightest-crop. The bent lines straighten out.*
-
-For every output pixel, [`Undistorter.maps()`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/ops/undistort.py#L99-L104)
-builds a pinhole ray from a fresh `K_new`, then **projects it through the fisheye model**
-to find where to sample the source image.
-
-The `balance` knob trades field of view for how much black border you tolerate.
-
-This is why undistortion can't keep a full >180° <abbr title="Field Of View — the angular extent of the scene a lens captures.">FOV</abbr>:
-a pinhole image plane is infinite at 90°, so the periphery has nowhere to go.
-
-Wide-FOV pixels aren't lost to a bug — they're geometrically un-pinhole-able. A rectified
-frame can never keep more than a hemisphere; Chapter 3 measures exactly how much is lost.
-
-## Try it yourself
-1. Re-run with `balance=1.0` in the script — predict whether the rectified image gets
-   *more* or *less* black border before you look.
-2. Load `cam="cam1"` (the other stereo camera) and confirm its *intrinsics* differ slightly.
-3. Widen the verification grid toward the image edge (`np.linspace(2, W-2, …)`) and watch
-   how many pixels fall *outside* the valid mask.
-
-**Next:** [Chapter 2](02_double_sphere_model.md) opens up the Double Sphere model, derives
-its projection from a two-sphere geometric picture, and uses it to reproduce TUM-VI's
-published calibration to a fortieth of a pixel.
+Continue with [the Double Sphere model](02_double_sphere_model.md) to follow the geometry behind another camera model. For practical image processing, go directly to [undistort an image](../how-to/undistort_images.md).

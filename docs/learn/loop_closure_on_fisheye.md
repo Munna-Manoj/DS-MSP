@@ -1,18 +1,16 @@
-# Loop closure on fisheye images: appearance proposes, rays verify
+---
+description: "Retrieve candidate revisits in fisheye image sequences, verify them geometrically, and evaluate loop-closure precision and recall."
+---
 
-Visual odometry can be locally accurate and still drift globally. Loop closure asks whether
-the current camera has returned to an old place, then supplies a long-range constraint to the
-pose graph.
+# Verify a loop closure on fisheye images
 
-The difficult part is not finding images that look alike. It is accepting real
-revisits without turning repeated wallpaper, doors, or desks into destructive false edges.
+Find candidate revisits in an image sequence, then verify their geometry before accepting a loop closure. This lesson is for readers building on [two-view pose recovery](08_two_view_geometry_on_rays.md).
 
-The runnable companion is `examples/12_loop_closure_tumvi.py`. It uses TUM-VI room1 and prints
-precision/recall measurements rather than a similarity screenshot:
+## Before you start
 
-```bash
-python examples/12_loop_closure_tumvi.py
-```
+Complete [the repository and TUM-VI setup](README.md#setup-once). Run `python examples/12_loop_closure_tumvi.py` from the repository root. The example uses the room1 sequence and prints precision/recall measurements.
+
+A similar-looking image is only a candidate revisit. Repeated patterns can produce false matches, so this workflow combines appearance retrieval with ray-based geometric verification. The example evaluates candidates; it does not provide a complete loop-closed SLAM system.
 
 ## 1. The retrieval cascade
 
@@ -49,7 +47,7 @@ images, and \(N_i\) the number of those images that contain the word:
 \operatorname{idf}_i = \log \frac{N}{N_i}.
 \]
 
-IDF uses **document frequency**. Repeating one descriptor many times inside one image must not
+IDF uses document frequency. Repeating one descriptor many times inside one image must not
 make the word look globally common. After TF-IDF weighting, the example L1-normalizes each
 vector.
 

@@ -1,3 +1,7 @@
+---
+description: "Look up ds-msp-calibrate-rig commands, flags, calibration and validation modes, and exit codes."
+---
+
 # CLI: `ds-msp-calibrate-rig`
 
 Console command registered by the package (`ds_msp.rig.cli:main`). It has two modes:

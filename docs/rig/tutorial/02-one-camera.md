@@ -1,3 +1,7 @@
+---
+description: "Calibrate one camera from board images and inspect the resulting lens parameters, diagnostics, and decision."
+---
+
 # 2. One camera
 
 Calibrate the lens of a single camera and read its decision. The browser version is the [Studio one-camera guide](../../studio-tutorial/02-one-camera.md).

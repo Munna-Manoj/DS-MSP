@@ -1,3 +1,7 @@
+---
+description: "Look up the five DS-MSP camera classes and their projection, inverse, parameter, and Jacobian interfaces."
+---
+
 # `ds_msp.models`
 
 The five camera models, each implementing the [`CameraModel`](core.md) contract. Pick by FOV

@@ -1,192 +1,94 @@
-/* ============================================================================
-   DS-MSP living-book design system — matches Typer/FastAPI's (fastapi/typer)
-   documentation format: black/teal Material palette, Fira Code, terse
-   admonitions. Built on Material's CSS variables so it adapts to light/dark
-   automatically, and derives from the theme's own accent (teal) rather than
-   a hardcoded hex so it always tracks mkdocs.yml's palette.
-   ========================================================================== */
-
-/* Fira Code for code, Noto Color Emoji so emoji render consistently across
-   platforms -- the exact font stack Typer's own docs use. */
-@import url(https://cdn.jsdelivr.net/npm/firacode@6.2.0/distr/fira_code.css);
-@import url(https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap);
-
+/* Reading styles for tutorials, reference tables, and mathematical explanations. */
 :root {
-  --md-code-font: "Fira Code", monospace, "Noto Color Emoji";
-  --md-text-font: "Roboto", "Noto Color Emoji";
-  --ds-accent: var(--md-accent-fg-color);
-  --ds-accent-soft: color-mix(in srgb, var(--md-accent-fg-color) 12%, transparent);
-  --ds-radius: 12px;
-  --ds-border: var(--md-default-fg-color--lightest);
+  --md-text-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --md-code-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ds-radius: 6px;
+}
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #183b63;
+  --md-accent-fg-color: #2358a6;
+  --md-typeset-a-color: #2358a6;
+  --md-default-fg-color: #243247;
+  --md-default-fg-color--light: #526176;
+  --md-code-bg-color: #f3f6fa;
+  --md-code-fg-color: #243247;
+  --ds-border: #dce3ec;
+  --ds-soft: #f3f6fa;
+  --ds-highlight: #e1ecfc;
+  --md-code-hl-comment-color: #526176;
+  --md-code-hl-keyword-color: #743785;
+  --md-code-hl-string-color: #196340;
+  --md-code-hl-number-color: #894219;
+  --md-code-hl-function-color: #2358a6;
+  --md-code-hl-name-color: #243247;
 }
 [data-md-color-scheme="slate"] {
-  --ds-border: rgba(255, 255, 255, 0.12);
+  --md-primary-fg-color: #18283d;
+  --md-accent-fg-color: #93c5fd;
+  --md-typeset-a-color: #93c5fd;
+  --md-default-bg-color: #17212f;
+  --md-default-fg-color: #e0e7f0;
+  --md-default-fg-color--light: #b3bfd0;
+  --md-code-bg-color: #202d40;
+  --md-code-fg-color: #e0e7f0;
+  --ds-border: #425169;
+  --ds-soft: #202d40;
+  --ds-highlight: #2b4363;
+  --md-code-hl-comment-color: #b3bfd0;
+  --md-code-hl-keyword-color: #dfb8ff;
+  --md-code-hl-string-color: #a6dfb6;
+  --md-code-hl-number-color: #ffd1a6;
+  --md-code-hl-function-color: #a7d0ff;
+  --md-code-hl-name-color: #e0e7f0;
 }
-
-/* External links get a small arrow icon so a reader knows before clicking
-   whether they're leaving the site -- Typer's own convention. */
-.md-typeset a[href^="http"]:not([href*="munna-manoj.github.io"]):not(.md-nav__link)::after {
-  content: "";
-  display: inline-block;
-  width: 0.7em;
-  height: 0.7em;
-  margin-left: 0.2em;
-  vertical-align: middle;
-  opacity: 0.55;
-  background: currentColor;
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3Cpolyline points='15 3 21 3 21 9'/%3E%3Cline x1='10' y1='14' x2='21' y2='3'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3Cpolyline points='15 3 21 3 21 9'/%3E%3Cline x1='10' y1='14' x2='21' y2='3'/%3E%3C/svg%3E");
-  -webkit-mask-size: contain;
-  mask-size: contain;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
+.md-grid { max-width: 68rem; }
+.md-content { min-width: 0; }
+.md-content__inner { max-width: 41rem; margin-inline: auto; padding-inline: .8rem; }
+.md-typeset { font-size: .86rem; line-height: 1.7; }
+.md-typeset h1 { color: var(--md-default-fg-color); font-size: 1.9rem; font-weight: 700; line-height: 1.2; letter-spacing: -.025em; margin-bottom: 1rem; }
+.md-typeset h2 { font-size: 1.3rem; font-weight: 650; line-height: 1.3; margin-top: 2.4rem; letter-spacing: -.015em; }
+.md-typeset h3 { font-size: 1.05rem; font-weight: 650; margin-top: 1.6rem; }
+.md-typeset h1 + p { font-size: .98rem; line-height: 1.65; }
+.md-typeset p, .md-typeset ul, .md-typeset ol { margin-block: .9em; }
+.md-typeset li { margin-bottom: .45em; }
+.md-typeset a:not(.md-button) { text-decoration-thickness: 1px; text-underline-offset: .18em; }
+.md-typeset p a, .md-typeset li a, .md-typeset td a { text-decoration-line: underline; }
+.md-typeset a:hover { text-decoration-thickness: 2px; }
+.md-typeset :is(a, button, summary, input):focus-visible { outline: 3px solid var(--md-accent-fg-color); outline-offset: 3px; }
+.md-typeset code { font-size: .82em; border-radius: 3px; }
+.md-typeset pre { font-size: .73rem; line-height: 1.65; }
+.md-typeset pre > code { font-size: inherit; border: 1px solid var(--ds-border); border-radius: var(--ds-radius); padding: 1rem; }
+.md-typeset .highlight .hll { background: var(--ds-highlight); box-shadow: inset 3px 0 var(--md-accent-fg-color); }
+.md-typeset .highlight span.filename { background: var(--ds-soft); border: 1px solid var(--ds-border); border-bottom: 0; border-radius: var(--ds-radius) var(--ds-radius) 0 0; padding: .5rem 1rem; font-size: .72rem; }
+.md-typeset .highlight span.filename + pre > code { border-radius: 0 0 var(--ds-radius) var(--ds-radius); }
+.md-typeset .termy { margin-block: 1.2rem; }
+.md-typeset .termy pre > code { border-left: 3px solid var(--md-accent-fg-color); }
+.md-typeset table:not([class]) { width: 100%; font-size: .78rem; line-height: 1.55; border: 1px solid var(--ds-border); border-radius: var(--ds-radius); background: var(--md-default-bg-color); }
+.md-typeset table:not([class]) th { background: var(--ds-soft); color: var(--md-default-fg-color); font-weight: 650; padding: .7rem .8rem; }
+.md-typeset table:not([class]) td { padding: .7rem .8rem; vertical-align: top; border-top: 1px solid var(--ds-border); }
+.md-typeset table:not([class]) tbody tr:nth-child(even) { background: var(--ds-soft); }
+.md-typeset__table { display: block; max-width: 100%; }
+.md-typeset__scrollwrap { overflow-x: auto; }
+.md-typeset .arithmatex { overflow-x: auto; overflow-y: hidden; padding-block: .25rem; }
+.md-typeset figure { margin: 1.6rem auto; }
+.md-typeset img { max-width: 100%; height: auto; }
+.md-typeset figure img, .md-typeset img.shot { border: 1px solid var(--ds-border); border-radius: var(--ds-radius); box-shadow: none; }
+.md-typeset figcaption { color: var(--md-default-fg-color--light); font-size: .76rem; line-height: 1.5; margin-top: .6rem; }
+.md-typeset details, .md-typeset .admonition { font-size: .8rem; border-radius: var(--ds-radius); box-shadow: none; }
+.md-typeset .grid.cards > ul > li { border-radius: var(--ds-radius); border-color: var(--ds-border); box-shadow: none; }
+.md-typeset .md-button { font-size: .8rem; border-radius: var(--ds-radius); padding: .55em 1.1em; }
+.ds-meta { color: var(--md-default-fg-color--light); font-size: .75rem; }
+.ds-stats { display: flex; flex-wrap: wrap; gap: 1.4rem; margin-block: 1.4rem; }
+.ds-stat { border-left: 3px solid var(--ds-border); padding-left: .8rem; }
+.ds-stat__value { display: block; font-weight: 700; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.ds-stat__label { display: block; color: var(--md-default-fg-color--light); font-size: .75rem; }
+@media (max-width: 44.99em) {
+  .md-content__inner { margin-inline: .8rem; padding-inline: 0; }
+  .md-typeset { font-size: .85rem; }
+  .md-typeset h1 { font-size: 1.65rem; }
+  .md-typeset h2 { font-size: 1.2rem; }
+  .md-typeset pre { font-size: .72rem; }
 }
-
-/* --- Readable measure & rhythm ------------------------------------------- */
-.md-typeset {
-  line-height: 1.72;
-}
-.md-typeset p,
-.md-typeset li {
-  max-width: 46rem;             /* hold a comfortable reading measure */
-}
-.md-typeset h2 {
-  margin-top: 3rem;
-  padding-bottom: .35rem;
-  border-bottom: 2px solid var(--ds-accent-soft);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-.md-typeset h3 {
-  margin-top: 2rem;
-  letter-spacing: -0.01em;
-}
-
-/* Lead paragraph: the first paragraph after the H1 reads as a deck. */
-.md-typeset h1 + p {
-  font-size: 1.05rem;
-  line-height: 1.65;
-  color: var(--md-default-fg-color--light);
-  max-width: 48rem;
-}
-
-/* --- Stat chips: pull proved numbers OUT of prose ----------------------- */
-.ds-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: .9rem;
-  margin: 1.6rem 0 2rem;
-}
-.ds-stat {
-  border: 1px solid var(--ds-border);
-  border-radius: var(--ds-radius);
-  padding: 1rem 1.1rem;
-  background: var(--md-default-bg-color);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
-}
-.ds-stat:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(91, 108, 255, 0.12);
-  border-color: var(--ds-accent);
-}
-.ds-stat__value {
-  display: block;
-  font-size: 1.6rem;
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  color: var(--ds-accent);
-  font-variant-numeric: tabular-nums;
-}
-.ds-stat__label {
-  display: block;
-  margin-top: .35rem;
-  font-size: .68rem;
-  text-transform: uppercase;
-  letter-spacing: .06em;
-  color: var(--md-default-fg-color--light);
-}
-
-/* --- Figures: centered, framed, captioned ------------------------------- */
-.md-typeset figure {
-  margin: 2rem auto;
-}
-.md-typeset figure img,
-.md-typeset p > img {
-  border-radius: var(--ds-radius);
-  border: 1px solid var(--ds-border);
-  background: var(--md-default-bg-color);
-  max-width: 100%;
-}
-.md-typeset figcaption {
-  margin-top: .6rem;
-  font-size: .76rem;
-  color: var(--md-default-fg-color--light);
-  max-width: 42rem;
-  margin-inline: auto;
-}
-
-/* --- Material grid cards: subtle lift ----------------------------------- */
-.md-typeset .grid.cards > ul > li,
-.md-typeset .grid > .card {
-  border-radius: var(--ds-radius);
-  border: 1px solid var(--ds-border);
-  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
-}
-.md-typeset .grid.cards > ul > li:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
-  border-color: var(--ds-accent);
-}
-
-/* --- Admonitions / callouts: a touch more room -------------------------- */
-.md-typeset .admonition,
-.md-typeset details {
-  border-radius: var(--ds-radius);
-  border-left-width: 3px;
-}
-
-/* --- Code blocks: rounded, a little breathing room ---------------------- */
-.md-typeset pre > code {
-  border-radius: var(--ds-radius);
-}
-
-/* --- Tables: subtle zebra, no heavy borders ----------------------------- */
-.md-typeset table:not([class]) {
-  border-radius: var(--ds-radius);
-  overflow: hidden;
-  border: 1px solid var(--ds-border);
-}
-.md-typeset table:not([class]) tr:nth-child(2n) {
-  background: var(--md-default-fg-color--lightest);
-}
-
-/* --- Termynal: keep long commands inside the box -----------------------
-   The vendored docs/css/termynal.css (verbatim from fastapi/typer) sets no
-   overflow/word-break rules, so a command line with a long unbroken token
-   (a path, a flag value) overflows the fixed-width box and bleeds into the
-   surrounding page text instead of wrapping. Override here rather than
-   editing the vendored file -- extra.css loads after it (see mkdocs.yml). */
-.termy,
-[data-termynal] {
-  max-width: 100%;
-  overflow-x: hidden;
-}
-[data-ty] {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-/* --- "Next / prev" and prerequisite chips ------------------------------- */
-.ds-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  padding: .25rem .6rem;
-  border-radius: 999px;
-  background: var(--ds-accent-soft);
-  color: var(--ds-accent);
-  font-size: .72rem;
-  font-weight: 600;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }

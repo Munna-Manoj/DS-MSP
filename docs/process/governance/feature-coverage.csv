@@ -1,0 +1,25 @@
+feature,source,learn,task,reference,entry_points
+Camera contract and array conventions,ds_msp/core,learn/first-steps.md,learn/validity-masks.md,reference/core.md,
+Five camera models and Jacobians,ds_msp/models,learn/02_double_sphere_model.md,explain/choosing_a_camera_model.md,reference/models.md,
+Legacy DoubleSphereCamera interface,ds_msp/model.py,learn/03_projection_validity.md,MULTI_MODEL.md,reference/python-recipes.md,
+Board detection and camera calibration,ds_msp/calib;ds_msp/detect,learn/capstone_calibrating_a_real_camera.md,CALIBRATE_GUIDE.md,reference/calib.md,ds-msp-calibrate
+Calibration observations and datasets,ds_msp/data,learn/capstone_calibrating_a_real_camera.md,how-to/calibrate_any_model.md,reference/data.md,
+Geometry and board poses,ds_msp/geometry,learn/stereo_extrinsics_calibration.md,how-to/solve_pnp_on_fisheye.md,reference/geometry.md,
+Rig calibration and validation,ds_msp/rig,rig/tutorial/index.md,rig/tutorial/07-validate.md,rig/reference/cli.md,ds-msp-calibrate-rig
+Rig decisions and uncertainty,ds_msp/rig/decision.py,rig/tutorial/05-read-report.md,rig/tutorial/06-weak-links.md,rig/reference/decision.md,
+Studio and live capture,ds_msp/studio;ds_msp/cli.py,studio-tutorial/index.md,studio-tutorial/01-live.md,studio-tutorial/reference.md,ds-msp
+Camera model conversion,ds_msp/adapt,learn/02_double_sphere_model.md,how-to/convert_between_models.md,reference/adapt.md,
+Lensinfo and lens pictures,ds_msp/io/lensinfo.py,studio-tutorial/07-lens-picture.md,how-to/convert_with_lensinfo.md,reference/io.md,
+Kalibr and MC-Calib interchange,ds_msp/io,rig/tutorial/08-export.md,how-to/read_write_kalibr.md,reference/io.md,
+COLMAP and nerfstudio export,ds_msp/io/colmap.py;ds_msp/io/nerfstudio.py,how-to/export_reconstruction.md,how-to/export_reconstruction.md,reference/io.md,
+Image undistortion and fisheye PnP,ds_msp/ops,learn/01_fisheye_and_camera_models.md,how-to/undistort_images.md,reference/ops.md,
+OpenCV-compatible operations,ds_msp/cv.py,learn/first-steps.md,MULTI_MODEL.md,reference/cv.md,
+Two-view geometry and triangulation,ds_msp/mvg,learn/08_two_view_geometry_on_rays.md,learn/08_two_view_geometry_on_rays.md,reference/mvg.md,
+Stereo depth and rectification,ds_msp/stereo,learn/stereo_depth.md,learn/stereo_depth.md,reference/stereo.md,
+Visual odometry and trajectory metrics,ds_msp/vo,learn/visual_odometry.md,learn/visual_odometry.md,reference/vo.md,
+Loop-closure geometry,ds_msp/mvg,learn/loop_closure_on_fisheye.md,learn/08_two_view_geometry_on_rays.md,reference/mvg.md,
+TI LDC mesh export,ds_msp/ldc.py,rig/tutorial/08-export.md,how-to/export_ldc_mesh.md,reference/ldc.md,ds-msp-ldc
+Isaac Sim lens LUT export,ds_msp/isaac_sim,rig/tutorial/08-export.md,how-to/export_isaac_sim_lut.md,reference/isaac_sim.md,ds-msp-lut
+Camera-model test helpers,ds_msp/testing.py,learn/02_double_sphere_model.md,reference/testing.md,reference/testing.md,
+Shared export service,ds_msp/exports.py,rig/tutorial/08-export.md,how-to/export_ldc_mesh.md,reference/exports.md,
+Runtime memory utility,ds_msp/heap.py,reference/runtime.md,reference/runtime.md,reference/runtime.md,

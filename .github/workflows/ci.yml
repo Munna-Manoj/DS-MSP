@@ -51,6 +51,8 @@ jobs:
               - '.github/workflows/**'
             docs:
               - 'docs/**'
+              - 'assets/**'
+              - 'tools/docs_hooks.py'
               - 'mkdocs.yml'
             web:
               - 'web/**'
@@ -113,6 +115,14 @@ jobs:
         run: python tools/check_tree_hygiene.py
       - name: docs zone (every top-level docs/ entry is on the allowlist)
         run: python tools/check_docs_zone.py
+      - name: documentation inventory (generate from this commit)
+        run: python tools/check_doc_inventory.py --write
+      - name: retain documentation inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: documentation-inventory-${{ github.sha }}
+          path: docs/process/governance/documentation-inventory.csv
+          if-no-files-found: error
       - name: docs_src coverage (every doc code sample is real, referenced, and tested)
         run: python tools/check_docs_src_coverage.py
       - name: packaging (docs match the wheel — no advertised-but-excluded subpackage)

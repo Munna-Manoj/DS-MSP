@@ -1,3 +1,7 @@
+---
+description: "Convert a calibrated lens to another camera model in Studio using a lens file or lens picture without repeating capture."
+---
+
 # Convert a lens to another model
 
 Turn a calibrated lens into another camera model, here a pinhole lens with radial-tangential distortion (RadTan), from its lens file or from the lens picture. No photos are needed.
@@ -7,6 +11,9 @@ You need:
 - One of: `Cam_000.dsl` from a result, the `lens.png` from [the previous guide](07-lens-picture.md), or a picture written with `--qr` (also after a screenshot or resize).
 
 The screenshots convert the Kannala-Brandt lens of `one_camera`.
+
+
+Before the first step, [install and start Studio](index.md#install-and-start-studio). Keep it running in your browser. The terminal alternatives use the same installed DS-MSP environment.
 
 ## Step 1: Open the Convert tab
 

@@ -1,3 +1,7 @@
+---
+description: "Read rig calibration evaluations on published MC-Calib image sequences, including dataset scope and diagnostic results."
+---
+
 # DS-MSP[rig] on real camera rigs: evaluation against MC-Calib
 
 This page measures how well `ds-msp-calibrate-rig` calibrates real multi-camera rigs. It uses the

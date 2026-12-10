@@ -1,3 +1,7 @@
+---
+description: "Look up board-detection adapters for checkerboards, ChArUco, and AprilGrid calibration observations."
+---
+
 # `ds_msp.detect`
 
 Detection adapters (checkerboard / ChArUco / AprilGrid) — the OpenCV-facing layer that turns

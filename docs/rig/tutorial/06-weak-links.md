@@ -1,3 +1,7 @@
+---
+description: "Find weak camera-pair constraints in a rig report and identify which additional board observations could strengthen them."
+---
+
 # 6. Weak links
 
 Find the camera pair that holds the rig together least well and see what to capture to fix it.

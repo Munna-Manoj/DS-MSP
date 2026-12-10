@@ -1,10 +1,14 @@
+---
+description: "Estimate camera pose from 3D points and fisheye pixels using bearing rays, validity masks, and RANSAC."
+---
+
 # Solve PnP on raw fisheye points
 
 Recover camera pose from 3D-to-2D correspondences on a wide-field-of-view fisheye image, where `cv2.solvePnP` returns a wrong answer.
 
 PnP (Perspective-n-Point) means solving for camera pose from n known 3D points and their 2D projections. A naive pinhole PnP only considers points with `z > 0`, so it has no concept of the wider region a fisheye sees.
 
-For *why* the fisheye model's real validity boundary is a tilted half-space rather than
+For *why* the fisheye model's real validity boundary is a angular domain rather than
 `z > 0`, and how much further it reaches, see
 [Projection validity and FOV](../explain/projection_validity_and_fov.md).
 
@@ -13,6 +17,9 @@ What you need:
 - `ds_msp` installed, plus `opencv-python` and `numpy` (both come with it).
 - A calibrated camera, here a Double Sphere model with known intrinsics. To calibrate first, start from the [README usage](https://github.com/Munna-Manoj/DS-MSP#readme).
 - At least **4 model-valid correspondences** for a coplanar target, or 6 for a non-coplanar full-sphere solve (see [Common failures](#common-failures)).
+
+
+For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
 
 ## Why `cv2.solvePnP` fails here
 
@@ -115,7 +122,7 @@ With `refine=True`, each bearing path polishes only its hard consensus:
 
 - The candidate is rescored over all valid bearings.
 - It is accepted only if support does not fall and the truncated local-pixel bearing score does not increase.
-- The rationale is in [ADR-0021](../process/architecture/decisions/ADR-0021-bearing-gnc-tls-pnp.md).
+- The rationale is in [ADR-0021](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0021-bearing-gnc-tls-pnp.md).
 
 The unweighted base residual is the squared chordal distance between observed and predicted unit rays. With one fixed concentration, that is an affine rescaling of the negative log likelihood under an isotropic von Mises–Fisher distribution on the sphere.
 
@@ -166,7 +173,7 @@ On failure:
 ## Related
 
 - **Two views instead of one:** [Two-view geometry on rays](../learn/08_two_view_geometry_on_rays.md) recovers the *relative* pose between two fisheye cameras from matched points, with no known 3D.
-- **The geometry behind the filter:** [Projection validity and FOV](../explain/projection_validity_and_fov.md) covers the real validity boundary (a tilted half-space, not `z > 0`).
+- **The geometry behind the filter:** [Projection validity and FOV](../explain/projection_validity_and_fov.md) covers the real validity boundary (a angular domain, not `z > 0`).
 
 ---
 

@@ -1,4 +1,10 @@
+---
+description: "Look up DS-MSP Studio launch options, supported tasks, and the corresponding command-line operations."
+---
+
 # Studio reference
+
+Look up Studio launch options and command equivalents after [installing and starting Studio](index.md#install-and-start-studio). The optional frontend-build section is for contributors using a source checkout.
 
 ## Options of `ds-msp studio`
 
@@ -125,6 +131,8 @@ $ ds-msp-calibrate-rig --config calib_param.yml --studio
 </div>
 
 Every saved calibration also ends with the line `view in DS-MSP Studio:  ds-msp studio --open "<result folder>"`. Run that command at any time to open the result.
+
+For the optional frontend build below, install Node.js and npm and use a source checkout. The released Python package already contains the built interface; normal Studio use does not need this build step.
 
 ## Build the interface from a source checkout
 

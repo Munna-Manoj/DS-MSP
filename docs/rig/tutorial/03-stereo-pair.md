@@ -1,6 +1,12 @@
+---
+description: "Calibrate a stereo pair from shared board observations and inspect the transform between the two cameras."
+---
+
 # 3. Stereo pair
 
 Calibrate two cameras together and read where one sits relative to the other. The browser version is the [Studio stereo guide](../../studio-tutorial/03-stereo.md).
+
+You need the image folders and `calib_param.yml` from [install and data](01-install-and-data.md). Run the commands from the directory containing that configuration file.
 
 ## Step 1: run two cameras
 

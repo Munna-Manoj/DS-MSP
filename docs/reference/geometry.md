@@ -1,3 +1,7 @@
+---
+description: "Look up shared pose, rotation, resection, averaging, and covisibility-graph geometry functions."
+---
+
 # `ds_msp.geometry`
 
 Shared geometric primitives — resection/PnP, robust pose averaging, and covisibility-graph

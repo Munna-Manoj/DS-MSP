@@ -1,3 +1,7 @@
+---
+description: "Export a calibrated camera from Studio as a TI LDC mesh or an Isaac Sim lens lookup table."
+---
+
 # Export a TI LDC mesh and an Isaac Sim LUT
 
 Turn a calibrated camera into the files a TI Jacinto board and Isaac Sim load.

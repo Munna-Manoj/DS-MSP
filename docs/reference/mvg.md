@@ -1,3 +1,7 @@
+---
+description: "Look up bearing-vector essential matrices, relative pose, RANSAC estimation, and triangulation functions."
+---
+
 # `ds_msp.mvg`
 
 Multi-view geometry on bearing vectors — essential matrix estimation, RANSAC relative pose,

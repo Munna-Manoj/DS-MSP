@@ -36,11 +36,6 @@ zero-padded and monotonic (`ADR-NNNN`); CI checks this index stays complete and 
 | [ADR-0026](ADR-0026-production-acceptance.md) | Production acceptance: uncertainty gate, strict configuration, rejection ledger | Accepted | Per-pair extrinsic 1σ from the Schur-marginalised clustered sandwich gates export; production profile refuses weak captures and unknown keys |
 | [ADR-0027](ADR-0027-dsplus-experimental.md) | DS⁺ is an experimental model, not for production | Superseded by ADR-0031 | DS⁺ tilt absorbs camera x/y rotation, so rig extrinsics are not determined; docs mark it experimental |
 | [ADR-0028](ADR-0028-ocam-rig-roll.md) | OCam does not determine camera roll in a rig | Superseded by ADR-0031 | The OCam affine absorbs camera roll exactly; OCam stays supported, docs warn against it for rig extrinsics |
-
-> The first six ADRs are **retrofits**: they record decisions already embodied in the codebase, so
-> the governance system is demonstrated against real architecture from day one. Adoption date is the
-> date the record was written, not the date the code first shipped. **ADR-0007 onward** are decisions
-> recorded as they are made (ADR-0007: a convert-robustness fix found by real-data study).
 | [ADR-0029](ADR-0029-rig-frame-pose-recovery.md) | Preserve supplied lenses and recover unsupported frame poses | Accepted | Guarded resection without discarded observations; final-state support audit |
 | [ADR-0030](ADR-0030-board-level-lens-seed.md) | Seed lenses from printed boards with the radial constraint | Partially superseded by ADR-0044 | Target and extrinsic seeds stop depending on a pinhole bootstrap; fallback retained |
 | [ADR-0031](ADR-0031-remove-dsplus-and-ocam.md) | Remove the DS⁺ and OCam camera models | Accepted | Both leave rig extrinsics unobservable; deleted with no deprecation window; old files fail with the reason |
@@ -58,3 +53,8 @@ zero-padded and monotonic (`ADR-NNNN`); CI checks this index stays complete and 
 | [ADR-0043](ADR-0043-remove-live-pond-view.md) | Remove the live 3D view of a rig calibration | Accepted | The browser animation changed no result and opened by default; deleted; `webviewer` and `--no-webviewer` accepted and ignored with a warning for one release; FR-RIG-009..013 deleted |
 | [ADR-0044](ADR-0044-check-radial-seed-against-pinhole.md) | Check the radial seed against the pinhole seed | Accepted | The radial constraint assumes square pixels and kept 31-49 degree lenses at 0.17-0.61 px on a 60 degree, fy/fx = 1.33 rig; the pinhole seed replaces it when its median, scored with each lens fixed on the same 12 spread board views, is below 0.9 times the radial one, confirmed on every view; final results on the guide samples unchanged |
 | [ADR-0045](ADR-0045-pick-standard-lens-by-fit.md) | Pick a standard lens by its fit, not by width alone | Accepted | Measure my lenses picked Fisheye for every lens 100 degrees or wider; on five rendered 25-camera rigs that moved the worst camera 1.4 to 10.1 mm against 0.23 to 0.67 mm with the true types (S5: 3.13 against 3.05 mm). The standard type is now picked at any width when its median is at most 1.1 times the fisheye reference (measured 0.65-0.98 on standard lenses, 3.3-38 on fisheyes); picks give the true-type extrinsics; one rule in the advisor, used by the page |
+
+> The first six ADRs are **retrofits**: they record decisions already embodied in the codebase, so
+> the governance system is demonstrated against real architecture from day one. Adoption date is the
+> date the record was written, not the date the code first shipped. **ADR-0007 onward** are decisions
+> recorded as they are made (ADR-0007: a convert-robustness fix found by real-data study).

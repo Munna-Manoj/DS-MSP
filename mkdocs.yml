@@ -6,6 +6,11 @@ repo_name: Munna-Manoj/DS-MSP
 docs_dir: docs
 edit_uri: edit/main/docs/
 
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+
 # Internal governance/planning/authoring content lives under docs/ but is NOT part of the
 # published site. readme-options/ and research/ are also gitignored (never reach a CI
 # checkout at all); process/ and WRITING_GUIDE.md are tracked but contributor-facing, not
@@ -18,8 +23,8 @@ exclude_docs: |
 
 theme:
   name: material
+  font: false
   features:
-    - navigation.sections
     - navigation.tabs
     - navigation.tabs.sticky
     - navigation.indexes
@@ -36,10 +41,9 @@ theme:
     - search.suggest
     - search.share
     - toc.follow
-  # Typer's exact palette (github.com/fastapi/typer): black primary, teal accent, an
-  # auto-detect variant first so the toggle cycles auto -> light -> dark -> auto.
   palette:
     - media: "(prefers-color-scheme)"
+      scheme: default
       toggle:
         icon: material/lightbulb-auto
         name: Switch to light mode
@@ -57,6 +61,9 @@ theme:
       toggle:
         icon: material/lightbulb-outline
         name: Switch to system preference
+
+hooks:
+  - tools/docs_hooks.py
 
 plugins:
   - search
@@ -114,106 +121,116 @@ markdown_extensions:
   - markdown_include_variants
 
 extra_css:
-  - css/termynal.css
   - css/guide.css
   - stylesheets/extra.css
 
 extra_javascript:
   - javascripts/mathjax.js
   - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
-  - js/termynal.js
-  - js/custom.js
 
-# Provisional nav using CURRENT files only -- gets replaced/expanded phase by phase as
-# docs/learn/ is reorganized (a dedicated Explanation section), a How-to cookbook is authored,
-# and a real generated API Reference lands. "Guides" is a placeholder Diátaxis-mixed bucket
-# until those sections exist for real.
 nav:
-  - Home: index.md
-  - Learn:
-      - learn/README.md
-      - 1 · Fisheye & camera models: learn/01_fisheye_and_camera_models.md
-      - 2 · The Double Sphere model: learn/02_double_sphere_model.md
-      - 3 · Projection validity & the >180° cone: learn/03_projection_validity.md
-      - Capstone — calibrate a real camera: learn/capstone_calibrating_a_real_camera.md
-      - "Companion: AprilGrid detection": learn/robust_aprilgrid_detection.md
-      - "Companion: robust losses & evaluation": learn/robust_losses_and_evaluation.md
-      - "Companion: rig intrinsics & pose recovery": learn/rig_intrinsics_and_pose_recovery.md
-      - "Companion: stereo extrinsics": learn/stereo_extrinsics_calibration.md
-      - "Companion: sphere/cylinder/pinhole": learn/spherical_and_cylindrical_reprojection.md
-      - 8 · Two-view geometry on rays: learn/08_two_view_geometry_on_rays.md
-      - "Companion: loop closure on fisheye": learn/loop_closure_on_fisheye.md
+- Start here:
+  - DS-MSP at a glance: index.md
+  - Find a guide: learn/features.md
+  - Install DS-MSP: learn/install.md
+  - First steps: learn/first-steps.md
+  - Work with valid pixels: learn/validity-masks.md
+- Book:
+  - The DS-MSP book: learn/book.md
+  - Pixels and rays:
+    - Understand a fisheye camera: learn/01_fisheye_and_camera_models.md
+    - Follow Double Sphere: learn/02_double_sphere_model.md
+    - Check projection validity: learn/03_projection_validity.md
+  - Fit a camera:
+    - Calibrate a real camera: learn/capstone_calibrating_a_real_camera.md
+    - Recover AprilGrid corners: learn/robust_aprilgrid_detection.md
+    - Choose a loss and evaluate: learn/robust_losses_and_evaluation.md
+  - Connect cameras:
+    - Recover stereo extrinsics: learn/stereo_extrinsics_calibration.md
+    - Diagnose lens and pose failures: learn/rig_intrinsics_and_pose_recovery.md
+    - Reproject onto a sphere or cylinder: learn/spherical_and_cylindrical_reprojection.md
+  - Recover motion and depth:
+    - Motion from two views: learn/08_two_view_geometry_on_rays.md
+    - Stereo depth: learn/stereo_depth.md
+    - Visual odometry: learn/visual_odometry.md
+    - Verify loop closure: learn/loop_closure_on_fisheye.md
+- Tutorials:
+  - Choose a tutorial: learn/README.md
   - Rig calibration:
-      - Tutorial:
-          - rig/tutorial/index.md
-          - 1 · Install and data: rig/tutorial/01-install-and-data.md
-          - 2 · One camera: rig/tutorial/02-one-camera.md
-          - 3 · Stereo pair: rig/tutorial/03-stereo-pair.md
-          - 4 · Full rig: rig/tutorial/04-full-rig.md
-          - 5 · Read the report: rig/tutorial/05-read-report.md
-          - 6 · Weak links: rig/tutorial/06-weak-links.md
-          - 7 · Validate: rig/tutorial/07-validate.md
-          - 8 · Export: rig/tutorial/08-export.md
-      - Reference:
-          - Command line: rig/reference/cli.md
-          - Config keys: rig/reference/config-keys.md
-          - Output files: rig/reference/output-files.md
-          - Decision: rig/reference/decision.md
-          - Pose convention: rig/reference/pose-convention.md
-          - Gates and profiles: rig/reference/gates-profiles.md
-  - Studio guides:
-      - studio-tutorial/index.md
-      - Live capture: studio-tutorial/01-live.md
-      - One camera: studio-tutorial/02-one-camera.md
-      - Stereo pair: studio-tutorial/03-stereo.md
-      - Rig: studio-tutorial/04-rig.md
-      - Export LDC and LUT: studio-tutorial/06-export-ldc-lut.md
-      - Lens picture: studio-tutorial/07-lens-picture.md
-      - Convert: studio-tutorial/08-convert.md
-      - Reference: studio-tutorial/reference.md
-  - How-to:
-      - how-to/README.md
-      - Calibrate any model: how-to/calibrate_any_model.md
-      - Convert between models: how-to/convert_between_models.md
-      - Convert from a calibration lensinfo: how-to/convert_with_lensinfo.md
-      - Read/write Kalibr YAML: how-to/read_write_kalibr.md
-      - Solve PnP on a fisheye: how-to/solve_pnp_on_fisheye.md
-      - Undistort images: how-to/undistort_images.md
-      - Export an LDC mesh: how-to/export_ldc_mesh.md
-      - Export an Isaac Sim camera LUT: how-to/export_isaac_sim_lut.md
-  - Explanation:
-      - explain/README.md
-      - Two-view geometry (derivations): explain/two_view_geometry.md
-      - Are two models the same camera?: explain/are_two_models_the_same_camera.md
-      - Choosing a camera model: explain/choosing_a_camera_model.md
-      - "Case study: EUCM+/DS+/KB": explain/case_study_eucmplus_dsplus_kb.md
-      - Projection validity & FOV: explain/projection_validity_and_fov.md
-  - Reference:
-      - reference/index.md
-      - Python recipes and verified numbers: reference/python-recipes.md
-      - Core (CameraModel contract): reference/core.md
-      - Camera models: reference/models.md
-      - Calibration: reference/calib.md
-      - Detection: reference/detect.md
-      - Model conversion: reference/adapt.md
-      - Rig calibration: reference/rig.md
-      - I/O (Kalibr/MC-Calib/COLMAP/nerfstudio): reference/io.md
-      - Multi-view geometry: reference/mvg.md
-      - Stereo: reference/stereo.md
-      - Visual odometry: reference/vo.md
-      - Geometry primitives: reference/geometry.md
-      - Ops (undistort/PnP): reference/ops.md
-      - Data: reference/data.md
-      - OpenCV-compatible shim: reference/cv.md
-      - LDC mesh export: reference/ldc.md
-      - Isaac Sim LUT export: reference/isaac_sim.md
-  - Guides:
-      - Calibrate a single camera: CALIBRATE_GUIDE.md
-      - Rig Blender evaluation: RIG_BLENDER_EVALUATION.md
-      - Rig real-data evaluation: RIG_REAL_DATA_EVALUATION.md
-      - Rig evaluation table: RIG_EVALUATION_TABLE.md
-      - Rig outlier benchmark: RIG_OUTLIER_BENCHMARK.md
-      - Multi-model library & conversion: MULTI_MODEL.md
-  - Project:
-      - Dependency compatibility: COMPATIBILITY.md
-      - Roadmap: ROADMAP.md
+    - rig/tutorial/index.md
+    - 1 · Install and data: rig/tutorial/01-install-and-data.md
+    - 2 · One camera: rig/tutorial/02-one-camera.md
+    - 3 · Stereo pair: rig/tutorial/03-stereo-pair.md
+    - 4 · Full rig: rig/tutorial/04-full-rig.md
+    - 5 · Read the report: rig/tutorial/05-read-report.md
+    - 6 · Weak links: rig/tutorial/06-weak-links.md
+    - 7 · Validate: rig/tutorial/07-validate.md
+    - 8 · Export: rig/tutorial/08-export.md
+  - Studio walkthroughs:
+    - studio-tutorial/index.md
+    - Live capture: studio-tutorial/01-live.md
+    - One camera: studio-tutorial/02-one-camera.md
+    - Stereo pair: studio-tutorial/03-stereo.md
+    - Rig: studio-tutorial/04-rig.md
+    - Export LDC and LUT: studio-tutorial/06-export-ldc-lut.md
+    - Lens picture: studio-tutorial/07-lens-picture.md
+    - Convert: studio-tutorial/08-convert.md
+    - Reference: studio-tutorial/reference.md
+- How-to:
+  - how-to/README.md
+  - Calibrate any model: how-to/calibrate_any_model.md
+  - Convert between models: how-to/convert_between_models.md
+  - Convert from a calibration lensinfo: how-to/convert_with_lensinfo.md
+  - Read/write Kalibr YAML: how-to/read_write_kalibr.md
+  - Export COLMAP and nerfstudio: how-to/export_reconstruction.md
+  - Solve PnP on a fisheye: how-to/solve_pnp_on_fisheye.md
+  - Undistort images: how-to/undistort_images.md
+  - Export an LDC mesh: how-to/export_ldc_mesh.md
+  - Export an Isaac Sim camera LUT: how-to/export_isaac_sim_lut.md
+- Explanation:
+  - explain/README.md
+  - Two-view geometry (derivations): explain/two_view_geometry.md
+  - Are two models the same camera?: explain/are_two_models_the_same_camera.md
+  - Choosing a camera model: explain/choosing_a_camera_model.md
+  - 'Case study: EUCM+/DS+/KB': explain/case_study_eucmplus_dsplus_kb.md
+  - Projection validity & FOV: explain/projection_validity_and_fov.md
+- Reference:
+  - reference/index.md
+  - Python recipes and verified numbers: reference/python-recipes.md
+  - Core (CameraModel contract): reference/core.md
+  - Camera models: reference/models.md
+  - Calibration: reference/calib.md
+  - Detection: reference/detect.md
+  - Model conversion: reference/adapt.md
+  - Rig calibration: reference/rig.md
+  - I/O (Kalibr/MC-Calib/COLMAP/nerfstudio): reference/io.md
+  - Multi-view geometry: reference/mvg.md
+  - Stereo: reference/stereo.md
+  - Visual odometry: reference/vo.md
+  - Geometry primitives: reference/geometry.md
+  - Ops (undistort/PnP): reference/ops.md
+  - Data: reference/data.md
+  - OpenCV-compatible shim: reference/cv.md
+  - LDC mesh export: reference/ldc.md
+  - Isaac Sim LUT export: reference/isaac_sim.md
+  - Rig command line and files:
+    - Command line: rig/reference/cli.md
+    - Config keys: rig/reference/config-keys.md
+    - Output files: rig/reference/output-files.md
+    - Decision: rig/reference/decision.md
+    - Pose convention: rig/reference/pose-convention.md
+    - Gates and profiles: rig/reference/gates-profiles.md
+  - Extended guides and evaluations:
+    - Calibrate a single camera: CALIBRATE_GUIDE.md
+    - Rig Blender evaluation: RIG_BLENDER_EVALUATION.md
+    - Rig real-data evaluation: RIG_REAL_DATA_EVALUATION.md
+    - Rig evaluation table: RIG_EVALUATION_TABLE.md
+    - Rig outlier benchmark: RIG_OUTLIER_BENCHMARK.md
+    - Multi-model library & conversion: MULTI_MODEL.md
+  - Integration helpers:
+    - Test camera models: reference/testing.md
+    - Shared export service: reference/exports.md
+    - Runtime memory: reference/runtime.md
+- Project:
+  - Dependency compatibility: COMPATIBILITY.md
+  - Roadmap: ROADMAP.md

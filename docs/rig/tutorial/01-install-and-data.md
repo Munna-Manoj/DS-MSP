@@ -1,3 +1,7 @@
+---
+description: "Install the rig calibration tools and prepare board-image folders and a calibration configuration before the first run."
+---
+
 # 1. Install and data
 
 Install the tool, set up a folder of board images and write the config file.
@@ -12,6 +16,8 @@ The photos are:
 Each frame shows the board to two neighbouring cameras at most. That is why a rig of five links by chains of frames.
 
 The Studio guide does the same setup with a [folder picker](../../studio-tutorial/04-rig.md).
+
+Start with Python 3.10 or later and an isolated environment from [Install DS-MSP](../../learn/install.md). The commands below assume that environment is active.
 
 ## Step 1: install
 

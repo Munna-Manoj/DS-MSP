@@ -66,3 +66,9 @@ docs/readme-options/
 # Built Studio interface (npm run build:studio in web/); shipped in the wheel, not committed.
 ds_msp/studio/static/*
 !ds_msp/studio/static/README.md
+
+# Generated per commit by the governance job; retained as a CI artifact.
+docs/process/governance/documentation-inventory.csv
+
+# Local code and documentation knowledge graphs.
+/graphify-out/

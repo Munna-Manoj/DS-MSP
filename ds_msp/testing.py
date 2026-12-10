@@ -2,6 +2,7 @@
 Test-support utilities shipped with the package (à la ``numpy.testing``).
 
 Provides:
+
 - :class:`FakeModel`: a trivial perfect-pinhole camera that satisfies the
   :class:`~ds_msp.core.contracts.CameraModel` Protocol. Services and the
   converter are tested against it, proving they depend only on the contract and

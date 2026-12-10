@@ -1,3 +1,7 @@
+---
+description: "Derive the essential matrix and relative-pose constraints on bearing rays, including decomposition and numerical considerations."
+---
+
 # Two-view geometry on bearing vectors — derivations, proofs, and numerical notes
 
 Derive the epipolar constraint, the essential matrix and the pose recovery on unit bearing vectors, so they hold for rays past 90 degrees where a pinhole model stops.

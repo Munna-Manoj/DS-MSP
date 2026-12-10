@@ -6,9 +6,14 @@
   disagree (measured on a 20-camera rig: a 1% focal error moved a camera 14-16 mm, 14-68 sigma,
   while its reprojection error stayed sub-pixel and in one case improved).
 - :func:`compare_sessions` -- the same rig solved on a second capture: per-camera relative pose
-  to the reference compared with the Mahalanobis distance under the *sum* of both sessions' 3x3
-  covariances (rotation and centre separately), tested against chi-square with 3 degrees of
-  freedom. A scalar "distance / worst-axis sigma" mixes a 3-D norm with a 1-D sigma and has
+  to the reference compared with the dimensionless Mahalanobis distance squared under the *sum*
+  of both sessions' 3x3 covariances (rotation and centre separately).
+
+  The default :func:`pose_threshold` uses Hotelling's T^2 with the smaller session's frame
+  count and Bonferroni correction over both tests per camera (``FAMILY_ALPHA = 0.01``).
+  With an unknown frame count it uses chi-square with 3 degrees of freedom.
+
+  A scalar "distance / worst-axis sigma" mixes a 3-D norm with a 1-D sigma and has
   little power: on the 20-camera rig it missed a 0.29 deg camera rotation (Mahalanobis d^2 = 324).
 
 Both return JSON-safe dicts that :func:`ds_msp.rig.decision.decide` turns into reasons.
@@ -109,10 +114,19 @@ def lens_consistency(rig: RigState, object_obs: List[ObjectObs], uncertainty: Ma
     camera, whether its pose relative to the reference moved more than the free solve's own
     uncertainty allows (a Hausman-type test of nested estimators: if the fixed lens is right,
     both solutions estimate the same pose and their difference has covariance
-    ``P_free - P_fixed``, bounded by ``P_free``). The Mahalanobis distance under ``P_free`` is
-    compared with chi-square(3) at p = 0.001, rotation and centre separately; using ``P_free``
-    makes the test conservative. The fixed solve's sigma is not used: it assumes the lens is
-    exact, so every lens error would look significant against it."""
+    ``P_free - P_fixed``, bounded by ``P_free``).
+
+    The dimensionless Mahalanobis distance squared under ``P_free`` is tested for rotation
+    and centre separately. Unless ``threshold`` is supplied, :func:`pose_threshold` uses
+    Hotelling's T^2 with the free solve's frame count and Bonferroni correction over both
+    tests per non-reference camera (``FAMILY_ALPHA = 0.01``).
+
+    With an unknown frame count it uses chi-square(3); too few frames leave the default
+    threshold undefined and produce an ``unknown`` result. An unavailable or unusable
+    covariance also produces ``unknown``.
+
+    Using ``P_free`` makes the test conservative. The fixed solve's sigma is not used: it
+    assumes the lens is exact, so every lens error would look significant against it."""
     from . import bundle
 
     free = bundle.refine(copy.deepcopy(rig), object_obs, fix_intrinsics=False,

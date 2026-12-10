@@ -1,3 +1,7 @@
+---
+description: "Calibrate one camera from board photos with the command-line tool and inspect its lens parameters and output files."
+---
+
 # Calibrate a single camera
 
 Get one camera's lens values, focal length, centre and distortion, from a folder of board photos with one command.
@@ -159,7 +163,9 @@ Next: [Calibrate a camera rig](rig/tutorial/index.md), or export the result as a
 
 ---
 
-## Reference
+## Single-camera command reference
+
+Use these tables to locate output files and choose options after completing the calibration steps above.
 
 ### 1. What the command writes
 

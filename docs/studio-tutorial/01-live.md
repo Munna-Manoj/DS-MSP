@@ -1,3 +1,7 @@
+---
+description: "Capture board photos with DS-MSP Studio guidance, review coverage, and calibrate the saved camera images."
+---
+
 # Calibrate one camera live
 
 Take the board photos now, with Studio showing where to hold the board next, then calibrate the saved photos.
@@ -8,6 +12,9 @@ You need:
 - The printed board, and the size of one square measured with a ruler.
 
 To try it without a camera, Studio can play a folder of photos as the camera. The screenshots use the sample folder of 58 photos of a 7 x 7 ChArUco board with 0.1 m squares.
+
+
+Before the first step, [install and start Studio](index.md#install-and-start-studio). Keep it running in your browser. The terminal alternatives use the same installed DS-MSP environment.
 
 ## Step 1: Start Studio
 

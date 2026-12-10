@@ -1,3 +1,7 @@
+---
+description: "Fit a target camera model to an existing calibration and inspect conversion error over the field of view you need."
+---
+
 # Convert a calibration between camera models
 
 Translate an already-calibrated camera from one model to another **without images
@@ -10,6 +14,9 @@ What you need:
 - A *source* model you have already calibrated. This recipe uses the bundled sample calibration so it runs with no files; [load your own](#load-your-own-calibration) at the end.
 
 Conversion fits the target model to reproduce the source's geometry. It adds no new information.
+
+
+For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
 
 ## Convert in one call
 

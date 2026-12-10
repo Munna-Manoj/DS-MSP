@@ -123,7 +123,8 @@ def main() -> None:
     th = np.rad2deg(np.arccos(np.clip(rays[okc, 2], -1, 1)))
     print(f"  field angle of detected corners: "
           f"median={np.median(th):.1f}°  p95={np.percentile(th, 95):.1f}°  max={th.max():.1f}°")
-    print(f"  {100 * (th < 55).mean():.0f}% of corners are within 55° — the periphery was never seen.")
+    print(f"  {100 * (th < 55).mean():.0f}% of corners are within 55° "
+          "(an inner-field subset, not the maximum observed angle).")
 
     section("VERDICT")
     print("  NOT identical maps: DS and KB are different function families; they diverge")

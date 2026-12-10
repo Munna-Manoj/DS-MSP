@@ -1,3 +1,7 @@
+---
+description: "Follow a rig calibration from installation and board images through reports, independent validation, and camera export."
+---
+
 # Rig calibration tutorial
 
 Calibrate a rig of cameras from board photos. Each run ends in one decision, use the result or do not, and the report says what to capture when the answer is no.

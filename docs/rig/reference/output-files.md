@@ -1,3 +1,7 @@
+---
+description: "Locate rig calibration output files and understand the result, diagnostic, lens, and pose data each contains."
+---
+
 # Output files
 
 Everything a run writes into its results folder:

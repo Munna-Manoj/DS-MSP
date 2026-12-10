@@ -1,3 +1,7 @@
+---
+description: "Understand the direction, coordinate frames, and matrix layout of rig calibration poses and transforms."
+---
+
 # Pose convention
 
 Two directions are in use. Read a name as "frame the point is in, frame it is expressed in after the transform". For example, `T_c_ref` maps a point from the reference camera frame to a camera's frame.
