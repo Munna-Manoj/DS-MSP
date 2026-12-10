@@ -22,18 +22,18 @@ class _StopAtModels(dict):
 
 
 @pytest.mark.req("FR-RIG-016")
-@pytest.mark.parametrize("n_cam, n_board, words", [
-    (1, 1, "1 camera, 1 board, 1 calibrated"),
-    (2, 3, "2 cameras, 3 boards, 2 calibrated"),
-])
-def test_config_run_header_counts(monkeypatch, capsys, n_cam, n_board, words):
+@pytest.mark.parametrize("n_cam, n_board", [(1, 1), (2, 3)])
+def test_config_run_header_counts(monkeypatch, capsys, n_cam, n_board):
     res = _StopAtModels(
         config=SimpleNamespace(number_camera=n_cam, number_board=n_board),
         rig=SimpleNamespace(cameras=dict.fromkeys(range(n_cam))))
     monkeypatch.setattr(calib_param, "calibrate_from_config", lambda *a, **k: res)
     with pytest.raises(_Stop):
         cli._run_config("calib_param.yml", [], pass_px=1.0, warn_px=2.0, report_path="")
-    assert capsys.readouterr().out.strip() == f"=== calib_param.yml: {words} ==="
+    out = capsys.readouterr().out
+    assert "Capture: calib_param.yml" in out
+    assert f"Cameras: {n_cam} calibrated / {n_cam} configured" in out
+    assert f"Boards:  {n_board}" in out
 
 
 @pytest.mark.req("FR-RIG-016")

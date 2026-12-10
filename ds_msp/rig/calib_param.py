@@ -748,11 +748,14 @@ def _detect_progress_printer():
     """A ``detect_rig`` ``progress_cb`` that live-updates one terminal line per image —
     the per-image OpenCV detection pass otherwise runs silently for minutes on a large
     image set (the #1 source of "the script tells the user nothing")."""
-    from .report import live_line
+    from .report import end_live, live_line
 
     def cb(cam_id: int, i: int, n: int, path: str) -> None:
         """``detect_rig`` progress callback: overwrite one live terminal line."""
-        live_line(f"[detect] cam {cam_id}: {i}/{n}  {os.path.basename(path)}")
+        live_line(f"[detect] cam {cam_id}: {i}/{n}  {os.path.basename(path)}",
+                  force=i in (1, n))
+        if i == n:
+            end_live()
     return cb
 
 

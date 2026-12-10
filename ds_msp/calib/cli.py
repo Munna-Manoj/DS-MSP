@@ -84,13 +84,13 @@ def _write_lensinfo(cfg: CalibConfig, result, w: int, h: int) -> None:
         print(f"note: lensinfo not written ({exc})")
         return
     path = write_lensinfo(os.path.join(cfg.save_path, "lensinfo.dsl"), blob)
-    print(f"wrote {path} ({len(blob)} B)")
+    print(f"  Lens fingerprint ({len(blob)} B)\n    {path}")
     if cfg.lensinfo_png:
         from ..io.lens_png import encode_png
 
         png = os.path.join(cfg.save_path, "lens.png")
         encode_png(blob, png, qr=cfg.lensinfo_png_qr)
-        print(f"wrote {png}")
+        print(f"  Lens picture\n    {png}")
 
 
 def _run(cfg: CalibConfig, *, pass_px: float, warn_px: float) -> int:
@@ -106,7 +106,9 @@ def _run(cfg: CalibConfig, *, pass_px: float, warn_px: float) -> int:
     w, h = _image_size(files[0])
     board = build_board(cfg)
 
-    print(f"=== {cfg.board.type} / {cfg.camera_model}: {len(files)} images, {w}x{h} ===")
+    print("DS-MSP | Camera calibration")
+    print(f"  Board:  {cfg.board.type}\n  Model:  {cfg.camera_model}")
+    print(f"  Images: {len(files)} at {w} x {h} px")
     progress_cb = rpt.make_detect_progress(verbose=cfg.verbose)
     with rpt.Stage("calibrating", verbose=cfg.verbose):
         result = calibrate_camera(board, files, cfg.camera_model, w, h, progress_cb=progress_cb,
@@ -126,9 +128,9 @@ def _run(cfg: CalibConfig, *, pass_px: float, warn_px: float) -> int:
             from ..io.kalibr import save_kalibr
             out_path = os.path.join(cfg.save_path, "camchain.yaml")
             save_kalibr(result["model"], out_path, w, h)
-            print(f"\nwrote {out_path}")
+            print(f"\nSaved files\n  Calibration\n    {out_path}")
             record_path = _write_record(cfg, result, files, w, h)
-            print(f"wrote {record_path}")
+            print(f"  Intrinsics record\n    {record_path}")
             if cfg.lensinfo:
                 _write_lensinfo(cfg, result, w, h)
         else:
@@ -203,7 +205,7 @@ def main() -> None:
         unreadable first image, or with the run's own exit code once calibration
         completes.
     """
-    ap = argparse.ArgumentParser(description=__doc__,
+    ap = argparse.ArgumentParser(description="Calibrate one camera from photos of a calibration board.",
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("images_dir", nargs="?", help="folder of calibration images")
     ap.add_argument("--config", help="calib_config.yml — drive the whole run from it")

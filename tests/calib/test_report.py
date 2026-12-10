@@ -112,3 +112,36 @@ def test_make_detect_progress_fires_and_can_be_silenced():
     quiet_cb = rpt.make_detect_progress(verbose=False, stream=quiet_stream)
     quiet_cb(1, 3, "/some/path/img_000.png")
     assert quiet_stream.getvalue() == ""
+
+
+def test_detection_log_is_throttled_and_keeps_last_image():
+    stream = _FakeNonTTY()
+    cb = rpt.make_detect_progress(stream=stream)
+    for i in range(1, 101):
+        cb(i, 100, f'/images/frame_{i}.png')
+    rpt.end_live(stream=stream)
+    lines = stream.getvalue().splitlines()
+    assert len(lines) <= 6
+    assert '1/100' in lines[0] and '100/100' in lines[-1]
+
+
+def test_terminal_progress_fits_width_and_cannot_inject_escapes(monkeypatch):
+    class TTY(io.StringIO):
+        def isatty(self):
+            return True
+    monkeypatch.setenv('COLUMNS', '40')
+    stream = TTY()
+    rpt.live_line('frame\x1b[2J' + 'x' * 100, stream=stream)
+    rpt.end_live(stream=stream)
+    assert '\x1b' not in stream.getvalue()
+    assert len(stream.getvalue().strip()) <= 39
+
+
+def test_no_color_applies_to_single_camera_summary(monkeypatch):
+    class TTY(io.StringIO):
+        def isatty(self):
+            return True
+    monkeypatch.setattr('sys.stdout', TTY())
+    monkeypatch.setenv('NO_COLOR', '')
+    stats = rpt.ErrorStats(n=1, mean=0.1, median=0.1, p95=0.1, max=0.1, rms=0.1)
+    assert '\x1b' not in rpt.render_report('charuco', 'kb', 1, 1, stats, 'PASS', 'ok')

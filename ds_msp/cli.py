@@ -36,11 +36,24 @@ def run(argv: Sequence[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(
         prog="ds-msp",
-        description="DS-MSP camera calibration and projection tools",
+        description="Calibrate cameras, convert lens models, and export projections.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Commands
+  studio    Explore calibration results in the browser
+  convert   Convert a lens fingerprint to another camera model
+  export    Export a saved calibration to LDC or Isaac Sim
+  ldc       Generate a lens-distortion correction mesh
+  lut       Generate Isaac Sim lens-distortion textures
+
+Calibration
+  ds-msp-calibrate       Calibrate one camera from board photos
+  ds-msp-calibrate-rig   Calibrate a multi-camera rig
+
+Run COMMAND --help for inputs, options, and examples.""",
     )
     parser.add_argument("command", nargs="?", choices=["convert", "export", "ldc", "lut", "studio"])
     parser.print_help()
-    return 0 if not args else 2
+    return 0 if not args or args in (["--help"], ["-h"]) else 2
 
 
 def main() -> None:

@@ -45,6 +45,7 @@ import os
 import sys
 import warnings
 
+from .._terminal import terminal_width
 from ..io.mccalib import load_scenario
 from . import provenance as prov
 from . import report as rpt
@@ -62,8 +63,8 @@ def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_
     (:func:`ds_msp.rig.report.full_report_data` — capture summary, error distributions +
     training-fit verdict, calibrated intrinsics/extrinsics with 1σ when covariance is on,
     checks (audit + certificate),
-    reference comparisons, output listing), print it to the terminal, and persist the
-    identical content as ``calibration_report.txt`` + ``calibration_report.json`` beside
+    reference comparisons, output listing), print a width-aware evaluation, and persist
+    the full content as ``calibration_report.txt`` + ``calibration_report.json`` beside
     the MC-Calib output (plus the interactive HTML digital twin). Returns the process exit
     code of the decision (:func:`ds_msp.rig.decision.decide`): 0 PROCEED, 2 PROCEED WITH
     CAUTION, 3 DO NOT USE (1 is left for errors). Without a decision (older callers) it falls
@@ -91,18 +92,26 @@ def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_
                                 validation=validation, lens_consistency=lens_consistency)
     if length_unit:
         data["length_unit"] = length_unit
+    from .evaluation import EVALUATION_NAME, render_evaluation
+
     page = None
     if save_dir and not refused:
-        from .evaluation import EVALUATION_NAME, render_evaluation
         page = render_evaluation(data, acceptance, length_unit)
         files["evaluation_txt"] = os.path.join(save_dir, EVALUATION_NAME)
     print()
-    # the terminal shows the one-page evaluation; the full report is saved beside it
-    print(page if page is not None else rpt.render_full_report(data))
+    # Keep the persisted table stable; adapt the terminal view to the actual width.
+    terminal_page = render_evaluation(data, acceptance, length_unit, width=terminal_width())
+    if refused:
+        terminal_page = terminal_page.replace("calibration_report.txt",
+                                               "calibration_refused_report.txt")
+    if not save_dir:
+        terminal_page = terminal_page.replace("Full details: calibration_report.txt",
+                                               "No result folder was saved.")
+    print(terminal_page)
     if html_path and not refused:
         rpt.write_html_report(html_path, rig, scn, models, per_cam, overall, level, message,
                               metrics=metrics)
-        print(f"\ninteractive report: {html_path}  (open in any browser, no server needed)")
+
     if save_dir:
         paths = rpt.write_report_files(save_dir, data, refused=refused)
         if page is not None:
@@ -111,10 +120,16 @@ def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_
             paths["evaluation_txt"] = files["evaluation_txt"]
         manifest_path = prov.write_manifest(files["calibration_manifest_json"], manifest,
                                             {**files, **paths})
-        print(f"report saved: {paths['report_txt']}  +  {paths['report_json']}"
-              + (f"  +  {paths['evaluation_txt']}" if "evaluation_txt" in paths else ""))
-        print(f"run manifest: {manifest_path}")
+        print("\nSaved files")
+        for label, path in (("Full report", paths['report_txt']),
+                            ("Report data", paths['report_json']),
+                            ("Evaluation", paths.get('evaluation_txt')),
+                            ("Manifest", manifest_path),
+                            ("Browser report", html_path if not refused else None)):
+            if path:
+                print(f"  {label}\n    {path}")
         if not refused:
+            print("\nNext step")
             print(_studio_hint(save_dir))
     if decision is not None:
         return int(decision["exit_code"])
@@ -133,13 +148,16 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
         overrides[k.strip()] = [s.strip() for s in v.split(",")] if k.strip() == "camera_models" \
             else v.strip()
     bridge_opt = {"bridge_graph": bridge_graph} if bridge_graph != "legacy" else {}
+    print("DS-MSP | Rig calibration")
+    print(f"  Configuration: {config_path}", flush=True)
     res = calibrate_from_config(config_path, overrides or None, progress_path=progress_path,
                                 **bridge_opt)
     cfg = res["config"]
-    print(f"=== {os.path.basename(config_path)}: {cfg.number_camera} camera"
-          f"{'s' if cfg.number_camera != 1 else ''}, {cfg.number_board} board"
-          f"{'s' if cfg.number_board != 1 else ''}, {len(res['rig'].cameras)} calibrated ===")
-    print(f"per-camera model: {res['models']}")
+    print(f"\nCapture: {os.path.basename(config_path)}")
+    print(f"  Cameras: {len(res['rig'].cameras)} calibrated / {cfg.number_camera} configured")
+    print(f"  Boards:  {cfg.number_board}")
+    for cam, model in sorted(res['models'].items()):
+        print(f"  Camera {cam}: {model}")
     html_path = report_path or (os.path.join(cfg.save_path, "report.html") if cfg.save_path
                                 else None)
     source_paths = [os.path.abspath(config_path), cfg.keypoints_path, cfg.cam_params_path,
@@ -265,8 +283,11 @@ def _main():
         scenario nor ``--config`` given, or a ``--models`` list that doesn't match the rig's
         camera count).
     """
-    ap = _Parser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = _Parser(description="Calibrate a camera rig from board photos or saved keypoints.",
+                                 formatter_class=argparse.RawDescriptionHelpFormatter,
+                 epilog="Start: ds-msp-calibrate-rig --init-config calib_param.yml\n"
+                        "Run:   ds-msp-calibrate-rig --config calib_param.yml\n"
+                        "Read:  ds-msp-calibrate-rig --evaluate ./results")
     ap.add_argument("scenario", nargs="?", help="path to a Blender_Images/Scenario_* directory")
     ap.add_argument("--config", help="MC-Calib calib_param.yml — drive the whole run from it")
     ap.add_argument("--init-config", metavar="PATH", dest="init_config",
@@ -331,7 +352,7 @@ def _main():
         import json as _json
 
         from .evaluation import evaluate_result_dir
-        print(evaluate_result_dir(args.evaluate, args.length_unit))
+        print(evaluate_result_dir(args.evaluate, args.length_unit, width=terminal_width()))
         with open(os.path.join(args.evaluate, "calibration_report.json")) as f:
             code = ((_json.load(f).get("decision") or {}).get("exit_code"))
         raise SystemExit(int(code) if code is not None else 0)

@@ -25,61 +25,8 @@ from ..core.lie import so3_log
 from . import bundle
 from .types import RigState
 
-# ---------------------------------------------------------------------------------------
-# Live single-line progress (used for the long silent stretches: per-image detection, BA)
-# ---------------------------------------------------------------------------------------
-
-_last_len = 0
-
-
-def live_line(msg: str, *, stream=None, throttle_every: int = 25) -> None:
-    """Update one live status line. On a TTY this rewrites the current line in place; when
-    output is redirected (CI logs, ``| tee``) it throttles to avoid spamming a log with one
-    line per image — full detail every ``throttle_every`` calls plus the first/last."""
-    global _last_len
-    stream = stream or sys.stdout
-    if stream.isatty():
-        pad = max(0, _last_len - len(msg))
-        stream.write("\r" + msg + (" " * pad))
-        stream.flush()
-        _last_len = len(msg)
-    else:
-        stream.write(msg + "\n")
-
-
-def end_live(*, stream=None) -> None:
-    """Terminate a live-line run — newline on a TTY, no-op otherwise."""
-    global _last_len
-    stream = stream or sys.stdout
-    if stream.isatty() and _last_len:
-        stream.write("\n")
-        stream.flush()
-    _last_len = 0
-
-
-class Stage:
-    """Context manager that brackets a calibration stage with a start/elapsed banner, so a
-    stage that takes tens of seconds to minutes is visibly *running*, not silent."""
-
-    def __init__(self, title: str, verbose: bool = True, stream=None):
-        self.title = title
-        self.verbose = verbose
-        self.stream = stream or sys.stdout
-        self.t0 = 0.0
-
-    def __enter__(self) -> "Stage":
-        self.t0 = time.time()
-        if self.verbose:
-            self.stream.write(f"-> {self.title}...\n")
-            self.stream.flush()
-        return self
-
-    def __exit__(self, exc_type, exc, tb) -> None:
-        end_live(stream=self.stream)
-        if self.verbose and exc_type is None:
-            dt = time.time() - self.t0
-            self.stream.write(f"   done ({dt:.1f}s)\n")
-            self.stream.flush()
+# Re-export the terminal helpers for existing library callers.
+from .._terminal import Stage as Stage, end_live as end_live, live_line as live_line
 
 
 _BRAILLE_BITS = {
