@@ -27,7 +27,6 @@ theme:
   features:
     - navigation.tabs
     - navigation.tabs.sticky
-    - navigation.indexes
     - navigation.top
     - navigation.path
     - navigation.footer
