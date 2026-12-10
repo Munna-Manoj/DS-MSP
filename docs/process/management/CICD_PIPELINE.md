@@ -70,6 +70,17 @@ modules run in dedicated hosted jobs; a catch-all shard selects every other curr
 test. A POSIX signal timeout preserves the 1,200-second per-test cap without starting a watchdog
 thread before the calibration workers fork.
 
+### `security.yml` — pull requests, main, weekly and manual
+
+The Studio boundary job runs authentication, result-file, browser-policy and request-size
+regressions on Linux, macOS and Windows with Python 3.12. The dependency job audits the installed
+Python runtime and the complete web lockfile, and fails on high-severity Bandit findings.
+Audit JSON is retained as a workflow artifact, including when a check fails. A scheduled run
+checks for newly published dependency advisories even when the source has not changed.
+
+These checks complement the existing test matrix. They do not certify multi-user hosting,
+native decoder safety, or production infrastructure settings.
+
 ### `release.yml` — on push to `main`
 
 `release-please` maintains a release PR (version bump + `CHANGELOG.md` from Conventional Commits).

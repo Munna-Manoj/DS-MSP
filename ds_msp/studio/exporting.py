@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import warnings
 from pathlib import Path
+
+from .paths import result_path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -71,7 +73,7 @@ def source_file(source: Mapping[str, Any], inside: Callable[[str], Path],
     if kind == "file":
         path = inside(str(source.get("path") or ""))
     elif kind == "result":
-        path = result_folder(str(source.get("id") or "")) / CAMERAS_FILE
+        path = result_path(result_folder(str(source.get("id") or "")), CAMERAS_FILE)
     else:
         raise ExportProblem("Choose where the camera values come from.",
                             [{"key": "source", "message": "unknown source"}])
@@ -268,7 +270,7 @@ def summary_of(folder: Path) -> Optional[Dict[str, Any]]:
     """The ``exports.json`` of a result or export folder, if there is one."""
     import json
 
-    path = folder / SUMMARY_FILE
+    path = result_path(folder, SUMMARY_FILE)
     if not path.is_file():
         return None
     try:
@@ -294,7 +296,7 @@ def _photo(folder: Optional[Path], cam: Optional[int], frame: Optional[int], rea
 
     if folder is None or cam is None or not (folder / "calibration_report.json").is_file():
         return None, [], None
-    index = photo_index(folder)["index"]                 # read once, not once per frame
+    index = photo_index(folder, readable)["index"]                 # read once, not once per frame
 
     def usable(f: int) -> Optional[Path]:
         raw = index.get((cam, f))
@@ -395,7 +397,10 @@ def view_files(folder: Path, camera: str, kind: str, *, use_photo: bool = False,
         raise ExportProblem(f"{camera} has no {'LDC mesh' if kind == 'ldc' else 'Isaac LUT'} here.",
                             [{"key": "camera", "message": "not exported"}])
     if kind == "ldc":
-        mesh_q3, record = read_ldc_mesh(folder / part["folder"] / row["record"])
+        record_path = result_path(folder, Path(part["folder"]) / row["record"])
+        record_data = json.loads(record_path.read_text())
+        result_path(folder, record_path.parent / record_data["mesh_file"])
+        mesh_q3, record = read_ldc_mesh(record_path)
         cam = record["camera_model"]
         model = model_class(cam["name"]).from_dict({"model": cam["name"], **(cam.get("params") or {})})
         src = record.get("source") or {}
@@ -407,9 +412,9 @@ def view_files(folder: Path, camera: str, kind: str, *, use_photo: bool = False,
         photo, frames, shown = _photo(folder, _cam_index(camera), frame, readable) if use_photo else (None, [], None)
         doc = _render(model, size, "ldc", None, mesh=mesh, photo=photo, overlay=overlay, display=display)
     else:
-        manifest = json.loads((folder / part["folder"] / row["manifest"]).read_text())
+        manifest = json.loads(result_path(folder, Path(part["folder"]) / row["manifest"]).read_text())
         enter = manifest["isaac_sim"]["attributes"]["omni:lensdistortion:lut:rayEnterDirectionTexture"]
-        texture = _read_rgb32_exr(folder / part["folder"] / str(enter))
+        texture = _read_rgb32_exr(result_path(folder, Path(part["folder"]) / str(enter)))
         frames, shown = [], None
         doc = _render(None, None, "lut", None, lut_texture=texture, display=display)
     doc.update(camera=camera, kind=kind, frames=frames, frame=shown, from_files=True)

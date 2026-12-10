@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+
+from .paths import result_path
 from typing import Any, Dict, List, Optional, Sequence
 
 from . import configio
@@ -70,7 +72,7 @@ def settings_of(folder: Path, inside: Optional[Sequence[Path]]) -> Dict[str, Any
     from .replay import fingerprint, manifest_file_sha
 
     folder = Path(folder)
-    path = folder / configio.CONFIG_NAME
+    path = result_path(folder, configio.CONFIG_NAME)
     overrides: List[str] = []
     changed = False
     if not path.is_file():

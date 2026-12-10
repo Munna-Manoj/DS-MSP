@@ -1,5 +1,7 @@
 # DS-MSP — interactive studio (`web/`)
 
+Build prerequisites: Node.js 22.12 or newer and npm. The lockfile is audited by the Security workflow.
+
 The Vite + React + TypeScript + three.js interface for DS-MSP Studio and the public
 lens lab. Studio supports calibration, result inspection, and export. The lens lab
 teaches projection with the five models (KB, DS, EUCM, UCM, RadTan) and converts

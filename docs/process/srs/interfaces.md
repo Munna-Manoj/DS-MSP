@@ -352,3 +352,12 @@ profile matches a device by `name` (glob), `path`, `fourcc` or size, and may set
  "profiles": [{"match": {"name": "Example Grabber*", "fourcc": "YUYV"},
                "pixel_order": "UYVY", "note": "driver reports YUYV, sends UYVY"}]}
 ```
+
+## Studio HTTP security behavior
+
+A valid `?token=` request receives a 303 redirect to the same path and remaining query parameters,
+with the token stored in an HTTP-only, same-site cookie. Subsequent requests can use that cookie
+or `x-dsmsp-token`. Empty explicit tokens fail at startup. Result HTML carries a sandbox policy;
+result-file boundary violations return an error without serving the file. HTTP bodies above
+24 MiB return 413, including when sent without Content-Length. See NFR-SEC-001 and the
+[Studio reference](../../studio-tutorial/reference.md#security).

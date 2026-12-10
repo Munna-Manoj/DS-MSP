@@ -12,6 +12,8 @@ a robust fit — report the full distribution instead.
 from __future__ import annotations
 
 import json
+import html as html_lib
+import re
 import math
 import os
 import sys
@@ -1372,30 +1374,31 @@ document.getElementById('play').addEventListener('click', e => {
 
 // ---- side tables ----
 function fmt(v) { return (v === null || v === undefined || Number.isNaN(v)) ? '--' : v.toFixed(3); }
+function esc(v) { const el = document.createElement('span'); el.textContent = String(v); return el.innerHTML; }
 function sig(v) { return (v === null || v === undefined || Number.isNaN(v)) ? '--' : Number(v).toPrecision(6); }
 (function buildTables() {
   const ct = document.getElementById('camtable');
   ct.innerHTML = '<tr><th>cam</th><th>model</th><th>n</th><th>mean</th><th>median</th>' +
     '<th>p95</th><th>max</th><th>rms</th></tr>' + DATA.cameras.map(c =>
-    `<tr><td>${c.id}</td><td>${c.model}</td><td>${c.stats.n}</td><td>${fmt(c.stats.mean)}</td>` +
+    `<tr><td>${esc(c.id)}</td><td>${esc(c.model)}</td><td>${esc(c.stats.n)}</td><td>${fmt(c.stats.mean)}</td>` +
     `<td>${fmt(c.stats.median)}</td><td>${fmt(c.stats.p95)}</td><td>${fmt(c.stats.max)}</td>` +
     `<td>${fmt(c.stats.rms)}</td></tr>`).join('');
   const ot = document.getElementById('overalltable');
   const o = DATA.overall;
   ot.innerHTML = '<tr><th>n</th><th>mean</th><th>median</th><th>p95</th><th>max</th><th>rms</th></tr>' +
-    `<tr><td>${o.n}</td><td>${fmt(o.mean)}</td><td>${fmt(o.median)}</td><td>${fmt(o.p95)}</td>` +
+    `<tr><td>${esc(o.n)}</td><td>${fmt(o.mean)}</td><td>${fmt(o.median)}</td><td>${fmt(o.p95)}</td>` +
     `<td>${fmt(o.max)}</td><td>${fmt(o.rms)}</td></tr>`;
   const box = document.getElementById('accuracy');
   const a = DATA.accuracy && DATA.accuracy.ground_truth;
   if (a && a.status !== 'NOT_EVALUATED') {
     const s = a.summary || {}, t = s.task_space || {}, u = a.length_unit || 'scene_unit';
-    box.innerHTML = `<b>independent ground truth: ${a.status}</b><br>` +
+    box.innerHTML = `<b>independent ground truth: ${esc(a.status)}</b><br>` +
       `rotation max: ${sig(s.rotation_error_deg_max)} deg<br>` +
-      `camera-center max: ${sig(s.camera_center_error_max)} ${u}<br>` +
-      `translation max: ${sig(s.relative_translation_error_max)} ${u}<br>` +
+      `camera-center max: ${sig(s.camera_center_error_max)} ${esc(u)}<br>` +
+      `translation max: ${sig(s.relative_translation_error_max)} ${esc(u)}<br>` +
       `translation-direction max: ${sig(s.translation_direction_error_deg_max)} deg<br>` +
-      `ROI p95 / max: ${sig(t.p95)} / ${sig(t.max)} ${u}<br>` +
-      `worst pair: ${t.worst_pair || '--'}<br>` +
+      `ROI p95 / max: ${sig(t.p95)} / ${sig(t.max)} ${esc(u)}<br>` +
+      `worst pair: ${esc(t.worst_pair || '--')}<br>` +
       `baseline-length max (auxiliary): ${sig(s.baseline_length_error_pct_max)}%`;
   }
 })();
@@ -1414,11 +1417,14 @@ def write_html_report(path: str, rig: RigState, scn, models: Dict[int, str],
     Returns ``path``."""
     data = build_report_data(rig, scn, models, per_cam, overall, level, message,
                              max_frames=max_frames, metrics=metrics)
-    html = (_HTML_TEMPLATE
-           .replace("__SCENARIO__", str(data["scenario"]))
-           .replace("__LEVEL__", level)
-           .replace("__MESSAGE__", message)
-           .replace("__DATA_JSON__", json.dumps(data)))
+    # Encode for each output context. One substitution pass prevents data containing a
+    # placeholder name from being interpreted as another template instruction.
+    encoded = json.dumps(data).replace('&', r'\u0026').replace('<', r'\u003c').replace('>', r'\u003e')
+    values = {'SCENARIO': html_lib.escape(str(data['scenario'])),
+              'LEVEL': html_lib.escape(level), 'MESSAGE': html_lib.escape(message),
+              'DATA_JSON': encoded}
+    html = re.sub(r'__(SCENARIO|LEVEL|MESSAGE|DATA_JSON)__',
+                  lambda match: values[match[1]], _HTML_TEMPLATE)
     os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
     with open(path, "w") as f:
         f.write(html)

@@ -83,3 +83,14 @@ If a dependency upgrade changes calibration output silently (no exception, diffe
 numbers), please open an issue with: dependency + both versions, a minimal input, and the
 two outputs. Confirmed instances get (1) an algorithmic mitigation close to the source of
 the risk and (2) an entry here — both, per the project's dependency-variability policy.
+
+## Studio server and frontend
+
+The Studio extra uses FastAPI `>=0.162,<0.166` and Uvicorn `>=0.54,<0.55`. Use a maintained
+Python release; Python 3.11 or newer is recommended. Compatibility with Python 3.10 in the
+numerical library is not a promise of upstream interpreter security updates.
+
+The frontend builds with Vite 7 and React plugin 5. Node.js 22.12 or newer is the recommended
+build environment; the package engine range also permits Node.js 20.19. The prebuilt Python
+wheel does not require Node.js. Both the local Studio and static public builds must pass before
+a frontend dependency update is released.

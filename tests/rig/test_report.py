@@ -419,3 +419,14 @@ def test_calibrate_scenario_drives_on_iter_with_real_solver_rms(tmp_path):
     assert all(cost >= 0 for _, _, cost, _ in calls)
     assert all(isinstance(rig, RigState) for _, _, _, rig in calls)
     assert all(rig.T_c_g for _, _, _, rig in calls)
+
+
+@pytest.mark.req('FR-RIG-007')
+def test_html_report_escapes_text_and_embedded_json(tmp_path, monkeypatch):
+    marker = '</script><script>document.title="marker"</script>'
+    monkeypatch.setattr(rpt, 'build_report_data', lambda *a, **kw: {'scenario': marker})
+    target = tmp_path / 'report.html'
+    rpt.write_html_report(str(target), None, None, {}, {}, None, 'PASS', marker)
+    text = target.read_text()
+    assert marker not in text
+    assert '&lt;/script&gt;' in text and r'\u003c/script\u003e' in text

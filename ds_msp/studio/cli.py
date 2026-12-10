@@ -87,6 +87,9 @@ def serve(roots: Sequence[str], *, host: str = "127.0.0.1", port: int = 8765,
         print(f"DS-MSP Studio needs the ui extra: pip install \"ds-msp[ui]\" ({exc})",
               file=sys.stderr)
         return 2
+    if token is not None and not token.strip():
+        print("access token must not be empty or whitespace", file=sys.stderr)
+        return 2
     # Bound to this computer and able to set up runs, Studio may read any folder here. The token
     # keeps other accounts on the same computer out of those folders.
     anywhere = host in _LOCAL_HOSTS and not read_only and not only_roots
@@ -108,7 +111,8 @@ def serve(roots: Sequence[str], *, host: str = "127.0.0.1", port: int = 8765,
         print(f"cannot start DS-MSP Studio: {exc}", file=sys.stderr)
         return 2
     shown_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
-    url = f"http://{shown_host}:{port}/" + (f"?token={token}" if token else "")
+    url_host = f"[{shown_host}]" if ":" in shown_host else shown_host
+    url = f"http://{url_host}:{port}/" + (f"?token={quote(token, safe='')}" if token else "")
     if run_id is not None:
         url += f"#/run/{quote(run_id, safe='')}"
     print(f"DS-MSP Studio: {url}")

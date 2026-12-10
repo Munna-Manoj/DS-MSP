@@ -16,6 +16,8 @@ import os
 import shutil
 from datetime import datetime
 from pathlib import Path
+
+from .paths import result_path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .runs import iter_run_dirs
@@ -28,6 +30,7 @@ _IMAGE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
 
 
 def _json(path: Path) -> Dict[str, Any]:
+    path = result_path(path.parent, path.name)
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -151,5 +154,5 @@ def copy_detections(source: Path, target: Path) -> Path:
     of its own, so that nothing else from the earlier result comes along. Returns the copy."""
     dest = Path(target) / REUSED_DIR
     dest.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(Path(source) / KEYPOINTS_FILE, dest / KEYPOINTS_FILE)
+    shutil.copyfile(result_path(Path(source), KEYPOINTS_FILE), dest / KEYPOINTS_FILE)
     return dest / KEYPOINTS_FILE

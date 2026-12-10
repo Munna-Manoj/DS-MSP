@@ -17,12 +17,14 @@ import hmac
 import importlib.resources
 import os
 from pathlib import Path
+from urllib.parse import urlencode
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..rig.config_schema import config_schema
 from . import configio
 from .jobs import ACTIVE, JobError, JobManager
 from .sources import settings_of
+from .paths import result_path
 from .runs import KNOWN_FILES, RunError, iter_run_dirs, load_diagnostics, load_run, summarize_run
 
 API_VERSION = 1
@@ -105,11 +107,13 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     file (:mod:`ds_msp.studio.live.sources`). ``live_cameras=False`` offers no camera
     (folders of images only)."""
     from fastapi import Body, FastAPI, HTTPException, Query, Request
-    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, RedirectResponse
     from starlette.middleware.base import BaseHTTPMiddleware
 
     from .. import __version__
 
+    if token is not None and not token.strip():
+        raise ValueError("token must not be empty or whitespace")
     rs = _Roots(roots)
     app = FastAPI(title="DS-MSP Studio", version=__version__, docs_url=None, redoc_url=None,
                   openapi_url="/api/openapi.json")
@@ -138,8 +142,14 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
                 if request.headers.get(WRITE_HEADER) != "1" or not same:
                     return JSONResponse({"detail": "not sent by the Studio page"},
                                         status_code=403)
-            return await call_next(request)
+            response = await call_next(request)
+            response.headers['X-Content-Type-Options'] = 'nosniff'
+            response.headers['Referrer-Policy'] = 'no-referrer'
+            response.headers['Cache-Control'] = 'no-store'
+            return response
 
+    from .security import RequestSizeLimit
+    app.add_middleware(RequestSizeLimit)
     app.add_middleware(_Guard)
 
     @app.exception_handler(PermissionError)
@@ -158,10 +168,17 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
                          or request.cookies.get(TOKEN_COOKIE) or "")
                 if not hmac.compare_digest(given.encode(), secret.encode()):
                     return JSONResponse({"detail": "missing or wrong token"}, status_code=401)
-                response = await call_next(request)
                 if request.query_params.get("token"):
-                    response.set_cookie(TOKEN_COOKIE, secret, httponly=True, samesite="strict")
-                return response
+                    # Never expose a bootstrap token to a result's JavaScript or referrer.
+                    query = urlencode([(k, v) for k, v in request.query_params.multi_items()
+                                       if k != "token"])
+                    path = '/' + request.url.path.lstrip('/')
+                    response = RedirectResponse(path + ('?' + query if query else ''), 303,
+                        headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
+                    response.set_cookie(TOKEN_COOKIE, secret, httponly=True, samesite="strict",
+                                        secure=request.url.scheme == 'https')
+                    return response
+                return await call_next(request)
 
         app.add_middleware(_TokenGate)
 
@@ -170,7 +187,7 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             folder = rs.resolve(run_id)
         except KeyError:
             raise HTTPException(404, "unknown run") from None
-        if not (folder / "calibration_report.json").is_file():
+        if not result_path(folder, "calibration_report.json").is_file():
             raise HTTPException(404, "unknown run")
         return folder
 
@@ -267,12 +284,19 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     def get_run_file(id: str = Query(...), name: str = Query(...)):  # noqa: A002
         if name not in KNOWN_FILES:
             raise HTTPException(404, "unknown file")
-        path = _folder(id) / name
+        path = result_path(_folder(id), name)
         if not path.is_file():
             raise HTTPException(404, "file not in this run")
         media = ("text/html" if name.endswith(".html") else "application/json"
                  if name.endswith(".json") else "text/plain")
-        return FileResponse(path, media_type=media, filename=name,
+        headers = {}
+        if name.endswith('.html'):
+            # Keep standalone charts functional, with an opaque browser origin and no I/O.
+            headers['Content-Security-Policy'] = (
+                "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
+                "style-src 'unsafe-inline'; img-src data:; connect-src 'none'; "
+                "form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
+        return FileResponse(path, media_type=media, filename=name, headers=headers,
                             content_disposition_type="inline")
 
     @app.get("/api/schema/rig-config")
@@ -283,7 +307,7 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     @app.get("/api/run/scene")
     def get_run_scene(id: str = Query(...)) -> Dict[str, Any]:  # noqa: A002
         from .scene import run_scene
-        return run_scene(_folder(id))
+        return run_scene(_folder(id), inside=readable)
 
     @app.get("/api/run/frames")
     def get_run_frames(id: str = Query(...), cam: int = Query(..., ge=0)) -> Dict[str, Any]:  # noqa: A002
@@ -475,7 +499,7 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     def run_fingerprint_check(id: str = Query(...)) -> Dict[str, Any]:  # noqa: A002
         """Re-hash every input of the run and say which changed. Slow on a large capture."""
         from .replay import check_inputs
-        return check_inputs(_folder(id))
+        return check_inputs(_folder(id), inside=readable)
 
     @app.post("/api/jobs/repeat")
     def repeat_job(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
