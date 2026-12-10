@@ -78,9 +78,9 @@ Task: [Export cameras to COLMAP or nerfstudio](../how-to/export_reconstruction.m
 
 Start with [Understand a fisheye camera](01_fisheye_and_camera_models.md). Task: [Undistort a fisheye image](../how-to/undistort_images.md). Reference: [`ds_msp.ops`](../reference/ops.md).
 
-### OpenCV-compatible operations
+### OpenCV interoperability
 
-Start with [First steps](first-steps.md). Task: [Many camera models, one API](../MULTI_MODEL.md). Reference: [`ds_msp.cv`](../reference/cv.md).
+Start with [First steps](first-steps.md). Exchange models, points, poses, and remap arrays through [Many camera models, one API](../MULTI_MODEL.md). Use the [OpenCV reference and calibration handoff](../reference/cv.md) for exact parameter families and native solver limits.
 
 ### Two-view geometry and triangulation
 

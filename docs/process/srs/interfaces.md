@@ -13,7 +13,7 @@
 | IFC-04 | Data containers | Python API | `Observation`, `BoardObs`, `Object3D`, `RigState`, `CalibDataset` | `ds_msp/data` | FR-CALIB-*, FR-RIG-001 |
 | IFC-05 | Model conversion / autoselect | Python API | convert params between any two models; pick best-fitting | `ds_msp/adapt` | FR-ADAPT-001..002 |
 | IFC-06 | Interop file formats | File I/O | Kalibr camchain YAML, COLMAP, nerfstudio `transforms.json`, MC-Calib; one reader that lists and loads the cameras of any of them | `ds_msp/io`, `ds_msp/io/camera_file.py` | FR-IO-001..005 |
-| IFC-07 | OpenCV-compatible API | Python API | drop-in `cv`-style calls for wide-FOV models | `ds_msp/cv.py` | FR-INTEROP-001 |
+| IFC-07 | OpenCV-compatible API | Python API | model-aware `cv`-style operations; explicit native intrinsics interchange; guarded native fisheye calibration handoff | `ds_msp/cv.py`, `ds_msp/opencv_calibration.py` | FR-INTEROP-001, FR-INTEROP-006 |
 | IFC-08 | TI Jacinto LDC export | File I/O + CLI | distortion-correction mesh for hardware rectification, from any `CameraModel`; mesh file and JSON record; `ds-msp ldc`, `ds-msp-ldc`, `ds-msp export` | `ds_msp/ldc.py`, `ds_msp/ldc_cli.py`, `ds_msp/exports.py`, `ds_msp/export_cli.py` | FR-INTEROP-002, FR-INTEROP-004, FR-INTEROP-005 |
 | IFC-09 | Model-agnostic pose operations | Python API | `solve_pnp`, recommended `solve_pnp_robust`, compatibility `solve_pnp_ransac` over any central `CameraModel` | `ds_msp/ops/pose.py`, `ds_msp/model.py` | FR-OPS-003 |
 | IFC-10 | Isaac Sim camera LUT export | File I/O + CLI | `OmniLensDistortionLutAPI` EXRs, manifest, Camera USDA | `ds_msp/isaac_sim`, `ds-msp lut`, `ds-msp export` | FR-INTEROP-003, FR-INTEROP-005 |

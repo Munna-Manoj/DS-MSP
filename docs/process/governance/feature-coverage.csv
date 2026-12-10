@@ -13,7 +13,7 @@ Lensinfo and lens pictures,ds_msp/io/lensinfo.py,studio-tutorial/07-lens-picture
 Kalibr and MC-Calib interchange,ds_msp/io,rig/tutorial/08-export.md,how-to/read_write_kalibr.md,reference/io.md,
 COLMAP and nerfstudio export,ds_msp/io/colmap.py;ds_msp/io/nerfstudio.py,how-to/export_reconstruction.md,how-to/export_reconstruction.md,reference/io.md,
 Image undistortion and fisheye PnP,ds_msp/ops,learn/01_fisheye_and_camera_models.md,how-to/undistort_images.md,reference/ops.md,
-OpenCV-compatible operations,ds_msp/cv.py,learn/first-steps.md,MULTI_MODEL.md,reference/cv.md,
+OpenCV interoperability and calibration handoff,ds_msp/cv.py;ds_msp/opencv_calibration.py,learn/first-steps.md,MULTI_MODEL.md,reference/cv.md,
 Two-view geometry and triangulation,ds_msp/mvg,learn/08_two_view_geometry_on_rays.md,learn/08_two_view_geometry_on_rays.md,reference/mvg.md,
 Stereo depth and rectification,ds_msp/stereo,learn/stereo_depth.md,learn/stereo_depth.md,reference/stereo.md,
 Visual odometry and trajectory metrics,ds_msp/vo,learn/visual_odometry.md,learn/visual_odometry.md,reference/vo.md,
