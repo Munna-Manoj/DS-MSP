@@ -2,33 +2,42 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Viewer3D } from "../components/Viewer3D";
 import { FisheyeRender } from "../components/FisheyeRender";
 import { FisheyeOverlay } from "../components/FisheyeImage";
-import { Controls } from "../components/Controls";
 import { ModelSelector } from "../components/ModelSelector";
-import { CAMERAS, thetaMaxOf, type CameraModel, type Params, type Vec3 } from "../lib/cameras";
+import { Controls, PickedReadout } from "../components/Controls";
+import { CAMERA_BY_ID, type CameraModel, type Params, type Vec3 } from "../lib/cameras";
+import { DEFAULT_LENS, DEFAULT_MODEL_ID, LENSES, presetFor, sameAsUcm, type Lens } from "../lib/lenses";
+import { BALL_START, fieldOfView, fovLabel, imageSize, ringsInFrame } from "../lib/lensView";
 import { stagesFor } from "../lib/stages";
 import type { Surface } from "../lib/raymap";
 
 const SURFACES: { id: Surface; label: string; note: string }[] = [
-  { id: "sphere", label: "Sphere", note: "honest for any FOV" },
-  { id: "cylinder", label: "Cylinder", note: "panoramic" },
-  { id: "plane", label: "Plane", note: "pinhole only" },
+  { id: "sphere", label: "Sphere", note: "Every direction has a place on the sphere" },
+  { id: "cylinder", label: "Cylinder", note: "A panorama around the vertical axis" },
+  { id: "plane", label: "Plane", note: "The pinhole image plane: rays in front of the camera" },
 ];
 
 export function LearnPage() {
-  const [model, setModel] = useState<CameraModel>(CAMERAS[0]);
-  const [params, setParams] = useState<Params>(CAMERAS[0].defaults);
-  const [active, setActive] = useState<Vec3>([1.3, 0.5, 1.6]);
+  const [lens, setLens] = useState<Lens>(DEFAULT_LENS);
+  const [model, setModel] = useState<CameraModel>(CAMERA_BY_ID[DEFAULT_MODEL_ID]);
+  const [params, setParams] = useState<Params>(() => presetFor(DEFAULT_LENS, DEFAULT_MODEL_ID));
+  const [active, setActive] = useState<Vec3>(BALL_START);
   const [surfaces, setSurfaces] = useState<Surface[]>(["sphere"]);
   const [stage, setStage] = useState<number>(-1); // -1 = show everything
   const [playing, setPlaying] = useState(false);
 
   const stages = stagesFor(model);
-  const fovDeg = (thetaMaxOf(model, params) * 2 * 180) / Math.PI;
+  const fov = fovLabel(fieldOfView(model, params));
+  const { W, H } = imageSize(params);
+  const rings = ringsInFrame(model, params).map((r) => r.kind);
 
   const onParams = (patch: Params) => setParams((p) => ({ ...p, ...patch }));
   const selectModel = (m: CameraModel) => {
     setModel(m);
-    setParams(m.defaults);
+    setParams(presetFor(lens, m.id));
+  };
+  const selectLens = (l: Lens) => {
+    setLens(l);
+    setParams(presetFor(l, model.id));
   };
   const toggleSurface = (s: Surface) =>
     setSurfaces((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]));
@@ -49,39 +58,56 @@ export function LearnPage() {
 
       <main className="mx-auto w-full max-w-7xl px-6 py-12 flex-1">
         <section className="max-w-3xl">
-          <p className="font-mono text-xs uppercase tracking-[0.18em] text-primary mb-4">
-            Five camera models, one live pipeline
-          </p>
-          <h1 className="font-display font-extrabold text-4xl sm:text-5xl leading-[1.05] tracking-tight">
-            Watch a 3D world<br />
-            <span className="text-muted">become a pixel — through any lens.</span>
-          </h1>
-          <p className="mt-5 text-muted text-lg leading-relaxed max-w-2xl">
-            Pick a camera model, drag the point through the scene, and step the projection one stage
-            at a time. The image, the wrapped surfaces, and the 3D world are all driven by the same
-            math the <code className="font-mono text-text">ds_msp</code> library ships — verified to
-            the digit.
+          <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight">Five camera models</h1>
+          <p className="mt-2 text-muted text-base sm:text-lg leading-relaxed">
+            Pick a lens and a camera model, then drag the ball in the 3D scene to see the pixel it
+            lands on.
           </p>
           {!__HAS_SERVER__ && (
-            <p className="mt-3 text-muted max-w-2xl">
+            <p className="mt-2 text-sm text-faint">
               Nothing is calibrated on this page. To calibrate your own camera, install Studio
-              with <code className="font-mono text-text">pip install "ds-msp[ui]"</code> and follow
+              with <code className="font-mono text-muted">pip install "ds-msp[ui]"</code> and follow
               the <a className="text-primary underline" href="../studio-tutorial/">Studio guide</a>.
             </p>
           )}
         </section>
 
-        {/* model rail */}
-        <section className="mt-8">
-          <h3 className="text-[11px] uppercase tracking-[0.14em] text-faint mb-3">Camera model</h3>
-          <ModelSelector selectedId={model.id} onSelect={selectModel} />
+        {/* lens + model rails */}
+        <section className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-x-6 gap-y-5">
+          <div className="lg:col-span-5">
+            <h3 className="text-[11px] uppercase tracking-[0.14em] text-faint mb-3">Lens</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {LENSES.map((l) => {
+                const on = l.id === lens.id;
+                return (
+                  <button key={l.id} onClick={() => selectLens(l)} aria-pressed={on}
+                    className={`rounded-lg border px-3 py-2.5 text-left transition ${on ? "border-primary bg-primary/10" : "border-line bg-panel hover:border-primary/60"}`}>
+                    <div className={`text-[12px] font-medium leading-tight ${on ? "text-primary" : "text-text"}`}>{l.label}</div>
+                    <div className="mt-0.5 font-mono text-[10px] text-faint leading-snug">{l.sub}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="lg:col-span-7">
+            <h3 className="text-[11px] uppercase tracking-[0.14em] text-faint mb-3">Camera model</h3>
+            <ModelSelector selectedId={model.id} onSelect={selectModel} />
+          </div>
+          <p className="lg:col-span-12 -mt-2 text-[12px] text-faint">
+            {model.id === lens.source
+              ? `${model.name} parameters: the lens's own calibration.`
+              : `${model.name} parameters: this ${CAMERA_BY_ID[lens.source].name} lens converted with ds-msp convert.`}
+            {sameAsUcm(lens, model.id) && <> {sameAsUcm(lens, model.id)}</>}
+          </p>
         </section>
+
+
 
         {/* step-through strip */}
         <section className="mt-6">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-[11px] uppercase tracking-[0.14em] text-faint flex items-center gap-2">
-              Projection pipeline — step through it
+              From a 3D point to a pixel
               {stage >= 0 && (
                 <span className="font-mono text-primary normal-case tracking-normal">
                   · step 0{stage + 1}/0{stages.length}: {stages[stage].title}
@@ -90,9 +116,9 @@ export function LearnPage() {
             </h3>
             <div className="flex items-center gap-2">
               <button onClick={() => setPlaying((p) => !p)}
-                title="Auto-advance the projection one stage at a time (world ray → bearing → model projection → image pixel)"
+                title="Show the steps one at a time"
                 className={`font-mono text-[11px] rounded-md border px-3 py-1.5 transition ${playing ? "border-primary text-primary" : "border-line text-text hover:border-primary"}`}>
-                {playing ? "❚❚ pause" : "▶ animate steps"}
+                {playing ? "pause" : "play the steps"}
               </button>
               <button onClick={() => { setPlaying(false); setStage(-1); }}
                 className={`font-mono text-[11px] rounded-md border px-3 py-1.5 transition ${stage < 0 ? "border-primary text-primary" : "border-line text-muted hover:border-primary"}`}>
@@ -122,9 +148,9 @@ export function LearnPage() {
         {/* demo */}
         <section className="mt-8 rounded-xl border border-line bg-ink-2 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-            <h2 className="font-display font-bold">{model.name} · projection view</h2>
-            <div className="flex items-center gap-4">
-              <span className="font-mono text-[11px] text-faint">FOV ≈ {fovDeg.toFixed(0)}°</span>
+            <h2 className="font-display font-bold">{lens.label} lens as {model.name}</h2>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="font-mono text-[11px] text-muted">{fov}</span>
               <span className="font-mono text-[11px] text-faint">
                 verified vs <span className="text-valid">ds_msp</span>
               </span>
@@ -132,56 +158,59 @@ export function LearnPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-px bg-line">
-            {/* 3D scene */}
-            <div className="lg:col-span-5 bg-ink relative">
-              <PanelLabel>3D world — drag the point · orbit to look around</PanelLabel>
-              <div className="h-[340px] sm:h-[500px]">
-                <Viewer3D model={model} params={params} active={active}
-                  onActiveChange={setActive} surfaces={surfaces} stage={stage} />
+            {/* 3D scene: the viewer takes whatever height the row has, the surface bar sits under it */}
+            <div className="lg:col-span-5 bg-ink relative flex flex-col">
+              <PanelLabel>3D scene · drag the ball, orbit to look around</PanelLabel>
+              <div className="relative flex-1 min-h-[340px] sm:min-h-[440px]">
+                <div className="absolute inset-0">
+                  <Viewer3D model={model} params={params} active={active}
+                    onActiveChange={setActive} surfaces={surfaces} stage={stage} />
+                </div>
+                {stage >= 0 && (
+                  <div className="absolute bottom-3 right-3 max-w-[70%] text-right pointer-events-none">
+                    <div className="font-mono text-[11px] text-primary">{stages[stage].eq}</div>
+                    <div className="text-[10px] text-faint leading-snug">{stages[stage].detail}</div>
+                  </div>
+                )}
               </div>
-              {/* surface picker */}
-              <div className="absolute bottom-3 left-3 flex gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 py-2.5">
+                <span className="text-[11px] text-faint mr-1">Wrap the image on</span>
                 {SURFACES.map((s) => {
                   const on = surfaces.includes(s.id);
                   return (
-                    <button key={s.id} onClick={() => toggleSurface(s.id)} title={s.note}
-                      className={`font-mono text-[10px] rounded-md border px-2.5 py-1.5 backdrop-blur transition ${on ? "border-primary bg-primary/15 text-primary" : "border-line bg-ink/70 text-muted hover:text-text"}`}>
+                    <button key={s.id} onClick={() => toggleSurface(s.id)} title={s.note} aria-pressed={on}
+                      className={`font-mono text-[11px] rounded-md border px-2.5 py-1 transition ${on ? "border-primary bg-primary/15 text-primary" : "border-line bg-ink text-muted hover:text-text"}`}>
                       {s.label}
                     </button>
                   );
                 })}
               </div>
-              {/* stage caption */}
-              {stage >= 0 && (
-                <div className="absolute bottom-3 right-3 max-w-[60%] text-right">
-                  <div className="font-mono text-[11px] text-primary">{stages[stage].eq}</div>
-                  <div className="text-[10px] text-faint leading-snug">{stages[stage].detail}</div>
-                </div>
-              )}
             </div>
 
             {/* fisheye image */}
             <div className="lg:col-span-4 bg-ink-2 relative">
-              <PanelLabel>Image this lens forms</PanelLabel>
-              <div className="p-4 sm:p-5">
+              <PanelLabel>Camera image</PanelLabel>
+              <div className="p-4 sm:p-5 pt-10 sm:pt-10">
                 <div className="relative w-full overflow-hidden rounded-lg border border-line bg-ink"
-                  style={{ aspectRatio: `${params.cx} / ${params.cy}` }}>
+                  style={{ aspectRatio: `${W} / ${H}` }}>
                   <FisheyeRender model={model} params={params} />
                   <FisheyeOverlay model={model} params={params} active={active} />
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] text-muted">
-                  <Legend color="#ffc56e" label="90° horizon" />
-                  <Legend color="#ff5d6c" label="FOV edge" />
-                  <Legend color="#6e8bff" label="picked ray" />
+                  {rings.includes("horizon") && <Legend color="#ffc56e" label="180° of view" />}
+                  {rings.includes("limit") && <Legend color="#ff5d6c" label="model's limit" />}
+                  <Legend color="#6e8bff" label="the ball" />
                 </div>
+                <h3 className="mt-5 mb-2 text-[11px] uppercase tracking-[0.14em] text-faint">Where the ball lands</h3>
+                <PickedReadout model={model} params={params} active={active} />
               </div>
             </div>
 
             {/* controls */}
             <div className="relative lg:col-span-3 bg-panel">
-              <PanelLabel>Instrument</PanelLabel>
+              <PanelLabel>Lens parameters</PanelLabel>
               <div className="p-5 pt-10">
-                <Controls model={model} params={params} onParams={onParams} active={active} />
+                <Controls model={model} params={params} onParams={onParams} />
               </div>
             </div>
           </div>

@@ -32,8 +32,9 @@ export interface RayGrid {
 
 /** Unproject an n×n grid of pixels to world bearings for the given model/params. */
 export function computeRayGrid(model: CameraModel, p: Params, n: number): RayGrid {
-  const W = p.cx * 2;
-  const H = p.cy * 2;
+  // the lens's own image size (lensView.imageSize), else twice the principal point
+  const W = p.width ?? p.cx * 2;
+  const H = p.height ?? p.cy * 2;
   const data = new Float32Array(n * n * 4);
   for (let j = 0; j < n; j++) {
     const v = (j / (n - 1)) * H;

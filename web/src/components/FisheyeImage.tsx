@@ -1,22 +1,16 @@
 import { useEffect, useRef } from "react";
-import { thetaMaxOf, type CameraModel, type Params, type Vec3 } from "../lib/cameras";
-import { flipY } from "../lib/raymap";
+import { type CameraModel, type Params, type Vec3 } from "../lib/cameras";
+import { imageSize, lensLimit, pickedPixel, placeLabel, ringsInFrame, type Box } from "../lib/lensView";
 
-// Transparent overlay on the rendered fisheye image: FOV-zone rings (90° + θmax),
-// a crosshair on the picked ray, and a resolution badge. Drawn in sensor pixels
-// (W = 2·cx, H = 2·cy); CSS stretches it over the panel. Works for any model.
+// Transparent overlay on the rendered image: a ring where rays 90° off axis land (the edge of a
+// 180° view), a ring at the model's limit when it falls inside the frame, a crosshair on the
+// picked point and the image size. Drawn in sensor pixels; CSS stretches it over the panel, so
+// text and strokes scale with the image size to read the same at any resolution.
 
 interface Props {
   model: CameraModel;
   params: Params;
   active: Vec3;
-}
-
-function radiusAt(theta: number, model: CameraModel, p: Params): number | null {
-  const P: Vec3 = [Math.sin(theta), 0, Math.cos(theta)];
-  const { u, valid } = model.project(P, p);
-  if (!valid || !Number.isFinite(u)) return null;
-  return Math.abs(u - p.cx);
 }
 
 export function FisheyeOverlay({ model, params, active }: Props) {
@@ -28,73 +22,87 @@ export function FisheyeOverlay({ model, params, active }: Props) {
     const ctx = cv.getContext("2d");
     if (!ctx) return;
 
-    const W = params.cx * 2;
-    const H = params.cy * 2;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = W * dpr;
-    cv.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const { W, H } = imageSize(params);
+    const s = Math.max(W, H) / 640; // one overlay "pixel" at the 640 px design size
+    // the canvas only needs the displayed resolution, not the sensor's
+    const k = Math.min(window.devicePixelRatio || 1, 2) * Math.min(1, 1400 / Math.max(W, H));
+    cv.width = Math.round(W * k);
+    cv.height = Math.round(H * k);
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    const cx = params.cx;
-    const cy = params.cy;
-    const tmax = thetaMaxOf(model, params);
+    const { cx, cy } = params;
+    const aspect = params.fy / params.fx;
+    const lim = lensLimit(model, params);
+    const font = (px: number, w = "") => `${w} ${px * s}px 'IBM Plex Mono', monospace`;
+    const taken: Box[] = [];
 
-    const r90 = radiusAt(Math.PI / 2 - 1e-3, model, params);
-    const rMax = radiusAt(tmax - 2e-3, model, params);
+    // the image-size badge, bottom left
+    ctx.font = font(15);
+    const badge = `${Math.round(W)} × ${Math.round(H)} px`;
+    ctx.fillStyle = "rgba(230,234,242,0.6)";
+    ctx.fillText(badge, 10 * s, H - 10 * s);
+    taken.push({ x: 0, y: H - 30 * s, w: ctx.measureText(badge).width + 20 * s, h: 30 * s });
 
-    ctx.lineWidth = 2;
-    if (r90 && tmax > Math.PI / 2) {
-      ctx.strokeStyle = "rgba(255,197,110,0.5)";
-      ring(ctx, cx, cy, r90);
-    }
-    if (rMax) {
-      ctx.strokeStyle = "rgba(255,93,108,0.55)";
-      ring(ctx, cx, cy, rMax);
-    }
-
-    // active is a y-up world point; the model expects the camera (y-down) frame.
-    const ap = model.project(flipY(active), params);
-    if (ap.valid && Number.isFinite(ap.u)) {
-      const x = ap.u;
-      const y = ap.v;
-      ctx.strokeStyle = "#6e8bff";
-      ctx.lineWidth = 2.5;
+    const rings = ringsInFrame(model, params).map((g) => g.kind === "horizon"
+      ? { ...g, color: "255,197,110", text: "180°" }
+      : { ...g, color: "255,93,108", text: `${((2 * lim * 180) / Math.PI).toFixed(0)}° limit` });
+    for (const ring of rings) {
+      const r = ring.radius;
+      const ry = r * aspect;
+      ctx.lineWidth = 2 * s;
+      ctx.strokeStyle = `rgba(${ring.color},0.55)`;
       ctx.beginPath();
-      ctx.arc(x, y, 16, 0, Math.PI * 2);
-      ctx.moveTo(x - 26, y);
-      ctx.lineTo(x + 26, y);
-      ctx.moveTo(x, y - 26);
-      ctx.lineTo(x, y + 26);
+      ctx.ellipse(cx, cy, r, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = "rgba(110,139,255,0.95)";
-      ctx.font = "600 22px 'IBM Plex Mono', monospace";
-      ctx.fillText(`(${ap.u.toFixed(0)}, ${ap.v.toFixed(0)})`, x + 24, y - 22);
+      ctx.font = font(15);
+      const w = ctx.measureText(ring.text).width;
+      const h = 18 * s;
+      const pad = 6 * s;
+      const at = placeLabel([
+        { x: cx - w / 2, y: cy - ry + pad, w, h }, // just inside the top of the ring
+        { x: cx + r - w - pad, y: cy - h - pad, w, h }, // inside its right side
+        { x: cx - w / 2, y: cy + ry - h - pad, w, h }, // inside its bottom
+      ], taken, W, H);
+      if (at.x < 0 || at.y < 0 || at.x + at.w > W || at.y + at.h > H) continue; // ring is off the image
+      taken.push(at);
+      ctx.fillStyle = `rgba(${ring.color},0.9)`;
+      ctx.fillText(ring.text, at.x, at.y + h - 4 * s);
     }
 
-    if (r90 && tmax > Math.PI / 2) {
-      ctx.font = "18px 'IBM Plex Mono', monospace";
-      ctx.fillStyle = "rgba(255,197,110,0.8)";
-      ctx.fillText("90°", cx + r90 - 40, cy - 8);
+    // the picked point, from the same projection as the 3D label and the readout
+    const pp = pickedPixel(model, params, active);
+    if (pp.valid && Number.isFinite(pp.u) && Number.isFinite(pp.v)) {
+      const x = pp.u;
+      const y = pp.v;
+      ctx.strokeStyle = "#6e8bff";
+      ctx.lineWidth = 2.5 * s;
+      ctx.beginPath();
+      ctx.arc(x, y, 14 * s, 0, Math.PI * 2);
+      ctx.moveTo(x - 24 * s, y);
+      ctx.lineTo(x + 24 * s, y);
+      ctx.moveTo(x, y - 24 * s);
+      ctx.lineTo(x, y + 24 * s);
+      ctx.stroke();
+      ctx.font = font(18, "600");
+      const text = `(${pp.u.toFixed(0)}, ${pp.v.toFixed(0)})`;
+      const w = ctx.measureText(text).width;
+      const h = 22 * s;
+      const g = 22 * s;
+      const at = placeLabel([
+        { x: x + g, y: y - g - h, w, h },
+        { x: x + g, y: y + g, w, h },
+        { x: x - g - w, y: y - g - h, w, h },
+        { x: x - g - w, y: y + g, w, h },
+      ], taken, W, H);
+      ctx.fillStyle = "rgba(11,14,20,0.7)";
+      ctx.fillRect(at.x - 4 * s, at.y, at.w + 8 * s, at.h);
+      ctx.fillStyle = "rgba(140,160,255,1)";
+      ctx.fillText(text, at.x, at.y + h - 5 * s);
     }
-    if (rMax) {
-      ctx.font = "18px 'IBM Plex Mono', monospace";
-      ctx.fillStyle = "rgba(255,93,108,0.85)";
-      ctx.fillText(`${((tmax * 180) / Math.PI).toFixed(0)}°`, cx + rMax - 56, cy - 8);
-    }
-
-    ctx.fillStyle = "rgba(230,234,242,0.55)";
-    ctx.font = "16px 'IBM Plex Mono', monospace";
-    ctx.fillText(`${Math.round(W)} × ${Math.round(H)}px`, 12, H - 12);
   }, [model, params, active]);
 
   return (
     <canvas ref={ref} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
   );
-}
-
-function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.stroke();
 }

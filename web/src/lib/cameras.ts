@@ -5,7 +5,7 @@
 // not an inconsistency (DS/UCM use a tilted half-space; EUCM only guards the
 // denominator; RadTan is strict z>0; KB relies on a solver converging).
 //
-// Cross-checked against the library to ~1e-6 px by scripts/verify_cameras.mjs.
+// Cross-checked against the library by scripts/verify.mjs (worst 1e-13 px, 3e-8 rad).
 
 export type Vec3 = [number, number, number];
 export type Params = Record<string, number>;
@@ -39,8 +39,9 @@ export interface CameraModel {
   name: string;
   blurb: string;
   glyph: string; // a compact mark drawn as SVG path data in a 24×24 box
-  wideFov: boolean; // can the model see past 180°?
-  defaults: Params; // includes cx, cy (resolution is universal)
+  /** Reference parameters the port is cross-checked at (scripts/verify.mjs, dump_reference.py).
+   *  The page starts from a real lens instead (lenses.ts). */
+  defaults: Params;
   params: ParamSpec[]; // tunable params EXCEPT cx, cy (those are the resolution control)
   project(P: Vec3, p: Params): Projection;
   unproject(u: number, v: number, p: Params): Unprojection;
@@ -62,14 +63,13 @@ function zoneOf(theta: number, valid: boolean): Zone {
 const DS: CameraModel = {
   id: "ds",
   name: "Double Sphere",
-  blurb: "Two-sphere cascade; >180° with a closed-form inverse. The library's flagship.",
+  blurb: "Two spheres offset by ξ, then a blend α between them (Usenko et al. 2018).",
   glyph: "M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M12 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0",
-  wideFov: true,
   defaults: { fx: 180, fy: 180, cx: 320, cy: 320, xi: 0.3, alpha: 0.6 },
   params: [
-    { key: "fx", symbol: "f", label: "focal length (px)", min: 120, max: 520, step: 1, link: ["fx", "fy"] },
-    { key: "xi", symbol: "ξ", label: "second-sphere offset", min: -0.9, max: 0.9, step: 0.01 },
-    { key: "alpha", symbol: "α", label: "sphere mix", min: 0.0, max: 0.99, step: 0.01 },
+    { key: "fx", symbol: "f", label: "focal length (px)", min: 150, max: 2400, step: 1, link: ["fx", "fy"] },
+    { key: "xi", symbol: "ξ (xi)", label: "sphere offset", min: -0.9, max: 0.9, step: 0.01 },
+    { key: "alpha", symbol: "α (alpha)", label: "projection blend", min: 0.0, max: 1.0, step: 0.01 },
   ],
   project(P, p) {
     const [x, y, z] = P;
@@ -103,13 +103,12 @@ const DS: CameraModel = {
 const UCM: CameraModel = {
   id: "ucm",
   name: "Unified (UCM)",
-  blurb: "Single sphere then pinhole. The classic catadioptric / fisheye workhorse.",
+  blurb: "One sphere, then a pinhole moved off its centre by α (Mei and Rives 2007).",
   glyph: "M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M12 5l0 14 M5 12l14 0",
-  wideFov: true,
   defaults: { fx: 180, fy: 180, cx: 320, cy: 320, alpha: 0.6 },
   params: [
-    { key: "fx", symbol: "f", label: "focal length (px)", min: 120, max: 520, step: 1, link: ["fx", "fy"] },
-    { key: "alpha", symbol: "α", label: "sphere mix", min: 0.0, max: 0.99, step: 0.01 },
+    { key: "fx", symbol: "f", label: "focal length (px)", min: 150, max: 2400, step: 1, link: ["fx", "fy"] },
+    { key: "alpha", symbol: "α (alpha)", label: "projection blend", min: 0.0, max: 1.0, step: 0.01 },
   ],
   project(P, p) {
     const [x, y, z] = P;
@@ -138,14 +137,13 @@ const UCM: CameraModel = {
 const EUCM: CameraModel = {
   id: "eucm",
   name: "Enhanced UCM",
-  blurb: "UCM with an ellipsoid (β) instead of a sphere — one extra knob for wide lenses.",
+  blurb: "UCM with an ellipsoid of shape β in place of the sphere (Khomutenko et al. 2016).",
   glyph: "M4 12a8 5 0 1 0 16 0a8 5 0 1 0 -16 0 M12 7l0 10",
-  wideFov: true,
   defaults: { fx: 180, fy: 180, cx: 320, cy: 320, alpha: 0.6, beta: 1.0 },
   params: [
-    { key: "fx", symbol: "f", label: "focal length (px)", min: 120, max: 520, step: 1, link: ["fx", "fy"] },
-    { key: "alpha", symbol: "α", label: "sphere mix", min: 0.0, max: 0.99, step: 0.01 },
-    { key: "beta", symbol: "β", label: "ellipsoid stretch", min: 0.2, max: 3.0, step: 0.01 },
+    { key: "fx", symbol: "f", label: "focal length (px)", min: 150, max: 2400, step: 1, link: ["fx", "fy"] },
+    { key: "alpha", symbol: "α (alpha)", label: "projection blend", min: 0.0, max: 1.0, step: 0.01 },
+    { key: "beta", symbol: "β (beta)", label: "ellipsoid shape", min: 0.2, max: 3.0, step: 0.01 },
   ],
   project(P, p) {
     const [x, y, z] = P;
@@ -177,16 +175,15 @@ function kbThetaD(theta: number, k1: number, k2: number, k3: number, k4: number)
 const KB: CameraModel = {
   id: "kb",
   name: "Kannala–Brandt",
-  blurb: "Equidistant fisheye: radius ∝ angle, plus an odd polynomial. OpenCV's cv2.fisheye.",
+  blurb: "Image radius as an odd polynomial in the angle off axis; OpenCV's cv2.fisheye (Kannala and Brandt 2006).",
   glyph: "M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M12 12l0 -7 M12 12l5 5 M12 12l-5 5",
-  wideFov: true,
   defaults: { fx: 180, fy: 180, cx: 320, cy: 320, k1: 0, k2: 0, k3: 0, k4: 0 },
   params: [
-    { key: "fx", symbol: "f", label: "focal length (px)", min: 120, max: 360, step: 1, link: ["fx", "fy"] },
-    { key: "k1", symbol: "k₁", label: "θ³ term", min: -0.3, max: 0.3, step: 0.005 },
-    { key: "k2", symbol: "k₂", label: "θ⁵ term", min: -0.1, max: 0.1, step: 0.002 },
-    { key: "k3", symbol: "k₃", label: "θ⁷ term", min: -0.05, max: 0.05, step: 0.001 },
-    { key: "k4", symbol: "k₄", label: "θ⁹ term", min: -0.02, max: 0.02, step: 0.001 },
+    { key: "fx", symbol: "f", label: "focal length (px)", min: 150, max: 2400, step: 1, link: ["fx", "fy"] },
+    { key: "k1", symbol: "k₁", label: "distortion, θ³", min: -0.5, max: 0.5, step: 0.005 },
+    { key: "k2", symbol: "k₂", label: "distortion, θ⁵", min: -0.2, max: 0.2, step: 0.002 },
+    { key: "k3", symbol: "k₃", label: "distortion, θ⁷", min: -0.2, max: 0.2, step: 0.001 },
+    { key: "k4", symbol: "k₄", label: "distortion, θ⁹", min: -0.1, max: 0.1, step: 0.001 },
   ],
   project(P, p) {
     const [x, y, z] = P;
@@ -225,15 +222,14 @@ const KB: CameraModel = {
 const RADTAN: CameraModel = {
   id: "radtan",
   name: "Pinhole + RadTan",
-  blurb: "The familiar pinhole with radial+tangential distortion. Narrow FOV — front hemisphere only.",
+  blurb: "Pinhole projection with radial and tangential distortion (Brown–Conrady); rays in front of the camera.",
   glyph: "M4 6l16 0l0 12l-16 0z M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
-  wideFov: false,
   defaults: { fx: 320, fy: 320, cx: 320, cy: 320, k1: 0, k2: 0, p1: 0, p2: 0, k3: 0 },
   params: [
-    { key: "fx", symbol: "f", label: "focal length (px)", min: 180, max: 700, step: 1, link: ["fx", "fy"] },
-    { key: "k1", symbol: "k₁", label: "radial r²", min: -0.5, max: 0.5, step: 0.01 },
-    { key: "k2", symbol: "k₂", label: "radial r⁴", min: -0.3, max: 0.3, step: 0.005 },
-    { key: "k3", symbol: "k₃", label: "radial r⁶", min: -0.2, max: 0.2, step: 0.005 },
+    { key: "fx", symbol: "f", label: "focal length (px)", min: 150, max: 2400, step: 1, link: ["fx", "fy"] },
+    { key: "k1", symbol: "k₁", label: "radial, r²", min: -0.5, max: 0.5, step: 0.01 },
+    { key: "k2", symbol: "k₂", label: "radial, r⁴", min: -0.3, max: 0.3, step: 0.005 },
+    { key: "k3", symbol: "k₃", label: "radial, r⁶", min: -0.2, max: 0.2, step: 0.005 },
     { key: "p1", symbol: "p₁", label: "tangential", min: -0.05, max: 0.05, step: 0.001 },
     { key: "p2", symbol: "p₂", label: "tangential", min: -0.05, max: 0.05, step: 0.001 },
   ],
@@ -259,17 +255,45 @@ const RADTAN: CameraModel = {
     let b = b0;
     for (let i = 0; i < 20; i++) {
       const r2 = a * a + b * b;
+      // A radial factor at or below 0 is past the point where distortion folds the image
+      // back; hold such points (they fail the check below) instead of dividing.
       const radial = 1 + r2 * (k1 + r2 * (k2 + r2 * k3));
+      const rad = radial > 1e-12 ? radial : NaN;
       const dx = 2 * p1 * a * b + p2 * (r2 + 2 * a * a);
       const dy = p1 * (r2 + 2 * b * b) + 2 * p2 * a * b;
-      a = (a0 - dx) / radial;
-      b = (b0 - dy) / radial;
+      a = (a0 - dx) / rad;
+      b = (b0 - dy) / rad;
     }
-    return { ray: norm3(a, b, 1), valid: true };
+    // Near the fold the fixed point contracts slowly, so polish with Newton steps on the 2x2
+    // distortion Jacobian, started from the fixed point (inside the one-to-one branch).
+    for (let i = 0; i < 8; i++) {
+      const r2 = a * a + b * b;
+      const radial = 1 + r2 * (k1 + r2 * (k2 + r2 * k3));
+      const dradial = 2 * (k1 + r2 * (2 * k2 + 3 * r2 * k3));
+      const ex = a * radial + 2 * p1 * a * b + p2 * (r2 + 2 * a * a) - a0;
+      const ey = b * radial + p1 * (r2 + 2 * b * b) + 2 * p2 * a * b - b0;
+      const jaa = radial + a * a * dradial + 2 * p1 * b + 6 * p2 * a;
+      const jab = a * b * dradial + 2 * p1 * a + 2 * p2 * b;
+      const jbb = radial + b * b * dradial + 6 * p1 * b + 2 * p2 * a;
+      const d = jaa * jbb - jab * jab;
+      const det = Math.abs(d) > 1e-12 ? d : NaN;
+      const na = a - (jbb * ex - jab * ey) / det;
+      b = b - (jaa * ey - jab * ex) / det;
+      a = na;
+    }
+    // validity: forward re-distortion must reproduce the input (NaN compares false), on the
+    // one-to-one branch, where the distorted radius still grows with the radius
+    const r2 = a * a + b * b;
+    const radial = 1 + r2 * (k1 + r2 * (k2 + r2 * k3));
+    const xp = a * radial + 2 * p1 * a * b + p2 * (r2 + 2 * a * a);
+    const yp = b * radial + p1 * (r2 + 2 * b * b) + 2 * p2 * a * b;
+    const grows = 1 + r2 * (3 * k1 + r2 * (5 * k2 + r2 * 7 * k3));
+    const valid = Math.abs(xp - a0) < 1e-6 && Math.abs(yp - b0) < 1e-6 && radial > 0 && grows > 0;
+    return { ray: valid ? norm3(a, b, 1) : [0, 0, 0], valid };
   },
 };
 
-export const CAMERAS: CameraModel[] = [DS, UCM, EUCM, KB, RADTAN];
+export const CAMERAS: CameraModel[] = [KB, UCM, EUCM, DS, RADTAN];
 export const CAMERA_BY_ID: Record<string, CameraModel> = Object.fromEntries(
   CAMERAS.map((m) => [m.id, m]),
 );
