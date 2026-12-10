@@ -6,6 +6,7 @@ import argparse
 import csv
 import hashlib
 import io
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -53,7 +54,10 @@ def document_row(path: str, data: bytes, nav: set[str], excluded: list[str]) -> 
 
 
 def render_inventory(root: Path) -> str:
-    result = subprocess.run(["git", "ls-files", "-z"], cwd=root, check=True, capture_output=True)
+    # Hook-exported Git selectors must not override the explicitly requested root.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    result = subprocess.run(["git", "ls-files", "-z"], cwd=root, env=env,
+                            check=True, capture_output=True)
     paths = sorted(set(result.stdout.decode().split("\0")) - {"", INVENTORY.as_posix()})
     config = (root / "mkdocs.yml").read_text(encoding="utf-8")
     nav, excluded = navigation_paths(config), excluded_paths(config)
