@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.32.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.31.0...v0.32.0) (2026-12-10)
+
+
+### Features
+
+* **web:** camera-models page on a real lens, working drag, RadTan unproject near the fold ([88a6b55](https://github.com/Munna-Manoj/DS-MSP/commit/88a6b554d92b83d17862a66e0fd1b27517d377ed))
+* **web:** camera-models page opens on a real lens and states what it covers ([df9dec1](https://github.com/Munna-Manoj/DS-MSP/commit/df9dec19df2fb7acf043349ddc2cce1c64da7198))
+
+
+### Bug Fixes
+
+* **models:** RadTan unproject converges near the fold ([eb88bc2](https://github.com/Munna-Manoj/DS-MSP/commit/eb88bc2dbc8f67c61501a25e8ec53c83f1aacaab))
+* **web:** camera-models page drag, labels, RadTan view and DS note ([2000980](https://github.com/Munna-Manoj/DS-MSP/commit/2000980e2cc13ac15cbc501530ce100b7bc7e130))
+
 ## [0.31.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.30.1...v0.31.0) (2026-12-09)
 
 
