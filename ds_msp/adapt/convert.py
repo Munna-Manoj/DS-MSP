@@ -1,28 +1,16 @@
-"""
-Camera model conversion ("adapter").
+"""Fit another model to an existing camera without using images.
 
-Converts an already-calibrated source model to a target model **without images or
-recalibration**: sample pixels -> unproject with the source -> seed the target ->
-refine with Levenberg-Marquardt using each model's **analytic** param Jacobian
-(no autodiff). Mirrors the fisheye-calib-adapter pipeline in pure Python.
+The converter samples pixels, unprojects them through the source, initializes the
+target, and refines its parameters using analytic projection derivatives.
 
-Global optimum, any scenario
-----------------------------
-A single linear seed plus one local refine can stall in a poor basin when the
-target's shape parameters are far from their seed (e.g. a strong-``xi`` Double
-Sphere, or a Kannala-Brandt whose higher coefficients matter). To find the *global* optimum
-regardless of the source, the refine runs as a **multi-start**: the linear seed,
-a **deterministic sweep** that walks each finitely-bounded shape parameter across
-its range, and ``n_restarts`` additional random dispersed seeds — keeping the
-lowest-cost fit. The deterministic sweep makes the result reproducible and removes
-the random-restart lottery that previously let some targets settle in a wrong
-basin and fail even to self-convert. Only the *shape* parameters are seeded; the
-intrinsics (fx, fy, cx, cy) start from their closed-form linear seed.
+Several starting parameter vectors are tried: the linear seed, a deterministic
+sweep of bounded shape parameters, and `n_restarts` random shape seeds. The
+lowest-cost result found is retained. This reduces sensitivity to initialization
+but does not guarantee a global optimum. The focal lengths and principal point
+start from the linear seed; the restart sweep varies the shape parameters.
 
-Decoupled by dependency injection: ``convert`` takes the source instance and the
-target *class*, so this module imports no concrete model — only the contract and
-SciPy. Works with any model satisfying ``CameraModel``.
-"""
+The source instance and target class must satisfy `CameraModel`. Inspect both fit
+error and sample coverage before using the converted camera."""
 
 from __future__ import annotations
 
@@ -52,10 +40,8 @@ def _shape_seeds(target_cls: Type[CameraModel], base: np.ndarray,
     """Linear seed + a deterministic shape sweep + ``n_restarts`` random dispersed seeds.
 
     The deterministic sweep moves *one* finitely-bounded shape parameter at a time to a few
-    fractions of its range (others held at the linear seed). This guarantees a shape optimum
-    that sits *far* from the linear seed is reached without relying on the luck of the random
-    restarts — e.g. a strong-``xi`` Double Sphere far from its neutral seed would otherwise
-    self-convert into a wrong basin. The random restarts are retained on top for
+    fractions of its range (others held at the linear seed). This broadens the search
+    beyond the linear seed but does not guarantee reaching the global optimum. The random restarts are retained on top for
     joint (multi-parameter) basins; they keep the previous behaviour for ``n_restarts>0``.
     """
     seeds = [base.copy()]
@@ -124,53 +110,45 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
         RNG seed for the restart dispersion, so conversions are reproducible.
     profile : {"calibration", "fca"}
         Default settings for ``domain``/``region``/``loss``/``loss_floor_px`` (explicit
-        arguments override them). ``"calibration"`` (default) aims at the model a direct
-        calibration of ``target_cls`` would give from the same images, using only the source
-        lens and the resolution: ``domain="lens", region="disk", loss="cauchy",
+        arguments override them). ``"calibration"`` (default) fits the source lens map
+        with robust weighting; it does not refit the original image observations: ``domain="lens", region="disk", loss="cauchy",
         loss_floor_px=0.5``. ``"fca"`` is the original Fisheye-Calib-Adapter behaviour (``"forward"``,
         ``"image"``, ``"linear"``): fit the source's ray map over the whole image.
-    domain : {"forward", "lens"}
-        ``"forward"`` (default, Fisheye-Calib-Adapter behaviour) keeps only rays with z>0, i.e.
-        drops everything beyond 90 deg incidence. ``"lens"`` keeps every ray the source
-        unprojects, so a >180 deg lens is fitted over its whole image. Use ``"lens"`` together
-        with ``max_fov_deg`` (e.g. from :func:`~ds_msp.adapt.sampling.coverage_fov_deg`) so the
-        fit stays where the source calibration had data: a source model extrapolated past its
-        data pulls the target away from the real lens.
-    region : {"image", "disk"}
-        ``"image"`` (default) fits the whole image. ``"disk"`` fits only pixels within
-        ``max(width, height)/2`` of the source principal point. A calibration board reaches the
-        left/right (or top/bottom) image edges but almost never the image corners, so the
-        source model is extrapolated there; fitting it pulls the target away from the real lens.
-        Uses only the resolution and the source principal point.
-    loss : {"linear", "cauchy"}
-        ``"linear"`` (default) is plain least squares. ``"cauchy"`` refines the least-squares
-        optimum with a Cauchy loss whose scale is ``1.4826 * MAD`` of the point errors
-        (re-estimated 3 times), the same robust kernel ``ds_msp.calib`` calibrates with, so
-        regions the target cannot represent are down-weighted as a direct calibration would.
-        ``loss_floor_px`` adds a corner-noise floor to that scale,
-        ``sqrt((1.4826*MAD)^2 + loss_floor_px^2)``: a conversion has no measurement noise, so
-        without a floor the scale collapses where the target fits well and the loss turns
-        needlessly aggressive. Recommended for a conversion that should match a direct calibration of the target:
-        ``domain="lens", region="disk", loss="cauchy"``.
-    weighting : {"uniform", "solid_angle"}
+    domain : str, optional
+        `forward` keeps rays with z > 0. `lens` keeps valid source rays including
+        directions beyond 90 degrees. If omitted, the selected profile supplies it:
+        `lens` for `calibration`, `forward` for `fca`.
+    region : str, optional
+        `image` samples the whole image; `disk` keeps pixels within
+        `max(width, height)/2` of the source principal point. The defaults are
+        `disk` for `calibration` and `image` for `fca`. Neither choice establishes
+        where the original calibration had observations.
+    loss : str, optional
+        `linear` minimizes squared residuals. `cauchy` down-weights larger errors,
+        with a scale re-estimated three times from the median absolute deviation
+        (MAD). Defaults: `cauchy` for `calibration`, `linear` for `fca`.
+    loss_floor_px : float, optional
+        Adds a floor to the robust scale: sqrt((1.4826 * MAD)^2 + floor^2).
+        Defaults to 0.5 pixels for `calibration` and 0.0 for `fca`.
+    weighting : str, optional
         ``"uniform"``: every pixel sample counts equally. ``"solid_angle"``: each pixel sample is
         weighted by the solid angle its pixel subtends under the source lens (computed from the
-        source unprojection alone). Calibration targets are spread roughly evenly over viewing
-        directions, so on a fisheye they are denser per pixel near the centre; a direct
-        calibration therefore weights the centre more than a uniform pixel grid does.
+        source unprojection alone). Neither option reconstructs the observation distribution
+        of the original calibration capture.
     sampling : {"pixel", "incidence"}
         ``"pixel"`` (default): uniform pixel grid. ``"incidence"``: rings uniform in incidence
         angle up to ``max_fov_deg/2`` (required), see
-        :func:`~ds_msp.adapt.sampling.sample_incidence_rings`.
+        `ds_msp.adapt.sampling.sample_incidence_rings`.
 
     Returns
     -------
-    (target, report) : the fitted model and a quality report (see
-    ``reprojection_report``). ``report["n_restarts"]`` records the restart count.
-    ``report["converged"]`` is the optimizer's termination flag **and** a sanity check that
-    ``rms_px`` is a physically plausible fraction of the image diagonal -- an optimizer
-    "success" at a diverged, unrepresentable-FOV rms is reported as ``converged=False``
-    with ``report["convergence_warning"]`` explaining why (see the ``max_fov_deg`` param).
+    target : CameraModel
+        Fitted target model.
+    report : dict
+        Sampled errors and coverage from `reprojection_report`, plus restart
+        count and solver status. `converged` requires solver success, finite RMS,
+        and RMS below 25% of the image diagonal. This sanity check is not an
+        application accuracy limit; inspect the actual error and retained samples.
     """
     presets = {"calibration": ("lens", "disk", "cauchy", 0.5, "uniform"),
                "fca": ("forward", "image", "linear", 0.0, "uniform")}
@@ -252,9 +230,9 @@ def convert(source: CameraModel, target_cls: Type[CameraModel], *,
         return np.where(np.isfinite(r), r, 1e6).ravel()
 
     def jac(p):
-        """Analytic Jacobian of :func:`residual` w.r.t. ``p``, shape
+        """Analytic Jacobian of `residual` w.r.t. ``p``, shape
         ``(2*len(rays), len(p))``, from ``target_cls.project_jacobian``. Non-finite
-        entries (same out-of-domain rays as :func:`residual`) are zeroed rather than left
+        entries (same out-of-domain rays as `residual`) are zeroed rather than left
         as NaN, so they contribute no gradient instead of poisoning the normal equations."""
         _, _, j_param, _ = target_cls.from_params(p).project_jacobian(rays)
         j = (j_param * sqrt_w[:, :, None]).reshape(-1, p.size)

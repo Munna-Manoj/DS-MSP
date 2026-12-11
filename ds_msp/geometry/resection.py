@@ -13,12 +13,12 @@ collapses entirely).
 The robustness has to live in the *seed*, before any reweighting can help. This
 module supplies two robust-estimator families around the same linear geometry:
 
-* :func:`ransac_resection` — RANSAC a 3x4 camera matrix on the genuinely-3D
+* `ransac_resection` — RANSAC a 3x4 camera matrix on the genuinely-3D
   target (multi-board), then RQ-decompose it into ``K, R, t``. The intrinsic seed
   is the robust median of the per-view ``K`` over the inlier views.
-* :func:`gnc_pnp_bearings` — deterministic GNC-TLS pose estimation on full-sphere
+* `gnc_pnp_bearings` — deterministic GNC-TLS pose estimation on full-sphere
   unit bearings. This is the preferred per-view pose seed.
-* :func:`ransac_pnp_normalized` — the compatibility RANSAC pose engine retained
+* `ransac_pnp_normalized` — the compatibility RANSAC pose engine retained
   for callers that explicitly request random minimal-set consensus.
 
 The foundation stays NumPy-only. Downstream calibration still performs metric
@@ -71,8 +71,8 @@ def dlt_projection(X: np.ndarray, uv: np.ndarray) -> np.ndarray:
     Parameters
     ----------
     X : (N, 3) ndarray
-        World-frame 3D points, genuinely non-coplanar (see :func:`_is_coplanar` /
-        :func:`ransac_pnp_normalized`'s planar branch for coplanar targets, where this general
+        World-frame 3D points, genuinely non-coplanar (see `_is_coplanar` /
+        `ransac_pnp_normalized`'s planar branch for coplanar targets, where this general
         DLT is degenerate).
     uv : (N, 2) ndarray
         Corresponding image points (pixels, or normalized coordinates with ``K = I``).
@@ -87,7 +87,7 @@ def dlt_projection(X: np.ndarray, uv: np.ndarray) -> np.ndarray:
     Needs **at least 6** correspondences for ``A`` to be non-degenerate (``2N >= 11`` free
     unknowns), but this is **not checked**: fewer points still run without error and silently
     return a meaningless ``P``. Callers needing that guarantee should go through
-    :func:`ransac_resection`, which enforces ``min_sample`` before calling this.
+    `ransac_resection`, which enforces ``min_sample`` before calling this.
     """
     X = np.asarray(X, float)
     uv = np.asarray(uv, float)
@@ -161,10 +161,10 @@ def _reproj_err(P: np.ndarray, X: np.ndarray, uv: np.ndarray) -> np.ndarray:
 
 
 def _dlt_projection_batch(X: np.ndarray, uv: np.ndarray) -> np.ndarray:
-    """:func:`dlt_projection` of ``B`` point sets at once: ``X`` ``(B, N, 3)``, ``uv``
+    """`dlt_projection` of ``B`` point sets at once: ``X`` ``(B, N, 3)``, ``uv``
     ``(B, N, 2)`` -> ``(B, 3, 4)``. Every step is the same NumPy/LAPACK operation applied per
-    set, so each ``P`` equals :func:`dlt_projection` of that set bit for bit. Raises
-    :class:`numpy.linalg.LinAlgError` when any set's SVD or inverse fails."""
+    set, so each ``P`` equals `dlt_projection` of that set bit for bit. Raises
+    `numpy.linalg.LinAlgError` when any set's SVD or inverse fails."""
     B, n = X.shape[:2]
 
     def normalize(pts, root):
@@ -194,7 +194,7 @@ def _dlt_projection_batch(X: np.ndarray, uv: np.ndarray) -> np.ndarray:
 
 
 def _reproj_err_batch(P: np.ndarray, X: np.ndarray, uv: np.ndarray) -> np.ndarray:
-    """:func:`_reproj_err` of each of ``B`` camera matrices ``P`` ``(B, 3, 4)`` on the same
+    """`_reproj_err` of each of ``B`` camera matrices ``P`` ``(B, 3, 4)`` on the same
     points, ``(B, N)``, element for element."""
     Xh = np.c_[X, np.ones(len(X))]
     proj = np.matmul(Xh[None], P.transpose(0, 2, 1))
@@ -223,7 +223,7 @@ def ransac_resection(X: np.ndarray, uv: np.ndarray, *, thresh_px: float = 3.0,
     inliers, and refits ``P`` on the full consensus set. Returns ``(P | None, inlier_mask)``.
 
     Hypotheses are drawn in order from one seeded generator and fitted and scored a block at a
-    time (:data:`_RANSAC_BLOCKS`), then visited in draw order with the usual adaptive stop, so
+    time (`_RANSAC_BLOCKS`), then visited in draw order with the usual adaptive stop, so
     the result is that of fitting them one by one; samples drawn past the stop are unused.
     """
     X = np.asarray(X, float)
@@ -293,7 +293,7 @@ def intrinsics_seed(objpts_list: List[np.ndarray], imgpts_list: List[np.ndarray]
     RANSAC-resects every view, RQ-decomposes each into ``K_i, R_i, t_i``, and returns
     the **robust median** ``K`` over the views whose decomposition is plausible plus the
     per-view ``(K_i, R_i, t_i)`` (``None`` for views that failed). Gross outliers are
-    rejected inside each view's RANSAC, so the focal seed never sees the blunders.
+    screened by each view's RANSAC. Incorrect consensus sets can still bias the seed.
     """
     diag = float(np.hypot(w, h))
     Ks, poses = [], []
@@ -365,7 +365,7 @@ def _pose_dlt_bearing(X: np.ndarray, rays: np.ndarray) -> Optional[Tuple[np.ndar
     """Closed-form pose from >=6 (3D point, **bearing vector**) pairs, any ray direction.
 
     Bearing-vector-native ("cross-product") DLT for absolute pose. Unlike
-    :func:`_pose_dlt_normalized` — which divides each ray by its ``z`` to land it on the
+    `_pose_dlt_normalized` — which divides each ray by its ``z`` to land it on the
     ``z = 1`` plane and therefore **cannot represent any bearing past 90 deg off-axis**
     (``z <= 0``) — this solves directly on the sphere and handles wide-FOV rays of any sign.
 
@@ -385,7 +385,7 @@ def _pose_dlt_bearing(X: np.ndarray, rays: np.ndarray) -> Optional[Tuple[np.ndar
     the scale from its singular values, and the sign is fixed by requiring ``det(R) = +1`` (this
     already forces the correct, scene-in-front branch — see the cheirality note below).
 
-    Reduces to :func:`_pose_dlt_normalized` when every ``f_i = (u_i, v_i, 1)``: rows 1-2 become
+    Reduces to `_pose_dlt_normalized` when every ``f_i = (u_i, v_i, 1)``: rows 1-2 become
     exactly ``p1.X = u p3.X`` and ``p2.X = v p3.X`` (the two normalized-plane DLT equations) and
     row 3 is their dependent combination — so this is a strict generalization, identical on
     ``z > 0`` data and additionally valid for ``z <= 0``.
@@ -394,8 +394,8 @@ def _pose_dlt_bearing(X: np.ndarray, rays: np.ndarray) -> Optional[Tuple[np.ndar
     (``lambda > 0``), per the wide-FOV convention in ``ds_msp.mvg.two_view`` — **not** ``z > 0``.
 
     Scope: this handles the **non-coplanar** case only (the general 3x4 DLT is degenerate for
-    coplanar points, exactly like :func:`_pose_dlt_normalized`); coplanar targets use the
-    bearing-vector homography path instead, :func:`_pose_planar_bearing` (ADR-0019).
+    coplanar points, exactly like `_pose_dlt_normalized`); coplanar targets use the
+    bearing-vector homography path instead, `_pose_planar_bearing` (ADR-0019).
 
     References
     ----------
@@ -488,9 +488,9 @@ def bearing_pose_residual_jacobian(
     ``2 focal**2 * (1 - cos(theta_i))``. With a fixed concentration, minimizing this cost
     is also maximum likelihood under an isotropic von Mises--Fisher bearing model. Optional
     per-observation ``whiteners`` replace the scalar focal with a local anisotropic metric,
-    such as :func:`projection_bearing_whiteners`, while preserving the signed chordal ray.
+    such as `projection_bearing_whiteners`, while preserving the signed chordal ray.
 
-    The Jacobian uses the left perturbation consumed by :func:`refine_pose_bearings`,
+    The Jacobian uses the left perturbation consumed by `refine_pose_bearings`,
     ``T <- exp(delta) @ T``. Invalid zero-length/non-finite rows are returned with zero
     residual and Jacobian and ``valid=False``.
 
@@ -523,7 +523,7 @@ def bearing_pose_residual_jacobian(
 
 
 def _bearing_pose_residual(T, X, rays, focal, whiteners) -> Tuple[np.ndarray, np.ndarray]:
-    """The residual and ``valid`` of :func:`bearing_pose_residual_jacobian` without building
+    """The residual and ``valid`` of `bearing_pose_residual_jacobian` without building
     the Jacobian, for callers that only score a pose (same values, element for element; the
     same error for non-finite ``whiteners``)."""
     if whiteners is not None and not np.isfinite(whiteners).all():
@@ -585,7 +585,7 @@ def refine_pose_bearings(
     Callers unproject pixels once, then this camera-neutral consensus-polish primitive
     minimizes the 3-component chordal residual without projecting through a concrete lens
     model or dividing by bearing ``z``. The ordinary least-squares objective is appropriate
-    after a robust estimator has selected a clean consensus. :func:`lm_solve` accepts only
+    after a robust estimator has selected a clean consensus. `lm_solve` accepts only
     cost-reducing steps, so numerical failure safely leaves ``T0`` unchanged; public robust
     callers also rescore support over all observations before accepting the result.
     """
@@ -716,11 +716,11 @@ def gnc_pnp_bearings(
 
     This is the robust non-minimal alternative to minimal-set RANSAC. A bearing DLT
     (non-coplanar) or bearing homography (coplanar) supplies a deterministic all-data seed;
-    :func:`gnc_tls_solve` then alternates weighted chordal pose updates with closed-form TLS
+    `gnc_tls_solve` then alternates weighted chordal pose updates with closed-form TLS
     weights against the explicit ``noise_bound_px``. When local pixel ``whiteners`` are
     supplied, the bound is in locally calibrated pixel units at every observed ray; otherwise
     the residual uses the legacy scalar-``focal`` chordal approximation. The final weights form
-    a hard consensus mask, optionally followed by :func:`guarded_refine_pose_bearings`.
+    a hard consensus mask, optionally followed by `guarded_refine_pose_bearings`.
 
     The nonlinear weighted pose step uses the repository's manifold LM, so this implementation
     deliberately does **not** claim the certifiable/no-initial-guess guarantee available when
@@ -851,8 +851,8 @@ def _pose_planar_bearing(X: np.ndarray, rays: np.ndarray) -> Optional[Tuple[np.n
     """Closed-form pose of a **coplanar** target from (3D, **bearing vector**) pairs, any ray
     direction.
 
-    Bearing-vector-native generalization of :func:`_pose_planar_normalized`, exactly as
-    :func:`_pose_dlt_bearing` generalizes :func:`_pose_dlt_normalized` — replaces the
+    Bearing-vector-native generalization of `_pose_planar_normalized`, exactly as
+    `_pose_dlt_bearing` generalizes `_pose_dlt_normalized` — replaces the
     homogeneous normalized-plane target ``[u, v, 1]`` with the true bearing ``f`` (any ``z``
     sign), so a single planar calibration board imaged past 90 deg off-axis is handled instead
     of silently restricted to its forward-hemisphere corners.
@@ -869,7 +869,7 @@ def _pose_planar_bearing(X: np.ndarray, rays: np.ndarray) -> Optional[Tuple[np.n
     ``f × (H·[a,b,1]) = 0`` holds directly — 3 rows linear in ``vec(H)``, rank-2 (2 independent
     equations), the same count as the legacy homography DLT's 2 rows/point.
 
-    Reduces to :func:`_pose_planar_normalized` when every ``f_i ∥ (u_i, v_i, 1)`` with
+    Reduces to `_pose_planar_normalized` when every ``f_i ∥ (u_i, v_i, 1)`` with
     ``z > 0``: the null space of a homogeneous linear system is invariant to per-row positive
     scaling, so using ``f_i`` (any positive multiple of ``(u_i, v_i, 1)``) in place of
     ``(u_i, v_i, 1)`` recovers the identical ``H`` (up to the same overall scale ambiguity both
@@ -879,7 +879,7 @@ def _pose_planar_bearing(X: np.ndarray, rays: np.ndarray) -> Optional[Tuple[np.n
     depends only on ``H``'s structure, not on what was used to fit it) — except the sign
     disambiguation and cheirality check, which used ``h3[2] < 0`` / ``t[2] <= 0`` (assuming the
     plane origin and every point project with ``z > 0``). Generalized here to the same
-    depth-along-bearing convention as :func:`_pose_dlt_bearing`: ``lambda = f · (R X + t) > 0``,
+    depth-along-bearing convention as `_pose_dlt_bearing`: ``lambda = f · (R X + t) > 0``,
     valid for any ray direction.
 
     References
@@ -888,12 +888,12 @@ def _pose_planar_bearing(X: np.ndarray, rays: np.ndarray) -> Optional[Tuple[np.n
     pose decomposition — the column-recovery step, unchanged here); the bearing-vector
     cross-product generalization follows the same principle as Hartley & Zisserman §7.1 /
     Kneip & Furgale OpenGV ICRA 2014 §III already applied to the non-coplanar case in
-    :func:`_pose_dlt_bearing`.
+    `_pose_dlt_bearing`.
 
     Parameters
     ----------
     X : (N, 3) ndarray
-        World-frame 3D points, genuinely coplanar (see :func:`_is_coplanar`), ``N >= 4``.
+        World-frame 3D points, genuinely coplanar (see `_is_coplanar`), ``N >= 4``.
     rays : (N, 3) ndarray
         Bearing vectors (unit or non-unit; renormalized internally), any ``z`` sign.
 
@@ -959,7 +959,7 @@ def _ransac_pnp_planar_bearing(X: np.ndarray, rays: np.ndarray, *, focal: float 
                                seed: int = 0, whiteners: Optional[np.ndarray] = None
                                ) -> Tuple[Optional[np.ndarray], np.ndarray]:
     """RANSAC pose on **bearing vectors** for a **coplanar** target (a single calibration
-    board), valid for the full sphere. The non-coplanar analogue of :func:`_ransac_pnp_bearing`
+    board), valid for the full sphere. The non-coplanar analogue of `_ransac_pnp_bearing`
     — same full-sphere inlier metric, same reduction-to-legacy guarantee, minimal sample 4 (a
     homography) instead of 6 (a general 3x4 DLT). With ``whiteners``, ``thresh_px`` is evaluated
     in the camera's local pixel metric at each observed bearing."""
@@ -1042,9 +1042,9 @@ def _ransac_pnp_bearing(X: np.ndarray, rays: np.ndarray, *, focal: float = 1.0,
                         ) -> Tuple[Optional[np.ndarray], np.ndarray]:
     """RANSAC pose on **bearing vectors** (non-coplanar target), valid for the full sphere.
 
-    The minimal-sample model is :func:`_pose_dlt_bearing` (cross-product DLT), so peripheral
+    The minimal-sample model is `_pose_dlt_bearing` (cross-product DLT), so peripheral
     rays past 90 deg off-axis (``z <= 0``) can both **seed** the hypothesis and be **scored**
-    as inliers/outliers — the normalized-plane engine (:func:`ransac_pnp_normalized`'s DLT
+    as inliers/outliers — the normalized-plane engine (`ransac_pnp_normalized`'s DLT
     branch) cannot, because ``pn = xy/z`` is undefined/unstable there.
 
     Inlier metric
@@ -1146,20 +1146,22 @@ def ransac_pnp_normalized(X: np.ndarray, pn: np.ndarray, *, focal: float = 1.0,
     Branches on target geometry **and** the available observation form:
 
     * **Coplanar** board with ``rays`` supplied → the bearing-vector homography engine
-      (:func:`_ransac_pnp_planar_bearing`, ADR-0019), valid for the **full sphere** including a
+      (`_ransac_pnp_planar_bearing`, ADR-0019), valid for the **full sphere** including a
       board imaged edge-on enough to put corners past 90 deg off-axis (``z <= 0``).
     * **Non-coplanar** target with ``rays`` supplied → the bearing-vector DLT engine
-      (:func:`_ransac_pnp_bearing`, ADR-0018), valid for the **full sphere** including peripheral
+      (`_ransac_pnp_bearing`, ADR-0018), valid for the **full sphere** including peripheral
       rays past 90 deg (``z <= 0``); see that function for the inlier metric.
     * ``rays=None`` (legacy callers) → the normalized-plane engine on ``pn`` — IPPE homography
       for coplanar, general 3×4 DLT otherwise — ``z > 0`` only, unchanged behaviour.
 
     Parameters
     ----------
-    pn : (N, 2) normalized-plane points (``xy/z``). Used by the legacy (``rays=None``) paths;
-        ignored when a bearing path is taken.
-    rays : (N, 3) optional bearing vectors (any ``z`` sign). When given, switches on the
-        full-sphere bearing engine (coplanar or not) so ``z <= 0`` points are handled.
+    pn : ndarray of shape (N, 2)
+        Normalized-plane points (``xy/z``), used by the legacy ``rays=None`` path.
+        Ignored when a bearing path is taken.
+    rays : ndarray of shape (N, 3), optional
+        Bearing vectors with any ``z`` sign. Selects the full-sphere bearing
+        engine for coplanar or non-coplanar targets.
     whiteners : (N, 3, 3) optional
         Fixed local bearing-to-pixel metrics aligned with ``rays``.
     """

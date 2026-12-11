@@ -191,7 +191,7 @@ class UCMModel:
 
     @classmethod
     def from_dict(cls, d: dict) -> "UCMModel":
-        """Reconstruct from :meth:`to_dict` output."""
+        """Reconstruct from `to_dict` output."""
         return cls(**{k: d[k] for k in cls.param_names})
 
     def __repr__(self) -> str:

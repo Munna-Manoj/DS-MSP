@@ -2,9 +2,13 @@
 description: Read DS-MSP as a practical book, from pixels and rays through calibration, multi-view geometry, depth, trajectories, and deployment.
 ---
 
-# The DS-MSP book
+# Learn the concepts
 
-Learn how a camera turns the 3D world into pixels, then use that geometry to calibrate cameras and work across views. This book is for Python users who want both working examples and the reasoning needed to interpret their results.
+Learn how a camera turns the 3D world into pixels, then use that geometry to calibrate cameras and work across views. This book is for developers, researchers, and robotics practitioners who want to understand the methods, their assumptions, and where they can be reused.
+
+If you need a usable camera calibration first, follow [Calibrate cameras](../how-to/README.md). The course is a separate path; Studio does not require you to complete it.
+
+The worked programs use Python and NumPy. Later lessons introduce vectors, matrices, and optimization; follow the linked explanations when those concepts are new.
 
 Start with [installation](install.md), [your first projection](first-steps.md), and [validity masks](validity-masks.md). You do not need camera hardware or a dataset for those lessons. Each part below names what you should know before continuing and what you will be able to do afterward.
 
@@ -34,7 +38,7 @@ After this part, you should distinguish a small training residual from evidence 
 Use calibrated cameras to relate observations in different coordinate systems. You should understand intrinsics and validity masks before starting. The stereo example needs synchronized TUM-VI images; the image-chart example uses bundled fixtures.
 
 1. [Recover stereo extrinsics](stereo_extrinsics_calibration.md): estimate the transform between two cameras observing one board.
-2. [Calibrate a full rig](../rig/tutorial/index.md): follow the terminal workflow from data to a decision and independent validation.
+2. [Calibrate a full rig](../rig/tutorial/index.md): follow the terminal workflow from data to a decision and second-capture validation.
 3. [Diagnose lens coverage and board poses](rig_intrinsics_and_pose_recovery.md): investigate separate sources of calibration error.
 4. [Reproject onto a sphere or cylinder](spherical_and_cylindrical_reprojection.md): change image coordinates while retaining viewing directions.
 
@@ -49,7 +53,7 @@ Build on calibrated rays and transforms to connect observations of a scene. The 
 3. [Estimate a trajectory](visual_odometry.md): consume point tracks and evaluate aligned position error.
 4. [Verify loop closure](loop_closure_on_fisheye.md): check candidate revisits using appearance and geometry.
 
-These are geometry building blocks. The trajectory lesson explains its scale limits, and the stereo lesson explains why a valid depth hypothesis is not necessarily an accurate one. Read the [two-view derivation](../explain/two_view_geometry.md) for the essential-matrix equations.
+The motion and depth APIs are geometry building blocks. The trajectory lesson explains its scale limits, and the stereo lesson explains why a valid depth hypothesis is not necessarily an accurate one. Read the [two-view derivation](../explain/two_view_geometry.md) for the essential-matrix equations.
 
 ## Part 5: Use a calibrated lens elsewhere
 
@@ -60,3 +64,7 @@ Choose the output your application needs. These task guides start from an existi
 - [Export TI LDC meshes](../how-to/export_ldc_mesh.md) or [Isaac Sim lens LUTs](../how-to/export_isaac_sim_lut.md).
 
 For a browser workflow, use the [Studio walkthroughs](../studio-tutorial/index.md). For a topic outside this sequence, the [feature guide](features.md) connects each major capability to its task page and reference.
+
+## What this course does not yet teach
+
+The current chapters cover camera geometry and visual estimation. A complete course in optimization and camera–IMU sensor fusion is still unfinished. The [roadmap](../ROADMAP.md#learning-curriculum) identifies missing optimization lessons and the [inertial-work plan](../ROADMAP.md#tier-3-visual-inertial-odometry-vio) distinguishes future sensor-fusion work from current DS-MSP capabilities.

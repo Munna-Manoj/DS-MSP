@@ -4,7 +4,9 @@ description: "Look up rig calibration configuration keys, defaults, accepted val
 
 # Config keys
 
-Every key of the rig `calib_param.yml`. Set a key in the file, or override it for one run with `--set key=value`. A key that is absent takes the default shown.
+Look up a setting in the rig’s `calib_param.yml`, including its default and effect. For a working first configuration, start with [install and prepare images](../tutorial/01-install-and-data.md).
+
+Set a key in the file or override it for one run with `--set key=value`. An absent key takes its default unless the selected profile changes it.
 
 Two notes on `--set`:
 
@@ -17,106 +19,116 @@ Two notes on `--set`:
 The tables below are generated from the shipped schema, `ds_msp.rig.config_schema.PROPERTIES`
 (the same schema the Studio forms use):
 
-Generator (run `python -m docs_src.rig.reference.config_keys_table` to reprint):
+## Settings by task
+
+Start with **Boards**, **Cameras**, and **Images**. The solver adjusts lens values (intrinsics), camera positions and orientations (extrinsics), and target poses together; this is called bundle adjustment. A gate controls what happens when a diagnostic check fails.
+
+<details markdown="1">
+<summary>Regenerate these tables from the schema</summary>
+
+Use [a source checkout](../../learn/README.md#setup-once) and run `python -m docs_src.rig.reference.config_keys_table` from its root.
 
 {* docs_src/rig/reference/config_keys_table.py *}
 
+</details>
+
 ### Boards
 
-| Key | Type | Default | Level | Meaning |
-|---|---|---|---|---|
-| `number_x_square` | integer | `5` | basic | Squares along X on each ChArUco board. |
-| `number_y_square` | integer | `5` | basic | Squares along Y on each ChArUco board. |
-| `length_square` | number | `0.04` | expert | Square length used to generate the board (sets the marker geometry). |
-| `length_marker` | number | `0.03` | expert | Marker length used to generate the board; smaller than length_square. |
-| `number_board` | integer | `1` | basic | Physical boards in the rigid target. |
-| `boards_index` | list of integer | `[]` | expert | Marker-id offset of each board; empty means boards 0 to number_board - 1. |
-| `square_size` | number | `1.0` | basic | Printed square size in your length unit; sets the metric scale of every output. |
-| `length_unit` | m\|cm\|mm | `""` | basic | The unit square_size is written in (m, cm or mm); the evaluation then shows millimetres. Empty: lengths stay in that unit. |
-| `number_x_square_per_board` | list of integer | `[]` | expert | Per-board squares along X when the boards differ; empty means all equal. |
-| `number_y_square_per_board` | list of integer | `[]` | expert | Per-board squares along Y when the boards differ. |
-| `square_size_per_board` | list of number | `[]` | expert | Per-board square size when the boards differ. |
-| `charuco_detector` | standard\|refined\|edge | `refined` | expert | ChArUco corner detector: standard (OpenCV defaults), refined (re-finds missed markers and refines marker corners; more corners, same fit) or edge (refined, and accepts a corner next to a single marker to recover corners at the image border; it can add mis-detected corners on multi-camera rigs and is meant for a single wide lens with a robust fit). |
-| `charuco_legacy` | boolean | true | expert | Detect the ChArUco corner pattern of boards generated before OpenCV 4.7; it only differs on boards with an even number of square rows. |
+| Key | Default | Meaning and accepted values |
+|---|---|---|
+| `number_x_square` | `5` | Squares along X on each ChArUco board. **Values:** integer. **Studio:** basic. |
+| `number_y_square` | `5` | Squares along Y on each ChArUco board. **Values:** integer. **Studio:** basic. |
+| `length_square` | `0.04` | Square length used to generate the board (sets the marker geometry). **Values:** number. **Studio:** expert. |
+| `length_marker` | `0.03` | Marker length used to generate the board; smaller than length_square. **Values:** number. **Studio:** expert. |
+| `number_board` | `1` | Physical boards in the rigid target. **Values:** integer. **Studio:** basic. |
+| `boards_index` | `[]` | Marker-id offset of each board; empty means boards 0 to number_board - 1. **Values:** list of integer. **Studio:** expert. |
+| `square_size` | `1.0` | Printed square size in your length unit; sets the metric scale of every output. **Values:** number. **Studio:** basic. |
+| `length_unit` | `""` | The unit square_size is written in (m, cm or mm); the evaluation then shows millimetres. Empty: lengths stay in that unit. **Values:** \|m\|cm\|mm. **Studio:** basic. |
+| `number_x_square_per_board` | `[]` | Per-board squares along X when the boards differ; empty means all equal. **Values:** list of integer. **Studio:** expert. |
+| `number_y_square_per_board` | `[]` | Per-board squares along Y when the boards differ. **Values:** list of integer. **Studio:** expert. |
+| `square_size_per_board` | `[]` | Per-board square size when the boards differ. **Values:** list of number. **Studio:** expert. |
+| `charuco_detector` | `refined` | ChArUco corner detector: standard (OpenCV defaults), refined (re-finds missed markers and refines marker corners; more corners, same fit) or edge (refined, and accepts a corner next to a single marker to recover corners at the image border; it can add mis-detected corners on multi-camera rigs and is meant for a single wide lens with a robust fit). **Values:** standard\|refined\|edge. **Studio:** expert. |
+| `charuco_legacy` | true | Detect the ChArUco corner pattern of boards generated before OpenCV 4.7; it only differs on boards with an even number of square rows. **Values:** boolean. **Studio:** expert. |
 
 ### Cameras
 
-| Key | Type | Default | Level | Meaning |
-|---|---|---|---|---|
-| `number_camera` | integer | required | basic | Cameras in the rig. Required. |
-| `camera_models` | list of string | `[]` | basic | Lens model per camera; overrides distortion_model when given. |
-| `distortion_model` | 0\|1 | `0` | expert | MC-Calib lens model for all cameras: 0 = radtan, 1 = kb. |
-| `distortion_per_camera` | list of integer | `[]` | expert | MC-Calib lens model per camera (0 or 1). |
-| `cam_params_path` | string/null | unset | basic | Initial intrinsics file; empty to estimate the lenses from the images. |
-| `fix_intrinsic` | boolean | false | basic | Hold the intrinsics from cam_params_path fixed and solve only the extrinsics. |
+| Key | Default | Meaning and accepted values |
+|---|---|---|
+| `number_camera` | required | Cameras in the rig. Required. **Values:** integer. **Studio:** basic. |
+| `camera_models` | `[]` | Lens model per camera; overrides distortion_model when given. **Values:** list of string. **Studio:** basic. |
+| `distortion_model` | `0` | MC-Calib lens model for all cameras: 0 = radtan, 1 = kb. **Values:** 0\|1. **Studio:** expert. |
+| `distortion_per_camera` | `[]` | MC-Calib lens model per camera (0 or 1). **Values:** list of integer. **Studio:** expert. |
+| `cam_params_path` | unset | Initial intrinsics file; empty to estimate the lenses from the images. **Values:** string/null. **Studio:** basic. |
+| `fix_intrinsic` | false | Hold the intrinsics from cam_params_path fixed and solve only the extrinsics. **Values:** boolean. **Studio:** basic. |
 
 ### Images
 
-| Key | Type | Default | Level | Meaning |
-|---|---|---|---|---|
-| `root_path` | string/null | unset | basic | Folder that holds one subfolder of images per camera. |
-| `cam_prefix` | string | `Cam_` | basic | Camera subfolder prefix; camera 0 is <prefix>001. |
-| `keypoints_path` | string/null | unset | expert | Pre-detected keypoints file; empty to detect the boards in the images. |
-| `exclude_views` | list of string | `[]` | expert | Views to leave out, as cam:frame or cam:frame:board (camera counted from 0; frame and board numbers as in the result files). |
-| `frame_pattern` | string/null | unset | expert | Regex whose group 'frame' is the frame number in a file name. |
-| `keypoints_pixel_convention` | string/null | unset | expert | Pixel convention of a keypoints file; empty to use the file's label. |
-| `object_path` | string/null | unset | expert | Pre-built target file; empty to build the target from the detections. |
+| Key | Default | Meaning and accepted values |
+|---|---|---|
+| `root_path` | unset | Folder that holds one subfolder of images per camera. **Values:** string/null. **Studio:** basic. |
+| `cam_prefix` | `Cam_` | Camera subfolder prefix; camera 0 is <prefix>001. **Values:** string. **Studio:** basic. |
+| `keypoints_path` | unset | Pre-detected keypoints file; empty to detect the boards in the images. **Values:** string/null. **Studio:** expert. |
+| `exclude_views` | `[]` | Views to leave out, as cam:frame or cam:frame:board (camera counted from 0; frame and board numbers as in the result files). **Values:** list of string. **Studio:** expert. |
+| `frame_pattern` | unset | Regex whose group 'frame' is the frame number in a file name. **Values:** string/null. **Studio:** expert. |
+| `keypoints_pixel_convention` | unset | Pixel convention of a keypoints file; empty to use the file's label. **Values:** string/null. **Studio:** expert. |
+| `object_path` | unset | Pre-built target file; empty to build the target from the detections. **Values:** string/null. **Studio:** expert. |
 
 ### Solver
 
-| Key | Type | Default | Level | Meaning |
-|---|---|---|---|---|
-| `ransac_threshold` | number | `10.0` | expert | Pixel threshold for dropping a board observation when reject_outliers is on. |
-| `reject_outliers` | boolean | false | expert | Hard-drop board observations above ransac_threshold. |
-| `number_iterations` | integer | `1000` | expert | Iteration cap of the bundle adjustment. |
-| `he_approach` | 0\|1 | `0` | expert | Hand-eye method: 0 = bootstrapped, 1 = traditional. |
-| `noise_bound` | number/null | `1.0` | expert | Expected corner noise in pixels; also the default lens limit. |
-| `structure_mode` | rigid\|bend\|free\|off | `rigid` | expert | Target refinement: rigid, bend, free or off. bend measures each board's bow; free moves every corner (any number of boards; opt-in, can absorb detector bias, see structure_prior_sigma). |
-| `refine_structure` | boolean | false | expert | Legacy: true means structure_mode free. |
-| `structure_prior_sigma` | number/null | unset | expert | Prior on target shape in target units (free mode). |
+| Key | Default | Meaning and accepted values |
+|---|---|---|
+| `ransac_threshold` | `10.0` | Pixel threshold for dropping a board observation when reject_outliers is on. **Values:** number. **Studio:** expert. |
+| `reject_outliers` | false | Hard-drop board observations above ransac_threshold. **Values:** boolean. **Studio:** expert. |
+| `number_iterations` | `1000` | Iteration cap of the bundle adjustment. **Values:** integer. **Studio:** expert. |
+| `he_approach` | `0` | Hand-eye method: 0 = bootstrapped, 1 = traditional. **Values:** 0\|1. **Studio:** expert. |
+| `noise_bound` | `1.0` | Expected corner noise in pixels; also the default lens limit. **Values:** number/null. **Studio:** expert. |
+| `structure_mode` | `rigid` | Target refinement: rigid, bend, free or off. bend measures each board's bow; free moves every corner (any number of boards; opt-in, can absorb detector bias, see structure_prior_sigma). **Values:** rigid\|bend\|free\|off. **Studio:** expert. |
+| `refine_structure` | false | Legacy: true means structure_mode free. **Values:** boolean. **Studio:** expert. |
+| `structure_prior_sigma` | unset | Prior on target shape in target units (free mode). **Values:** number/null. **Studio:** expert. |
 
 ### Checks
 
-| Key | Type | Default | Level | Meaning |
-|---|---|---|---|---|
-| `profile` | default\|production | `default` | basic | production sets the strict gates and refuses unknown keys. |
-| `audit_gate` | off\|warn\|refuse | `warn` | expert | Observability audit: weakly determined directions. |
-| `uncertainty_gate` | off\|warn\|refuse | `warn` | expert | Extrinsic 1-sigma limits. |
-| `max_rotation_sigma_deg` | number/null | unset | expert | Rotation 1-sigma limit per pair, degrees. |
-| `max_centre_sigma` | number/null | unset | expert | Centre 1-sigma limit per pair, square_size units. |
-| `convergence_gate` | off\|warn\|refuse | `warn` | expert | Final bundle-adjustment stage converged. |
-| `coverage_gate` | off\|warn\|refuse | `warn` | expert | Share of each camera's corners the fit explains. |
-| `min_camera_coverage` | number | `0.75` | expert | Lowest allowed share of a camera's corners. |
-| `lens_gate` | off\|warn\|refuse | `warn` | expert | Per-camera lens 1-sigma in pixels and parameters at a bound. |
-| `max_lens_sigma_px` | number/null | unset | expert | Lens limit in pixels; empty to use noise_bound. |
-| `validate_config` | string | `""` | basic | A second capture of the same rig (its calib_param.yml), solved with this run's lenses held fixed to check every camera pose. |
-| `crossval_gate` | off\|warn\|refuse | `off` | expert | Split cross-validation of each lens on two halves of one capture. Opt-in; a second capture validates a lens better. |
-| `accuracy_gate` | off\|refuse | `off` | expert | Refuse when independent ground truth exceeds the accuracy profile limits. |
-| `accuracy_profile_path` | string/null | unset | expert | Accuracy profile: unit, region of interest, pairs and limits. |
-| `report_covariance` | boolean | false | expert | Report the parameter covariance. |
-| `certify` | boolean | false | expert | Compute the rotation certificate. |
+| Key | Default | Meaning and accepted values |
+|---|---|---|
+| `profile` | `default` | production sets the strict gates and refuses unknown keys. **Values:** default\|production. **Studio:** basic. |
+| `audit_gate` | `warn` | Observability audit: weakly determined directions. **Values:** off\|warn\|refuse. **Studio:** expert. |
+| `uncertainty_gate` | `warn` | Extrinsic 1-sigma limits. **Values:** off\|warn\|refuse. **Studio:** expert. |
+| `max_rotation_sigma_deg` | unset | Rotation 1-sigma limit per pair, degrees. **Values:** number/null. **Studio:** expert. |
+| `max_centre_sigma` | unset | Centre 1-sigma limit per pair, square_size units. **Values:** number/null. **Studio:** expert. |
+| `convergence_gate` | `warn` | Final bundle-adjustment stage converged. **Values:** off\|warn\|refuse. **Studio:** expert. |
+| `coverage_gate` | `warn` | Share of each camera's corners the fit explains. **Values:** off\|warn\|refuse. **Studio:** expert. |
+| `min_camera_coverage` | `0.75` | Lowest allowed share of a camera's corners. **Values:** number. **Studio:** expert. |
+| `lens_gate` | `warn` | Per-camera lens 1-sigma in pixels and parameters at a bound. **Values:** off\|warn\|refuse. **Studio:** expert. |
+| `max_lens_sigma_px` | unset | Lens limit in pixels; empty to use noise_bound. **Values:** number/null. **Studio:** expert. |
+| `validate_config` | `""` | A second capture of the same rig (its calib_param.yml), solved with this run's lenses held fixed to check every camera pose. **Values:** string. **Studio:** basic. |
+| `crossval_gate` | `off` | Split cross-validation of each lens on two halves of one capture. Opt-in; a second capture validates a lens better. **Values:** off\|warn\|refuse. **Studio:** expert. |
+| `accuracy_gate` | `off` | Refuse when independent ground truth exceeds the accuracy profile limits. **Values:** off\|refuse. **Studio:** expert. |
+| `accuracy_profile_path` | unset | Accuracy profile: unit, region of interest, pairs and limits. **Values:** string/null. **Studio:** expert. |
+| `report_covariance` | false | Report the parameter covariance. **Values:** boolean. **Studio:** expert. |
+| `certify` | false | Compute the rotation certificate. **Values:** boolean. **Studio:** expert. |
 
 ### Output
 
-| Key | Type | Default | Level | Meaning |
-|---|---|---|---|---|
-| `save_path` | string/null | unset | basic | Results folder. |
-| `camera_params_file_name` | string | `""` | expert | Cameras file name; empty for calibrated_cameras_data.yml. |
-| `save_detection` | boolean | false | expert | Write images with the detected corners. |
-| `save_reprojection` | boolean | false | expert | Write images with detected and reprojected corners. |
-| `verbose` | boolean | true | expert | Print progress while calibrating. |
-| `webviewer` | boolean | false | expert | Deprecated and ignored: the live 3D view was removed. `true` prints a warning. |
+| Key | Default | Meaning and accepted values |
+|---|---|---|
+| `save_path` | unset | Results folder. **Values:** string/null. **Studio:** basic. |
+| `camera_params_file_name` | `""` | Cameras file name; empty for calibrated_cameras_data.yml. **Values:** string. **Studio:** expert. |
+| `save_detection` | false | Write images with the detected corners. **Values:** boolean. **Studio:** expert. |
+| `save_reprojection` | false | Write images with detected and reprojected corners. **Values:** boolean. **Studio:** expert. |
+| `verbose` | true | Print progress while calibrating. **Values:** boolean. **Studio:** expert. |
+| `webviewer` | false | Deprecated and ignored: the live 3D view was removed. **Values:** boolean. **Studio:** expert. |
 
 ### Exports
 
-| Key | Type | Default | Level | Meaning |
-|---|---|---|---|---|
-| `export_ldc` | boolean | false | basic | Write a TI LDC mesh for each camera into <save_path>/ldc. |
-| `ldc_output_size` | list of integer | `[]` | expert | Width and height of the corrected image the board outputs; empty uses each camera's size. |
-| `ldc_downsample_factor` | integer | `4` | expert | Mesh node every 2^n output pixels; smaller is more accurate and larger. |
-| `ldc_balance` | number | `0.5` | expert | 0 keeps the widest view, 1 crops tightest. |
-| `export_isaac_lut` | boolean | false | basic | Write an Isaac Sim lens LUT for each camera into <save_path>/isaac_lut. |
-| `isaac_lut_texture_size` | list of integer | `[]` | expert | LUT texture width and height; empty uses each camera's size. |
+| Key | Default | Meaning and accepted values |
+|---|---|---|
+| `export_ldc` | false | Write a TI LDC mesh for each camera into <save_path>/ldc. **Values:** boolean. **Studio:** basic. |
+| `ldc_output_size` | `[]` | Width and height of the corrected image the board outputs; empty uses each camera's size. **Values:** list of integer. **Studio:** expert. |
+| `ldc_downsample_factor` | `4` | Mesh node every 2^n output pixels; smaller is more accurate and larger. **Values:** integer. **Studio:** expert. |
+| `ldc_balance` | `0.5` | 0 keeps the widest view, 1 crops tightest. **Values:** number. **Studio:** expert. |
+| `export_isaac_lut` | false | Write an Isaac Sim lens LUT for each camera into <save_path>/isaac_lut. **Values:** boolean. **Studio:** basic. |
+| `isaac_lut_texture_size` | `[]` | LUT texture width and height; empty uses each camera's size. **Values:** list of integer. **Studio:** expert. |
+
 
 ## Image folders and file names
 
@@ -190,7 +202,7 @@ already be good. See [lens information and frame-pose recovery](../../learn/rig_
 | Mode | Effect |
 |---|---|
 | `rigid` | Each board keeps its printed shape; board poses inside the target are refined with the cameras. |
-| `bend` | Adds a three-parameter bow per board. The only mode that acts on a one-board target; the measured bow is reported under `diagnostics.board_flatness` in `calibration_acceptance.json`. |
+| `bend` | Adds a three-parameter bow per board. The fitted bow is reported under `diagnostics.board_flatness` in `calibration_acceptance.json`. |
 | `free` | Moves every target point; can absorb detector bias. `structure_prior_sigma` adds a Gaussian prior in target length units (`0.1` is 0.1 mm when `square_size` is in mm), weighted at the corner noise. |
 | `off` | Keeps the averaged PnP inter-board poses. |
 
@@ -249,6 +261,8 @@ solution (`calib_param._validate_on_second_session`).
 | Second-run overrides | `fix_intrinsic: true`, `audit_gate: off`, `lens_gate: off`, `crossval_gate: off`, `uncertainty_gate: warn`, `profile: default`, `save_path: <save_path>/validation/` |
 | Recorded in | `calibration_acceptance.json` -> `validation` |
 
+The comparison asks whether each camera’s change is large relative to the estimated uncertainty of both captures. Agreement checks repeatability; it does not prove physical accuracy.
+
 `validate.compare_sessions` compares each non-reference camera's rotation and centre
 separately, using the Mahalanobis distance squared under the sum of both sessions'
 covariances. Either distance exceeding the threshold makes that camera's result `fail`.
@@ -269,6 +283,6 @@ few frames are available to calculate the threshold.
 | Second capture's own decision is `DO_NOT_USE` | Adds `validation_session_unusable` (caution), even if the compared poses agree. |
 | `validate_config` is unset | `not_validated` (info). |
 
-These behaviors are covered by the validation tests in `tests/rig/test_decision.py`
+The validation behaviors are covered by the validation tests in `tests/rig/test_decision.py`
 (FR-RIG-039). See [Decision and reasons](decision.md) for how the reasons determine the
 overall decision.

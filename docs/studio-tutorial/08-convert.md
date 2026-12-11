@@ -4,7 +4,7 @@ description: "Convert a calibrated lens to another camera model in Studio using 
 
 # Convert a lens to another model
 
-Turn a calibrated lens into another camera model, here a pinhole lens with radial-tangential distortion (RadTan), from its lens file or from the lens picture. No photos are needed.
+Fit another camera model to the data in a saved lens file or lens picture. This example converts to RadTan (pinhole projection with radial and tangential distortion), without the original photos.
 
 You need:
 
@@ -25,7 +25,7 @@ Click **Convert** in the top bar <span class="mk">1</span>.
 
 Studio says **Drop a lens here**. Drop a file on the circle, or click it and choose one.
 
-These work:
+The converter accepts these input types:
 
 - `Cam_000.dsl`
 - `lens.png`
@@ -43,9 +43,11 @@ Click **RadTan** <span class="mk">1</span>, then **Convert to Pinhole, radial-ta
 
 ## Step 4: Read the result
 
-Check that Studio says **Pinhole, radial-tangential fits the stored views to 0.964 px RMS (95% under 1.63 px), over 58 views** <span class="mk">1</span>. Under **The same conversion from a terminal**, **Copy** copies the command.
+Read the fit error. The sample says **Pinhole, radial-tangential fits the stored views to 0.964 px RMS (95% under 1.63 px), over 58 views** <span class="mk">1</span>. Under **The same conversion from a terminal**, **Copy** copies the command.
 
 ![The fit line and the values: fx 1003.81, fy 1003.72, cx 1275.74, cy 874.87, k1 -0.1440, k2 0.01549, p1 0.00001722, p2 0.00006213, k3 -0.0006408](../assets/studio/guide/convert/04-result.webp){ .shot }
+
+The error compares the target model with corners reconstructed from the saved source model. RMS is root-mean-square error, which gives larger discrepancies more weight. It does not check the target against new camera images. For coverage and fit limits, see [how lens-data conversion works](../how-to/convert_with_lensinfo.md).
 
 ## Step 5: Save it
 
@@ -55,7 +57,7 @@ Click **Download Kalibr camchain** <span class="mk">1</span> or **Download JSON*
 
 ## Which files open
 
-Every row below was converted to RadTan.
+The following recorded test converted the same lens to RadTan through different files. QR recovery depends on image quality; arbitrary resizing or compression is not guaranteed to work.
 
 | File | Opens | Result |
 |---|---|---|
@@ -78,6 +80,11 @@ The result page has the same panel under **Lens fingerprint**. Click **RadTan** 
 ![The Convert to another model panel on the result page, RadTan chosen](../assets/studio/guide/convert/10-result-page-panel.webp){ .shot }
 
 ## From the command line
+
+This is an optional terminal route. You can finish the browser steps above without running these commands.
+
+<details markdown="1">
+<summary>Show the commands and recorded output</summary>
 
 From the lens file:
 
@@ -137,19 +144,8 @@ error: no valid lensinfo payload in this image: this picture carries no QR codes
 
 </div>
 
-## Use case
+</details>
 
-Use case: your software wants RadTan, the lens was calibrated as Kannala-Brandt, and the photos are gone. Convert from the lens file or the lens picture. Here the fit is 0.964 px RMS, 95% under 1.63 px, over 58 views.
+## Use the result
 
-## Recap
-
-| Step | Click (or command) | You should see |
-|---|---|---|
-| 1 | **Convert** in the top bar | The Convert page |
-| 2 | Drop `Cam_000.dsl`, `lens.png` or a QR picture | Kannala-Brandt |
-| 3 | **RadTan**, **Convert to Pinhole, radial-tangential** | A fit line under the button |
-| 4 | Read the fit | 0.964 px RMS (95% under 1.63 px), 58 views |
-| 5 | **Download Kalibr camchain** or **Download JSON** | A saved lens file |
-| CLI | `ds-msp convert --lensinfo <file> --to radtan --output cam_radtan.json` | `fit: 0.964 px RMS, median 0.795, 95% under 1.634 px` |
-
-Back to the [Studio guides](index.md).
+Load the downloaded file in your target application and check projection over the image region you need. Keep the original lens file so you can repeat the conversion with another model. Python users can continue with [reading a Kalibr camchain](../how-to/read_write_kalibr.md).

@@ -12,11 +12,17 @@ The formulas below correspond to [`ds_project` and `ds_unproject`](https://githu
 
 For a camera-frame point `(x, y, z)`, the angular condition is
 
-$$z > -w_2 d_1.$$
+$$
+z > -w_2 d_1.
+$$
+
 
 Here `d1` is the distance to the camera origin:
 
-$$d_1 = \sqrt{x^2+y^2+z^2}.$$
+$$
+d_1 = \sqrt{x^2+y^2+z^2}.
+$$
+
 
 The coefficient `w2` is determined by the calibration parameters `alpha` and `xi`. Because the point norm appears on the right-hand side, this condition describes a cone of directions in 3D, not a fixed planar half-space. Using only `z > 0` would restrict the accepted directions to the forward hemisphere.
 
@@ -29,11 +35,15 @@ w_1 = \begin{cases}
 \alpha/(1-\alpha) & \alpha \le 0.5,\\
 (1-\alpha)/\alpha & \alpha > 0.5.
 \end{cases}
+
 $$
 
 Then use `xi` to obtain the angular-boundary coefficient:
 
-$$w_2 = \frac{w_1+\xi}{\sqrt{2w_1\xi+\xi^2+1}}.$$
+$$
+w_2 = \frac{w_1+\xi}{\sqrt{2w_1\xi+\xi^2+1}}.
+$$
+
 
 The implementation guards the square-root denominator numerically and also requires the final projection denominator to exceed `1e-8`. In application code, use the returned mask rather than duplicating only the angular inequality.
 
@@ -41,7 +51,10 @@ The implementation guards the square-root denominator numerically and also requi
 
 For a unit ray, `d1 = 1` and `z` is the cosine of the incidence angle measured from the forward axis. The angular boundary is
 
-$$\theta_{\max}=\arccos(-w_2).$$
+$$
+\theta_{\max}=\arccos(-w_2).
+$$
+
 
 When `w2` is positive, the angular domain extends beyond 90° from that axis. The sign depends on the parameters; greater-than-180° coverage is not an unconditional property of every parameter choice.
 
@@ -53,23 +66,35 @@ When `w2` is positive, the angular domain extends beyond 90° from that axis. Th
 | Maximum incidence angle | `113.4°` |
 | Twice that angle | `227°` |
 
-These values describe the bundled model's mathematical angular domain. Sensor bounds, image-circle coverage, and application masks can restrict the usable image further. The [runnable boundary check](../learn/03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0) compares the formula with a sampled sweep.
+The calculated angular limits describe the bundled model's mathematical angular domain. Sensor bounds, image-circle coverage, and application masks can restrict the usable image further. The [runnable boundary check](../learn/03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0) compares the formula with a sampled sweep.
 
 ## Follow the forward projection
 
 The forward map first computes a shifted axial coordinate and a second norm:
 
-$$z_1=z+\xi d_1.$$
+$$
+z_1=z+\xi d_1.
+$$
 
-$$d_2=\sqrt{x^2+y^2+z_1^2}.$$
+
+$$
+d_2=\sqrt{x^2+y^2+z_1^2}.
+$$
+
 
 The projection denominator blends that norm with the shifted coordinate:
 
-$$D=\alpha d_2+(1-\alpha)z_1.$$
+$$
+D=\alpha d_2+(1-\alpha)z_1.
+$$
+
 
 Pixel coordinates then follow from the focal scales and principal point:
 
-$$u=f_x x/D+c_x, \qquad v=f_y y/D+c_y.$$
+$$
+u=f_x x/D+c_x, \qquad v=f_y y/D+c_y.
+$$
+
 
 `fx` and `fy` scale normalized coordinates into pixels; `cx` and `cy` place the principal point. A point must satisfy both the angular condition and the numerical denominator check before its returned pixel is used. The [Double Sphere walkthrough](../learn/02_double_sphere_model.md) evaluates these quantities for one bundled observation.
 
@@ -77,11 +102,17 @@ $$u=f_x x/D+c_x, \qquad v=f_y y/D+c_y.$$
 
 Unprojection first normalizes the pixel:
 
-$$m_x=(u-c_x)/f_x, \qquad m_y=(v-c_y)/f_y.$$
+$$
+m_x=(u-c_x)/f_x, \qquad m_y=(v-c_y)/f_y.
+$$
+
 
 The squared normalized radius is `r² = mx² + my²`. One square-root condition is
 
-$$s=1-(2\alpha-1)r^2 \ge 0.$$
+$$
+s=1-(2\alpha-1)r^2 \ge 0.
+$$
+
 
 For `alpha > 0.5`, this gives an upper bound on `r²`; for `alpha <= 0.5`, this particular condition imposes no finite radial bound. It is not the only inverse-domain check.
 
@@ -92,15 +123,24 @@ DS-MSP also checks that the inverse denominator exceeds `1e-9` and that the seco
 
 The intermediate axial value is
 
-$$m_z=\frac{1-\alpha^2r^2}{\alpha\sqrt{s}+(1-\alpha)}.$$
+$$
+m_z=\frac{1-\alpha^2r^2}{\alpha\sqrt{s}+(1-\alpha)}.
+$$
+
 
 The second square-root argument is
 
-$$q=m_z^2+(1-\xi^2)r^2.$$
+$$
+q=m_z^2+(1-\xi^2)r^2.
+$$
+
 
 For valid inputs, compute
 
-$$k=\frac{m_z\xi+\sqrt{q}}{m_z^2+r^2}.$$
+$$
+k=\frac{m_z\xi+\sqrt{q}}{m_z^2+r^2}.
+$$
+
 
 The ray is proportional to `(k mx, k my, k mz - xi)` and is normalized to unit length. The implementation clamps intermediate values to avoid numerical exceptions, but those clamps do not make an invalid input valid. At `alpha=1` and `s=0`, the inverse denominator vanishes; the denominator check rejects that boundary.
 

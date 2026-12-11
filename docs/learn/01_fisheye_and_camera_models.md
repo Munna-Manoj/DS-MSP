@@ -13,7 +13,7 @@ A camera model connects a point in an image to a direction in 3D. Start here if 
 
 You will turn three pixels into viewing directions, check that they map back to the same pixels, and then see how that operation produces the image above. The first example needs no photos or dataset.
 
-## Before you start
+## Prepare for the pixel-to-ray example { #before-you-start }
 
 Install Python 3.10 or later and [install DS-MSP](install.md). Basic Python and NumPy arrays are enough for the first example. You can copy the program into a file and run it from any directory.
 

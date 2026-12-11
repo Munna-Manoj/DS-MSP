@@ -1,11 +1,11 @@
-"""Angular reprojection error and two-view bundle refinement (Tier-1).
+"""Report angular errors and refine a two-view reconstruction.
 
-The eight-point + cheirality estimate is *algebraic*; a nonlinear refinement that
-minimizes the **geometric** reprojection error tightens it. For a wide-FOV camera that error must
-be measured as an **angle on the sphere**, not a pixel distance: pixel error is anisotropic and
-ill-defined past 90°, whereas the angle between the observed ray and the predicted ray is the
-honest, model-free residual everywhere. This refines relative pose **and** structure together by
-least-squares on a full-sphere chordal residual.
+The refinement jointly adjusts relative pose and scene points by minimizing
+weighted squared chordal residuals between observed and predicted unit rays.
+This camera-independent objective differs from a pixel residual and from the
+maximum angular error in degrees returned by ``angular_reprojection_error``.
+Pixel residuals remain meaningful when evaluated through a valid calibrated
+camera model; different objectives imply different weighting.
 """
 
 from __future__ import annotations
@@ -26,19 +26,21 @@ def angular_reprojection_error(f1: np.ndarray, f2: np.ndarray,
     """Per-point reprojection error in **degrees**: max of the two view angles.
 
     View 1 predicts direction ``X``; view 2 predicts ``R @ X + t``. Each predicted direction is
-    compared, as an angle, to the corresponding observed ray — the model-free, FOV-independent
-    error metric :func:`refine_two_view` minimizes (see the chordal construction in
-    :func:`refine_two_view`'s docstring).
+    compared, as an angle, to the corresponding observed ray. The larger of the
+    two angles is a reporting metric, distinct from the weighted squared
+    chordal residuals minimized by ``refine_two_view``.
 
     Parameters
     ----------
     f1, f2 : (N, 3) ndarray
         Observed unit (or non-unit; renormalized internally) bearing vectors in camera 1 and
         camera 2.
-    R, t : (3, 3), (3,) ndarray
+    R : (3, 3) ndarray
+        Rotation from camera 1 to camera 2.
+    t : (3,) ndarray
         Relative pose, camera 1 to camera 2: ``X2 = R @ X1 + t``.
     X : (N, 3) ndarray
-        Candidate 3D points in the camera-1 frame (e.g. from :func:`~ds_msp.mvg.triangulate_rays`).
+        Candidate 3D points in the camera-1 frame (e.g. from `ds_msp.mvg.triangulate_rays`).
 
     Returns
     -------
@@ -64,7 +66,7 @@ def _build_two_view_problem(
     t0: np.ndarray,
     X0: np.ndarray,
 ):
-    """Build the chordal residual/Jacobian callbacks used by :func:`refine_two_view`.
+    """Build the chordal residual/Jacobian callbacks used by `refine_two_view`.
 
     Kept as a separate internal constructor so the complete rotation, normalized-translation,
     and per-point structure Jacobian can be finite-difference checked without running an
@@ -123,35 +125,35 @@ def refine_two_view(f1: np.ndarray, f2: np.ndarray,
                     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Nonlinear refinement of ``(R, t, X)`` minimizing the chordal angular residual.
 
-    **Manifold-correct, in-house solver.** Driven by :func:`ds_msp.core.optimize.lm_solve`,
-    which *re-bases* the rotation every accepted step (``R ← R · exp([δω]_×)``, ``δω`` reset to 0)
-    instead of letting a fixed-base perturbation drift toward the ``‖δω‖ = π`` singularity — so it
-    stays stable at large inter-frame rotation where a flat axis-angle / fixed-base solve wobbles.
-    The Jacobian is **analytic** (the normalized-bearing difference is differentiated directly),
-    replacing the old finite-difference ``scipy`` path that stalled at large rotation.
+    Jointly refine the rotation, unit translation direction, and scene points.
+    The solver uses analytic derivatives and updates rotation with a local
+    exponential-map increment at each accepted step. A useful initial pose and
+    nondegenerate correspondences are still required.
 
-    Camera 1 is fixed at the identity (reference frame) and ``t`` is kept unit-length, pinning the
-    7-DOF similarity gauge (the angular error is scale-invariant). The translation gauge makes the
-    ``δt`` block rank-deficient by design; the solver's damped-Cholesky floor absorbs it.
+    Camera 1 stays at the origin and translation retains unit length, fixing
+    the otherwise arbitrary coordinate frame and scale. The returned structure
+    therefore has no independently recovered metric scale.
 
     Parameters
     ----------
     f1, f2 : (N, 3) ndarray
         Observed unit (or non-unit; renormalized internally) bearing vectors in camera 1 and
         camera 2.
-    R0, t0 : (3, 3), (3,) ndarray
-        Initial relative pose (e.g. from :func:`~ds_msp.mvg.recover_pose` /
-        :func:`~ds_msp.mvg.ransac_relative_pose`). ``t0`` is renormalized to unit length before
+    R0 : (3, 3) ndarray
+        Initial rotation from camera 1 to camera 2.
+    t0 : (3,) ndarray
+        Initial relative pose (e.g. from `ds_msp.mvg.recover_pose` /
+        `ds_msp.mvg.ransac_relative_pose`). ``t0`` is renormalized to unit length before
         optimizing.
     X0 : (N, 3) ndarray
         Initial 3D points in the camera-1 frame (e.g. from
-        :func:`~ds_msp.mvg.triangulate_rays`).
+        `ds_msp.mvg.triangulate_rays`).
     max_nfev : int, default 100
-        Maximum solver iterations, forwarded to :func:`ds_msp.core.optimize.lm_solve` as
+        Maximum solver iterations, forwarded to `ds_msp.core.optimize.lm_solve` as
         ``max_iter``.
     robust_kernel : str, default "none"
         IRLS down-weighting kernel for mismatched correspondences (e.g. ``"cauchy"``); see
-        :func:`ds_msp.core.optimize.lm_solve`. ``"none"`` reproduces plain L2.
+        `ds_msp.core.optimize.lm_solve`. ``"none"`` reproduces plain L2.
     robust_scale : float or str, default 1.0
         Inlier scale for ``robust_kernel``, or ``"auto"`` to re-estimate it from the residuals
         each iteration.
@@ -178,13 +180,13 @@ def estimate_relative_pose(f1: np.ndarray, f2: np.ndarray, *,
                            robust_scale: float | str = "auto"):
     """End-to-end **robust** two-view relative pose from ray correspondences.
 
-    Ties the RANSAC consensus and angular-BA pieces into one call: RANSAC consensus over the eight-point gives an
-    outlier-free inlier set and a well-conditioned initial ``(R₀, t₀)`` (a far better seed than a
+    Ties the RANSAC consensus and angular-BA pieces into one call: RANSAC consensus over the eight-point gives a
+    candidate inlier set and an initial ``(R₀, t₀)`` (a far better seed than a
     single least-squares eight-point on contaminated data, especially at large rotation where one
     bad ray skews the essential matrix); the inliers are triangulated and handed to the
-    manifold-correct :func:`refine_two_view` for a final geometric (angular) bundle adjustment.
-    This is the estimator :mod:`ds_msp.vo` composes into a trajectory
-    (:func:`ds_msp.vo.estimate_trajectory`), one consecutive frame pair at a time.
+    manifold-correct `refine_two_view` for a final geometric (angular) bundle adjustment.
+    This is the estimator `ds_msp.vo` composes into a trajectory
+    (`ds_msp.vo.estimate_trajectory`), one consecutive frame pair at a time.
 
     Parameters
     ----------
@@ -193,16 +195,16 @@ def estimate_relative_pose(f1: np.ndarray, f2: np.ndarray, *,
         camera 2, ``N >= 8``.
     threshold : float, default 0.005
         RANSAC inlier cutoff on the Sampson angle (radians); forwarded to
-        :func:`~ds_msp.mvg.ransac_relative_pose`.
+        `ds_msp.mvg.ransac_relative_pose`.
     max_iters : int, default 1000
-        RANSAC iteration budget; forwarded to :func:`~ds_msp.mvg.ransac_relative_pose`.
+        RANSAC iteration budget; forwarded to `ds_msp.mvg.ransac_relative_pose`.
     seed : int, default 0
         RNG seed for RANSAC sampling.
     refine : bool, default True
-        Run :func:`refine_two_view` on the RANSAC inliers after triangulation. If ``False``,
+        Run `refine_two_view` on the RANSAC inliers after triangulation. If ``False``,
         returns the closed-form RANSAC pose and triangulation unrefined.
     robust_kernel : str, default "none"
-        IRLS kernel passed to :func:`refine_two_view` (only used when ``refine=True``); lets the
+        IRLS kernel passed to `refine_two_view` (only used when ``refine=True``); lets the
         refinement *additionally* down-weight soft mismatches that slipped under the RANSAC
         threshold.
     robust_scale : float or str, default "auto"

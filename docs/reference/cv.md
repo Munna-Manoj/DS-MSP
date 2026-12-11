@@ -2,11 +2,12 @@
 description: "Look up DS-MSP’s OpenCV-compatible camera operations and their model-specific projection and pose behavior."
 ---
 
-# `ds_msp.cv`
+<span id="ds_mspcv"></span>
 
-A `cv2`/`cv2.fisheye`-signature-compatible shim over the library's own models, so existing
-OpenCV call sites drop in with minimal changes. See
-[Solve PnP on a fisheye](../how-to/solve_pnp_on_fisheye.md) and
-[Undistort images](../how-to/undistort_images.md).
+# OpenCV-style Double Sphere functions
+
+Use `ds_msp.cv` when adapting an OpenCV-style workflow to a Double Sphere camera. The call shapes resemble `cv2.fisheye`, but `D` contains Double Sphere parameters `[xi, alpha]`.
+
+The Double Sphere distortion parameters are not interchangeable with OpenCV’s four fisheye distortion coefficients. Some compatibility arguments are ignored, as documented below, and these wrappers do not return validity masks. For multiple models and explicit masks, use [the camera classes](models.md) and [image operations](ops.md).
 
 ::: ds_msp.cv

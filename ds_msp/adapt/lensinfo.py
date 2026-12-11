@@ -1,21 +1,19 @@
-"""Convert a calibrated camera to another model from its ``lensinfo`` export.
+"""Fit another camera model to representative views stored in a lens export.
 
-:func:`convert_from_lensinfo` reproduces what a direct calibration of the target model on the
-original data would give, without the data: it renders the export's representative board views
-through the source lens (noise-free) and re-fits the target with every view's pose free — the
-freedom a real calibration has and a lens-only :func:`~ds_msp.adapt.convert` lacks. Only the
-detected corners of each view are used, so the target is never pulled toward regions where the
-source lens was extrapolating. The target needs only ``project``/``from_params``/
-``param_bounds``, so models added after the file was written work too.
+``convert_from_lensinfo`` reconstructs noise-free board observations through the
+source model, then fits a target model while allowing each board pose to change.
+The synthetic observations are proxies for the original detections; this process
+does not reproduce a fresh calibration of the original images or validate the
+source lens against physical measurements.
 
-A pinhole (perspective) target such as ``radtan`` divides by depth: a ray at or beyond 90 deg
-off the optical axis has no image, and near 90 deg its image radius ``f*tan(theta)`` grows
-without bound. Converting a wide fisheye into one therefore fits only a central field of view.
-The converter leaves out the corners the target cannot image and, unless told otherwise, picks
-the widest field of view that the target fits within a tolerance (:func:`fov_sweep`); the
-report says what was left out. Converting a pinhole calibration into a fisheye model needs no
-limit: the fit uses only the corners the pinhole calibration saw, so it covers exactly the
-field of view that calibration had data for.
+For perspective targets, the converter filters rays the target cannot image and
+can search for a smaller field of view. It chooses the widest tested candidate
+meeting the requested tolerance, or the lowest-error candidate when none meets
+it. Inspect the reported residuals, retained corners, and convergence status.
+
+The target implementation must provide the camera-model operations required by
+the fitting path. Captured-view coverage and mathematical projection validity
+remain separate checks.
 """
 
 from __future__ import annotations
@@ -168,7 +166,7 @@ BOUND_TOL_FRACTION = 1e-4
 
 
 def _at_bounds(target_cls, p: np.ndarray, lb: np.ndarray, ub: np.ndarray) -> List[dict]:
-    """The fitted parameters that end at (within :data:`BOUND_TOL_FRACTION` of the range of) a
+    """The fitted parameters that end at (within `BOUND_TOL_FRACTION` of the range of) a
     ``param_bounds`` limit: name, value, the bound it sits at and the valid range."""
     names = list(getattr(target_cls, "param_names", ())) or [f"p{i}" for i in range(len(p))]
     out = []
@@ -225,7 +223,7 @@ def fov_sweep(
 
 
 def _sweep(D: _Views, target_cls, tol_px: float, max_nfev: int, widest=None):
-    """The rows of :func:`fov_sweep` and the fit it picks. ``widest`` is the ``_fit`` result for
+    """The rows of `fov_sweep` and the fit it picks. ``widest`` is the ``_fit`` result for
     all the corners (``max_fov_deg=None``) when the caller already has it: the fit is
     deterministic, so it is reused instead of solved a second time."""
     perspective = _is_perspective(target_cls)
@@ -273,14 +271,14 @@ def convert_from_lensinfo(
     target : str or type
         Target model class or registry name (``"ds"``, ``"eucm"``, ``"kb"``, ...).
     max_nfev : int
-        Evaluation cap of the bundle adjustment (100 converged on every measured case).
+        Optimization budget passed to the selected fitting path. Check the returned convergence status rather than assuming the budget is sufficient.
     max_fov_deg : float, optional
         Fit only the corners within this full field of view (half of it off the optical axis).
         By default every corner the target can image is used; for a pinhole target whose fit
         over all of them is worse than ``fov_tol_px``, the widest field of view within
-        ``fov_tol_px`` is chosen (:func:`fov_sweep`) and reported.
+        ``fov_tol_px`` is chosen (`fov_sweep`) and reported.
     fov_tol_px : float
-        Fit RMS the automatic field of view for a pinhole target must reach.
+        Desired RMS for the automatic pinhole field-of-view search. If no candidate meets it, the search returns the lowest-error candidate.
 
     Returns
     -------
@@ -297,8 +295,10 @@ def convert_from_lensinfo(
         cap, not on convergence); ``notes``, one plain sentence for each of those findings; ``input_converted_to`` (the lens a converted input
         held, which is not used); and the wall time.
 
-    The fit always starts from the original calibration in ``lensinfo``, also when the file
-    was itself written by a conversion (:func:`converted_lensinfo`).
+    Notes
+    -----
+    The fit starts from the original calibration in ``lensinfo``, also when the file
+    was itself written by a conversion (`converted_lensinfo`).
     """
     t_start = time.perf_counter()
     info = _as_info(lensinfo)

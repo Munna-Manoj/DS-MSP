@@ -44,23 +44,29 @@ def sphere_sweep(
 
     Parameters
     ----------
-    ref_cam, ref_img :
-        The reference camera (with ``unproject``/``project``) and its image. The reference frame
-        is the world frame (its centre at the origin).
+    ref_cam : CameraModel
+        Reference camera; its coordinate frame is used for all depth hypotheses.
+    ref_img : ndarray
+        Reference grayscale or BGR image.
     sources : list of ``(cam, img, R, t)``
         Each source camera, its image, and the pose mapping a **reference-frame** point into the
         source: ``X_src = R @ X_ref + t``.
     depths : (K,) array
         Candidate depths along each reference ray (see ``inverse_depth_samples``).
-    min_views :
+    min_views : int
         A pixel/depth hypothesis needs at least this many sources to see it, else its cost is
         ``invalid_cost``.
 
     Returns
     -------
-    (depth_map, cost_volume, valid) : ``depth_map`` (H, W) is the per-pixel argmin depth;
-    ``cost_volume`` (H, W, K) the mean absolute photo-error; ``valid`` (H, W) marks pixels with
-    at least one usable hypothesis.
+    depth_map : (H, W) ndarray
+        Selected distance along each reference ray, in the units of source translation.
+    cost_volume : (H, W, K) ndarray
+        Mean absolute intensity difference for each depth candidate.
+    valid : (H, W) bool ndarray
+        Pixels with at least one hypothesis supported by `min_views` sources.
+        This is not a confidence estimate. Check texture, occlusion, and source
+        calibration separately; invalid reference rays also need caller-side filtering.
     """
     ref = _as_gray_f32(ref_img)
     h, w = ref.shape

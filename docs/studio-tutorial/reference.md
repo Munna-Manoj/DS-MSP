@@ -6,7 +6,9 @@ description: "Look up DS-MSP Studio launch options, supported tasks, and the cor
 
 Look up Studio launch options and command equivalents after [installing and starting Studio](index.md#install-and-start-studio). The optional frontend-build section is for contributors using a source checkout.
 
-## Options of `ds-msp studio`
+<span id="options-of-ds-msp-studio"></span>
+
+## Launch options
 
 <div class="termy">
 
@@ -63,7 +65,9 @@ Run it as a normal user, and do not grant an untrusted person write access to an
 result directory. The native image decoders and calibration workers run with that user's
 permissions.
 
-To view results on another computer, forward the port over SSH and open the link Studio printed there:
+### Remote access
+
+To view results on another computer, run the SSH command from your local terminal. In the resulting remote shell, start Studio with `--no-browser`. Open its printed token-bearing link in your local browser. The example forwards port 8765; if Studio selects another port, update the tunnel to match.
 
 <div class="termy">
 
@@ -74,7 +78,7 @@ $ ds-msp studio --root calib-demo --no-browser
 
 </div>
 
-## Read only
+## View results without starting jobs
 
 `ds-msp studio --root calib-demo --read-only` shows results and cannot set up or start a calibration.
 
@@ -91,7 +95,7 @@ $ ds-msp studio --root calib-demo --no-browser
                "note": "this card swaps the byte order"}]}
 ```
 
-`match` keys are all optional and must all hold:
+`match` keys are optional; all supplied conditions must match the device. `fourcc` is its four-character pixel-format code and `size` is `[width, height]` in pixels:
 
 - `name`: shell-style wildcards allowed.
 - `path`: for example `/dev/videoN`.
@@ -115,6 +119,8 @@ $ ds-msp studio --root calib-demo --no-browser
 
 A live session also keeps its photos in `frames/` and a `manifest.json` in its own folder.
 
+<span id="read-only"></span>
+
 ## Reading a result page
 
 The banner gives one verdict, and each camera carries its own level:
@@ -122,11 +128,11 @@ The banner gives one verdict, and each camera carries its own level:
 | Level | Meaning |
 |---|---|
 | Ready | Every check the calibration recorded passed. |
-| Check | Usable; one item is worth a look, such as more than 3% of a camera's corners disagreeing with the fit. |
-| Improve | Usable, but more photos would help: a lens is uncertain, a lens parameter sits at its limit, a camera is weakly tied to the rig, or the split check disagreed. |
+| Check | Inspect the flagged item, such as more than 3% of a camera's corners disagreeing with the fit, before deciding whether the result suits your task. |
+| Improve | More or better observations may be needed: a lens is uncertain, a lens parameter sits at its limit, a camera is weakly tied to the rig, or the split check disagreed. |
 | Not ready | A hard check failed: a lens or a camera pair is not determined by the photos, or the fit explains too few of a camera's corners. |
 
-Only checks recorded in `calibration_acceptance.json` set a level. Every plus-or-minus value comes from photo noise alone, so the page writes it as "at least" and labels the result "Not validated with a second capture"; see [Validate](../rig/tutorial/07-validate.md) for that step.
+Only checks recorded in `calibration_acceptance.json` set a level. The plus-or-minus values estimate precision under the observation-noise model; they do not include every source of physical error. Studio therefore writes "at least" and identifies results without a second-capture check. Follow [the validation walkthrough](../rig/tutorial/07-validate.md) to check repeatability.
 
 Results written before the per-camera lens checks show those values as "not recorded". Results written before `diagnostics/residuals.npz` and `diagnostics/lens_sigma.npz` get a verdict but no evidence views; calibrate again with a current DS-MSP.
 

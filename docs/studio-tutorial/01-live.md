@@ -4,7 +4,7 @@ description: "Capture board photos with DS-MSP Studio guidance, review coverage,
 
 # Calibrate one camera live
 
-Take the board photos now, with Studio showing where to hold the board next, then calibrate the saved photos.
+Capture board photos with Studio’s guidance, then calibrate the saved images. This walkthrough explains the live capture checks and how to inspect the resulting lens calibration.
 
 You need:
 
@@ -14,7 +14,7 @@ You need:
 To try it without a camera, Studio can play a folder of photos as the camera. The screenshots use the sample folder of 58 photos of a 7 x 7 ChArUco board with 0.1 m squares.
 
 
-Before the first step, [install and start Studio](index.md#install-and-start-studio). Keep it running in your browser. The terminal alternatives use the same installed DS-MSP environment.
+Before the first step, [install Studio](index.md#install-and-start-studio). If it is already running and you want to change its replay option, stop it with Ctrl+C before starting it again below.
 
 ## Step 1: Start Studio
 
@@ -54,7 +54,7 @@ Type a camera label <span class="mk">1</span> and a session name <span class="mk
 
 ## Step 5: Hold the board in view
 
-Check that the live view says **36 corners** <span class="mk">1</span>. Studio finds the board in every frame and keeps each view that differs from the ones it kept.
+Check that the detected corner count matches your board. The sample view says **36 corners** <span class="mk">1</span>. Studio checks incoming frames for the board and keeps views that add useful capture coverage.
 
 ![The live view with 36 corners found](../assets/studio/guide/live/05-board-found.webp){ .shot }
 
@@ -78,7 +78,7 @@ Keep moving the board until Studio says **Enough views by every measure here**.
 
 ![The green Enough views by every measure here message](../assets/studio/guide/live/08-enough-views.webp){ .shot }
 
-Every line under **Is the capture enough?** is ticked: here a lens from the kept views at median 0.27 px, 36° of board tilt and 94% of the image covered.
+The displayed indicators are capture checks, not proof of physical calibration accuracy. Every line under **Is the capture enough?** is ticked in the sample: here a lens from the kept views at median 0.27 px, 36° of board tilt and 94% of the image covered.
 
 ![Every check ticked under Is the capture enough?](../assets/studio/guide/live/09-capture-checks.webp){ .shot }
 
@@ -88,19 +88,26 @@ Name the result <span class="mk">1</span> and click **Calibrate 24 photos** <spa
 
 ![The result name field and the Calibrate button](../assets/studio/guide/live/10-calibrate.webp){ .shot }
 
-The job page shows progress. When it ends, check that Studio says **Proceed: every check passed** and **Result: typical error 0.28 px, 95% under 0.74 px** <span class="mk">2</span>, then click **Open the result** <span class="mk">1</span>.
+The job page shows progress. When it ends, read the decision and any recommended action. The sample says **Proceed: every check passed** and **Result: typical error 0.28 px, 95% under 0.74 px** <span class="mk">2</span>, then click **Open the result** <span class="mk">1</span>.
 
 ![Proceed: every check passed, Result: typical error 0.28 px, 95% under 0.74 px, and the Open the result button](../assets/studio/guide/live/11-job-done.webp){ .shot }
 
 ## Step 10: Read the result
 
-Check that Studio says **Your camera is calibrated**: typical error 0.28 px, 95% under 0.74 px. The header says **Photos used 24**, the number on the Calibrate button.
+In the sample, Studio says **Your camera is calibrated**: typical error 0.28 px, 95% under 0.74 px. Here `px` means image pixels; the error measures how closely the model predicts detected board corners. Your numbers depend on your images.
+
+The header says **Photos used 24**, matching the Calibrate button. Inspect the warnings and image previews as well as the numerical fit.
 
 ![Your camera is calibrated, typical error 0.28 px, 95% under 0.74 px, Photos used 24](../assets/studio/guide/live/12-result-verdict.webp){ .shot }
 
 The result folder is like any other: it holds `calibrated_cameras_data.yml` and a lens file in `lensinfo/` for [export](06-export-ldc-lut.md) and [convert](08-convert.md).
 
 ## From the command line
+
+This is an optional terminal route. You can finish the browser steps above without running these commands.
+
+<details markdown="1">
+<summary>Show the commands and recorded output</summary>
 
 Live capture needs a camera and the browser. The photos it saved are an ordinary folder, so calibrating them again needs no camera (the `[detect]` progress lines and the report-path lines are left out here):
 
@@ -139,23 +146,10 @@ Full details: calibration_report.txt
 
 </div>
 
-## Use case
+</details>
 
-Use case: a new camera sits on the bench and you have no photos yet. Start Studio next to it, hold the board in view, and stop when every check is ticked. Here that took 24 photos and gave a typical error of 0.28 px.
+## Use the result
 
-## Recap
-
-| Step | Click | You should see |
-|---|---|---|
-| 1 | `ds-msp studio`, **New calibration**, **Live camera** | The live camera page |
-| 2 | Your camera | one_camera, a folder of 58 images played as a camera |
-| 3 | Type 7, 7, 0.1 | The board set |
-| 4 | Label, name, **Start the camera** | A live view |
-| 5 | | 36 corners |
-| 6 | Move the board | 81% of the image |
-| 7 | | 11 of 60 kept by itself |
-| 8 | | Enough views by every measure here |
-| 9 | **Calibrate 24 photos**, **Open the result** | Result: typical error 0.28 px, 95% under 0.74 px |
-| 10 | | Your camera is calibrated, 0.28 px, Photos used 24 |
+Use the saved lens file to [export for hardware or simulation](06-export-ldc-lut.md), or [convert to another model](08-convert.md). For an accuracy check beyond the fitting images, follow [validation with a second capture](../rig/tutorial/07-validate.md).
 
 Next: [Calibrate one camera from a folder](02-one-camera.md).

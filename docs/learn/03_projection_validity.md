@@ -61,13 +61,19 @@ The script's `model-domain angular span` is twice the analytic angle: the model'
 
 For a camera-frame point `(x, y, z)`, Double Sphere's angular condition is
 
-$$z > -w_2 d_1.$$
+$$
+z > -w_2 d_1.
+$$
+
 
 Here `d1` is the point's distance from the camera origin and `w2` is derived from `xi` and `alpha`, as calculated in the example. The boundary is conical in 3D; it is not a fixed planar half-space.
 
 For a unit ray, `d1 = 1` and `z` is the cosine of its angle from the forward axis. The boundary angle is therefore
 
-$$\theta_{\max} = \arccos(-w_2).$$
+$$
+\theta_{\max} = \arccos(-w_2).
+$$
+
 
 The implementation also requires a sufficiently positive denominator. Read [the projection equations and parameter domain](../explain/projection_validity_and_fov.md) for the full conditions.
 

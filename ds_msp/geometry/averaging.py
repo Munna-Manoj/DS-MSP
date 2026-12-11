@@ -101,7 +101,7 @@ def robust_average_transform(Ts: List[np.ndarray], *, iters: int = 3) -> np.ndar
     """Outlier-robust fusion of noisy relative transforms.
 
     A handful of per-frame relative poses can be grossly wrong (a frame whose object pose
-    was estimated from an outlier-corrupted view), and plain :func:`average_transform`
+    was estimated from an outlier-corrupted view), and plain `average_transform`
     weights every sample equally, so the Markley rotation average is dragged into a wrong
     basin — the dominant failure mode of rig-extrinsics init under gross outliers. This
     estimator instead **selects an inlier consensus**: start from the (robust) median
@@ -139,7 +139,7 @@ def robust_average_transform(Ts: List[np.ndarray], *, iters: int = 3) -> np.ndar
 
 def consensus_average_transform(Ts: List[np.ndarray], *, rot_tol: float, trans_tol: float,
                                 iters: int = 3) -> Tuple[np.ndarray, float]:
-    """:func:`robust_average_transform` plus the **consensus fraction** of its estimate.
+    """`robust_average_transform` plus the **consensus fraction** of its estimate.
 
     The fused transform is exactly ``robust_average_transform(Ts, iters=iters)``. The
     consensus fraction is the share of samples within an *absolute* gate of it: geodesic
@@ -163,7 +163,7 @@ def consensus_average_transform(Ts: List[np.ndarray], *, rot_tol: float, trans_t
 def mean_transform(Ts: List[np.ndarray]) -> np.ndarray:
     """Markley rotation averaging but *arithmetic-mean* translation — the convention
     ``CameraGroupObs::computeObjectsPose`` uses (CameraGroupObs.cpp:95), distinct from
-    :func:`average_transform`'s median."""
+    `average_transform`'s median."""
     Ts = [np.asarray(T, float) for T in Ts]
     R = average_rotation([T[:3, :3] for T in Ts])
     t = np.mean(np.array([T[:3, 3] for T in Ts]), axis=0)

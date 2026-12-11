@@ -2,24 +2,21 @@
 description: "Check supported dependencies, coordinate conventions, and known version-specific behavior before running DS-MSP."
 ---
 
-# Dependency compatibility & known issues
+<span id="dependency-compatibility-known-issues"></span>
 
-DS-MSP's math foundation (`ds_msp/core`, `data`, `geometry`, `models`) is NumPy-only and
-enforced so by import-linter plus a contract test. This limits the numerical dependency
-surface; it does not make floating-point results immune to changes in NumPy or the linked
-BLAS/LAPACK implementation.
+# Supported dependencies and known issues
 
-The detection front-end wraps OpenCV, whose behavior can also
-change between releases independently of Python. Confirmed instances are recorded here so
-nobody has to rediscover them.
+Use this page when installing DS-MSP, upgrading dependencies, or comparing results from different environments. It lists supported version ranges and known changes that can affect detected image points or documentation builds.
+
+The numerical core uses NumPy. OpenCV detects board features, while optional interfaces add their own dependencies. Floating-point results can vary with NumPy and its underlying linear-algebra libraries; compare tolerances rather than requiring every final digit to match.
 
 ## Tested versions
 
-| dependency | floor | tested with | notes |
+| Dependency | Allowed versions | Recorded tests | What the dependency affects |
 |---|---|---|---|
 | `opencv-python` | `>= 4.7,<5.1` | 4.7 - 5.0 | `cv2.aruco.CharucoDetector` exists only from 4.7; later 5.x releases remain excluded until their coordinate convention is measured. |
-| `numpy` | -- | 1.26 / 2.x | Math foundation. |
-| `scipy` | -- | 1.11+ | Optional layers only (`calib`/`rig` solvers never require it in `core`). |
+| `numpy` | No version bound in package metadata | 1.26 / 2.x | Math foundation. |
+| `scipy` | No version bound in package metadata | 1.11+ | Installed with the package; the NumPy-only core does not import it. |
 | `pymdown-extensions` (docs extra) | `>= 10,<12` | 11.0.2 | 12.3 breaks the strict docs build (below). |
 
 ## Known per-version behavioral caveats
@@ -45,7 +42,7 @@ DS-MSP uses integer coordinates at pixel centres. Fresh ChArUco detections pass 
 | 5.0.x | Keep the coordinates unchanged. |
 | Unmeasured versions | Raise an error. |
 
-This replaces the earlier policy of adding 0.5 px to OpenCV 5.0 output. The detector-level
+The detector-level correction replaces the earlier policy of adding 0.5 px to OpenCV 5.0 output. The detector-level
 checks in `tests/calib/test_charuco_compat.py` cover both version branches, refusal of
 unmeasured versions and agreement with rendered pixel-centre truth (FR-CALIB-004).
 
@@ -60,9 +57,7 @@ and [Reusing detections](rig/reference/config-keys.md#reusing-detections) for ca
 ### OpenCV builds that mis-decode ChArUco ids (ADR-0013)
 
 A specific OpenCV build was observed to mis-decode ChArUco corner ids on a correct board,
-resecting to a plausible-but-wrong pose with a low per-board residual. Down-weighting
-alone hides this; the pipeline therefore reports `inlier_rms`/`n_gross` and offers an
-opt-in `reproj_gate_px` hard gate. See ADR-0013 and FR-RIG-018.
+giving a plausible but incorrect estimate of the board’s position and orientation. A low error on that board alone did not expose the mistake. The pipeline reports `inlier_rms` (error on observations below its threshold) and `n_gross` (the number of large errors), and offers an opt-in `reproj_gate_px` rejection threshold. See [quality thresholds](rig/reference/gates-profiles.md) before changing that setting.
 
 ### pymdown-extensions 12: the docs site does not build
 
@@ -81,8 +76,7 @@ everything else unchanged, the same tree builds. The `docs` extra is therefore p
 
 If a dependency upgrade changes calibration output silently (no exception, different
 numbers), please open an issue with: dependency + both versions, a minimal input, and the
-two outputs. Confirmed instances get (1) an algorithmic mitigation close to the source of
-the risk and (2) an entry here — both, per the project's dependency-variability policy.
+two outputs. Include the DS-MSP version and whether the observations were newly detected or loaded from a saved cache. A reproducible report helps distinguish a detection change from a change in the fitted model.
 
 ## Studio server and frontend
 

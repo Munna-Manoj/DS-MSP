@@ -14,7 +14,7 @@ reproducible only with that dataset checked out locally. For the config-driven c
 that runs through the real `ds-msp-calibrate-rig` CLI end to end, see
 [Rig Blender evaluation](RIG_BLENDER_EVALUATION.md).
 
-Every scenario assigns each camera a **random valid model** (`seed=0`) and calibrates it two
+The recorded experiment assigned each camera a **random valid model** (`seed=0`) and calibrates it two
 ways:
 
 - **`intrON`** — estimate intrinsics *and* extrinsics from scratch.
@@ -26,62 +26,348 @@ error columns compare it — and the principal point — against two references:
 - **`foc%GT`**, **`base%GT`** — focal / inter-camera baseline error vs ground truth.
 - **`foc%MC`**, **`pp%MC`** — focal / principal-point (`cx`) error vs MC-Calib's own calibration.
 
-## Results
+<span id="results"></span>
 
-| dataset | cam | model | mode | GT f_eff | MC f_eff | opt f_eff | foc%GT | foc%MC | pp%MC | base%GT | rms px |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Scenario_1 | 0 | ds | intrON | 1580 | 1635 | 1635 | 4.10 | 0.00 | 0.02 | — | 0.085 |
-| Scenario_1 | 1 | eucm | intrON | 1580 | 1580 | 1580 | 0.58 | 0.00 | 0.01 | 0.014 | 0.086 |
-| Scenario_1 | 0 | radtan | intrOFF | 1580 | 1635 | 1635 | 4.10 | 0.00 | 0.00 | — | 0.085 |
-| Scenario_1 | 1 | radtan | intrOFF | 1580 | 1580 | 1580 | 0.58 | 0.00 | 0.00 | 0.013 | 0.086 |
-| Scenario_2 | 0 | ds | intrON | 1580 | 1579 | 1578 | 0.45 | 0.12 | 0.18 | — | 0.079 |
-| Scenario_2 | 1 | eucm | intrON | 1580 | 1580 | 1578 | 0.46 | 0.15 | 0.24 | 0.024 | 0.073 |
-| Scenario_2 | 2 | eucm | intrON | 1580 | 1580 | 1577 | 0.43 | 0.21 | 0.29 | 0.013 | 0.054 |
-| Scenario_2 | 3 | ucm | intrON | 1580 | 1579 | 1577 | 0.42 | 0.11 | 0.04 | 0.020 | 0.067 |
-| Scenario_2 | 4 | ucm | intrON | 1580 | 1578 | 1577 | 0.41 | 0.11 | 0.21 | 0.001 | 0.091 |
-| Scenario_2 | 0 | radtan | intrOFF | 1580 | 1579 | 1579 | 0.57 | 0.00 | 0.00 | — | 0.077 |
-| Scenario_2 | 1 | radtan | intrOFF | 1580 | 1580 | 1580 | 0.61 | 0.00 | 0.00 | 0.014 | 0.073 |
-| Scenario_2 | 2 | radtan | intrOFF | 1580 | 1580 | 1580 | 0.64 | 0.00 | 0.00 | 0.001 | 0.054 |
-| Scenario_2 | 3 | radtan | intrOFF | 1580 | 1579 | 1579 | 0.53 | 0.00 | 0.00 | 0.029 | 0.066 |
-| Scenario_2 | 4 | radtan | intrOFF | 1580 | 1578 | 1578 | 0.52 | 0.00 | 0.00 | 0.014 | 0.090 |
-| Scenario_3 | 0 | ds | intrON | 1580 | 1635 | 1635 | 4.10 | 0.00 | 0.04 | — | 0.039 |
-| Scenario_3 | 1 | eucm | intrON | 1580 | 1635 | 1635 | 4.11 | 0.00 | 0.01 | 0.035 | 0.044 |
-| Scenario_3 | 2 | eucm | intrON | 1580 | 1580 | 1580 | 0.59 | 0.00 | 0.01 | 0.152 | 0.037 |
-| Scenario_3 | 3 | ucm | intrON | 1580 | 1580 | 1580 | 0.58 | 0.00 | 0.03 | 0.013 | 0.067 |
-| Scenario_3 | 0 | radtan | intrOFF | 1580 | 1635 | 1635 | 4.10 | 0.00 | 0.00 | — | 0.038 |
-| Scenario_3 | 1 | radtan | intrOFF | 1580 | 1635 | 1635 | 4.11 | 0.00 | 0.00 | 0.033 | 0.044 |
-| Scenario_3 | 2 | radtan | intrOFF | 1580 | 1580 | 1580 | 0.59 | 0.00 | 0.00 | 0.129 | 0.037 |
-| Scenario_3 | 3 | radtan | intrOFF | 1580 | 1580 | 1580 | 0.59 | 0.00 | 0.00 | 0.020 | 0.067 |
-| Scenario_4 | 0 | ds | intrON | 1580 | 1635 | 1635 | 4.08 | 0.00 | 0.04 | — | 0.045 |
-| Scenario_4 | 1 | eucm | intrON | 1580 | 1635 | 1635 | 4.09 | 0.00 | 0.04 | 0.050 | 0.036 |
-| Scenario_4 | 2 | eucm | intrON | 1580 | 1580 | 1579 | 0.57 | 0.01 | 0.01 | 0.025 | 0.097 |
-| Scenario_4 | 3 | ucm | intrON | 1580 | 1579 | 1579 | 0.57 | 0.01 | 0.04 | 0.004 | 0.053 |
-| Scenario_4 | 0 | radtan | intrOFF | 1580 | 1635 | 1635 | 4.09 | 0.00 | 0.00 | — | 0.045 |
-| Scenario_4 | 1 | radtan | intrOFF | 1580 | 1635 | 1635 | 4.09 | 0.00 | 0.00 | 0.101 | 0.036 |
-| Scenario_4 | 2 | radtan | intrOFF | 1580 | 1580 | 1580 | 0.58 | 0.00 | 0.00 | 0.030 | 0.097 |
-| Scenario_4 | 3 | radtan | intrOFF | 1580 | 1579 | 1579 | 0.58 | 0.00 | 0.00 | 0.003 | 0.053 |
-| Scenario_5 | 0 | ds | intrON | 1635 | 1635 | 1635 | 0.59 | 0.01 | 0.19 | — | 0.706 |
-| Scenario_5 | 1 | eucm | intrON | 1635 | 1635 | 1635 | 0.59 | 0.01 | 0.04 | 0.005 | 0.704 |
-| Scenario_5 | 2 | eucm | intrON | 1635 | 1635 | 1635 | 0.59 | 0.00 | 0.08 | 0.008 | 0.094 |
-| Scenario_5 | 3 | ucm | intrON | 1635 | 1635 | 1635 | 0.58 | 0.01 | 0.01 | 0.004 | 0.150 |
-| Scenario_5 | 0 | radtan | intrOFF | 1635 | 1635 | 1635 | 0.58 | 0.00 | 0.00 | — | 0.705 |
-| Scenario_5 | 1 | radtan | intrOFF | 1635 | 1635 | 1635 | 0.60 | 0.00 | 0.00 | 0.007 | 0.703 |
-| Scenario_5 | 2 | radtan | intrOFF | 1635 | 1635 | 1635 | 0.59 | 0.00 | 0.00 | 0.011 | 0.093 |
-| Scenario_5 | 3 | radtan | intrOFF | 1635 | 1635 | 1635 | 0.59 | 0.00 | 0.00 | 0.001 | 0.150 |
+## Read the recorded results
+
+Expand a scenario and fitting mode to compare pixel fit, baseline length, and intrinsic parameters. A dash marks the reference camera, which has no baseline to itself.
+
+### Scenario_1
+
+<details markdown="1">
+<summary>Estimated intrinsics</summary>
+
+Fit and baseline measurements:
+
+| Camera / model | RMS (px) | Baseline error (%) |
+|---|---|---|
+| 0 / ds | 0.085 | — |
+| 1 / eucm | 0.086 | 0.014 |
+
+Paraxial focal values (pixels):
+
+| Camera | Ground truth | MC-Calib | DS-MSP |
+|---|---|---|---|
+| 0 | 1580 | 1635 | 1635 |
+| 1 | 1580 | 1580 | 1580 |
+
+Parameter differences (percent):
+
+| Camera | Focal vs truth | Focal vs MC-Calib | Center vs MC-Calib |
+|---|---|---|---|
+| 0 | 4.10 | 0.00 | 0.02 |
+| 1 | 0.58 | 0.00 | 0.01 |
+
+</details>
+
+<details markdown="1">
+<summary>Fixed MC-Calib intrinsics</summary>
+
+Fit and baseline measurements:
+
+| Camera / model | RMS (px) | Baseline error (%) |
+|---|---|---|
+| 0 / radtan | 0.085 | — |
+| 1 / radtan | 0.086 | 0.013 |
+
+Paraxial focal values (pixels):
+
+| Camera | Ground truth | MC-Calib | DS-MSP |
+|---|---|---|---|
+| 0 | 1580 | 1635 | 1635 |
+| 1 | 1580 | 1580 | 1580 |
+
+Parameter differences (percent):
+
+| Camera | Focal vs truth | Focal vs MC-Calib | Center vs MC-Calib |
+|---|---|---|---|
+| 0 | 4.10 | 0.00 | 0.00 |
+| 1 | 0.58 | 0.00 | 0.00 |
+
+</details>
+
+### Scenario_2
+
+<details markdown="1">
+<summary>Estimated intrinsics</summary>
+
+Fit and baseline measurements:
+
+| Camera / model | RMS (px) | Baseline error (%) |
+|---|---|---|
+| 0 / ds | 0.079 | — |
+| 1 / eucm | 0.073 | 0.024 |
+| 2 / eucm | 0.054 | 0.013 |
+| 3 / ucm | 0.067 | 0.020 |
+| 4 / ucm | 0.091 | 0.001 |
+
+Paraxial focal values (pixels):
+
+| Camera | Ground truth | MC-Calib | DS-MSP |
+|---|---|---|---|
+| 0 | 1580 | 1579 | 1578 |
+| 1 | 1580 | 1580 | 1578 |
+| 2 | 1580 | 1580 | 1577 |
+| 3 | 1580 | 1579 | 1577 |
+| 4 | 1580 | 1578 | 1577 |
+
+Parameter differences (percent):
+
+| Camera | Focal vs truth | Focal vs MC-Calib | Center vs MC-Calib |
+|---|---|---|---|
+| 0 | 0.45 | 0.12 | 0.18 |
+| 1 | 0.46 | 0.15 | 0.24 |
+| 2 | 0.43 | 0.21 | 0.29 |
+| 3 | 0.42 | 0.11 | 0.04 |
+| 4 | 0.41 | 0.11 | 0.21 |
+
+</details>
+
+<details markdown="1">
+<summary>Fixed MC-Calib intrinsics</summary>
+
+Fit and baseline measurements:
+
+| Camera / model | RMS (px) | Baseline error (%) |
+|---|---|---|
+| 0 / radtan | 0.077 | — |
+| 1 / radtan | 0.073 | 0.014 |
+| 2 / radtan | 0.054 | 0.001 |
+| 3 / radtan | 0.066 | 0.029 |
+| 4 / radtan | 0.090 | 0.014 |
+
+Paraxial focal values (pixels):
+
+| Camera | Ground truth | MC-Calib | DS-MSP |
+|---|---|---|---|
+| 0 | 1580 | 1579 | 1579 |
+| 1 | 1580 | 1580 | 1580 |
+| 2 | 1580 | 1580 | 1580 |
+| 3 | 1580 | 1579 | 1579 |
+| 4 | 1580 | 1578 | 1578 |
+
+Parameter differences (percent):
+
+| Camera | Focal vs truth | Focal vs MC-Calib | Center vs MC-Calib |
+|---|---|---|---|
+| 0 | 0.57 | 0.00 | 0.00 |
+| 1 | 0.61 | 0.00 | 0.00 |
+| 2 | 0.64 | 0.00 | 0.00 |
+| 3 | 0.53 | 0.00 | 0.00 |
+| 4 | 0.52 | 0.00 | 0.00 |
+
+</details>
+
+### Scenario_3
+
+<details markdown="1">
+<summary>Estimated intrinsics</summary>
+
+Fit and baseline measurements:
+
+| Camera / model | RMS (px) | Baseline error (%) |
+|---|---|---|
+| 0 / ds | 0.039 | — |
+| 1 / eucm | 0.044 | 0.035 |
+| 2 / eucm | 0.037 | 0.152 |
+| 3 / ucm | 0.067 | 0.013 |
+
+Paraxial focal values (pixels):
+
+| Camera | Ground truth | MC-Calib | DS-MSP |
+|---|---|---|---|
+| 0 | 1580 | 1635 | 1635 |
+| 1 | 1580 | 1635 | 1635 |
+| 2 | 1580 | 1580 | 1580 |
+| 3 | 1580 | 1580 | 1580 |
+
+Parameter differences (percent):
+
+| Camera | Focal vs truth | Focal vs MC-Calib | Center vs MC-Calib |
+|---|---|---|---|
+| 0 | 4.10 | 0.00 | 0.04 |
+| 1 | 4.11 | 0.00 | 0.01 |
+| 2 | 0.59 | 0.00 | 0.01 |
+| 3 | 0.58 | 0.00 | 0.03 |
+
+</details>
+
+<details markdown="1">
+<summary>Fixed MC-Calib intrinsics</summary>
+
+Fit and baseline measurements:
+
+| Camera / model | RMS (px) | Baseline error (%) |
+|---|---|---|
+| 0 / radtan | 0.038 | — |
+| 1 / radtan | 0.044 | 0.033 |
+| 2 / radtan | 0.037 | 0.129 |
+| 3 / radtan | 0.067 | 0.020 |
+
+Paraxial focal values (pixels):
+
+| Camera | Ground truth | MC-Calib | DS-MSP |
+|---|---|---|---|
+| 0 | 1580 | 1635 | 1635 |
+| 1 | 1580 | 1635 | 1635 |
+| 2 | 1580 | 1580 | 1580 |
+| 3 | 1580 | 1580 | 1580 |
+
+Parameter differences (percent):
+
+| Camera | Focal vs truth | Focal vs MC-Calib | Center vs MC-Calib |
+|---|---|---|---|
+| 0 | 4.10 | 0.00 | 0.00 |
+| 1 | 4.11 | 0.00 | 0.00 |
+| 2 | 0.59 | 0.00 | 0.00 |
+| 3 | 0.59 | 0.00 | 0.00 |
+
+</details>
+
+### Scenario_4
+
+<details markdown="1">
+<summary>Estimated intrinsics</summary>
+
+Fit and baseline measurements:
+
+| Camera / model | RMS (px) | Baseline error (%) |
+|---|---|---|
+| 0 / ds | 0.045 | — |
+| 1 / eucm | 0.036 | 0.050 |
+| 2 / eucm | 0.097 | 0.025 |
+| 3 / ucm | 0.053 | 0.004 |
+
+Paraxial focal values (pixels):
+
+| Camera | Ground truth | MC-Calib | DS-MSP |
+|---|---|---|---|
+| 0 | 1580 | 1635 | 1635 |
+| 1 | 1580 | 1635 | 1635 |
+| 2 | 1580 | 1580 | 1579 |
+| 3 | 1580 | 1579 | 1579 |
+
+Parameter differences (percent):
+
+| Camera | Focal vs truth | Focal vs MC-Calib | Center vs MC-Calib |
+|---|---|---|---|
+| 0 | 4.08 | 0.00 | 0.04 |
+| 1 | 4.09 | 0.00 | 0.04 |
+| 2 | 0.57 | 0.01 | 0.01 |
+| 3 | 0.57 | 0.01 | 0.04 |
+
+</details>
+
+<details markdown="1">
+<summary>Fixed MC-Calib intrinsics</summary>
+
+Fit and baseline measurements:
+
+| Camera / model | RMS (px) | Baseline error (%) |
+|---|---|---|
+| 0 / radtan | 0.045 | — |
+| 1 / radtan | 0.036 | 0.101 |
+| 2 / radtan | 0.097 | 0.030 |
+| 3 / radtan | 0.053 | 0.003 |
+
+Paraxial focal values (pixels):
+
+| Camera | Ground truth | MC-Calib | DS-MSP |
+|---|---|---|---|
+| 0 | 1580 | 1635 | 1635 |
+| 1 | 1580 | 1635 | 1635 |
+| 2 | 1580 | 1580 | 1580 |
+| 3 | 1580 | 1579 | 1579 |
+
+Parameter differences (percent):
+
+| Camera | Focal vs truth | Focal vs MC-Calib | Center vs MC-Calib |
+|---|---|---|---|
+| 0 | 4.09 | 0.00 | 0.00 |
+| 1 | 4.09 | 0.00 | 0.00 |
+| 2 | 0.58 | 0.00 | 0.00 |
+| 3 | 0.58 | 0.00 | 0.00 |
+
+</details>
+
+### Scenario_5
+
+<details markdown="1">
+<summary>Estimated intrinsics</summary>
+
+Fit and baseline measurements:
+
+| Camera / model | RMS (px) | Baseline error (%) |
+|---|---|---|
+| 0 / ds | 0.706 | — |
+| 1 / eucm | 0.704 | 0.005 |
+| 2 / eucm | 0.094 | 0.008 |
+| 3 / ucm | 0.150 | 0.004 |
+
+Paraxial focal values (pixels):
+
+| Camera | Ground truth | MC-Calib | DS-MSP |
+|---|---|---|---|
+| 0 | 1635 | 1635 | 1635 |
+| 1 | 1635 | 1635 | 1635 |
+| 2 | 1635 | 1635 | 1635 |
+| 3 | 1635 | 1635 | 1635 |
+
+Parameter differences (percent):
+
+| Camera | Focal vs truth | Focal vs MC-Calib | Center vs MC-Calib |
+|---|---|---|---|
+| 0 | 0.59 | 0.01 | 0.19 |
+| 1 | 0.59 | 0.01 | 0.04 |
+| 2 | 0.59 | 0.00 | 0.08 |
+| 3 | 0.58 | 0.01 | 0.01 |
+
+</details>
+
+<details markdown="1">
+<summary>Fixed MC-Calib intrinsics</summary>
+
+Fit and baseline measurements:
+
+| Camera / model | RMS (px) | Baseline error (%) |
+|---|---|---|
+| 0 / radtan | 0.705 | — |
+| 1 / radtan | 0.703 | 0.007 |
+| 2 / radtan | 0.093 | 0.011 |
+| 3 / radtan | 0.150 | 0.001 |
+
+Paraxial focal values (pixels):
+
+| Camera | Ground truth | MC-Calib | DS-MSP |
+|---|---|---|---|
+| 0 | 1635 | 1635 | 1635 |
+| 1 | 1635 | 1635 | 1635 |
+| 2 | 1635 | 1635 | 1635 |
+| 3 | 1635 | 1635 | 1635 |
+
+Parameter differences (percent):
+
+| Camera | Focal vs truth | Focal vs MC-Calib | Center vs MC-Calib |
+|---|---|---|---|
+| 0 | 0.58 | 0.00 | 0.00 |
+| 1 | 0.60 | 0.00 | 0.00 |
+| 2 | 0.59 | 0.00 | 0.00 |
+| 3 | 0.59 | 0.00 | 0.00 |
+
+</details>
 
 The worst cases across the table:
 
 - **Worst baseline-length error vs GT: 0.152%** (legacy threshold <1%; not full-pose accuracy).
 - **Worst intrinsic focal error vs MC-Calib, intrinsics-ON: 0.212%** (pass, threshold <1%).
 
-Cameras showing `foc%GT` ≈ 4% have a focal that is inherently unrecoverable from their views.
-
-MC-Calib's own focal deviates from ground truth by up to 3.50% on those same cameras. DS-MSP
-matches MC-Calib there to under 0.01% — exactly as close to ground truth as MC-Calib is.
-
-Where the focal *is* observable, DS-MSP recovers it to under 0.6% of ground truth.
+Some cameras have focal differences near 4% while the two calibration tools agree closely. These rows alone do not establish that the focal is mathematically unobservable: investigate view coverage, parameter coupling, and the reference calibration. The displayed focal values are rounded; use full-precision output when recomputing percentages.
 
 The runs show sub-pixel training fit, close baseline lengths, and intrinsics within 1% of MC-Calib
 for the stated cases. They do not by themselves prove full extrinsic accuracy: rotation,
 translation direction, all camera pairs, and deployment-ROI displacement were not in this legacy
 table. Use the schema-versioned accuracy section in a current `calibration_report.json`.
+
+## Generate a new measurement report
+
+Follow the setup in [the Blender evaluation](RIG_BLENDER_EVALUATION.md). The evaluation script writes new measurements to `work/benchmarks/rig-evaluation.md`; it does not replace this historical reading page. Review new results and their settings before updating the recorded comparisons.

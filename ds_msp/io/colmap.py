@@ -115,7 +115,7 @@ class ColmapCamera:
     Parameters
     ----------
     id : int
-        1-based camera id, referenced by :attr:`ColmapImage.camera_id`.
+        1-based camera id, referenced by `ColmapImage.camera_id`.
     model : str
         COLMAP model name, e.g. ``"OPENCV_FISHEYE"``, ``"OPENCV"``, ``"PINHOLE"``.
         See the module docstring for the DS-MSP <-> COLMAP model mapping.
@@ -123,7 +123,7 @@ class ColmapCamera:
         Image resolution in pixels.
     params : list of float
         Intrinsic parameters in the COLMAP order for ``model`` (see
-        :func:`model_to_colmap` / :func:`colmap_to_model`).
+        `model_to_colmap` / `colmap_to_model`).
     """
 
     id: int
@@ -146,7 +146,7 @@ class ColmapImage:
     tvec : (3,) array
         World-to-camera translation, meters: ``X_cam = R(qvec) @ X_world + tvec``.
     camera_id : int
-        Id of the :class:`ColmapCamera` this image was taken with.
+        Id of the `ColmapCamera` this image was taken with.
     name : str
         Image file name.
     xys : (K, 2) array, optional
@@ -166,7 +166,7 @@ class ColmapImage:
 
     @property
     def T_cam_world(self) -> np.ndarray:
-        """4x4 world-to-camera pose built from :attr:`qvec` and :attr:`tvec`.
+        """4x4 world-to-camera pose built from `qvec` and `tvec`.
 
         Returns
         -------
@@ -187,7 +187,7 @@ class ColmapPoint3D:
     Parameters
     ----------
     id : int
-        1-based point id, referenced by :attr:`ColmapImage.point3D_ids`.
+        1-based point id, referenced by `ColmapImage.point3D_ids`.
     xyz : (3,) array
         World-frame position, meters.
     rgb : (3,) uint8 array
@@ -288,6 +288,7 @@ def export_colmap(
     Returns
     -------
     out_dir : str
+        Directory containing the written COLMAP text model.
     """
     poses = np.asarray(poses, dtype=np.float64).reshape(-1, 4, 4)
     if len(poses) != len(image_names):

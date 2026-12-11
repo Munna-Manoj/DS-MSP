@@ -2,7 +2,9 @@
 description: "Calibrate a stereo pair from shared board observations and inspect the transform between the two cameras."
 ---
 
-# 3. Stereo pair
+<span id="3-stereo-pair"></span>
+
+# 3. Calibrate a stereo pair
 
 Calibrate two cameras together and read where one sits relative to the other. The browser version is the [Studio stereo guide](../../studio-tutorial/03-stereo.md).
 
@@ -10,7 +12,7 @@ You need the image folders and `calib_param.yml` from [install and data](01-inst
 
 ## Step 1: run two cameras
 
-Two cameras are linked only by images in which both see the board. Here that is 15 images.
+For this sample, the relative pose is estimated from frames where both cameras observe the same board. A pose describes position and orientation. The recorded run has 15 such shared frames.
 
 <div class="termy">
 
@@ -40,7 +42,7 @@ DECISION: PROCEED   (exit code 0)
 
 </div>
 
-The rotation between the cameras is known to 0.040 degrees. The first note says no limit is set. [Page 6](06-weak-links.md) sets one.
+The reported rotation uncertainty is 0.040 degrees at one standard deviation. That is a precision estimate from the fit, not a measured bound on the true rotation error. No acceptance limit was set for it in this run; [Improve weak camera connections](06-weak-links.md) shows how to set one.
 
 ## Step 3: read the pose of camera 1
 
@@ -61,6 +63,8 @@ $ grep -A4 "^-- extrinsics" out_stereo/calibration_report.txt
 
 The scene was built with a 15 degree turn and a baseline of 1.005 (from `GroundTruth.yml`). The calibration gives 15.005 degrees and 1.0051. `baseline` is the distance between the two camera centres, in the unit of `square_size`.
 
-## Next
+<span id="next"></span>
+
+## Continue with the full rig
 
 [4. Full rig](04-full-rig.md)

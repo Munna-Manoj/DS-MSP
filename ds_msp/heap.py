@@ -2,11 +2,10 @@
 
 glibc's ``malloc`` keeps memory a program has freed, so it can reuse it, and gives every thread
 its own arena. After a stage that ran many threads at once (image detection uses one thread per
-core) or held large temporaries (the observability audit), the process keeps that memory for
-the rest of the run although nothing uses it: on a 48-core machine, detecting 72 images of
+core) or held large temporaries (the observability audit), the allocator may retain unused pages. In one recorded run on a 48-core machine, detecting 72 images of
 2448 x 2048 left the process at 1.14 GB, and ``malloc_trim(0)`` brought it back to 0.21 GB.
 
-:func:`release_free_heap` calls ``malloc_trim(0)`` where glibc provides it and does nothing
+`release_free_heap` calls ``malloc_trim(0)`` where glibc provides it and does nothing
 elsewhere (macOS, Windows, musl). It frees only memory that is already unused, so it cannot
 change any result.
 """

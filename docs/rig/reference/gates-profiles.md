@@ -4,7 +4,9 @@ description: "Configure rig diagnostic gates and profiles and understand which c
 
 # Gates and profiles
 
-A gate is a check with a configurable consequence. Values:
+Choose how a calibration responds to failed checks. A gate is a diagnostic check with a configurable consequence; a profile supplies several gate defaults together.
+
+For a first calibration, use [the walkthrough](../tutorial/index.md), then return here when setting acceptance limits for your application.
 
 | Value | Effect |
 |---|---|
@@ -14,6 +16,8 @@ A gate is a check with a configurable consequence. Values:
 
 Mapping: `decision._gate_level`. The overall decision is the worst reason level
 ([Decision and reasons](decision.md)).
+
+Some findings always block use even when the gate is `warn`; see [reasons that ignore the gate setting](#reasons-that-ignore-the-gate-setting). The table above describes the general mapping.
 
 ## Defaults and the production profile
 
@@ -34,21 +38,76 @@ Mapping: `decision._gate_level`. The overall decision is the worst reason level
 | `accuracy_gate` | off / refuse | `off` | `unchanged` |
 | `reject_outliers` | true / false | `false` | `true` |
 
-Generator (`python -m docs_src.rig.reference.gates_table`):
+The production profile does not enable independent accuracy validation automatically. Set application-specific limits and supply independent reference measurements when you need that evidence.
+
+<details markdown="1">
+<summary>Regenerate the profile table from source</summary>
+
+From [a source checkout](../../learn/README.md#setup-once), run `python -m docs_src.rig.reference.gates_table`.
 
 {* docs_src/rig/reference/gates_table.py *}
 
+</details>
+
 ## What each gate checks
 
-| Gate | Check (code) | Runs when | Limit keys | Failure becomes |
-|---|---|---|---|---|
-| `audit_gate` | Observability audit: any parameter direction with relative eigenvalue < 1e-6 (`audit.audit_rig`, `tau_rel`), or a global gauge freedom. | gate is not `off` (always under `--bridge-graph strict`) | none | One reason `audit_<kind>` per finding: `block` for every kind except `frame_weak`, which follows the gate (`warn`: caution, `refuse`: block). `refuse` also refuses the run. |
-| `uncertainty_gate` | Widened 1-sigma of each camera pair's rotation and centre against the limits (`pipeline.extrinsic_uncertainty`, small-sample factor t(0.975, frames-1)/z(0.975)). | gate is not `off` | `max_rotation_sigma_deg`, `max_centre_sigma` (unset = no limit) | `link_uncertain` (gate level) for pairs that include the reference camera; `link_undetermined` (block) if such a pair is not identifiable; `link_limits_unset` (info) if both limits are unset. A refusal on a pair that excludes the reference camera becomes `gate_refused` (block). |
-| `convergence_gate` | Final bundle-adjustment stage ended `CONVERGED` (`pipeline._gate_solver`). | gate is not `off` | none | `not_converged` (gate level). A non-finite cost always aborts the run with an error, whatever the gate. |
-| `coverage_gate` | Share of each camera's observed corners that project within the band (3.03 x `noise_bound` px) is at least `min_camera_coverage` (`bundle.camera_coverage`, `pipeline._gate_coverage`). | gate is not `off` | `min_camera_coverage` (0.75), `noise_bound` (1.0) | `camera_coverage_low` (gate level). |
-| `lens_gate` | Widened median lens 1-sigma (24 x 18 pixel grid) above the limit, or a lens parameter at an optimizer bound (`lens_check.lens_uncertainty`). | gate is not `off` and intrinsics are free | `max_lens_sigma_px` (default `noise_bound`, else 1 px) | `lens_uncertain`, `lens_at_bound` (gate level); `lens_unbounded` (block, any gate but `off`); `lens_edge_uncertain` (caution). |
-| `crossval_gate` | Split cross-validation: re-solve on two halves of the frames (8 contiguous blocks, alternate blocks per half); half the median lens difference above the limit (`lens_check.crossval_lens`). Cameras with fewer than 3 frames in a half are skipped. | gate is not `off` and intrinsics are free | `max_lens_sigma_px` | `lens_crossval` (gate level). |
-| `accuracy_gate` | Independent ground truth must be evaluated on every required pair and pass every limit of the accuracy profile (`pipeline.calibrate_scenario`). | `accuracy_gate: refuse`; needs `accuracy_profile_path` (`ValueError` otherwise) | accuracy profile file | `gate_refused` (block). Independent truth that fails its limits is `truth_failed` (block) even with the gate `off`. |
+**Observability** asks whether the capture constrains the parameters. **1-sigma** is an estimated standard deviation, not a guaranteed physical error bound. **Coverage** here means the share of detected corners explained within a pixel-error band, not the fraction of the image photographed.
+
+### `audit_gate`
+
+Observability audit: any parameter direction with relative eigenvalue < 1e-6 (`audit.audit_rig`, `tau_rel`), or a global gauge freedom.
+
+- **Runs when:** gate is not `off` (always under `--bridge-graph strict`).
+- **Limits:** none.
+- **On failure:** One reason `audit_<kind>` per finding: `block` for every kind except `frame_weak`, which follows the gate (`warn`: caution, `refuse`: block). `refuse` also refuses the run.
+
+### `uncertainty_gate`
+
+Widened 1-sigma of each camera pair's rotation and centre against the limits (`pipeline.extrinsic_uncertainty`, small-sample factor t(0.975, frames-1)/z(0.975)).
+
+- **Runs when:** gate is not `off`.
+- **Limits:** `max_rotation_sigma_deg`, `max_centre_sigma` (unset = no limit).
+- **On failure:** `link_uncertain` (gate level) for pairs that include the reference camera; `link_undetermined` (block) if such a pair is not identifiable; `link_limits_unset` (info) if both limits are unset. A refusal on a pair that excludes the reference camera becomes `gate_refused` (block).
+
+### `convergence_gate`
+
+Final bundle-adjustment stage ended `CONVERGED` (`pipeline._gate_solver`).
+
+- **Runs when:** gate is not `off`.
+- **Limits:** none.
+- **On failure:** `not_converged` (gate level). A non-finite cost always aborts the run with an error, whatever the gate.
+
+### `coverage_gate`
+
+Share of each camera's observed corners that project within the band (3.03 x `noise_bound` px) is at least `min_camera_coverage` (`bundle.camera_coverage`, `pipeline._gate_coverage`).
+
+- **Runs when:** gate is not `off`.
+- **Limits:** `min_camera_coverage` (0.75), `noise_bound` (1.0).
+- **On failure:** `camera_coverage_low` (gate level).
+
+### `lens_gate`
+
+Widened median lens 1-sigma (24 x 18 pixel grid) above the limit, or a lens parameter at an optimizer bound (`lens_check.lens_uncertainty`).
+
+- **Runs when:** gate is not `off` and intrinsics are free.
+- **Limits:** `max_lens_sigma_px` (default `noise_bound`, else 1 px).
+- **On failure:** `lens_uncertain`, `lens_at_bound` (gate level); `lens_unbounded` (block, any gate but `off`); `lens_edge_uncertain` (caution).
+
+### `crossval_gate`
+
+Split cross-validation: re-solve on two halves of the frames (8 contiguous blocks, alternate blocks per half); half the median lens difference above the limit (`lens_check.crossval_lens`). Cameras with fewer than 3 frames in a half are skipped.
+
+- **Runs when:** gate is not `off` and intrinsics are free.
+- **Limits:** `max_lens_sigma_px`.
+- **On failure:** `lens_crossval` (gate level).
+
+### `accuracy_gate`
+
+Independent ground truth must be evaluated on every required pair and pass every limit of the accuracy profile (`pipeline.calibrate_scenario`).
+
+- **Runs when:** `accuracy_gate: refuse`; needs `accuracy_profile_path` (`ValueError` otherwise).
+- **Limits:** accuracy profile file.
+- **On failure:** `gate_refused` (block). Independent truth that fails its limits is `truth_failed` (block) even with the gate `off`.
 
 `reject_outliers` is not a gate: when true it drops board observations whose reprojection
 error exceeds `ransac_threshold` (default 10 px) before the final fit (`production` sets it to
@@ -56,7 +115,7 @@ true).
 
 ## Reasons that ignore the gate setting
 
-These fire at their own level whenever the check ran:
+The following reason codes fire at their own level whenever the check ran:
 
 - `audit_<kind>`: block, except `frame_weak`.
 - `lens_unbounded`: block.
@@ -68,8 +127,7 @@ These fire at their own level whenever the check ran:
 
 ## Accuracy profile
 
-`accuracy_profile_path` names a JSON file that says *how* to compare with independent ground
-truth; it is not truth. `ds-msp-calibrate-rig --init-accuracy-profile PATH` writes a template.
+`accuracy_profile_path` names a JSON file that sets the comparison region and limits. Supply independent reference poses separately. ROI means region of interest: the 3D volume where the cameras will be used. `ds-msp-calibrate-rig --init-accuracy-profile PATH` writes a template.
 
 ```json
 {
@@ -109,7 +167,7 @@ The `metrics.accuracy` section of the report lists, per pair:
 
 ## Strict camera-group bridge
 
-When no board is seen by cameras of two groups in the same frame, the groups are linked through hand-eye on the board trajectories. By default a weak link still gives a seed.
+Cameras that share board observations form groups. To connect separate groups, the solver can infer a fixed transform from their observed board motions; this is a hand-eye calibration problem. The default mode can use a weak connection as an initial estimate.
 
 `--bridge-graph strict` (Python `bridge_graph="strict"`) refuses instead. It accepts a link only when (`rig.bridge_graph`):
 
@@ -136,4 +194,4 @@ The limits are fixed (`bridge_graph._limits`):
 - On every frame, the rotation error must stay under 0.035 rad.
 - On every frame, the translation error must stay under 0.5% of the typical board distance.
 
-They are not taken from the capture's noise. A refusal on a capture the default mode calibrates is therefore not proof that the default result is wrong; check the named frames first (ADR-0041).
+The profile thresholds are not estimated from the capture's noise. A refusal on a capture the default mode calibrates is therefore not proof that the default result is wrong; check the named frames first (ADR-0041).

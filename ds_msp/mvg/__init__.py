@@ -1,12 +1,12 @@
-"""Multi-view geometry on **bearing vectors**.
+"""Multi-view geometry using unit viewing directions.
 
-A fisheye measures *rays*, not pixels on a plane, so two-view geometry for a wide-FOV
-camera is done on unit bearing vectors — `cam.unproject(pixels)` — and never touches a
-pinhole. The calibrated epipolar constraint ``f2ᵀ E f1 = 0`` holds for **any** central
-model, so the eight-point algorithm, pose recovery, and triangulation below work the same
-for Double Sphere, UCM, EUCM, Kannala-Brandt, … — that is the whole point.
+Unproject matched pixels through their calibrated camera models before calling
+these functions. Corresponding rows must represent the same scene point.
+The central-camera constraint ``f2ᵀ E f1 = 0`` supports essential-matrix fitting,
+relative-pose recovery, and triangulation across camera-model families.
 
-This layer is pure NumPy and model-agnostic: feed it rays, get relative pose and 3D points.
+Two-view translation is recovered only up to scale. Check geometric degeneracy,
+match quality, and valid rays before interpreting reconstructed points.
 """
 
 from .bundle import (

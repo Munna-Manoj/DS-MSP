@@ -100,7 +100,7 @@ def undistortPoints(distorted: np.ndarray, K: np.ndarray, D: np.ndarray,
         Rectified points: normalized coordinates if ``P`` is ``None``,
         otherwise pixels in the ``P`` frame. Rows whose ray failed to
         unproject are **not** flagged — this function has no validity output,
-        unlike :meth:`ds_msp.ops.undistort.Undistorter.undistort_points`.
+        unlike `ds_msp.ops.undistort.Undistorter.undistort_points`.
     """
     distorted = np.atleast_2d(distorted.squeeze())
     K = np.array(K)
@@ -253,7 +253,7 @@ def undistortImage(distorted: np.ndarray, K: np.ndarray, D: np.ndarray,
     Undistort a fisheye image into a rectified pinhole view.
 
     Mimics ``cv2.fisheye.undistortImage``: builds the backward-remap maps with
-    :func:`initUndistortRectifyMap` and applies them with ``cv2.remap``. See
+    `initUndistortRectifyMap` and applies them with ``cv2.remap``. See
     the [Undistort a fisheye image](../how-to/undistort_images.md) how-to for a
     worked example including the ``balance`` field-of-view trade-off.
 
@@ -269,7 +269,7 @@ def undistortImage(distorted: np.ndarray, K: np.ndarray, D: np.ndarray,
         New camera matrix for the output image. Defaults to ``K`` itself if
         omitted — unlike a well-chosen balanced matrix, this typically leaves
         heavy cropping or black borders on a wide fisheye; prefer passing a
-        matrix from :func:`estimateNewCameraMatrixForUndistortRectify`.
+        matrix from `estimateNewCameraMatrixForUndistortRectify`.
     new_size : tuple of (int, int), optional
         Output image ``(width, height)``. Defaults to ``distorted``'s own size.
 
@@ -309,10 +309,10 @@ def estimateNewCameraMatrixForUndistortRectify(K: np.ndarray, D: np.ndarray,
 
     Mimics ``cv2.fisheye.estimateNewCameraMatrixForUndistortRectify``'s call
     signature, but the underlying rule is this library's own
-    :func:`ds_msp.core.pinhole.balanced_pinhole_K`: the new focal length is
+    `ds_msp.core.pinhole.balanced_pinhole_K`: the new focal length is
     ``(fx + fy) / 2 * (0.4 + 0.4 * balance)`` — ``balance=0.0`` gives ``0.4x``
     the average input focal (widest field of view, most black border) and
-    ``balance=1.0`` gives ``0.8x`` (tightest crop, no border). The principal
+    ``balance=1.0`` gives ``0.8x`` (tightest crop in this heuristic; borders depend on the lens). The principal
     point is placed at the output image center. ``R`` and ``fov_scale`` are
     accepted for signature compatibility but are **ignored** — unlike real
     OpenCV, this does not support a rectification rotation or an explicit FOV
@@ -360,8 +360,8 @@ def solvePnP(objectPoints: np.ndarray, imagePoints: np.ndarray,
     Find an object pose from 3D-2D point correspondences on a fisheye image.
 
     Mimics ``cv2.solvePnP``'s call signature: builds a
-    :class:`~ds_msp.model.DoubleSphereCamera` from ``K``/``D`` and delegates to
-    :meth:`~ds_msp.model.DoubleSphereCamera.solve_pnp`, which unprojects to
+    `ds_msp.model.DoubleSphereCamera` from ``K``/``D`` and delegates to
+    `ds_msp.model.DoubleSphereCamera.solve_pnp`, which unprojects to
     bearing rays and uses either the normalized plane (forward-only data) or a
     full-sphere bearing solve (peripheral rays, coplanar or non-coplanar; see
     [Solve PnP on a fisheye](../how-to/solve_pnp_on_fisheye.md)). ``rvec``,

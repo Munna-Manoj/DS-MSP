@@ -72,3 +72,6 @@ docs/process/governance/documentation-inventory.csv
 
 # Local code and documentation knowledge graphs.
 /graphify-out/
+
+# Local generated benchmark reports.
+/work/benchmarks/

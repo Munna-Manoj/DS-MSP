@@ -1,57 +1,24 @@
 ---
-description: "Read the historical comparison of EUCM+, DS+, and Kannala–Brandt that informed model retirement; the plus models are no longer shipped."
+description: "Read the historical EUCM+, DS+, and Kannala–Brandt comparison, its measurement limits, and why the extended models were retired."
 ---
 
-# Historical case study: EUCM⁺ vs DS⁺ vs Kannala-Brandt
+<span id="historical-case-study-eucm-vs-ds-vs-kannala-brandt"></span>
 
-The recorded comparisons favored other models over EUCM⁺ (Question 1 below). These
-measurements informed its removal from the shipped library (see [ADR-0010](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0010-mit-relicense-and-eucmplus-removal.md)).
+# Historical comparison of extended camera models
 
-The numbers and analysis below are kept as the real, reproducible-at-the-time record that led
-to that decision. DS⁺ was removed later for a different reason: its tilt absorbs camera rotation
-in a rig ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
+Review the measurements that informed the removal of EUCM⁺ and the later retirement of DS⁺. This case study is for readers of the [model-selection chapter](choosing_a_camera_model.md); neither extended model is part of the current API.
 
-`examples/10_evaluating_camera_models.py` now compares **EUCM vs
-Double Sphere**, so the EUCM⁺ and DS⁺ rows here can no longer be reproduced verbatim — they were
-captured from earlier versions of the script.
+## What can be reproduced today
 
-This page applies the [model-evaluation framework](choosing_a_camera_model.md) to a real
-question that was live at the time: should we ship EUCM⁺ as a default, and does DS⁺ beat the
-standard model? `python examples/10_evaluating_camera_models.py` runs the current EUCM and Double
-Sphere version of the framework.
+The current `examples/10_evaluating_camera_models.py` compares EUCM and Double Sphere against synthetic Kannala–Brandt (KB) references. Follow the [source setup](../learn/README.md#setup-once), then run it from the repository root. It does not reproduce the removed-model rows below.
 
-![Median reprojection error of four models on three lenses, from the table below](../assets/guide/case-study-medians.webp){ .shot }
+The historical TUM-VI capture is public, but the extended-model implementations used here are no longer shipped. The two industrial captures are private and are not included in the repository. These results are preserved as a decision record, not a current benchmark to run verbatim.
 
-The figure plots the table below. It is a historical record: EUCM⁺ and DS⁺ are no longer in the
-library, so those two bars cannot be re-run.
+EUCM⁺ and DS⁺ each had nine parameters, including division distortion and tilt. Their cores were EUCM and UCM respectively; DS⁺ should not be confused with the supported Double Sphere model.
 
-One caution from the current framework run — EUCM's fit on the demanding lens depends on its bounds and start.
+## Compare the recorded lens fits
 
-Three settings of the same fit give 5.83, 2.18 and 2.61 px (see diagnostic D of the [framework page](choosing_a_camera_model.md)). Read the EUCM column as the fits that were run, not as the limit of EUCM.
-
-At the time of this study, the library shipped two extended wide-FOV models: DS⁺ and EUCM⁺.
-Neither is available in the current library. For current choices, use the
-[model-evaluation framework](choosing_a_camera_model.md).
-
-Each added a [division-distortion](https://en.wikipedia.org/wiki/Distortion_(optics)) term and
-a tilt (decentering) term on top of a classic core — UCM for DS⁺, EUCM for EUCM⁺ — for 9
-parameters each.
-
-The study asked:
-
-1. Is **EUCM⁺** a sound design, or a parameter-padded one that should be retired?
-2. Does **DS⁺** have any real edge over **Kannala-Brandt** (KB), the de-facto standard?
-
-This is a worked example of answering both *with measurements*. It also demonstrates
-something harder: **reporting a result that contradicts what you hoped for.**
-
-We set out half-expecting to "prove EUCM⁺ is wrong." The data forced a more precise — and more
-useful — conclusion.
-
-That correction is the most important thing on this page, so it's told in full, not hidden.
-
-We evaluated on three real lenses (plus the two reproducible ground-truth lenses in the
-[framework script](choosing_a_camera_model.md)):
+The study used these three captures:
 
 | lens | FOV | character |
 |---|---|---|
@@ -59,19 +26,9 @@ We evaluated on three real lenses (plus the two reproducible ground-truth lenses
 | **Industrial fisheye, full-FOV capture** | ~158° | strong θ⁵ bend, periphery observed |
 | **Same lens class, inner-field only** | ~158° | as seen by a multi-camera rig (limited FOV) |
 
-All numbers below are **median reprojection error in pixels** from a from-scratch,
-multi-start fit — multi-start matters, see the [false start](#a-false-start-we-corrected)
-below.
+The following values are median reprojection errors in pixels from recorded fits using multiple initial estimates. They measure agreement with fitting observations, not independently measured physical accuracy.
 
-The TUM-VI capture is public, but reproducing the removed-model columns requires the
-historical implementations used for this study.
-
-The two **industrial 158°** rows come from private lens captures *not* shipped with this repo
-— only the lens character is given, no proprietary data.
-
-The current [framework script](choosing_a_camera_model.md) uses two reproducible ground-truth
-lenses to demonstrate the diagnostics with supported models; it does not reproduce the
-removed-model columns below.
+![Recorded median reprojection errors for the historical model comparison](../assets/guide/case-study-medians.webp){ .shot }
 
 | lens | KB (8p) | EUCM (6p) | EUCM⁺ (9p) | DS⁺ (9p) | note |
 |---|---|---|---|---|---|
@@ -79,88 +36,48 @@ removed-model columns below.
 | Industrial 158° full-FOV | 0.285 | 2.096 | 0.311 | 0.224 | DS⁺ best, EUCM 2.096 px |
 | Industrial 158° inner-field | 0.366 | 0.659 | 0.607 | 0.365 | DS⁺ ties KB |
 
----
+The same model can fit different captures differently. Results also depend on initialization and bounds: the current synthetic example records EUCM RMS values of 5.83, 2.18, and 2.61 px under three alpha bounds. Those values are separate from the historical median-error table above.
 
-## Question 1: is EUCM⁺ a wrong choice?
+<span id="question-1-is-eucm-a-wrong-choice"></span>
 
-The historical investigation distinguished a poor fit from a general claim about model capacity. Its first hypothesis changed after checking the data.
+## Why the initial redundancy claim changed
+
+The investigation separated local parameter coupling from the fit attainable by a whole model family.
 
 ### A false start we corrected
 
-Our first reading of one lens — the inner-field 158° fit — was this claim:
+An early interpretation called EUCM⁺ mathematically redundant after observing a condition number near 10¹⁸ on the inner-field fit. That conclusion was too broad: the fit was at a boundary, with alpha at its upper limit and beta near 0.001.
 
-*"EUCM⁺'s extra parameter λ₁ is collinear with EUCM's β, the shape Jacobian is numerically
-rank-deficient (condition number ~10¹⁸), so λ₁ is redundant — EUCM⁺ is mathematically a wrong
-model."*
+On the full-field capture, EUCM⁺ reduced the recorded median from EUCM's 2.096 px to 0.311 px. Historical bound-relaxation runs found an EUCM result near 1.2 px. These experiments challenged the initial redundancy claim, but did not establish either family's global minimum.
 
-It's a tidy story. It is also **over-claimed**, and we retracted it. Two checks broke it:
+A local sensitivity calculation describes a particular parameter setting. Read it alongside fit results, parameter bounds, and initialization checks; it is not a proof about the entire model family.
 
-- **Capacity check across lenses (diagnostic A).** On the full-FOV lens, EUCM alone fails badly
-  (2.10 px) and adding λ₁ rescues it to 0.31 px — a 7× improvement. A *redundant* parameter
-  can't do that.
-- **The constraint check (diagnostic D), initially skipped.** The rank-deficiency was at a fit
-  where EUCM's α had hit its `≤1` bound and β had collapsed to 0.001 — a *boundary* artifact.
+<span id="why-the-study-recommended-removing-eucm"></span>
 
-In the historical bound-relaxation runs, the best recorded EUCM fit was ~1.2 px, compared
-with EUCM⁺'s 0.31 px. That result challenged the redundancy claim for those fits; it did not
-establish EUCM's best possible residual across all bounds and initializations.
+### Evidence supporting EUCM⁺ retirement
 
-A single condition number at a single fit is not a proof. Identifiability (B) is only
-meaningful *together* with capacity (A) and constraint (D) checks.
+The study recorded four concerns:
 
-The honest verdict is not "EUCM⁺ is wrong" — that's false — but the more careful one below.
+- The added radial parameter's local effect overlapped strongly with existing parameters: only 0.45% and 1.19% remained outside their span on the two synthetic lenses, with cosine magnitude up to 0.9995.
+- The benign example had a reported condition number of 5.9e6. This indicated sensitivity imbalance in that parameterization, not a universal failure threshold.
+- DS⁺ had lower residuals on both demanding captures at the same parameter count: 0.224 versus 0.311 px, and 0.365 versus 0.607 px.
+- The inner-field experiment reported 92% valid unprojection coverage for EUCM⁺, compared with 100% for KB and EUCM on the sampled pixels.
 
-### Why the study recommended removing EUCM⁺
+Together, these trade-offs supported removing EUCM⁺ from this library. They do not show that its additional parameter has no effect. The decision is recorded in [ADR-0010](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0010-mit-relicense-and-eucmplus-removal.md).
 
-The study found little reason to retain EUCM⁺ among the tested alternatives:
+<span id="question-2-does-ds-have-any-edge-over-kannala-brandt"></span>
 
-- **Redundancy (C).** λ₁'s first-order radial effect is ~collinear with β: residual outside
-  span{α,β} is **0.45% (benign) and 1.19% (demanding)**, `|cos|` up to 0.9995.
+<span id="accuracy-a-small-but-consistent-edge"></span>
 
-One of EUCM⁺'s
-  three shape DOF mostly re-describes
-  another, paying the conditioning cost (diagnostic B: cond 5.9e6 on the benign lens) for
-  little new capacity.
+## What DS⁺ offered, and what it cost
 
-- **Dominated at equal cost.** At the *same* 9 parameters, **DS⁺ beat it on both demanding
-  captures** (0.224 vs 0.311 full-FOV; 0.365 vs 0.607 inner-field) — because DS⁺ spends its third
-  shape DOF on something independent (next section) instead of a near-duplicate of β.
-- **Did not beat KB in these comparisons**, and had the **worst valid coverage** (92% of pixels unproject on the
-  inner-field lens, vs 100% for KB/EUCM).
-- On the **benign** lens its λ₁ is *fully* idle (C: 0.45% residual) — pure parameter padding.
+DS⁺ approximately tied KB on two captures and reduced the recorded full-field median from 0.285 to 0.224 px, about 21%. Its second division parameter retained 4–13% of its local effect outside the other shape directions in the diagnostic. These observations do not establish globally identifiable parameters or better accuracy on unseen lenses.
 
-The historical recommendation was to deprecate EUCM⁺: EUCM used fewer parameters on the
-benign lens, while DS⁺ achieved lower residuals at the same parameter count on the demanding
-captures. This supported a library-maintenance decision, not a universal ranking of models.
+<span id="compute-kb-wins-the-unproject-bound-operations"></span>
 
----
+### Recorded operation measurements
 
-## Question 2: does DS⁺ have any edge over Kannala-Brandt?
-
-Here the honest answer is split — a real edge in two places, a clear loss in another. We report
-all three rather than cherry-picking the win.
-
-### Accuracy: a small but *consistent* edge
-
-DS⁺ matches-or-beats KB on all three lenses — it ties on benign (0.082) and inner-field
-(0.365 ≈ 0.366), and posts a genuine **~21% win on the demanding full-FOV lens** (0.224 vs
-0.285). It did not lose to KB in these three comparisons.
-
-Against the *closed-form* family the gap is decisive: on the demanding lens, DS⁺'s 0.224 beats
-EUCM's 2.096 and EUCM⁺'s 0.311. Among the models tested here, DS⁺ was the only closed-form-invertible alternative that
-matched or improved on KB's recorded residuals.
-
-That holds because (diagnostic C) its second division term λ₂ stays genuinely independent
-(residual **4–13%**, vs EUCM⁺'s ~1%), and (diagnostic B) all three shape DOF stay identifiable
-on a lens that needs them.
-
-### Compute: KB wins the unproject-bound operations
-
-This is where the "more modern model = better" intuition fails.
-
-DS⁺'s 2-term division needs a **Ferrari quartic** (complex arithmetic) whenever λ₂≠0, and λ₂
-is *essential* on both 158° lenses. So its closed form is **~2× slower than KB's Newton
-iteration**, not faster:
+The historical implementation used a quartic inverse when its second division coefficient was nonzero. A closed-form inverse was not automatically faster: these runs measured slower DS⁺ unprojection and image-map generation.
 
 | operation (per the questions a 3D pipeline asks) | KB | DS⁺ | winner |
 |---|---|---|---|
@@ -171,63 +88,25 @@ iteration**, not faster:
 | round-trip exactness | **7e-15** (machine) | 5e-13 | **KB** |
 | valid pixel coverage (demanding) | **100%** | 98% | **KB** |
 
-We earlier described KB's iterative unproject as "approximate ~1e-6." That's wrong — KB's
-Newton converges to **machine precision (7e-15)**.
+Timings depend on hardware, batches, and implementation. The small round-trip errors are numerical consistency measurements on the tested inputs. Iterative KB inversion also reached near-round-off error here; “iterative” does not imply poor accuracy.
 
-"Iterative" means *variable-latency and occasionally non-convergent at the rim*, not
-inaccurate.
+<span id="dss-genuine-edge-over-kb-closed-form-non-iterative-invertibility"></span>
 
-### DS⁺'s genuine edge over KB: closed-form, non-iterative invertibility
+### Limits of an algebraic inverse
 
-A finite algebraic unproject (no Newton loop) buys things throughput numbers don't show,
-*plus* the small accuracy win:
+A finite algebraic expression avoids an iterative convergence loop, but still needs branch selection, validity checks, and numerically stable evaluation. It does not by itself guarantee constant runtime, smooth derivatives everywhere, or valid output for every pixel. The historical test reported 0.4% invalid extreme-periphery KB samples on TUM-VI; that is a result for that fit and sampling domain.
 
-- exact analytic differentiability — Jacobians for bundle adjustment / autodiff without
-  unrolling an iteration;
-- deterministic, data-independent latency (matters on GPU / SIMD, where divergent per-pixel
-  iteration counts stall a warp);
-- no convergence-failure path (KB left 0.4% of extreme-periphery pixels invalid on TUM-VI; DS⁺
-  is algebraic).
+The original study favored retaining DS⁺ for its fit and inverse-operation trade-offs. Later rig work found that its tilt parameters could absorb camera rotation, leading to removal in [ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md). A model that fits an individual lens well can still be unsuitable for jointly estimating rig geometry.
 
-**Verdict on Q2.** DS⁺ does **not** dominate KB. It wins on accuracy (small, consistent) and on
-analytic invertibility (differentiable / deterministic pipelines). KB wins on raw
-unproject/undistort throughput (~2×), and ties on project.
+<span id="apply-the-method-with-current-models"></span>
 
-These trade-offs motivated the study's original recommendation, but they do not justify
-using DS⁺ today: it was subsequently removed because its tilt parameters absorb rig camera
-rotation. Compare the supported models using the [current framework](choosing_a_camera_model.md).
+<span id="what-the-historical-study-concluded"></span>
 
----
+## Apply the method with supported models
 
-## What the historical study concluded
+1. Run the [current model-selection example](choosing_a_camera_model.md) on its synthetic references, then on a calibrated lens relevant to your task.
+2. Report the domain, fit statistics, bounds, and initializations actually tested.
+3. Check validity and runtime separately from residual size.
+4. Validate the resulting calibration on independent observations and the intended downstream task.
 
-- EUCM⁺: remove it based on the measured trade-offs, without calling its additional radial
-  capacity mathematically useless. Its removal followed in ADR-0010.
-- DS⁺: retain it based on these lens-fit and inverse-operation results. That recommendation
-  was later superseded by the rig identifiability finding and removal in ADR-0031.
-- KB: prefer it when the measured unprojection throughput was the deciding factor.
-
-For a new calibration, evaluate the [currently supported models](choosing_a_camera_model.md)
-on your lens and downstream task.
-
-The meta-lesson is the reason this is in the *learning* track at all: **we reported the
-finding that contradicted our hypothesis.**
-
-The tidy "EUCM⁺ is provably wrong" story was more satisfying than "EUCM⁺ is dominated but its
-λ₁ does real work" — and it was false. Diagnostics A and D caught it; honesty kept it caught.
-
-A camera-model evaluation is only worth as much as its willingness to publish the result it
-didn't want.
-
-## Apply the method with current models
-
-1. Follow the [current evaluation framework](choosing_a_camera_model.md), which compares EUCM
-   and Double Sphere against two reproducible KB ground-truth lenses.
-2. Read diagnostic D's bound sweep alongside the fit residuals. Report the settings actually
-   tested; a residual from one optimizer run is not a model-family limit.
-3. Compare the recorded operation timings and valid coverage before choosing a model for
-   your application. The historical DS⁺ and EUCM⁺ rows above are context, not current APIs.
-
-**Built on:** [the model-evaluation framework](choosing_a_camera_model.md). **Related:**
-[Are two models the same camera?](are_two_models_the_same_camera.md) ·
-[The Double Sphere model](../learn/02_double_sphere_model.md).
+For the underlying geometry, continue with [model equivalence](are_two_models_the_same_camera.md) or [Double Sphere](../learn/02_double_sphere_model.md).

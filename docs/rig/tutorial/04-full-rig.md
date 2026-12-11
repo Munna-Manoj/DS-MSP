@@ -2,7 +2,9 @@
 description: "Calibrate a five-camera rig, inspect relative poses, and check the run decision before using the result."
 ---
 
-# 4. Full rig
+<span id="4-full-rig"></span>
+
+# 4. Calibrate all five cameras
 
 Calibrate all five cameras together and read their poses. The browser version is the [Studio rig guide](../../studio-tutorial/04-rig.md).
 
@@ -10,7 +12,7 @@ Calibrate all five cameras together and read their poses. The browser version is
 
 The figure is drawn from the poses this page produces: cameras 1 and 2 on one side of camera 0, cameras 3 and 4 on the other.
 
-You need the folder and config from [page 1](01-install-and-data.md).
+Use the folders and configuration from [Prepare the rig images](01-install-and-data.md). Run the following commands beside `calib_param.yml`; the numeric output is from a recorded Scenario_2 run.
 
 ## Step 1: run all five cameras
 
@@ -67,7 +69,7 @@ $ grep -A6 "cam status" out/calibration_report.txt
 
 </div>
 
-All five cameras are below 0.05 px (median). Over the whole rig the median is 0.041 px on 2218 corners in 95 frames.
+In this recorded run, every camera’s median image error is below 0.05 px. Across the rig, the median is 0.041 px on 2218 corners in 95 frames. The `p95 px` column is the error below which 95% of observations fall; `>5px` counts observations with error above five pixels. These are errors on the fitting images.
 
 ## Step 3: read the five poses
 
@@ -91,8 +93,10 @@ $ grep -A7 "^-- extrinsics" out/calibration_report.txt
 
 Cameras 1 and 3 are mirror images. Their baselines are 1.0051 and 1.0047, and their turns 14.999 and 14.981 degrees (the scene was built with 15 degrees and a baseline of 1.005). `rot(deg)` is the angle the camera is turned by, and `axis` is the line it turns about.
 
-The weakest link is 2-4. Cameras 2 and 4 share no frame, so their relative pose is known only through the chain of links via camera 0 (4-3-0-1-2). [Page 6](06-weak-links.md) shows how to strengthen a weak link.
+The weakest link is 2-4. Cameras 2 and 4 share no frame, so their relative pose is estimated through the chain of links via camera 0 (4-3-0-1-2). [Page 6](06-weak-links.md) shows how to strengthen a weak link.
 
-## Next
+<span id="next"></span>
+
+## Continue with the calibration report
 
 [5. Read the report](05-read-report.md)

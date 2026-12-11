@@ -58,12 +58,16 @@ def convert_best(source: CameraModel, *, width: int, height: int,
     width, height : int
         Image size for sampling and reporting.
     candidates : sequence of model classes, optional
-        Capability-ordered ladder to try. Defaults to :func:`default_ladder`.
+        Capability-ordered ladder to try. Defaults to `default_ladder`.
     target_rms : float
         Reprojection-RMS tolerance in pixels. The first candidate at or under
         this value is returned.
-    n_samples, n_restarts, max_fov_deg
-        Forwarded to :func:`convert`.
+    n_samples : int
+        Approximate sample count forwarded to `convert`.
+    n_restarts : int
+        Random restart count forwarded to `convert`.
+    max_fov_deg : float, optional
+        Full-angle field-of-view limit forwarded to `convert`.
 
     Returns
     -------

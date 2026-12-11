@@ -19,8 +19,8 @@ from ..core.pinhole import balanced_pinhole_K
 class Undistorter:
     """Undistort images/points from any model into a pinhole view.
 
-    Model-agnostic counterpart to :meth:`ds_msp.model.DoubleSphereCamera.undistort_image`:
-    works with any :class:`~ds_msp.core.contracts.CameraModel`. Caches the resampling map by
+    Model-agnostic counterpart to `ds_msp.model.DoubleSphereCamera.undistort_image`:
+    works with any `ds_msp.core.contracts.CameraModel`. Caches the resampling map by
     output ``K_new`` (recomputed only when a different ``K_new`` is requested), so repeated
     calls with the same target intrinsics reuse the cached ``(mapx, mapy)``.
 
@@ -59,7 +59,7 @@ class Undistorter:
         balance : float, default=0.5
             Field-of-view/border trade-off in ``[0, 1]``: ``0.0`` keeps the
             widest field of view (more black border), ``1.0`` crops tightest
-            (least border). See :func:`ds_msp.core.pinhole.balanced_pinhole_K`.
+            (least border). See `ds_msp.core.pinhole.balanced_pinhole_K`.
 
         Returns
         -------
@@ -77,7 +77,7 @@ class Undistorter:
         ----------
         K_new : ndarray of shape (3, 3), optional
             Target pinhole intrinsics for the rectified output. Defaults to
-            :meth:`new_K` at ``balance=0.5`` when not given.
+            `new_K` at ``balance=0.5`` when not given.
 
         Returns
         -------
@@ -118,8 +118,8 @@ class Undistorter:
         img : ndarray of shape (H_src, W_src, ...)
             Source (distorted) image, any ``cv2.remap``-compatible dtype.
         K_new : ndarray of shape (3, 3), optional
-            Target pinhole intrinsics; see :meth:`maps`. Defaults to
-            :meth:`new_K` at ``balance=0.5``.
+            Target pinhole intrinsics; see `maps`. Defaults to
+            `new_K` at ``balance=0.5``.
 
         Returns
         -------
@@ -139,19 +139,19 @@ class Undistorter:
                          ) -> Tuple[np.ndarray, np.ndarray]:
         """Map distorted pixels to rectified pinhole pixels (in the ``K_new`` frame).
 
-        Closed-form counterpart to :meth:`undistort_image`: unprojects each point
-        through ``self.model`` and reprojects the resulting ray with ``K_new``.
-        Exact wherever the ray is recoverable — unlike inverting a displacement
-        mesh, this has no periphery error (see :mod:`ds_msp.ldc` for the mesh
-        alternative and its accuracy trade-off).
+        Unprojects each point through `self.model`, then projects its direction
+        through `K_new`. This avoids mesh interpolation error; numerical inverse
+        error and the fitted model still affect the result. Only forward rays
+        have a physical pinhole image. The returned mask is the source model’s
+        unprojection mask, so callers must also check ray direction and image bounds.
 
         Parameters
         ----------
         points : ndarray of shape (N, 2)
             Distorted pixels in the original (source) image.
         K_new : ndarray of shape (3, 3), optional
-            Target pinhole intrinsics; see :meth:`maps`. Defaults to
-            :meth:`new_K` at ``balance=0.5``.
+            Target pinhole intrinsics; see `maps`. Defaults to
+            `new_K` at ``balance=0.5``.
 
         Returns
         -------
@@ -170,15 +170,15 @@ class Undistorter:
 
     def distort_points(self, points: np.ndarray, K_new: Optional[np.ndarray] = None
                        ) -> Tuple[np.ndarray, np.ndarray]:
-        """Inverse of :meth:`undistort_points`: map rectified pixels back to distorted ones.
+        """Inverse of `undistort_points`: map rectified pixels back to distorted ones.
 
         Parameters
         ----------
         points : ndarray of shape (N, 2)
             Rectified pinhole pixels, in the ``K_new`` frame.
         K_new : ndarray of shape (3, 3), optional
-            The intrinsics ``points`` are expressed in; see :meth:`maps`.
-            Defaults to :meth:`new_K` at ``balance=0.5``.
+            The intrinsics ``points`` are expressed in; see `maps`.
+            Defaults to `new_K` at ``balance=0.5``.
 
         Returns
         -------

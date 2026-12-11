@@ -10,11 +10,11 @@ Write calibrated camera parameters and image poses in formats used by reconstruc
 
 [Install DS-MSP](../learn/install.md). The complete example below creates a synthetic KB camera and two poses; it needs no images, external dataset, COLMAP installation, or nerfstudio installation.
 
-For real data, supply the image width and height, one pose per image, and matching image names. Both exporters accept world-to-camera matrices: `X_camera = R @ X_world + t`. A camera center is not the same as the translation column; its world position is `-R.T @ t`.
+For real data, supply the image width and height, one pose per image, and matching image names. A pose is the camera’s position and orientation; these exporters expect it as a matrix. Both exporters accept world-to-camera matrices: `X_camera = R @ X_world + t`. A camera center is not the same as the translation column; its world position is `-R.T @ t`.
 
 | Input | Shape or format | Meaning |
 |---|---|---|
-| `model` | KB or RadTan camera | Shared intrinsics for the exported images |
+| `model` | Kannala–Brandt (KB) or RadTan camera | Shared focal, principal-point, and distortion parameters for the images |
 | `poses` | `(N, 4, 4)` | World-to-camera transforms in OpenCV axes |
 | `image_names` | `N` strings | Image paths recorded in the exported model |
 | `width`, `height` | Integer pixels | Resolution of those images |
@@ -40,7 +40,7 @@ The checks confirm that DS-MSP can read back the two exported poses in its input
 
 Replace the temporary-directory block with a persistent output directory when exporting your own data. COLMAP export writes `cameras.txt`, `images.txt`, and `points3D.txt`. You can pass optional world-frame `points3d` and RGB `point_colors` arrays when a downstream consumer needs sparse points.
 
-The nerfstudio exporter writes `transforms.json`. It converts each input world-to-camera pose into a camera-to-world matrix with OpenGL camera axes. Do not invert the poses or flip axes yourself before passing them in.
+The nerfstudio exporter writes `transforms.json`. It converts each input world-to-camera pose into a camera-to-world matrix with OpenGL camera axes. The input OpenCV axes point right, down, and forward; the output camera axes point right, up, and backward. Do not invert the poses or flip axes yourself before passing them in.
 
 Neither exporter copies image files or estimates poses. Place the images where the consuming application expects the recorded paths to resolve. The example names `images/000.png` and `images/001.png` are illustrative; no image files are created.
 

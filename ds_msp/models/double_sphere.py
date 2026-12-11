@@ -229,7 +229,7 @@ class DoubleSphereModel:
 
     @classmethod
     def from_dict(cls, d: dict) -> "DoubleSphereModel":
-        """Reconstruct from :meth:`to_dict` output."""
+        """Reconstruct from `to_dict` output."""
         return cls(**{k: d[k] for k in cls.param_names})
 
     def __repr__(self) -> str:

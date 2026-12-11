@@ -70,6 +70,7 @@ def export_nerfstudio(
     Returns
     -------
     path : str
+        Path to the written transforms JSON file.
     """
     poses = np.asarray(poses, dtype=np.float64).reshape(-1, 4, 4)
     if len(poses) != len(image_names):

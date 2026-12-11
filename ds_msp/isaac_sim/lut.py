@@ -6,7 +6,7 @@ The RTX generalized camera contract uses two 32-bit floating-point EXR textures:
 * ``rayExitPositionTexture`` maps an octahedrally encoded ray to image NDC.
 
 DS-MSP models use the OpenCV camera frame (+X right, +Y down, +Z forward), while
-RTX uses +X right, +Y up, -Z forward.  :class:`IsaacProjectionAdapter` owns that
+RTX uses +X right, +Y up, -Z forward.  `IsaacProjectionAdapter` owns that
 coordinate conversion so model implementations remain renderer-independent.
 
 Pixel convention: DS-MSP pixels have integer coordinates at pixel centres (ADR-0024), while
@@ -47,7 +47,7 @@ class LutPaths(NamedTuple):
 
 @dataclass(frozen=True)
 class IsaacLutBundle:
-    """All artifacts emitted by :func:`export_lut`."""
+    """All artifacts emitted by `export_lut`."""
 
     paths: LutPaths
     manifest: Path

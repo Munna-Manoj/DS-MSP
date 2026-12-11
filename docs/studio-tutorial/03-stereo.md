@@ -9,10 +9,12 @@ Get the lens values of two cameras and where one camera sits from the other.
 You need:
 
 - Two folders of board photos, `Cam_001` and `Cam_002`, inside one parent folder.
-- Photos taken at the same moment carry the same file name in both folders.
+- Each camera’s images use one resolution. Photos taken at the same moment carry the same file name in both folders.
 - The size of one printed square, measured with a ruler.
 
 The screenshots use the sample pair: 99 photos per camera of a 5 x 5 ChArUco board with 0.192 m squares.
+
+The counts, board dimensions, and errors shown below belong to this recorded example. Enter the dimensions of your actual board and compare the reported counts with your folders. Read your run’s decision and corrective actions rather than expecting the sample numbers.
 
 ## Step 1: Open New calibration
 
@@ -30,7 +32,7 @@ Click **Choose the photo folder**, paste the folder path <span class="mk">1</spa
 
 ![The folder dialog listing the camera folders, with the Use this folder button](../assets/studio/guide/stereo/03-use-this-folder.webp){ .shot }
 
-Check that Studio says **Found 2 cameras and 198 photos** <span class="mk">1</span>, then click **Next: Board** <span class="mk">2</span>.
+Confirm that the counts match your input folders. The sample says **Found 2 cameras and 198 photos** <span class="mk">1</span>, then click **Next: Board** <span class="mk">2</span>.
 
 ![Found 2 cameras and 198 photos, and the Next: Board button](../assets/studio/guide/stereo/04-photos-found.webp){ .shot }
 
@@ -52,7 +54,7 @@ Click **Measure my lenses**.
 
 ![The Measure my lenses button](../assets/studio/guide/stereo/07-measure-lenses.webp){ .shot }
 
-Check that Studio says **Measured 2 of 2 lenses** and **They see between 58° and 60° across**. Both stay on **Standard lens**.
+Check that both lenses were measured. In the sample, Studio reports **Measured 2 of 2 lenses** and an estimated field of view of **58° to 60° across**; both use **Standard lens**.
 
 ![Measured 2 of 2 lenses, they see between 58 and 60 degrees across](../assets/studio/guide/stereo/08-lenses-measured.webp){ .shot }
 
@@ -72,13 +74,13 @@ Type a name <span class="mk">1</span> and click **Start calibration** <span clas
 
 ## Step 7: Open the result
 
-The job page shows progress. When it ends, check that Studio says **Proceed: every check passed** and **Result: typical error 0.04 px, 95% under 0.10 px** <span class="mk">2</span>, then click **Open the result** <span class="mk">1</span>.
+The job page shows progress. When it ends, read your run’s decision and any recommended action. The sample says **Proceed: every check passed** and **Result: typical error 0.04 px, 95% under 0.10 px** <span class="mk">2</span>, then click **Open the result** <span class="mk">1</span>.
 
 ![Proceed: every check passed, Result: typical error 0.04 px, 95% under 0.10 px, and the Open the result button](../assets/studio/guide/stereo/10-job-done.webp){ .shot }
 
 ## Step 8: Read the verdict
 
-Check that Studio says **Your stereo pair is calibrated**: 2 of 2 cameras ready, typical error 0.04 px, 95% under 0.10 px.
+Read your run’s decision. A green result means the enabled checks passed; `px` measures the discrepancy in image pixels between predicted and detected board corners. The sample says **Your stereo pair is calibrated**: 2 of 2 cameras ready, typical error 0.04 px, 95% under 0.10 px.
 
 ![Your stereo pair is calibrated, 2 of 2 cameras ready, typical error 0.04 px, 95% under 0.10 px](../assets/studio/guide/stereo/11-result-verdict.webp){ .shot }
 
@@ -90,15 +92,24 @@ The 3D view <span class="mk">1</span> shows both cameras and the board.
 
 ![The rig in 3D tab with the 3D view and the distance sentence marked](../assets/studio/guide/stereo/12-rig-3d.webp){ .shot }
 
-## Step 10: Check how well the cameras agree
+<span id="step-10-check-how-well-the-cameras-agree"></span>
+
+## Step 10: Check the estimated uncertainty
 
 Open **All the numbers**. The table lists the one pair: **cam00 and cam01**, **at least ±0.011°** and **at least ±0.20 mm**.
 
 ![How well cameras agree table with the weakest pair marked](../assets/studio/guide/stereo/13-camera-links.webp){ .shot }
 
+The plus-or-minus values estimate uncertainty from the captured images. They are not guaranteed error bounds against the real camera positions. Use [a second capture](../rig/tutorial/07-validate.md) to check repeatability.
+
 The result folder holds the lens values and camera positions in `calibrated_cameras_data.yml`, one lens file per camera in `lensinfo/`, and `calib_param.yml`, the settings Studio used.
 
 ## From the command line
+
+This is an optional terminal route. You can finish the browser steps above without running these commands.
+
+<details markdown="1">
+<summary>Show the commands and recorded output</summary>
 
 Run the saved settings without the browser. Here `save_path` is pointed at a separate folder so the Studio result stays as it is:
 
@@ -145,24 +156,10 @@ view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/stereo_cli"
 
 The same typical error as Studio's result page: median 0.04 px.
 
-## Use case
+</details>
 
-Use case: two cameras mounted on one bar that must know where one sits from the other. Studio gives the distance and turn (here 700 mm and 0.01°) and how well the pair agrees (here at least ±0.20 mm).
+## Use the result
 
-## Recap
-
-| Step | Click (or command) | You should see |
-|---|---|---|
-| 1 | **New calibration** | The setup page |
-| 2 | **My photos** | Six setup steps |
-| 3 | **Choose the photo folder**, **Use this folder** | Found 2 cameras and 198 photos |
-| 4 | **Find the board in my photos**, type the square size | 8 of 9 sample photos, 16 of 16 corners |
-| 5 | **Measure my lenses** | Measured 2 of 2 lenses, 58° to 60° |
-| 6 | **Start calibration** | Name stereo_demo |
-| 7 | **Open the result** | Result: typical error 0.04 px, 95% under 0.10 px |
-| 8 | | Your stereo pair is calibrated, 0.04 px |
-| 9 | **The rig in 3D** | cam01 is 700 mm from cam00 |
-| 10 | **All the numbers** | cam00 and cam01, at least ±0.011°, ±0.20 mm |
-| terminal | `ds-msp-calibrate-rig --config stereo_demo/calib_param.yml` | RESULT: PROCEED |
+Use the saved lens values and relative transform to work with the two cameras together. The sample’s 700 mm distance, 0.01° turn, and estimated ±0.20 mm uncertainty describe this run; inspect the same quantities for your pair. For code integration, see [relative pose conventions](../rig/reference/pose-convention.md).
 
 Next: [Calibrate a rig](04-rig.md).

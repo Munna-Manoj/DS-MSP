@@ -4,12 +4,16 @@ description: "Understand the direction, coordinate frames, and matrix layout of 
 
 # Pose convention
 
-Two directions are in use. Read a name as "frame the point is in, frame it is expressed in after the transform". For example, `T_c_ref` maps a point from the reference camera frame to a camera's frame.
+Use this reference when loading camera poses into Python, a robot, or a viewer. A pose describes a camera’s position and orientation relative to a coordinate frame.
+
+In DS-MSP’s notation, `T_destination_source` maps points **from the source frame into the destination frame**. Thus `T_c_ref` maps reference-camera coordinates into camera `c`; the saved YAML uses the inverse direction.
 
 | Name | Maps | Where it appears |
 |---|---|---|
 | `T_c_g` (also `T_c_ref`) | reference -> camera: `X_cam = T_c_g @ X_ref` | `RigState.T_c_g` in code; `T_c_ref` in `calibration_report.json` -> `extrinsics[*]` |
 | `T_ref_c = inv(T_c_ref)` | **camera -> reference**: `X_ref = T_ref_c @ X_cam` | `calibrated_cameras_data.yml` -> `camera_<i>/camera_pose_matrix`; `extrinsics[*].T_ref_c` |
+
+The transforms are 4 × 4 matrices. In the equations above, `X` is a homogeneous point `[x, y, z, 1]`; for a three-component point, use `R @ X + t` with the matrix’s rotation and translation blocks.
 
 Derived quantities in the report are all camera -> reference:
 
@@ -27,9 +31,11 @@ The YAML pose is written as `inv(T_c_g[c])` (`io.mccalib.save_mccalib_cameras`).
 - Lengths are in the unit of `square_size`.
 - Report rotations are in degrees.
 
-## Check it
+<span id="check-it"></span>
 
-Build a two-camera rig, ask the report code for the extrinsics, write the camera YAML and read
+## Verify the saved transform
+
+From [a source checkout](../../learn/README.md#setup-once), run this synthetic example; it needs no captured images. Build a two-camera rig, ask the report code for the extrinsics, write the camera YAML and read
 `camera_pose_matrix` back:
 
 {* docs_src/rig/reference/pose_convention.py *}

@@ -12,7 +12,7 @@ The 3-D object model is built directly at the metric ``square_size`` spacing (ro
 interior corners, matching MC-Calib's ``calibrated_objects_data.yml`` for a single board:
 corner ``k`` at ``((k % ncx)·square_size, (k // ncx)·square_size, 0)``). Multi-board *fused*
 object geometry (inter-board poses) is MC-Calib's board-group reconstruction and is out of
-scope here — pass an existing :class:`Object3D` for multi-board rigs; this module builds the
+scope here — pass an existing `Object3D` for multi-board rigs; this module builds the
 single-board object and detects corners for any board count.
 """
 
@@ -127,10 +127,10 @@ def detector_level(detector: Optional[str] = None, *, tuned: Optional[bool] = No
 
 def make_detectors(specs: List[BoardSpec], *, legacy: bool = True,
                    detector: Optional[str] = None, tuned: Optional[bool] = None):
-    """One :class:`cv2.aruco.CharucoDetector` per board, with MC-Calib's id offsets.
+    """One `cv2.aruco.CharucoDetector` per board, with MC-Calib's id offsets.
 
-    ``detector`` is one of :data:`DETECTOR_LEVELS` (default ``standard`` here; the calibration
-    workflows pass :data:`DEFAULT_DETECTOR`). ``tuned`` is the older boolean and maps to
+    ``detector`` is one of `DETECTOR_LEVELS` (default ``standard`` here; the calibration
+    workflows pass `DEFAULT_DETECTOR`). ``tuned`` is the older boolean and maps to
     ``edge`` (``True``) or ``standard`` (``False``) when ``detector`` is not given.
 
     Measured 2026-11-25/26 on the MC-Calib sample dataset and MC-Calib Seq03, reprojection RMS
@@ -179,7 +179,7 @@ def board_object_points(spec: BoardSpec) -> np.ndarray:
 
 
 def single_board_object(spec: BoardSpec, object_id: int = 0) -> Object3D:
-    """Build an :class:`Object3D` for a single ChArUco board straight from the config."""
+    """Build an `Object3D` for a single ChArUco board straight from the config."""
     xyz = board_object_points(spec)
     n = xyz.shape[0]
     board_ids = np.zeros(n, int)
@@ -299,7 +299,7 @@ def _thread_detectors(specs: List[BoardSpec], legacy: bool, detector: str = "sta
     (``CharucoDetector`` construction is non-trivial; per-image rebuilds would dominate) —
     same idea as ``rig/reconstruct.py::_thread_detectors``, mirrored here rather than shared
     because that module builds board-level (object-free) detectors while this one detects
-    straight onto a known fused :class:`Object3D`."""
+    straight onto a known fused `Object3D`."""
     d = getattr(_TLS, "dets", None)
     key = (id(specs), legacy, detector)
     if d is None or _TLS.key != key:
@@ -312,7 +312,7 @@ def _detect_one_image(cam_id: int, path: str, obj: Object3D, min_corners: int, d
                       frame_pattern: Optional[str] = None
                       ) -> Tuple[Optional[Tuple[int, int]], List[ObjectObs]]:
     """Detect every board in one image and map corners onto ``obj`` — the unit of work for
-    both :func:`detect_folder` (sequential) and :func:`detect_rig` (thread-pooled, image-level
+    both `detect_folder` (sequential) and `detect_rig` (thread-pooled, image-level
     load balancing across cameras of very different sizes)."""
     gray = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
     if gray is None:
@@ -340,16 +340,16 @@ def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id:
                   tuned: Optional[bool] = None) -> List[ObjectObs]:
     """Detect ChArUco corners over every image in ``image_dir`` for one camera, sequentially.
 
-    Returns one :class:`ObjectObs` per (frame, board), with ``point_rows`` indexing
+    Returns one `ObjectObs` per (frame, board), with ``point_rows`` indexing
     ``obj.pts_3d`` via ``(board_id, corner_id)`` — the same observation objects the
     keypoint reader produces, so the rest of the pipeline is untouched. ``frame_id`` is the
-    raw filename index; :func:`detect_rig` rebases it to MC-Calib's 0-indexed convention.
+    raw filename index; `detect_rig` rebases it to MC-Calib's 0-indexed convention.
     ``progress_cb(cam_id, i, n, path)``, if given, fires before each image is detected — the
     per-image OpenCV detection pass is the part of a real calibration run that otherwise
     stays silent for minutes on a large image set. This is the single-camera building block;
-    :func:`detect_rig` parallelizes across every camera's images at once rather than calling
+    `detect_rig` parallelizes across every camera's images at once rather than calling
     this once per camera. ``detector`` (or the older ``tuned``) is the ChArUco detector
-    setting (:func:`make_detectors`).
+    setting (`make_detectors`).
     """
     detectors = make_detectors(specs, legacy=legacy, detector=detector, tuned=tuned)
     files = sorted(f for f in glob.glob(os.path.join(image_dir, pattern))
@@ -371,34 +371,21 @@ def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: 
                workers: Optional[int] = None, frame_pattern: Optional[str] = None,
                detector: Optional[str] = None, tuned: Optional[bool] = None
                ) -> Tuple[List[ObjectObs], Dict[int, Tuple[int, int]]]:
-    """Detect over ``<root_path>/<cam_prefix><cam+1:03d>/`` for every camera (MC-Calib's
-    1-indexed layout). Returns ``(object_obs, img_size_per_cam)``.
+    """Detect boards across an MC-Calib camera-directory layout.
 
-    Detection is **parallelised across cameras and images together**: one flat
-    ``(cam_id, path)`` task list spanning every camera, run on a single
-    :class:`~concurrent.futures.ThreadPoolExecutor` — the same pattern (and the same
-    measured ~3.5x on an 8-camera rig) as ``rig/reconstruct.py::detect_board_obs_images``.
-    OpenCV's C++ detection work releases the GIL, so threads scale near-linearly with cores
-    without needing process-pool pickling of the (potentially large) fused ``Object3D``.
-    Flat per-image tasks, not per-camera ones, keep every core busy despite very uneven
-    per-camera image counts (e.g. a 2592px camera with 116 frames next to a 640px one with
-    58 — a per-camera-only split would leave two workers doing 2x the work of the rest).
-    ``workers=None`` (default) uses ``os.cpu_count()``; ``1`` forces the original serial
-    per-camera loop (useful for debugging, or when there's only one camera / one image
-    total, where pool start-up would only add overhead).
+    Camera directories use ``<root_path>/<cam_prefix><cam+1:03d>/``. The result is
+    ``(object_obs, img_size_per_cam)``, containing board observations and camera resolutions.
 
-    ``progress_cb(cam_id, i, n, path)``, if given, still fires once per image, from whichever
-    worker thread is currently detecting it — serialized by an internal lock so terminal
-    output from concurrent workers doesn't interleave mid-line. ``i`` counts that camera's own
-    images processed so far (as before). Tasks are **round-robin interleaved across cameras**
-    (image-index-major, not camera-major): a naive flat list built camera-by-camera drains
-    camera 0's entire directory before camera 1's first task is even queued, so the live
-    progress readout would show a strictly sequential "cam 0 done, then cam 1 starts, ..."
-    sweep even though the underlying work is genuinely concurrent — measured, not assumed
-    (``rig/reconstruct.py::detect_board_obs_images`` had the exact same bug).
+    Detection tasks span all cameras and images in a thread pool. ``workers=None``
+    uses ``os.cpu_count()``; ``workers=1`` selects serial processing. Runtime depends
+    on image size, detector settings, hardware, and the number of available tasks.
 
-    ``detector`` (or the older ``tuned``) is the ChArUco detector setting for every camera
-    (:func:`make_detectors`).
+    ``progress_cb(cam_id, i, n, path)`` is called once per processed image from a
+    worker thread. Calls are serialized by an internal lock; ``i`` counts processed
+    images for that camera. Tasks are interleaved across cameras.
+
+    ``detector`` selects the ChArUco detector settings for every camera; see
+    ``make_detectors``. ``tuned`` is the older compatibility option.
     """
     level = detector_level(detector, tuned=tuned)
     cam_dirs: Dict[int, str] = {}

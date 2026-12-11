@@ -65,7 +65,7 @@ board:
 camera_model: ds            # radtan | ds | ucm | eucm | kb
 
 ######################################## Images #################################################
-images_path: "../data/Images"   # folder of calibration images (any mix of resolutions is fine)
+images_path: "../data/Images"   # folder of calibration images; keep resolution, crop and lens settings consistent
 pattern: "*"                    # glob pattern selecting image files within images_path
 
 ######################################## Output ##################################################
@@ -106,7 +106,7 @@ lensinfo_png_qr: false
 robust: cauchy               # robust loss kernel
 robust_scale: auto           # "auto" or a fixed float
 gnc: false                   # graduated non-convexity (better under heavy outliers, slower)
-multi_start: true            # try multiple focal-length starting points
+multi_start: true            # try multiple model-shape starting points
 n_restarts: 4
 seed: 0
 max_nfev: 200

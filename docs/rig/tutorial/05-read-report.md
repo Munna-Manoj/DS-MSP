@@ -2,15 +2,17 @@
 description: "Read a rig calibration report, locate the decision and diagnostics, and interpret the coordinate conventions of saved poses."
 ---
 
-# 5. Read the report
+<span id="5-read-the-report"></span>
 
-Read the one-page evaluation, find the sections of the full report and learn what a pose means.
+# 5. Read the calibration decision and camera poses
+
+Use the saved report to decide what needs attention before you use a calibration. This page explains the decision, image errors, uncertainty estimates, and the direction of saved camera transforms.
 
 ![Studio's result page for the same rig: the verdict, the error and the camera table](../../assets/studio/guide/rig/11-result-verdict.webp){ .shot }
 
 Studio shows the same evaluation as a page. This page reads it in the terminal.
 
-You need the `out/` folder from [page 4](04-full-rig.md).
+Use the `out/` folder from [Calibrate all five cameras](04-full-rig.md). The transcript below is a recorded sample; its values and unperformed checks are part of that example.
 
 ## Step 1: read the evaluation
 
@@ -57,11 +59,11 @@ Read it from the top. Each part of the page means this:
 | `x`, `y`, `z`, `dist` | Where the camera is relative to camera 0: the extrinsics from page 4, in millimetres. |
 | `turn` | How far the camera is turned. |
 | `fit px` | The median reprojection error of that camera. |
-| `+-pos`, `+-rot` | The precision of the pose from this capture (1-sigma, in mm and degrees). A camera that shares few images with the others has a larger `+-`. |
+| `+-pos`, `+-rot` | Estimated position and rotation uncertainty at one standard deviation, in mm and degrees. Limited shared observations can increase it. |
 | `precision` | How tightly the data pins the poses down. |
 | `repeatability` | Whether a second capture of the rig gives the same poses. It reads "not checked" until you set `validate_config` ([page 7](07-validate.md)). |
 | `against independent truth` | A comparison against measured positions. It is not supplied here. |
-| `What to do` | The fixes, must-fix items first and `check` items after, each with the capture or check that cures it. Here there is nothing to do. |
+| `What to do` | Suggested actions, with must-fix items first. Apply them and rerun the checks; a suggestion is not a guarantee that the next run will pass. |
 
 When a camera must be fixed, a line under `RESULT` names the cameras not to use.
 
@@ -116,7 +118,7 @@ lens: OK  1-sigma projection error per camera (limit 1.00 px on the widened medi
 
 </div>
 
-`weak=0` means no parameter is undetermined. Every status is explained in [Decision](../reference/decision.md), and the limits are in [Gates and profiles](../reference/gates-profiles.md).
+`weak=0` means the enabled observability check found no undetermined parameter direction at its threshold. It does not establish physical accuracy. Every status is explained in [Decision](../reference/decision.md), and the limits are in [Gates and profiles](../reference/gates-profiles.md).
 
 ## Step 4: read the poses
 
@@ -145,8 +147,10 @@ cam 4: centre [-1.9339 -0.0001 -0.5092]  rot 30.02 deg  same as YAML: True
 
 The centres match the extrinsics table from page 4, and `same as YAML: True` shows that the report and the file hold the same matrix. The reverse direction is in [Pose convention](../reference/pose-convention.md).
 
-**If your code expects reference -> camera, invert the matrix.** Using it the wrong way round puts the cameras at mirrored positions.
+**If your code expects reference -> camera, invert the matrix.** Using the wrong direction applies the wrong coordinate transform. The inverse includes both the inverse rotation and the corresponding transformed translation; it is not just a sign change.
 
-## Next
+<span id="next"></span>
+
+## Continue with weak camera connections
 
 [6. Weak links](06-weak-links.md)

@@ -2,7 +2,9 @@
 description: "Load a calibrated camera in Python and export TI LDC meshes or Isaac Sim lookup tables from rig results."
 ---
 
-# 8. Export
+<span id="8-export"></span>
+
+# 8. Use and export the calibrated cameras
 
 Load a camera in Python and write meshes and look-up tables for hardware and simulators.
 
@@ -14,7 +16,7 @@ You need the `out/` folder from [page 4](04-full-rig.md).
 
 ## Step 1: see what a run wrote
 
-Every run writes the same set of files. The two to know are `calibrated_cameras_data.yml` (lenses and poses) and `calibration_report.json` (the report as data).
+For a completed run, start with `calibrated_cameras_data.yml` (lenses and poses) and `calibration_report.json` (the report as data).
 
 <div class="termy">
 
@@ -31,7 +33,7 @@ calibration_report.txt
 
 </div>
 
-Seven more entries follow (four files and three folders), among them `report.html`, which opens in a browser. [Output files](../reference/output-files.md) lists them all.
+The recorded sample folder also contains `report.html`, which opens in a browser. Optional exports add files and folders according to the run’s settings. [Output files](../reference/output-files.md) lists them all.
 
 ## Step 2: load a camera in Python
 
@@ -50,7 +52,7 @@ RadTanModel(fx=1579.397, fy=2106.227, cx=910.621, cy=687.648, k1=0.00029, k2=0.0
 
 </div>
 
-A point straight ahead (`[0, 0, 2]`) lands on the principal point (910.62, 687.65). `valid=True` means the point is inside the lens's valid region.
+A point straight ahead (`[0, 0, 2]`) lands on the principal point (910.62, 687.65). `valid=True` means projection succeeded inside the model’s mathematical domain. It does not by itself confirm that the resulting pixel lies inside your sensor image; check image bounds when using it.
 
 ## Step 3: export meshes and look-up tables
 
@@ -73,7 +75,7 @@ camera_1_ldc_mesh.bin
 
 </div>
 
-The worst mesh error is the largest distance, in pixels, between the mesh and the calibrated lens. Over the five cameras it is at most 0.095 px.
+The worst mesh error is the largest measured image-coordinate difference between the mesh approximation and the calibrated model over the exporter’s tested samples. In this recorded five-camera run it is at most 0.095 px. This checks the export approximation, not the physical accuracy of the camera calibration.
 
 What the export wrote:
 
@@ -82,6 +84,8 @@ What the export wrote:
 
 To use them, see [Export an LDC mesh](../../how-to/export_ldc_mesh.md) and [Export an Isaac Sim camera LUT](../../how-to/export_isaac_sim_lut.md).
 
-## Next
+<span id="next"></span>
+
+## Look up export settings and saved files
 
 The [Reference](../reference/cli.md) lists every key and file. To check or repeat a run, see [verify and replay a run](../reference/output-files.md#run-manifest-and-replay).

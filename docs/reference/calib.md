@@ -2,11 +2,11 @@
 description: "Look up camera calibration services, target definitions, observation handling, and calibration result interfaces."
 ---
 
-# `ds_msp.calib`
+# Camera calibration API
 
-Generic calibration (bundle adjustment) for any `CameraModel`. See
-[Calibrate any model](../how-to/calibrate_any_model.md) for task recipes and the
-[capstone](../learn/capstone_calibrating_a_real_camera.md) for a full worked example.
+Fit camera parameters and board poses from detected image points with `ds_msp.calib`. Start with [calibration in Python](../how-to/calibrate_any_model.md) for a task recipe or [the worked camera-calibration lesson](../learn/capstone_calibrating_a_real_camera.md) for the full process.
+
+This page describes the exact interfaces. A board pose is the board’s position and orientation relative to the camera.
 
 ::: ds_msp.calib
 

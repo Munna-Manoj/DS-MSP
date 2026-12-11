@@ -2,18 +2,18 @@
 description: "Calibrate camera intrinsics from board correspondences with a chosen DS-MSP model and inspect the fitted result."
 ---
 
-# Calibrate a camera
+<span id="calibrate-a-camera"></span>
 
-Recover a camera's **intrinsics** from images of a calibration board, start to finish.
+# Calibrate a camera in Python or from a configuration
 
-This page gives you two working recipes and tells you which to pick. It's a task recipe,
-not a tutorial — for *why* the optimizer constrains distortion the way it does, see
-[Projection validity and FOV](../explain/projection_validity_and_fov.md).
+Fit a camera’s intrinsics—the focal scales, principal point, and distortion parameters—from board observations. Choose the Python recipe when building an application, or the terminal recipe when you already have a folder of board photos.
+
+For the model’s valid projection domain, see [Projection validity and field of view](../explain/projection_validity_and_fov.md).
 
 For the full guided walk-through with diagnostics, see the
 [calibration capstone](../learn/capstone_calibrating_a_real_camera.md).
 
-A ChArUco board is a chessboard with ArUco markers in each square, so corners stay identifiable when partly hidden.
+A ChArUco board combines chessboard corners with ArUco identification markers. The marker identities help associate visible corners with board coordinates when only part of the board is seen.
 
 What you need:
 
@@ -25,7 +25,7 @@ What you need:
 
 For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
 
-## Pick your recipe
+## Choose Python or a configuration file { #pick-your-recipe }
 
 Choose by what data you have and whether you want to write Python.
 
@@ -37,7 +37,6 @@ Choose by what data you have and whether you want to write Python.
 
 ## Recipe 1 — generic calibrator (any model)
 
-The modern path.
 [`ds_msp.calib.calibrate`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/bundle.py)
 bundle-adjusts *any* `CameraModel` from 3D↔2D correspondences, using the model's analytic projection Jacobian and a robust loss. Bundle adjustment refines the camera model and every per-image pose together by minimizing total reprojection error.
 
@@ -63,13 +62,12 @@ print(len(detections))            # -> number of frames that kept >= min_tags (6
 ```
 
 `len(detections)` is normally smaller than `len(frames)`. `detect_aprilgrid` silently drops
-any frame that resolves fewer than `min_tags` (6) tags — a shorter list means weak frames
-were filtered, not that detection failed.
+any frame that resolves fewer than `min_tags` (6) tags — a shorter list means some frames did not meet that threshold. Inspect detection yield and image coverage before fitting.
 
 `detect_aprilgrid` has these requirements and defaults:
 
 - It needs the optional `aprilgrid` backend: `pip install ds_msp[calib]`.
-- It defaults to Kalibr's 2-cell tag border, which stock AprilTag-3 and aruco get wrong.
+- It uses the 2-cell tag border expected by Kalibr-style AprilGrid boards; the detector and printed board must agree.
 - `scales=(1, 2, 3)` runs a multi-pass that recovers peripheral tags the fisheye shrinks below the detector's size gate.
 
 ### 2. Build 3D↔2D correspondences
@@ -82,7 +80,7 @@ Set these to match your printed board:
 - `tag_size`: tag side in metres.
 - `tag_spacing`: Kalibr's gap/size ratio.
 
-Same non-standalone caveat as step 1; continued from
+Continue with the `detections` produced in step 1. These lines are an excerpt from
 [`examples/03`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/03_calibrate_tumvi_aprilgrid.py#L95-L99):
 
 ```python
@@ -102,7 +100,7 @@ detected.
 
 To exclude corners you flagged as mis-detected, replace an entry in `visibility` with your own boolean mask before calling `calibrate`.
 
-`tag_size` only sets absolute scale. It moves the recovered extrinsic translations, not `fx, fy, cx, cy` or distortion, so a slightly wrong board size still gives correct intrinsics.
+Uniformly scaling an otherwise correct board geometry scales the recovered translations in the ideal camera model. It does not make a wrong board specification harmless: incorrect spacing, printing distortion, or a warped board can affect the fit. Measure the physical board and use the correct geometry.
 
 ### 3. Bundle-adjust from a seed model
 
@@ -136,12 +134,12 @@ DoubleSphereModel(fx=737.946, fy=737.075, cx=951.362, cy=517.718, xi=0.2349, alp
 - `poses`: a `(rvec, tvec)` per image.
 - `rms_px` and `success`: described below.
 
-Read `success` and `rms_px` as a pass/fail check:
+Read solver status and image error separately; they are not a complete calibration acceptance test:
 
-- `success`: whether the optimizer converged.
+- `success`: whether the solver reported successful termination; also inspect `status` and the residuals.
 - `rms_px`: reprojection root-mean-square error over valid corners, the same under any loss.
 - This bundled example lands at `rms_px ≈ 0.58` from only two checkerboard views, using real detected corners.
-- On richer data, `rms_px` above roughly 1 px points to a bad seed, a wrong board geometry, or the wrong model type.
+- Investigate errors against your image scale and application tolerance. Possible causes include incorrect detections, board geometry, initialization, or model mismatch; a universal 1 px cutoff cannot distinguish them.
 
 Continuing from steps 1–2 (AprilGrid correspondences) instead? The call is identical:
 
@@ -149,7 +147,11 @@ Continuing from steps 1–2 (AprilGrid correspondences) instead? The call is ide
 - Pass a seed matching your camera. For a 512×512 TUM-VI frame:
 
 ```python
-KannalaBrandtModel(fx=180, fy=180, cx=W/2, cy=H/2)
+from ds_msp.models import KannalaBrandtModel
+
+W, H = 512, 512
+seed = KannalaBrandtModel(fx=180, fy=180, cx=W/2, cy=H/2)
+result = calibrate(seed, X_world, keypoints, visibility)
 ```
 
 See the exact call in
@@ -162,7 +164,7 @@ To fit a different model, swap the seed for another `ds_msp.models` class. The s
 - `KannalaBrandtModel(fx, fy, cx, cy)`
 - `EUCMModel(fx, fy, cx, cy, alpha, beta)`
 
-Double Sphere distortion stays in its well-posed range automatically; see
+The fit enforces parameter bounds, but you must still respect the fitted model’s valid input domain; see
 [Projection validity and FOV](../explain/projection_validity_and_fov.md).
 
 ## Recipe 2 — the `ds-msp-calibrate` CLI (no Python)
@@ -172,7 +174,7 @@ If you have a folder of board images and don't want to write any Python,
 config-driven console command. It runs the same detect → bundle-adjust → report pipeline as
 recipe 1.
 
-It supports checkerboard, ChArUco and AprilGrid boards, and five models: `radtan`, `kb`, `ucm`, `eucm`, `ds`.
+The calibration command supports checkerboard, ChArUco and AprilGrid boards, and five models: `radtan`, `kb`, `ucm`, `eucm`, `ds`.
 
 ### 1. Write and edit a config
 
@@ -186,11 +188,11 @@ wrote base calib_config template to: calib_config.yml
 
 </div>
 
-This needs no extras: `opencv-python`, the checkerboard/ChArUco detector, ships with the base install.
+Checkerboard and ChArUco detection use OpenCV from the base install. AprilGrid detection additionally needs the `[calib]` extra listed above.
 
 The command copies
 [`calib_config.template.yml`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/configs/calib_config.template.yml)
-next to your images. Edit these fields:
+to the requested path in your current directory. Edit these fields:
 
 - `board.type`: the board kind.
 - `board.rows`, `board.cols`: **interior** corners, not squares.
@@ -212,8 +214,7 @@ save_path: "Results_dsmsp_calib_charuco"
 
 ### 2. Run it
 
-This is the real, verified output of that exact config against a 58-image, 2592×1800 fisheye
-capture of a 6×6 ChArUco board:
+The following historical transcript used that configuration on a 58-image, 2592×1800 fisheye capture of a ChArUco board with 6×6 interior corners. Your current output and fitted values may differ:
 
 <div class="termy">
 
@@ -240,6 +241,8 @@ You get the same two things as recipe 1: a fitted model and a reprojection-error
 
 ### 3. Load the result back
 
+The excerpt below expects a NumPy array `points_3d` of shape `(N, 3)` containing points in the camera’s coordinate frame. To try a complete small projection program first, use [your first Python example](../learn/first-steps.md).
+
 ```python
 import ds_msp.calib as calib
 
@@ -261,7 +264,7 @@ The [CALIBRATE_GUIDE](../CALIBRATE_GUIDE.md#3-make-a-config) §3 covers:
 - Why ChArUco detects the board on wide-field-of-view frames where the plain checkerboard detector does not (58 of 58 frames against 0 of 58 on this capture, OpenCV 5.0.0).
 - Troubleshooting.
 
-## Try it yourself
+## Compare calibration settings { #try-it-yourself }
 
 Re-run the fit with plain L2 instead of the robust default. Predict first: with a few
 mis-localized peripheral corners, does the reprojection error go up or down?
@@ -271,14 +274,16 @@ The robust kernel keeps every corner but down-weights large residuals, which typ
 - worsens mean (0.372 → 0.381) and median (0.286 → 0.309),
 - improves p95 (0.963 → 0.944), max (3.768 → 2.373), and rms (0.509 → 0.481).
 
-The outliers L2 lets pull the fit land closer to a few peripheral corners, at the cost of the bulk. Read the whole distribution, not one number.
+In that recorded comparison, the statistics changed in different directions. Read the whole distribution on the same observation set, then evaluate separate images before deciding which calibration to use.
 
 To try it:
 
 - Recipe 1: pass `loss="linear"` to `calibrate(...)` and compare `result["rms_px"]`.
 - Recipe 2: run `ds-msp-calibrate --config calib_config.yml --set robust=none`, then compare the full mean/median/p95/max/rms row against the `cauchy` run above.
 
-## Related
+<span id="related"></span>
+
+## Continue with calibration diagnostics
 
 - **Walk it through with diagnostics:** [calibration capstone](../learn/capstone_calibrating_a_real_camera.md).
 - **Understand the parameter domain:** [Projection validity and FOV](../explain/projection_validity_and_fov.md).

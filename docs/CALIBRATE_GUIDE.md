@@ -4,17 +4,19 @@ description: "Calibrate one camera from board photos with the command-line tool 
 
 # Calibrate a single camera
 
-Get one camera's lens values, focal length, centre and distortion, from a folder of board photos with one command.
+Estimate one camera’s lens parameters from board photos using the terminal. The result includes a camera file you can load in Python or export to another tool.
 
 ![The board views of the sample calibration drawn through the calibrated lens](assets/studio/guide/lenspng/lens-plain.webp){ .shot }
 
-You need:
+## Prepare your images and board measurements
 
-- A flat folder of 20 to 60 photos of a ChArUco, AprilGrid or checkerboard board, all from this camera.
+Follow [installation](learn/install.md) first, then activate that environment. You need:
+
+- A flat folder of 20 to 60 photos of a ChArUco, AprilGrid or checkerboard board, all from this camera at the same resolution, crop, focus, and lens settings.
 - The size of one printed square, measured with a ruler.
 - `pip install ds-msp`. AprilGrid also needs `pip install "ds-msp[calib]"`.
 
-The commands below run on a folder of 58 photos (2592 x 1800 fisheye, 7 x 7 ChArUco board, 0.1 m squares).
+The transcripts below are recorded runs on 58 photos of a 2592 x 1800 fisheye camera and a 7 x 7 ChArUco board with 0.1 m squares. Replace the sample folder and board measurements with your own; the printed errors are examples to interpret, not acceptance targets.
 To click through the same job instead, follow the [Studio guide](studio-tutorial/02-one-camera.md).
 
 ## Step 1: Write a config
@@ -69,9 +71,9 @@ wrote results/lens.png
 
 </div>
 
-The run takes about 12 s on one CPU core. Check three things: **58/58** images detected, a median of **0.287 px**, and the verdict **PASS**.
+The recorded run took about 12 s on one CPU core; your time depends on the images and hardware. Read three parts of your result: the fraction of images where the board was detected, the error distribution, and the verdict. In this sample they are 58/58 detected images, a 0.287 px median error, and `PASS`.
 
-The mean and rms sit above the median because a few outlying corners (max 3.735 px) are down-weighted by the robust loss. That is why the report prints the whole distribution and not one rms number.
+`median` is the middle image error; `p95` is the error below which 95% of the observations fall. Root-mean-square error (`rms`) gives large errors more weight. The maximum here is 3.735 px, so the mean and RMS describe a different part of the distribution from the median. All values are measured on the fitted observations, including those given less weight during fitting.
 
 The verdict grades the reprojection error on the images used for the fit. It does not say the lens values are physically accurate.
 
@@ -82,7 +84,7 @@ The verdict grades the reprojection error on the images used for the fit. It doe
 | 0 | PASS or WARN |
 | 1 | FAIL |
 
-Two flags set the median thresholds:
+Two flags set the decision thresholds. `PASS` requires the median to be at most `--pass-px` and `p95` to be at most three times that value. `WARN` uses the same pair of checks with `--warn-px`; otherwise the result is `FAIL`.
 
 - `--pass-px`: default 1.0 px.
 - `--warn-px`: default 3.0 px.
@@ -93,7 +95,7 @@ The rig command `ds-msp-calibrate-rig` exits 0, 2 or 3 for PROCEED, PROCEED_WITH
 
 ## Step 5: Load the camera in Python
 
-`camchain.yaml` loads straight back into a camera you can project with:
+If you use Python, save this as `load_cam.py` beside the `results/` folder. It loads the calibration and maps two 3D points in the camera frame to image pixels:
 
 ```python
 import numpy as np
@@ -145,7 +147,7 @@ $ ds-msp-calibrate --config calib_config.yml --quiet --set camera_model=radtan -
 
 </div>
 
-The same 58 photos, one run per model with this command (training fit, px):
+The table records earlier fits on the same 58 photos, one run per model (image error in pixels). Solver defaults can change; rerun the command for a comparison with your installed version.
 
 | Model | Median | p95 | Max | Verdict |
 |---|---|---|---|---|
@@ -155,9 +157,9 @@ The same 58 photos, one run per model with this command (training fit, px):
 | `ucm` | 3.298 | 10.914 | 77.883 | FAIL |
 | `ds` | 3.299 | 10.914 | 77.881 | FAIL |
 
-These numbers say how this command ended on this lens with its default start values. They are not a limit of any model. A FAIL names its likely causes: a wrong model, a bad start, or contaminated detections.
+The recorded numbers show how the command ended on this lens with its default start values. They are not a limit of any model. A FAIL names its likely causes: a wrong model, a bad start, or contaminated detections.
 
-To pick a model by field of view, see [Choosing a model](explain/choosing_a_camera_model.md). To derive another model from this result without the photos, see [Convert from a calibration lensinfo](how-to/convert_with_lensinfo.md).
+To compare models for your data and intended use, see [Choosing a model](explain/choosing_a_camera_model.md). To derive another model from this result without the photos, see [Convert from a calibration lensinfo](how-to/convert_with_lensinfo.md).
 
 Next: [Calibrate a camera rig](rig/tutorial/index.md), or export the result as an [LDC mesh](how-to/export_ldc_mesh.md) or an [Isaac Sim LUT](how-to/export_isaac_sim_lut.md).
 
@@ -181,7 +183,7 @@ Use these tables to locate output files and choose options after completing the 
 
 Single-camera calibration needs **one flat folder of images**, with any file names.
 
-- Unlike `ds_msp[rig]`'s strict `Cam_001/00000.png` multi-camera folder convention, there is no naming scheme to follow.
+- Unlike the rig command’s `Cam_001/00000.png` multi-camera folder convention, there is no naming scheme to follow.
 - You can mix resolutions across separate runs, not within one run: intrinsics are for one physical camera and lens.
 
 ```
@@ -205,7 +207,7 @@ To select a subset by glob, set `pattern` in the config or pass `--pattern` on t
 |---|---|---|
 | **ChArUco** | Fisheye / wide-FOV (recommended default) | Marker IDs disambiguate partial and oblique views; supports **multiple simultaneous board definitions**, see `boards:` in [§3](#3-make-a-config) |
 | **AprilGrid** | Fisheye / wide-FOV | Kalibr's own recommended target for exactly this case |
-| **Checkerboard** | Narrow and mid FOV only (about 120 degrees and under) | `cv2.findChessboardCornersSB` (Duda and Frese, BMVC 2018) is not documented or benchmarked as fisheye-robust. MC-Calib has no checkerboard support, and Kalibr's docs recommend AprilGrid over it for wide lenses. See `ds_msp/detect/checkerboard.py` and [§7](#7-worked-example-and-robustness-real-data) for a measured example |
+| **Checkerboard** | Start with narrow or moderate views; check detection on your images | The command recommends ChArUco or AprilGrid beyond about 120 degrees of field of view. That is guidance for detection, not a mathematical limit on calibration. The [recorded comparison](#7-worked-example-and-robustness-real-data) shows a failure to detect this particular wide-angle capture |
 
 You must know the board's physical geometry (interior corner rows and cols, square size in metres) and put it in the config.
 
@@ -214,6 +216,8 @@ You must know the board's physical geometry (interior corner rows and cols, squa
 `ds-msp-calibrate --init-config calib_config.yml` copies [`ds_msp/calib/configs/calib_config.template.yml`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/calib/configs/calib_config.template.yml). Every field that matters:
 
 #### Board geometry (must match your printed board)
+
+The board description connects detected image points to their known physical positions. A wrong size changes scale; a wrong pattern can prevent detection or produce mismatched observations.
 
 | Key | Meaning |
 |-----|---------|
@@ -227,6 +231,8 @@ You must know the board's physical geometry (interior corner rows and cols, squa
 
 #### Camera model
 
+The model selects the equations used to map directions to pixels. Compare fitted errors and validity in the part of the image your application uses.
+
 | Key | Meaning |
 |-----|---------|
 | `camera_model` | `radtan`, `kb`, `ucm`, `eucm`, or `ds` |
@@ -234,6 +240,8 @@ You must know the board's physical geometry (interior corner rows and cols, squa
 See [Choosing a model](explain/choosing_a_camera_model.md) for how to pick one for your lens's FOV.
 
 #### Inputs and outputs
+
+The following settings locate the image folder and control the saved calibration. Relative paths resolve against the configuration file’s directory.
 
 | Key | Meaning |
 |-----|---------|
@@ -245,6 +253,8 @@ See [Choosing a model](explain/choosing_a_camera_model.md) for how to pick one f
 
 #### Optional exports
 
+Enable only the formats your downstream application needs. The linked export guides explain their additional files and approximation checks.
+
 | Key | Meaning |
 |-----|---------|
 | `lensinfo` | write `lensinfo.dsl` next to `camchain.yaml` (default `true`); `--no-lensinfo` turns it off |
@@ -255,15 +265,17 @@ See [Choosing a model](explain/choosing_a_camera_model.md) for how to pick one f
 
 #### Bundle-adjustment tuning
 
+Bundle adjustment fits the lens parameters and board pose in each image together. Start with the defaults; inspect data quality before changing solver settings.
+
 | Key | Meaning |
 |-----|---------|
 | `robust` | robust loss kernel: `cauchy` (default), `huber`, `geman_mcclure`, `barron`, `none` |
 | `robust_scale` | `"auto"` or a fixed float |
-| `gnc` | graduated non-convexity (more robust to heavy outlier contamination, slower) |
-| `multi_start` | try multiple focal-length starting points (default `true`) |
+| `gnc` | Start with a wider robust weighting scale and reduce it during fitting. Off by default; validate any benefit on your data. |
+| `multi_start` | Screen additional starts with varied model-shape parameters (default `true`). |
 | `n_restarts` | number of multi-start attempts (default 4) |
 | `seed` | random seed for the multi-start (default 0) |
-| `max_nfev` | maximum solver function evaluations per fit (default 200) |
+| `max_nfev` | Solver iteration budget for each fit (default 200). |
 
 Relative paths (`images_path`, `save_path`) resolve against the **config file's** directory.
 
@@ -279,9 +291,9 @@ $ ds-msp-calibrate --config calib_config.yml --set board.rows=7 --set camera_mod
 
 ### 4. What the run does, and one-off flags
 
-1. **Detect** the configured board in every image (live per-image progress on a TTY).
-2. **Seed** a from-scratch pinhole `K` from the detected correspondences.
-3. **Bundle-adjust** the chosen model's intrinsics against every detected view, robustly.
+1. Detect the configured board in each image; an interactive terminal shows progress.
+2. Estimate starting camera and board-pose parameters from the detections.
+3. Refine the lens parameters and board poses together, using the selected loss.
 4. **Report** the full reprojection-error distribution plus a PASS/WARN/FAIL verdict.
 5. **Write** these files to `save_path`:
    - `camchain.yaml`
@@ -328,7 +340,7 @@ wrote LDC mesh results/ldc/cam0_ldc.json (worst mesh error 0.131 px)
 
 Every board type is a different way to turn images into 2D-3D correspondences (`ds_msp.calib.board.Board.detect() -> List[Observation]`). The bundle-adjustment backend (`ds_msp.calib.bundle.calibrate`) that fits the chosen camera model does not know which board produced them.
 
-- **ChArUco** supports multiple simultaneous board definitions with no fusion machinery: single-camera calibration only needs independent *views* of a *known* pattern. That differs from `ds_msp[rig]`'s multi-board rigid-object fusion, a harder problem where many boards fixed to each other are seen by many cameras and share one 3D point cloud.
+- **ChArUco** supports multiple simultaneous board definitions with no fusion machinery: single-camera calibration only needs independent *views* of a *known* pattern. That differs from rig calibration with several boards fixed together, where observations from multiple cameras share one rigid 3D target.
 - **AprilGrid** has the same shape: one grid sighting per image becomes one observation.
 - **Checkerboard** is single-board only in this release. See [§7](#7-worked-example-and-robustness-real-data) for a measured limit on wide-FOV fisheye.
 
@@ -340,7 +352,7 @@ See [ADR-0009](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/arch
 |---------|--------------------|
 | "no images directory given" | neither `images_path` (config) nor the CLI's positional argument was set |
 | "no board detected in any of the given images" | wrong `board.rows` or `board.cols` (interior corners, not squares), wrong `board.type` for the physical board, or the images do not show the board |
-| Low detection yield with `board.type: checkerboard` on a wide lens | expected, see [§2](#2-prepare-your-data) and [§7](#7-worked-example-and-robustness-real-data); switch to `charuco` or `aprilgrid` |
+| Low detection yield with `board.type: checkerboard` on a wide lens | Inspect board visibility and settings; see [§2](#2-prepare-your-data) and [§7](#7-worked-example-and-robustness-real-data); switch to `charuco` or `aprilgrid` |
 | `cv2.error` about `markerLength` or `squareLength` | `board.length_marker` conflicts with `board.square_size`: leave it unset for the `0.75x` default, or set it below `square_size` |
 | Wrong real-world scale | `board.square_size` must be the **physically measured** square size |
 | Silence live progress (CI logs) | `--quiet`, or `verbose: false` in the config |
@@ -354,7 +366,7 @@ On a real 58-image, 2592 x 1800 fisheye capture (an MC-Calib-style dataset, not 
 | ChArUco | KB | 58/58 | 1954 | 0.506 | 0.287 | 0.946 | 3.74 |
 | Checkerboard | KB | 0/58 | 0 | not available | not available | not available | not available |
 
-Both rows were run on the current code with OpenCV 5.0.0. An earlier run on the same images detected 11 of 58 frames with the checkerboard detector, and 0 of 58 now.
+Both rows are historical measurements with OpenCV 5.0.0; they are not a new validation of the current release. An earlier run on the same images detected 11 of 58 frames with the checkerboard detector, and 0 of 58 now.
 
 Plain checkerboard detection is unreliable on this wide-FOV lens, and the embedded ArUco markers occupy some of the checkerboard's own squares. The checkerboard result also depends on the OpenCV build, so check the detection yield on your own images before relying on it.
 
@@ -365,7 +377,7 @@ On this capture the ChArUco fit is lower than MC-Calib's own reprojection error 
 | Median | 0.287 px | 0.481 px |
 | Mean | 0.371 px | 0.593 px |
 
-The reference comes from `extra_yamls/reprojection_error_data.yml`. The RMS of 0.506 px and the maximum of 3.74 px come from a few outlying corners that the Cauchy loss down-weights.
+The reference comes from `extra_yamls/reprojection_error_data.yml`. The RMS is 0.506 px and the maximum is 3.74 px. These statistics include corners whose influence on the fit is reduced by the Cauchy loss; they do not identify the cause of each error.
 
 An earlier version of this page also listed the removed DS+ model. Its lower single-camera error did not carry over to a rig, because its tilt terms absorb camera rotation ([ADR-0031](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0031-remove-dsplus-and-ocam.md)).
 
@@ -375,4 +387,4 @@ An earlier version of this page also listed the removed DS+ model. Its lower sin
 - [ADR-0009](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0009-board-protocol.md): the `Board` protocol design
 - [Rig calibration tutorial](rig/tutorial/index.md): the multi-camera analogue (extrinsics and intrinsics, ChArUco only)
 - [Studio guide: calibrate one camera](studio-tutorial/02-one-camera.md)
-- [`docs/learn/`](learn/README.md): the geometry curriculum
+- [Learn the concepts](learn/book.md): the geometry curriculum

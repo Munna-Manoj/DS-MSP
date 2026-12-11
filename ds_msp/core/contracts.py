@@ -1,32 +1,22 @@
-"""
-Core contracts for the multi-model camera library.
+"""Camera-model interface and array conventions.
 
-This module is the single source of truth for the **interface** every camera
-model implements and the **data conventions** every module exchanges. It is
-deliberately dependency-free (numpy + typing only) so it sits at the bottom of
-the dependency graph: ``core`` knows nothing about concrete models, services, or
-I/O. Everything else depends on this; this depends on nothing internal.
+Models implement this protocol without inheriting from it. Services use the
+protocol to exchange NumPy arrays independently of the concrete camera class.
 
-Data conventions (the "wire format" between modules)
-----------------------------------------------------
-====================  ============  =========  ==========================================
-Name                  Shape         dtype      Meaning / convention
-====================  ============  =========  ==========================================
-Points3D              (N, 3)        float64    camera-frame points, meters, +Z forward
-Pixels                (N, 2)        float64    (u, v), pixel centers, origin top-left
-Rays                  (N, 3)        float64    unit-norm bearing vectors
-Valid                 (N,)          bool       per-point projectability / feasibility mask
-Params                (P,)          float64    model parameters in ``param_names`` order
-J_point               (N, 2, 3)     float64    d(u, v) / d(x, y, z)
-J_param               (N, 2, P)     float64    d(u, v) / d(params)
-====================  ============  =========  ==========================================
+| Name | Shape | Meaning |
+|---|---|---|
+| `Points3D` | `(N, 3)` | Camera-frame points; +X right, +Y down, +Z forward. Use consistent length units. |
+| `Pixels` | `(N, 2)` | `(u, v)` image coordinates; integer pixel centres, origin at top left. |
+| `Rays` | `(N, 3)` | Unit viewing directions; no distance information. |
+| `Valid` | `(N,)` | Boolean validity flag for each row. |
+| `Params` | `(P,)` | Parameters in `param_names` order. |
+| `J_point` | `(N, 2, 3)` | Pixel derivatives with respect to point coordinates. |
+| `J_param` | `(N, 2, P)` | Pixel derivatives with respect to model parameters. |
 
-Additional rules:
-
-- Leading batch dimensions are preserved: ``(..., 3)`` / ``(..., 2)`` are accepted.
-- Invalid rows are zeroed, never NaN, so masks compose without poisoning arithmetic.
-- Parameter vectors are always produced/consumed in ``param_names`` order.
-"""
+Numerical arrays use `float64`; masks use `bool`. Leading batch dimensions are
+preserved: `(..., 3)` points and `(..., 2)` pixels are accepted. Invalid rows are
+zeroed; always apply the mask before using their values. Validity is a model-domain
+check, not an image-bound or physical calibration check."""
 
 from __future__ import annotations
 
@@ -118,4 +108,4 @@ class CameraModel(Protocol):
 
     @classmethod
     def from_dict(cls, d: dict) -> "CameraModel":
-        """Reconstruct from :meth:`to_dict` output."""
+        """Reconstruct from `to_dict` output."""

@@ -11,7 +11,7 @@ and NumPy — never on ``models``, detection, IO, or any service layer.
 Pose convention (matches ``core.lie``): every pose is a 4x4 homogeneous matrix ``T``
 mapping a point in the *child* frame into the *parent* frame, ``X_parent = T @ [X; 1]``:
 
-* ``T_co_b`` — board -> object  ("board-in-object"); lives in :class:`Object3D`.
+* ``T_co_b`` — board -> object  ("board-in-object"); lives in `Object3D`.
 * ``T_g_o``  — object -> group-reference  ("object-in-group"); per (object, frame).
 * ``T_c_g``  — group-reference -> camera  ("camera-in-group", the extrinsic solved).
 
@@ -109,19 +109,19 @@ class Object3D:
     pts_board_2_obj: Dict[Tuple[int, int], int]         # (board_id, corner_id) -> row
 
     def row_of(self, board_id: int, corner_id: int) -> int:
-        """Look up the row into :attr:`pts_3d` for a ``(board_id, corner_id)`` pair.
+        """Look up the row into `pts_3d` for a ``(board_id, corner_id)`` pair.
 
         Parameters
         ----------
         board_id : int
-            One of :attr:`board_ids`.
+            One of `board_ids`.
         corner_id : int
             Board-local corner id (as detected by the board's own numbering).
 
         Returns
         -------
         int
-            Row index into :attr:`pts_3d` / :attr:`pts_obj_2_board`.
+            Row index into `pts_3d` / `pts_obj_2_board`.
 
         Raises
         ------

@@ -4,18 +4,18 @@ description: "Estimate camera pose from 3D points and fisheye pixels using beari
 
 # Solve PnP on raw fisheye points
 
-Recover camera pose from 3D-to-2D correspondences on a wide-field-of-view fisheye image, where `cv2.solvePnP` returns a wrong answer.
+Recover camera pose from known 3D points and matching fisheye pixels. Use this guide when a calibrated wide-angle camera must be included in a pose-estimation pipeline.
 
 PnP (Perspective-n-Point) means solving for camera pose from n known 3D points and their 2D projections. A naive pinhole PnP only considers points with `z > 0`, so it has no concept of the wider region a fisheye sees.
 
-For *why* the fisheye model's real validity boundary is a angular domain rather than
+For *why* the fisheye model's real validity boundary is an angular domain rather than
 `z > 0`, and how much further it reaches, see
 [Projection validity and FOV](../explain/projection_validity_and_fov.md).
 
 What you need:
 
 - `ds_msp` installed, plus `opencv-python` and `numpy` (both come with it).
-- A calibrated camera, here a Double Sphere model with known intrinsics. To calibrate first, start from the [README usage](https://github.com/Munna-Manoj/DS-MSP#readme).
+- A calibrated camera, here a Double Sphere model with known intrinsics. To calibrate first, start with [single-camera calibration](../CALIBRATE_GUIDE.md).
 - At least **4 model-valid correspondences** for a coplanar target, or 6 for a non-coplanar full-sphere solve (see [Common failures](#common-failures)).
 
 
@@ -30,11 +30,11 @@ Past about 90° the pinhole math has no valid pixel at all. Feed raw fisheye pix
 `ds_msp` solves the right problem in three steps:
 
 1. **Unproject** each pixel to a 3D unit bearing ray (a direction the lens sees) with the
-   fisheye model, in closed form.
+   calibrated camera model.
 2. **Keep** every ray the model marks `valid`. A negative ray `z` is not discarded for lying past 90° off-axis.
 3. **Select by geometry.** Forward-only observations use the normalized-plane solve. With peripheral rays, non-coplanar targets use a bearing DLT (ADR-0018) and coplanar boards a bearing homography (ADR-0019).
 
-You get the same `(success, rvec, tvec)` triple as OpenCV, correct on fisheye data.
+You get a `(success, rvec, tvec)` triple. Inspect the success flag and residuals; calibration error, mismatches, and degenerate point layouts can still prevent a reliable pose.
 
 ## The clean-data entry points
 
@@ -66,7 +66,7 @@ Details of the printed zeros:
 
 - The example normalizes display-only noise below `1e-05°` and `1e-12 m` to zero.
 - Any larger error stays visible and fails its mirrored test.
-- On real detections with pixel noise, expect a sub-pixel reprojection RMS instead. This run checks correctness, not noise robustness.
+- On real detections, measure the reprojection error and spatial coverage. This noiseless run does not establish noise robustness or guarantee subpixel accuracy.
 
 ### Functional wrapper: `ds_cv.solvePnP`
 
@@ -115,7 +115,7 @@ The robust choices have deliberately different contracts:
 
 Both estimators work directly on the complete bearing sphere, given four (coplanar) or six (non-coplanar) bearings.
 
-- GNC-TLS does not sample minimal sets, so identical inputs give bit-identical outputs.
+- GNC-TLS does not sample minimal sets, so it does not depend on random minimal-set sampling. Numerical results can still vary across platforms.
 - Only the compatibility RANSAC API keeps a forward-only, normalized-plane fallback for an undersized non-coplanar bearing set.
 
 With `refine=True`, each bearing path polishes only its hard consensus:
@@ -123,6 +123,10 @@ With `refine=True`, each bearing path polishes only its hard consensus:
 - The candidate is rescored over all valid bearings.
 - It is accepted only if support does not fall and the truncated local-pixel bearing score does not increase.
 - The rationale is in [ADR-0021](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0021-bearing-gnc-tls-pnp.md).
+
+### Optional: interpret the bearing loss
+
+A **bearing** is a unit viewing direction. A chordal residual measures the straight-line distance between two such directions on the unit sphere.
 
 The unweighted base residual is the squared chordal distance between observed and predicted unit rays. With one fixed concentration, that is an affine rescaling of the negative log likelihood under an isotropic von Mises–Fisher distribution on the sphere.
 
@@ -150,7 +154,7 @@ That is a `0.57°` rotation and `1.37 m` translation error from the *same* data.
 
 ## Common failures
 
-Three symptoms account for nearly every PnP failure on fisheye data:
+Start with these common symptoms:
 
 | Symptom | Cause | Fix |
 | :-- | :-- | :-- |
@@ -170,10 +174,12 @@ On failure:
 - `solve_pnp_robust` returns failure below its minimum usable set (4 coplanar, 6 non-coplanar).
 - The clean and compatibility APIs may use their legacy normalized-plane solve when at least four forward correspondences remain. Otherwise they also return failure.
 
-## Related
+<span id="related"></span>
+
+## Continue with ray geometry
 
 - **Two views instead of one:** [Two-view geometry on rays](../learn/08_two_view_geometry_on_rays.md) recovers the *relative* pose between two fisheye cameras from matched points, with no known 3D.
-- **The geometry behind the filter:** [Projection validity and FOV](../explain/projection_validity_and_fov.md) covers the real validity boundary (a angular domain, not `z > 0`).
+- **The geometry behind the filter:** [Projection validity and FOV](../explain/projection_validity_and_fov.md) covers the real validity boundary (an angular domain, not `z > 0`).
 
 ---
 

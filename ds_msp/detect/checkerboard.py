@@ -15,12 +15,12 @@ specifically because of this failure mode. For lenses beyond roughly 120 degrees
 then map corners back" strategy is a real, documented technique for pushing checkerboard
 detection further into the fisheye periphery, but it needs a prior distortion/FOV estimate
 before any calibration exists (a real chicken-and-egg constraint) and is deliberately not
-built here — :class:`~ds_msp.calib.board.CheckerboardBoard` only takes image paths today, so
+built here — `ds_msp.calib.board.CheckerboardBoard` only takes image paths today, so
 adding such a strategy later is a non-breaking extension, not an interface change.
 
 Verified empirically against the real OpenCV detector (not assumed): corners come back in
 row-major order with the first pattern axis (``cols``) varying fastest — identical to
-:func:`ds_msp.detect.charuco.board_object_points`'s ``k % cols, k // cols`` convention, so no
+`ds_msp.detect.charuco.board_object_points`'s ``k % cols, k // cols`` convention, so no
 reordering is needed between the two board types.
 """
 
@@ -60,7 +60,7 @@ def _flags(spec: CheckerboardSpec) -> int:
 def board_object_points(spec: CheckerboardSpec) -> np.ndarray:
     """``(rows*cols, 3)`` interior-corner positions at ``square_size`` spacing, row-major with
     ``cols`` fastest -- identical convention to
-    :func:`ds_msp.detect.charuco.board_object_points`, and the direct successor to
+    `ds_msp.detect.charuco.board_object_points`, and the direct successor to
     ``ds_msp.utils.build_checkerboard_points``."""
     k = np.arange(spec.n_corners)
     return np.c_[(k % spec.cols) * spec.square_size,
@@ -172,7 +172,7 @@ def cell_parity_ok(gray: np.ndarray, grid_xy: np.ndarray, pixels: np.ndarray) ->
 
 
 def grid_is_consistent(grid_xy: np.ndarray, pixels: np.ndarray) -> bool:
-    """True when every checkable corner passes :func:`grid_consistency` within
+    """True when every checkable corner passes `grid_consistency` within
     ``max(GRID_CONSISTENCY_FLOOR_PX, GRID_CONSISTENCY_TOL * spacing)``; a grid with no
     corner that has a full 3x3 neighbourhood cannot be verified and is rejected."""
     err, spacing = grid_consistency(grid_xy, pixels)
@@ -201,7 +201,7 @@ def meta_object_points(meta: np.ndarray, spec: CheckerboardSpec) -> np.ndarray:
 def detect_corners(gray: np.ndarray, spec: CheckerboardSpec) -> Optional[np.ndarray]:
     """Return detected pixels, or None. Oversized boards may return more than rows*cols.
 
-    Use :func:`detect_correspondences` to obtain matching metric geometry, particularly
+    Use `detect_correspondences` to obtain matching metric geometry, particularly
     for oversized or marked boards. Unmarked partial grids have only a view-local origin.
     """
     found = detect_correspondences(gray, spec)
@@ -212,8 +212,8 @@ def detect_correspondences(gray: np.ndarray, spec: CheckerboardSpec):
     """Return matching (object points, pixels), using SB metadata for extended grids.
 
     Returns ``None`` when nothing is found, the grid fails the local geometric consistency
-    gate (:func:`grid_is_consistent`), or its cells do not alternate dark/light like the
-    board's squares (:func:`cell_parity_ok`).
+    gate (`grid_is_consistent`), or its cells do not alternate dark/light like the
+    board's squares (`cell_parity_ok`).
 
     Without a marker the origin is local to each observation, suitable for independent
     single-camera poses, not persistent multi-camera target identity. With a marker the

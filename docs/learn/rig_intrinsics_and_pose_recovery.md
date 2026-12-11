@@ -6,7 +6,7 @@ description: "Diagnose weak lens coverage and bad board poses in a rig calibrati
 
 Separate a poorly constrained lens from a bad board pose when reviewing a rig calibration. Use this guide after a rig run reports weak coverage or large residuals on particular frames.
 
-## Before you start
+## Prepare the rig report and observations { #before-you-start }
 
 Complete [a rig calibration](../rig/tutorial/04-full-rig.md) and [read its report](../rig/tutorial/05-read-report.md). Keep the run’s configuration, observation data and report available. The code excerpts explain the pipeline; use the linked tutorial for a complete command sequence.
 
@@ -44,8 +44,7 @@ For joint estimation with uncertain intrinsics, there are two principled alterna
 - Retain the independent calibration observations in the optimization.
 - Use their full correlated uncertainty as a prior.
 
-The existing bundle solver can retain observations as described below. This change
-does not add a Gaussian intrinsic-prior solver.
+The bundle API can retain observations as described below. DS-MSP does not currently expose a Gaussian intrinsic-prior solver.
 
 Fixed-intrinsic rig uncertainty is conditional on those lens parameters. It does not
 include the uncertainty of the independent lens calibration.
@@ -66,12 +65,14 @@ Steps:
 3. Initialize each pose by PnP through the estimated lens, using `T_group_board = inverse(T_camera_group) @ T_camera_board`.
 
 Minimize the sum of rig and auxiliary reprojection objectives, with full lens
-parameters and rig geometry free. Auxiliary board poses are nuisance parameters.
+parameters and rig geometry free. Auxiliary board poses are **nuisance parameters**: quantities needed to explain the observations, although the lens and rig are the parameters of interest.
 
 Two cautions:
 
 - Do not rigidly attach that board to the rig target unless the physical acquisition actually guarantees the attachment.
 - This requires explicit observation assembly through the bundle API; there is no auxiliary-calibration configuration option.
+
+The following derivation is optional; the capture recommendations above do not require it. A **Jacobian** describes how predictions change with parameters, and **whitening** scales errors by their assumed uncertainty.
 
 In a local whitened linear model, let `A` be an auxiliary view's intrinsic
 Jacobian and `B` its pose Jacobian. Eliminating that view's pose contributes a
@@ -79,7 +80,10 @@ positive semidefinite intrinsic information matrix:
 
 $$
 A^\top \left(I - B B^{+}\right) A
+
 $$
+
+Here `B⁺` is the pseudoinverse and `I` is the identity matrix. The expression removes changes that can be explained by moving the board.
 
 Independent views add such terms. This cannot increase the corresponding local
 covariance, under these conditions:
@@ -114,7 +118,7 @@ If the design matrix `A` has full column rank and measurement error satisfies
 
 `|a(theta) (b_hat - b)| <= epsilon ||a(theta) A^+||2`.
 
-This follows directly from `b_hat - b = A^+ e` and Cauchy-Schwarz. Large prediction
+The bound follows directly from `b_hat - b = A^+ e` and Cauchy-Schwarz. Large prediction
 leverage outside the observed angular range means even bounded errors permit
 large extrapolation errors. QR/SVD improves numerical stability but does not
 supply missing measurements.
@@ -133,9 +137,9 @@ full-image calibration:
 
 ## Recover a bad pose before rejecting its observations
 
-A redescending robust loss suppresses large residuals. If an entire frame starts
-in a wrong pose basin, its correct corners can receive too little influence to
-move that pose. Increasing the iteration cap alone need not escape that basin.
+A **redescending robust loss** gives progressively less influence to very large residuals. If an entire frame starts
+near a poor local solution, its correct corners can receive too little influence to
+move that pose. Increasing the iteration cap alone need not escape that solution.
 
 ### How recovery works
 
@@ -168,7 +172,7 @@ automatically cause correct detections to be discarded.
 `solver.pose_recovery`: before/after counts, acceptance and unresolved frames.
 Unresolved final-stage frames warn.
 
-This is a recovery diagnostic, not a new physical-accuracy certificate. Correct
+The recovery record is a diagnostic, not a new physical-accuracy certificate. Correct
 detections cannot always be distinguished from coherent misdetections using
 reprojection alone, so independent validation remains necessary. A frame with few
 supported corners may legitimately remain unresolved.
@@ -179,7 +183,9 @@ after the last joint solve, so an accepted recovery does not hide a later regres
 - Missing poses or camera models count as unsupported.
 - Support pools corners across cameras; it does not require a separate consensus from every camera.
 
-## Coordinate-frame correctness
+<span id="coordinate-frame-correctness"></span>
+
+## Check transform direction
 
 For column-vector transforms, a camera graph edge from `current` to `next` stores
 `T_next_current`. A path accumulated from the reference therefore updates as

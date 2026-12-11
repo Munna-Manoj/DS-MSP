@@ -4,9 +4,7 @@ description: "Fit a target camera model to an existing calibration and inspect c
 
 # Convert a calibration between camera models
 
-Translate an already-calibrated camera from one model to another **without images
-and without recalibrating** — e.g. take a Double Sphere calibration and hand a
-downstream tool an OpenCV-ready Kannala-Brandt model instead.
+Fit another camera model to an existing calibration in Python, without reopening the calibration photos. Use this when a downstream tool expects a different model, then check how much projection error and field-of-view coverage the conversion changes.
 
 What you need:
 
@@ -35,10 +33,9 @@ converged=True
 
 </div>
 
-`kb` is a `KannalaBrandtModel` whose `project`/`unproject` reproduce the original
-Double Sphere camera.
+`kb` is the fitted `KannalaBrandtModel`. Its projections approximate the source camera over the sampled region.
 
-`report["rms_px"]` is the root-mean-square pixel disagreement between the two models, sampled over the fitted region. Here it reads **0.0027 px**, far below one pixel, so the conversion is effectively lossless.
+`report["rms_px"]` is the root-mean-square pixel disagreement between the two models, sampled over the fitted region. Here it reads 0.0027 px. That is small sampled disagreement, not proof of an exact conversion or a check against the physical lens.
 
 You pass `KannalaBrandtModel` (the class), not an instance. The converter
 constructs and fits the target itself.
@@ -50,12 +47,14 @@ constructs and fits the target itself.
 
 | `profile` | Fits | Use it when |
 | :--- | :--- | :--- |
-| `"calibration"` (default) | every source ray including those beyond 90° (FOV > 180°), only within `max(width, height)/2` of the principal point, with a Cauchy loss (scale `sqrt((1.4826·MAD)² + 0.5²)` px) | you want the model a direct calibration of the target would give from the same images |
-| `"fca"` | the forward hemisphere (z > 0) over the whole image, plain least squares (the original Fisheye-Calib-Adapter behaviour) | you want the tightest ray-map agreement over the whole image, e.g. between two analytic models |
+| `"calibration"` (default) | Samples a disk around the principal point, including valid source rays beyond 90° incidence; uses Cauchy weighting. | Approximate the source over a central lens region while reducing the influence of large disagreements. |
+| `"fca"` | Samples the full image in the forward hemisphere (`z > 0`) and uses plain least squares. | Compare forward-facing ray maps with the original Fisheye-Calib-Adapter settings. |
 
-The default fits only the disk because a calibration board reaches the image edges along the long side but almost never the image corners. The source model is extrapolated there, and fitting that extrapolation pulls the target away from the real lens.
+The default disk has radius `max(width, height)/2` around the principal point. This is a sampling choice, not knowledge of where your board was actually observed. If you have a saved [lensinfo file](convert_with_lensinfo.md), it supplies representative board views instead.
 
-Measured on four real fisheye cameras (130–190°), against a direct DS-MSP calibration of the target:
+For the default Cauchy weighting, the scale is `sqrt((1.4826·MAD)² + 0.5²)` px, where MAD is the median absolute deviation used to estimate residual spread. The 0.5 px term keeps the scale from becoming too small.
+
+A recorded comparison on four real fisheye cameras (130–190°), against direct DS-MSP fits of the target model, found:
 
 - The default profile came within +1% in 21 of 24 fair cases, and within +1.7% in all of them.
 - The worst case was EUCM → DS on a 190° camera.
@@ -67,13 +66,11 @@ You can override these settings individually:
 - `loss`, `loss_floor_px`
 - `weighting`
 
-To stay within 1% on every tested case, convert from the calibration's [lensinfo](convert_with_lensinfo.md) instead.
+The [lensinfo comparison](convert_with_lensinfo.md#how-close-is-it) reports a smaller gap on its selected evaluation cases. Neither profile guarantees a fixed percentage for a new lens.
 
 ## Read the quality report
 
-The report tells you whether the conversion is faithful and over what field of
-view. Always check it. Some conversions are lossy, and the report is how you catch
-that — a conversion never fails silently.
+Read error and coverage together. The report evaluates a finite sample of the model mapping; a small error on the remaining valid samples can hide a region the target cannot project.
 
 {* docs_src/how_to/convert_between_models/quality_report.py hl[15:19] *}
 
@@ -92,31 +89,30 @@ target_model='kb'
 
 | Field | Meaning |
 | :--- | :--- |
-| `rms_px` | RMS pixel disagreement between source and target across the image. Your headline accuracy number. |
+| `rms_px` | Root-mean-square pixel disagreement on the evaluated samples where the target projection is valid. |
 | `max_px` | Worst single-sample error — catches edge-of-image blow-ups. |
 | `median_px` | Median pixel error. |
-| `fov_covered_deg` | Full-angle field of view the fit covered, beyond 180° for wide lenses with the default profile. A narrow target shrinks this. |
+| `fov_covered_deg` | Twice the widest incidence angle among the source samples retained for evaluation, before testing target validity. |
+| `n_forward`, `n_target_valid` | Retained source sample count and count with valid target projection. Compare them to detect lost coverage. |
 | `n_dropped_beyond_90deg` | Valid source rays the `"forward"` domain skipped (0 with the default profile). |
-| `converged` | `True` if the nonlinear least-squares refine (trust-region reflective) converged. |
+| `converged` | Solver success combined with a finite RMS below 25% of the image diagonal. This is a coarse failure check, not an application accuracy threshold. |
 | `source_model` / `target_model` | The two models' names. |
 
-A conversion is trustworthy when `converged` is `True` **and** `rms_px` is small
-relative to a pixel over the `fov_covered_deg` you care about.
+Check `converged`, the RMS and maximum errors, and whether `n_target_valid` covers the retained source samples. Then compare those errors with your application’s tolerance and test the rays or images you will actually use.
 
 ## Pick a target model
 
-Any model in the library is a valid target. How well it reproduces the source
-depends on how expressive the target is. These numbers are from converting the
+Any supported camera-model class can be a target. The fit depends on the chosen model, sampled region, parameter bounds, initialization, and optimization result. These numbers are from converting the
 bundled Double Sphere calibration (1920×1080) with the default profile.
 
-With `profile="fca"` the lossy rows read lower (UCM 0.334, RadTan 0.768). That profile minimises ray-map RMS over the whole image, while the default down-weights what the target cannot represent.
+With `profile="fca"` the lossy rows read lower (UCM 0.334, RadTan 0.768). That profile minimises ray-map RMS over the whole image, while the default reduces the influence of large residuals over its disk-shaped region. Compare the same region and error definition before ranking the results.
 
-| Target model | Class | `rms_px` | Verdict |
+| Target model | Class | Recorded `rms_px` | Interpretation for this sample |
 | :--- | :--- | :--- | :--- |
-| Kannala-Brandt | `KannalaBrandtModel` | 0.0027 | near-exact; OpenCV `cv2.fisheye`-ready |
-| EUCM | `EUCMModel` | 0.044 | near-exact |
-| UCM | `UCMModel` | 1.071 | lossy — UCM has 1 shape parameter (`alpha`) vs. DS/EUCM's 2 |
-| RadTan @ 120° | `RadTanModel` | 1.220 | lossy — pinhole cannot hold a wide FOV |
+| Kannala-Brandt | `KannalaBrandtModel` | 0.0027 | Small sampled disagreement; inspect coverage before export. |
+| EUCM | `EUCMModel` | 0.044 | Small sampled disagreement on this region. |
+| UCM | `UCMModel` | 1.071 | Larger disagreement; compare with your pixel tolerance. |
+| RadTan @ 120° | `RadTanModel` | 1.220 | Applies only to the requested 120° view. |
 
 Supported models: **UCM, EUCM, Kannala-Brandt, RadTan, Double Sphere**.
 All implement the same contract, so any can be a source *or* a target.
@@ -159,9 +155,7 @@ Two things to read from the output:
 
 ## Use the converted model everywhere
 
-The converted model is a first-class camera model. Every service in DS-MSP depends
-only on the model contract, so pose estimation, undistortion, and the rest work on
-it unchanged. Converting is a one-line swap in your pipeline:
+The converted object implements `CameraModel`, so services written against that interface can use it. Check each external exporter’s supported model list separately. This example uses the converted camera for pose estimation:
 
 {* docs_src/how_to/convert_between_models/use_everywhere.py hl[21:22] *}
 
@@ -184,7 +178,7 @@ The recipe above used `DoubleSphereModel.sample()` so it runs with no files. To
 convert a calibration you produced, load it with `from_dict` and pass your real
 image size.
 
-This snippet needs your own JSON file. `results/calibration_params.json` is a placeholder path, so running it as-is raises `FileNotFoundError`. It stays an excerpt rather than a `docs_src/` file because those must run with no external input (see [`docs_src/README.md`](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs_src/README.md)).
+This excerpt needs your own JSON parameter file. Replace `results/calibration_params.json` with that file’s path and replace the sample image dimensions with your calibration’s resolution. The JSON must contain the model parameters listed below; it is not the full `intrinsics.json` record produced by the calibration command.
 
 ```python
 import json
@@ -203,7 +197,9 @@ print(report["rms_px"])
 
 Pass your camera's actual `width`/`height` so the sampling and report cover the real sensor.
 
-## Related
+<span id="related"></span>
+
+## Continue with model equivalence and conversion details
 
 - **Why two different models can describe the same camera** — the intuition behind
   why conversion works at all:

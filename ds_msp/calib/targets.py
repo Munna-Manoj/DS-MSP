@@ -30,9 +30,9 @@ class AprilGridTarget:
     - Tags are squares of side ``tag_size`` (metres) separated by a gap of
       ``tag_spacing * tag_size`` (``tag_spacing`` is Kalibr's gap/size ratio).
 
-    ``tag_size`` only sets absolute scale, which affects the recovered *extrinsic*
-    translations, not the intrinsics — so a slightly wrong board size still yields
-    correct ``fx, fy, cx, cy`` and distortion.
+    Uniformly scaling an otherwise correct board changes the recovered translation
+    scale, not its ideal image projection. Incorrect spacing ratios, print deformation,
+    or board curvature can still bias the fitted lens. Measure the actual target.
     """
 
     def __init__(self, tag_rows: int = 6, tag_cols: int = 6,

@@ -3,8 +3,8 @@ Test-support utilities shipped with the package (à la ``numpy.testing``).
 
 Provides:
 
-- :class:`FakeModel`: a trivial perfect-pinhole camera that satisfies the
-  :class:`~ds_msp.core.contracts.CameraModel` Protocol. Services and the
+- `FakeModel`: a trivial perfect-pinhole camera that satisfies the
+  `ds_msp.core.contracts.CameraModel` Protocol. Services and the
   converter are tested against it, proving they depend only on the contract and
   run in the **absence of any real (fisheye) camera model**.
 - Finite-difference Jacobian helpers and sampling utilities reused by the
@@ -26,7 +26,7 @@ from .core.contracts import CameraModel
 class FakeModel:
     """Reference pinhole model: ``u = fx·x/z + cx``, ``v = fy·y/z + cy``.
 
-    Implements the full :class:`CameraModel` contract with closed-form analytic
+    Implements the full `CameraModel` contract with closed-form analytic
     Jacobians. Used as a dependency-free stand-in so the rest of the library can
     be developed and tested before any fisheye model exists.
     """

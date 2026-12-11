@@ -44,15 +44,23 @@ def bundle_adjust(model_cls,
         The camera-model class (the parameter vector is in ``model_cls.param_names`` order).
     params0 : (P,) ndarray
         Initial intrinsics (clipped into ``model_cls.param_bounds()``).
-    R0, t0 : (n,3,3), (n,3) ndarray
-        Seeded per-image rotation matrices and translations (object->camera).
-    kernel, scale : robust IRLS kernel name + inlier scale (``"none"`` ⇒ plain L2).
-    gnc_start, gnc_iters : graduated-non-convexity schedule (0 ⇒ off).
-    noise_bound : expected per-corner reprojection σ in pixels (e.g. ``~0.3``). When set, run a
-        median-free **GNC-TLS** solve (:func:`core.optimize.gnc_tls_schur_solve`) against the
-        explicit ``barc2 = (3.03·σ)²`` inlier band instead of the MAD-capped kernel path — it
-        rejects **past 50%** gross corner-detection outliers and returns a hard inlier set.
-        ``kernel``/``scale``/``gnc_*`` are ignored when ``noise_bound`` is given.
+    R0 : (n, 3, 3) ndarray
+        Initial object-to-camera rotations, one per view.
+    t0 : (n, 3) ndarray
+        Initial object-to-camera translations in board-coordinate units.
+    kernel : str
+        Robust weighting kernel; `none` uses ordinary squared error.
+    scale : float or str
+        Robust weighting scale; `auto` estimates it from residuals.
+    gnc_start : float
+        Initial robust-loss widening; zero disables the schedule.
+    gnc_iters : int
+        Number of iterations in the gradual loss schedule.
+    noise_bound : float, optional
+        Expected per-corner noise in pixels. When supplied, use GNC-TLS with
+        an inlier band of 3.03 times this value. `kernel`, `scale`, and the
+        `gnc_*` settings are then ignored. Robust recovery still depends on
+        informative observations and a suitable initialization.
 
     Returns
     -------

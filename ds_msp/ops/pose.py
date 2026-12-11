@@ -10,9 +10,9 @@ Both target geometries are full-sphere (ADR-0018, ADR-0019): peripheral rays pas
 off-axis (``z <= 0``) are used, not dropped.
 
 - **Non-coplanar** targets (fused multi-board / genuinely-3D scenes) use a bearing-vector DLT
-  (:func:`ds_msp.geometry.resection._pose_dlt_bearing`).
+  (`ds_msp.geometry.resection._pose_dlt_bearing`).
 - **Coplanar** targets (a single planar board) use a bearing-vector homography
-  (:func:`ds_msp.geometry.resection._pose_planar_bearing`), the coplanar analogue.
+  (`ds_msp.geometry.resection._pose_planar_bearing`), the coplanar analogue.
 
 The plain ``solve_pnp`` keeps the established normalized-plane solve for all-forward data and
 switches to bearings when peripheral rays require it. ``solve_pnp_robust`` is the recommended
@@ -48,8 +48,8 @@ def solve_pnp(model: CameraModel, object_points: np.ndarray, image_points: np.nd
     With peripheral rays past 90 deg (``z <= 0`` — which the pinhole normalized-plane solve
     cannot represent), this switches to a bearing-vector solve on the full valid ray set so the
     wide-FOV points are used rather than dropped: a DLT
-    (:func:`ds_msp.geometry.resection._pose_dlt_bearing`) for a non-coplanar target, or a
-    homography (:func:`ds_msp.geometry.resection._pose_planar_bearing`) for a coplanar one
+    (`ds_msp.geometry.resection._pose_dlt_bearing`) for a non-coplanar target, or a
+    homography (`ds_msp.geometry.resection._pose_planar_bearing`) for a coplanar one
     (ADR-0018, ADR-0019). Otherwise (all rays forward, or too few points for the bearing-native
     minimal sample) it keeps the ``cv2.solvePnP`` path on the ``z > 0`` normalized plane.
 
@@ -121,7 +121,7 @@ def solve_pnp_robust(model: CameraModel, object_points: np.ndarray, image_points
     signed chordal bearing residual and cannot reduce support or worsen the truncated full-data
     score.
 
-    This is the recommended robust PnP entry point. :func:`solve_pnp_ransac` remains available
+    This is the recommended robust PnP entry point. `solve_pnp_ransac` remains available
     as an explicitly named compatibility API for callers that require classic RANSAC behavior.
 
     Parameters
@@ -177,11 +177,11 @@ def solve_pnp_ransac(model: CameraModel, object_points: np.ndarray, image_points
                      ) -> Tuple[bool, Optional[np.ndarray], Optional[np.ndarray], np.ndarray]:
     """Outlier-robust PnP for any camera model.
 
-    Unlike :func:`solve_pnp` (a single non-robust solve), this rejects gross-outlier
+    Unlike `solve_pnp` (a single non-robust solve), this rejects gross-outlier
     correspondences with RANSAC before estimating the pose, so a handful of mis-detected /
     mismatched points don't drag the result. The pixels are unprojected through the model
-    (the same step :func:`solve_pnp` uses), then a RANSAC pose is fit
-    (:func:`ds_msp.geometry.resection.ransac_pnp_normalized`):
+    (the same step `solve_pnp` uses), then a RANSAC pose is fit
+    (`ds_msp.geometry.resection.ransac_pnp_normalized`):
 
     * a **non-coplanar** target uses the **bearing-vector DLT** engine (ADR-0018) — full-sphere,
       so peripheral rays past 90 deg (``z <= 0``) both seed and are scored in a model-derived

@@ -1,7 +1,7 @@
 """Write LDC meshes and Isaac Sim LUTs for a set of cameras, in one folder layout.
 
 A rig run (``export_ldc``/``export_isaac_lut`` in ``calib_param.yml``) and ``ds-msp export``
-both call :func:`write_exports`, so their folders look the same: ``ldc/`` and ``isaac_lut/``
+both call `write_exports`, so their folders look the same: ``ldc/`` and ``isaac_lut/``
 with one file set per camera, and ``exports.json`` listing each file, its measured accuracy,
 or why it could not be written.
 """

@@ -4,13 +4,13 @@ description: "Install DS-MSP in a Python environment, check the import, and choo
 
 # Install DS-MSP
 
-Create an isolated Python environment and check that you can import a camera model. The first lessons use only the core package and synthetic points.
+Install DS-MSP once, then choose the browser interface or the Python library. Studio lets you calibrate without writing a program; Python is still required to run the application on your computer.
 
-You need Python 3.10 or later. The library's [compatibility page](../COMPATIBILITY.md) lists supported dependency versions.
+You need Python 3.10 or later. If Python is not installed, start with the [official Python download and installation guidance](https://www.python.org/downloads/). The library's [compatibility page](../COMPATIBILITY.md) lists supported dependency versions.
 
 ## Create an environment
 
-Run these commands in a folder where you want to keep your tutorial programs.
+Open a terminal and run the commands for your operating system in a folder you can write to. The environment keeps DS-MSP’s packages separate from other Python software on your computer. Use the same terminal for the remaining steps.
 
 === "macOS / Linux"
 
@@ -51,9 +51,9 @@ ds
 
 If you see `ModuleNotFoundError`, activate the environment again and repeat the installation command. If installation fails on a dependency, check [compatibility](../COMPATIBILITY.md) before changing package versions.
 
-## Add features when you need them
+## Open Studio for camera calibration
 
-The first steps do not need any extras. Install an extra when you reach the corresponding tutorial:
+For calibration in your browser, install the Studio package below. Other optional packages serve different workflows:
 
 | Extra | Use it for |
 |---|---|
@@ -61,7 +61,7 @@ The first steps do not need any extras. Install an extra when you reach the corr
 | `ds-msp[ui]` | The local browser-based Studio |
 | `ds-msp[docs]` | Building this documentation from a source checkout |
 
-For example, to follow the Studio walkthroughs:
+Install Studio in the active environment:
 
 <div class="termy">
 
@@ -71,6 +71,10 @@ $ python -m pip install "ds-msp[ui]"
 
 </div>
 
-## Next
+## Choose your next step
 
-[First steps](first-steps.md): create a camera model and project three points.
+- [Start Studio](../studio-tutorial/index.md) to calibrate using browser controls.
+- [Run your first Python example](first-steps.md) to use the library in code.
+- [Follow the concept lessons](book.md) to study camera geometry.
+
+Keep the environment active. In a new terminal session, repeat the activation command for your operating system before starting DS-MSP.

@@ -24,7 +24,7 @@ flowchart LR
 
 A pixel identifies a direction. It does not tell you how far along that direction the point lies. That is why the program compares normalized directions rather than expecting `unproject()` to recover the original distance.
 
-## Run it
+## Run the projection program { #run-it }
 
 <div class="termy">
 
@@ -62,6 +62,8 @@ Change the first point from `[0., 0., 2.]` to `[0., 0., 4.]` and run the program
 
 This calculation checks the model's forward and inverse maps. It does not check whether its chosen parameters fit a real lens; that requires calibration observations.
 
-## Next
+<span id="next"></span>
+
+## Handle invalid projections next
 
 [Work with valid pixels](validity-masks.md): handle a point that the model cannot project.

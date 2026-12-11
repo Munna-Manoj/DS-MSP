@@ -4,7 +4,7 @@ description: "Generate a TI LDC displacement mesh from a calibrated camera and c
 
 # Export a TI Jacinto LDC displacement mesh
 
-Write a displacement mesh that the on-chip LDC engine of a TI Jacinto J7 / TDA4 reads, so the hardware undistorts each fisheye frame for you.
+Export a calibrated lens for the TI Jacinto J7 / TDA4 hardware that corrects image distortion. This guide covers generating the files on your computer, checking their error, and loading them on a compatible board.
 
 LDC (Lens Distortion Correction) is hardware that undistorts a fisheye frame from a stored per-pixel displacement mesh, instead of a CPU or GPU remap.
 
@@ -21,6 +21,8 @@ The commands run on the sample calibration of 58 photos (2592 x 1800, Kannala-Br
 For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
 
 For an existing calibration file, start at [write files for every camera](#write-files-for-every-camera). The calibration-time route below requires the photos and configuration from [single-camera setup](../CALIBRATE_GUIDE.md) or [rig setup](../rig/tutorial/01-install-and-data.md). A saved camchain alone is sufficient for the existing-result route.
+
+The output below is from a recorded sample run; your filenames and errors depend on your calibration. Optional file-listing commands use Unix tools (`tail`, `ls`, `find`, and `sort`); they are not needed to generate the export.
 
 ## Step 1: Write the mesh while calibrating
 
@@ -39,7 +41,7 @@ cam0_ldc_mesh.bin
 
 </div>
 
-The **worst mesh error** is 0.131 px, how far a corrected pixel lands from where the lens values place it ([Step 3](#step-3-read-the-ldc-error)).
+The recorded **worst mesh error** is 0.131 px: the largest sampled difference between the stored mesh and the calibrated projection ([Step 3](#step-3-read-the-ldc-error)).
 
 For a rig, set the keys in `calib_param.yml`:
 
@@ -111,7 +113,7 @@ A mesh is marked **Do not use** when some shifts were too large for the file (`q
 
 The record of the export above says, for `camera_0`: median 0.047 px, worst 0.131 px, shows the scene 84.3% (`in_view_fraction` 0.843), no overflow, no folded cells.
 
-Measured on the 184 calibrated cameras of the seven MC-Calib sequences and six rendered 25-camera rigs:
+The following recorded comparison used 184 calibrated cameras from seven MC-Calib sequences and six rendered 25-camera rigs. It helps choose a starting setting; check the error on your own export.
 
 | How much of the view to keep | Grid every | Cameras cut off | Typical error px | Worst camera's worst px |
 |---|---|---|---|---|
@@ -152,7 +154,7 @@ gst-launch-1.0 filesrc location=in.nv12 blocksize=777600 \
 
 `sensor-name` is required by the element but is not used with `lut-file`.
 
-DS-MSP sets these for each mesh, so any output size works. Three limits of the board decide them.
+DS-MSP calculates these settings for each mesh. Confirm that your board and SDK support the requested dimensions; the measurements below describe the tested TDA4VM setup. These constraints affect the export:
 
 - **The table can be larger than the output.** It is the output size rounded up to whole mesh
   cells: 544 rows for a 540-row output at 16 px nodes. Below its last row of nodes, the board
@@ -169,7 +171,9 @@ DS-MSP sets these for each mesh, so any output size works. Three limits of the b
   beyond it is not one-to-one there. The corrected image repeats or scrambles the picture, the
   export warns, and Studio marks the mesh "Check this".
 
-### What was checked on a board
+<span id="what-was-checked-on-a-board"></span>
+
+### Recorded board validation
 
 The board was a TI TDA4VM SK (Linux 6.12.17-ti, Arago 2025.01). Two lenses were used, both
 halved to 960 pixels wide: a KB fisheye from a rendered 25-camera rig, and a Double Sphere
@@ -187,7 +191,7 @@ was compared over the whole image with DS-MSP's model of the same correction:
 | Output sizes 952 x 760, 952 x 540, 944 x 540, 936 x 748, 928 x 768, 912 x 768, 1216 x 1024 | PSNR 44.1 to 56.4 dB, no pixel off by more than 30 grey levels, bottom rows and right columns included |
 | Node spacing 4, 8 and 16 px | PSNR 53.0 to 53.4 dB |
 
-Before these changes, on the same board:
+Earlier export settings produced these problems on the same board:
 
 - **540-row output:** the bottom 11 rows were off by 13 to 33 grey levels on average.
 - **944, 936, 928 and 912 wide:** 0.7 to 2.0 % of pixels were off by more than 30 grey levels
@@ -205,7 +209,7 @@ For output widths that are not a multiple of 16: The board starts each output ro
 
 ## Check a mesh by correcting real photos
 
-The error above compares the mesh with the lens values directly. As a second check, board photos
+The error above compares the mesh with the lens values directly, not with independent physical measurements. As a second check, board photos
 from the same 13 captures were corrected through each mesh, as the board would, and through the
 exact lens values. The corners were then found again in both images.
 
@@ -243,8 +247,7 @@ $ python3 -m docs_src.how_to.export_ldc_mesh.mesh_pipeline
 
 </div>
 
-You now have everything the SoC needs: the displacement mesh and the matrix `K_new` that
-defines the undistorted image it will output.
+The array and `K_new` describe the correction. Before loading the board, use `write_ldc_mesh` below to write the required binary layout and device settings.
 
 The grid is `(69, 121, 2)` because the generator samples one mesh node every
 `2**downsample_factor = 16` output pixels, plus a one-node border, across the `1920x1080`
@@ -328,7 +331,7 @@ See [Step 4](#use-a-mesh-on-the-board).
 `downsample_factor` is the power-of-two spacing between mesh nodes: the generator samples one
 node every `2**downsample_factor` output pixels.
 
-- A smaller factor stores more nodes — a denser, more accurate mesh.
+- A smaller factor stores more nodes and usually reduces interpolation error. Check the measured error; rounding and invalid regions still matter.
 - A larger factor stores fewer — a smaller LUT the hardware bilinearly interpolates between.
 
 | `downsample_factor` | Node spacing | Mesh shape (for `1920x1080`) | Nodes |
@@ -356,18 +359,19 @@ $ python3 -m docs_src.how_to.export_ldc_mesh.mesh_pipeline
 - `balance=0.0` keeps the widest scene, with black corners.
 - `balance=1.0` crops in until the borders are gone.
 
-It sets `K_new` — at `balance=0.5` here, `fx_new = 426.84 px`. See
+The balance setting determines `K_new` — at `balance=0.5` here, `fx_new = 426.84 px`. See
 [Undistort a fisheye image](undistort_images.md) for how `balance` trades FOV against borders.
 
-### Undistort keypoints with the closed form, not the mesh
+<span id="undistort-keypoints-with-the-closed-form-not-the-mesh"></span>
 
-Use the mesh for the **picture**. Undistort **keypoints** with the closed form at the same
+### Keep image and feature coordinates consistent
+
+Use the mesh for the **picture**. Undistort **keypoints** (detected feature coordinates) through the camera model at the same
 `K_new` — that is, the same `balance`: `Undistorter(cam, w, h).undistort_points(pts, K_new)`
 from `ds_msp.ops.undistort` for any model, or `cam.undistort_points(pts, K_new)` on the
 legacy `DoubleSphereCamera` shown here.
 
-The mesh's point-inverse is exact at the center and diverges toward the periphery. Sharing
-`K_new` keeps the image pipeline and the keypoint pipeline on the same rectified frame.
+Inverting an interpolated mesh introduces a separate approximation. Sharing `K_new` keeps the image and keypoint coordinates in the same corrected image.
 
 {* docs_src/how_to/export_ldc_mesh/mesh_pipeline.py ln[10:57] hl[52:57] *}
 
@@ -404,15 +408,14 @@ Measured against the closed-form result over keypoints spread across the frame:
 - the mesh point-inverse agrees to a **median of ~0.08 px**,
 - and to **~0.05 px in the central region** (radius `< 300 px`).
 
-It diverges sharply toward the periphery. Out at the corners (here, roughly `r > 600 px` from
+The mesh-inverse approximation diverges sharply toward the periphery. Out at the corners (here, roughly `r > 600 px` from
 the principal point) the disagreement reached **~80 px** in this configuration.
 
 So use the mesh to render the image, and the closed form for any coordinate you need
 precisely: PnP, feature tracks, reprojection. Both must use the same `K_new`.
 
 Do not undistort keypoints by inverting the displacement mesh. It is accurate only near the
-center. The closed form is exact everywhere a ray is recoverable, and its second return value
-flags points that are not.
+center. The model-based operation avoids the mesh approximation, and its second return value flags invalid results. Its accuracy still depends on the fitted model and numerical inversion.
 
 ### The same recipe for any camera model
 
@@ -421,7 +424,7 @@ Nothing above is specific to Double Sphere. `TI_LDC_MeshGenerator` calls only th
 - `project()` gives each node's distorted source location.
 - `K` gives the focal that seeds `K_new`.
 
-A Kannala-Brandt fisheye, an EUCM camera, or a model added to DS-MSP next year all export through the same code path. `K_new` is the matrix `Undistorter` builds for that model and `balance`, so the mesh and the software undistorter share one rectified frame.
+The supported Kannala-Brandt, EUCM, UCM, RadTan, and Double Sphere models use the same export path. `K_new` is the matrix `Undistorter` builds for that model and `balance`, so the mesh and the software undistorter share one rectified frame.
 
 {* docs_src/how_to/export_ldc_mesh/any_model.py hl[18:20,29] *}
 
@@ -446,7 +449,7 @@ Two situations are reported rather than silently absorbed:
 - A node whose pinhole ray the model cannot project (a very wide `K_new` for a narrow-FOV model) is marked `False` in `valid_mask`, holds zero displacement, and triggers a warning.
 - A displacement beyond the `int16` Q3 range is clipped and flagged in `config["q3_overflow"]`.
 
-In both cases raise `balance`.
+Try increasing `balance` to crop the view, then regenerate and inspect the warnings again. Do not use an export while overflow remains.
 
 ### Troubleshooting: a camera method raises about image dimensions
 
@@ -468,18 +471,20 @@ ValueError: compute_K_new requires image dimensions; construct with width=... an
 
 </div>
 
-### Try it yourself
+### Compare mesh spacing and point error { #try-it-yourself }
 
 Re-run the generator with `downsample_factor=5`. Before you run it, predict two things: will
 the mesh shape have more or fewer nodes than `(69, 121, 2)`, and will `K_new` change?
 
-Run it, then open the answer.
+Run it, then compare with this expected result:
 
 The node count drops to `(35, 61, 2)` — a coarser grid stores fewer nodes. `K_new` is
 unchanged: it depends on `balance`, not on the node spacing. So you can shrink the LUT without
 re-deriving the rectified frame your keypoint pipeline shares.
 
-## Related
+<span id="related"></span>
+
+## Continue with calibration and export
 
 - **Undistort on the CPU/GPU instead** —
   [Undistort a fisheye image](undistort_images.md): the software path with the same `balance`

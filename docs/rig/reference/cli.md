@@ -4,7 +4,9 @@ description: "Look up ds-msp-calibrate-rig commands, flags, calibration and vali
 
 # CLI: `ds-msp-calibrate-rig`
 
-Console command registered by the package (`ds_msp.rig.cli:main`). It has two modes:
+Use this reference to choose a rig command, automate runs, or interpret an exit code. For a first calibration, follow [the terminal walkthrough](../tutorial/index.md).
+
+`ds-msp-calibrate-rig` has two input modes:
 
 - A config file: `--config calib_param.yml` (see [Config keys](config-keys.md)).
 - A scenario folder: the positional `scenario`.
@@ -28,7 +30,14 @@ rather than parsing the human-readable output.
 The saved `evaluation.txt` keeps its tabular layout. The terminal and saved evaluation
 use the same result data; [exit codes](decision.md) retain their meaning.
 
-## `--help`
+<span id="-help"></span>
+
+## Full command help
+
+Run `ds-msp-calibrate-rig --help` for the options installed in your environment.
+
+<details markdown="1">
+<summary>Read the complete help transcript</summary>
 
 The full help text, at 80 columns:
 
@@ -119,6 +128,8 @@ Read:  ds-msp-calibrate-rig --evaluate ./results
 
 </div>
 
+</details>
+
 ## Exit codes
 
 The exit code is the [decision](decision.md) of the run (`decision.EXIT_CODE`), also when the
@@ -126,8 +137,8 @@ run was refused and wrote no results.
 
 | Code | Meaning | Source |
 |---|---|---|
-| 0 | `PROCEED`: every check passed (information-level notes allowed) | `decision.EXIT_CODE` |
-| 2 | `PROCEED_WITH_CAUTION`: usable, a named quantity is weaker than its limit | `decision.EXIT_CODE` |
+| 0 | `PROCEED`: enabled checks passed (information-level notes allowed) | `decision.EXIT_CODE` |
+| 2 | `PROCEED_WITH_CAUTION`: review the named weakness before use | `decision.EXIT_CODE` |
 | 3 | `DO_NOT_USE`: at least one blocking reason | `decision.EXIT_CODE` |
 | 1 | Error: command-line usage error, uncaught exception (bad config value, missing file, no board found, non-finite solve), or a strict-bridge refusal | `cli._Parser`, `cli.main` |
 
@@ -135,7 +146,9 @@ Usage errors exit 1, not Python's `argparse` default of 2, so 2 always means
 `PROCEED_WITH_CAUTION` (`cli._Parser.error`). Measured: running with no arguments prints
 `error: ...` and exits 1 with no calibration run.
 
-## Other behaviour
+<span id="other-behaviour"></span>
+
+## Mode-specific options
 
 | Flag | Effect | Source |
 |---|---|---|
@@ -158,7 +171,7 @@ Usage errors exit 1, not Python's `argparse` default of 2, so 2 always means
 - `t`: seconds since the file was opened.
 - `event`: the event name (`ds_msp.rig.progress.ProgressLog`).
 
-The other fields depend on `event`:
+The other fields depend on `event`. RMS is root-mean-square pixel error; `cost` is the solver’s objective value and is not a physical accuracy measurement:
 
 | `event` | Other fields |
 |---|---|
@@ -173,7 +186,7 @@ The other fields depend on `event`:
 `detect`, `iter` and `save` lines are throttled. The log only listens: results are the same with
 or without it.
 
-## Common errors
+## Resolve rig command errors { #common-errors }
 
 | Message or symptom | Cause and fix |
 |---|---|
