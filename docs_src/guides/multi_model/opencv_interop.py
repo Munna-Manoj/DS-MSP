@@ -1,38 +1,32 @@
-"""Plug a converted model's `K`/`distortion` straight into OpenCV.
-
-`convert` first (see the how-to guide), then `cam.K` and `cam.distortion` are exactly
-what `cv2.fisheye.*` (Kannala-Brandt) or `cv2.projectPoints`/`cv2.solvePnP` (RadTan)
-expect -- no reformatting.
-"""
+"""Exchange camera parameters, projected points and image maps with OpenCV."""
 import cv2
 import numpy as np
 
-from ds_msp import DoubleSphereModel, KannalaBrandtModel, RadTanModel, convert, solve_pnp
+from ds_msp import cv
 
 
 def main() -> None:
-    W, H = 1920, 1080
-    cam = DoubleSphereModel.sample()
-    img = cv2.imread("assets/test_image.jpg")
+    K = np.array([[80., 0., 48.], [0., 82., 32.], [0., 0., 1.]])
+    D = np.array([0.01, -0.002, 0.0003, -0.00002])
+    camera = cv.fromOpenCV(K, D, family="fisheye")
+    points = np.array([[0., 0., 0.], [0.1, 0., 0.], [0., 0.1, 0.]])
+    rvec, tvec = np.array([0.1, -0.2, 0.]), np.array([0., 0., 1.])
 
-    # -> cv2.fisheye: convert to Kannala-Brandt, then use OpenCV's own undistort call.
-    kb, _ = convert(cam, KannalaBrandtModel, width=W, height=H)
-    K_new = kb.K.copy()
-    K_new[0, 0] *= 0.6                                     # widen the output FOV a bit
-    K_new[1, 1] *= 0.6
-    img_rect = cv2.fisheye.undistortImage(img, kb.K, kb.distortion, Knew=K_new)
-    print(img_rect.shape)                                  # -> (1080, 1920, 3)
+    # The same call accepts DS, UCM, EUCM, KB, RadTan or a custom camera object.
+    pixels, _ = cv.projectPoints(points, rvec, tvec, model=camera)
+    native = cv.toOpenCV(camera)  # K, D and the distortion family travel together.
+    native_pixels, _ = cv2.fisheye.projectPoints(
+        points[:, None, :], rvec, tvec, native.K, native.D)
+    print("projection agreement:", np.allclose(pixels, native_pixels))
 
-    # -> cv2 pinhole: convert to RadTan (bounded to a representable FOV), reuse a PnP pose.
-    object_points = np.array([[0, 0, 0], [0.1, 0, 0],
-                              [0, 0.1, 0], [0.1, 0.1, 0]], dtype=float)
-    image_points = np.array([[610, 480], [720, 470],
-                             [600, 590], [715, 580]], dtype=float)
-    ok, rvec, tvec = solve_pnp(cam, object_points, image_points)
-
-    rt, _ = convert(cam, RadTanModel, width=W, height=H, max_fov_deg=120)
-    proj, _ = cv2.projectPoints(object_points, rvec, tvec, rt.K, rt.distortion)
-    print(proj.reshape(-1, 2).round(2).tolist())
+    # DS-MSP builds maps; OpenCV consumes them. No lens conversion is needed.
+    map_x, map_y = cv.initUndistortRectifyMap(
+        model=camera, P=K, size=(96, 64), m1type=cv2.CV_32FC1)
+    y, x = np.indices((64, 96))
+    image = (((x // 8 + y // 8) % 2) * 255).astype(np.uint8)
+    corrected = cv2.remap(image, map_x, map_y, cv2.INTER_LINEAR)
+    print("corrected image:", corrected.shape)
+    print("native family:", native.family)
 
 
 if __name__ == "__main__":

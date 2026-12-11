@@ -196,7 +196,7 @@ nav:
     - Rotations and poses: reference/geometry.md
     - Image and pose operations: reference/ops.md
     - Observations and datasets: reference/data.md
-    - OpenCV-compatible functions: reference/cv.md
+    - OpenCV interoperability: reference/cv.md
     - TI mesh export: reference/ldc.md
     - Isaac Sim export: reference/isaac_sim.md
     - Camera-model testing: reference/testing.md

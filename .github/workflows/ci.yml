@@ -244,3 +244,32 @@ jobs:
         run: |
           pip install -e ".[ui]"
           python -c "from ds_msp.studio.server import static_dir; assert static_dir() is not None"
+
+  opencv-interop:
+    name: OpenCV interoperability (${{ matrix.opencv }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        opencv: ["4.13.0.92", "5.0.0.93"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install the selected OpenCV version
+        run: pip install -e . pytest "opencv-python==${{ matrix.opencv }}"
+      - name: Check interchange and calibration contracts
+        run: >
+          pytest -q tests/test_ds_camera_cv.py tests/test_cv_any_model.py
+          tests/test_opencv_calibration.py
+          tests/docs_src/guides/multi_model/test_opencv_interop.py
+          tests/docs_src/guides/multi_model/test_opencv_calibration.py

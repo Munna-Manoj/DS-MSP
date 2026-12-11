@@ -88,3 +88,21 @@ The frontend builds with Vite 7 and React plugin 5. Node.js 22.12 or newer is th
 build environment; the package engine range also permits Node.js 20.19. The prebuilt Python
 wheel does not require Node.js. Both the local Studio and static public builds must pass before
 a frontend dependency update is released.
+
+
+## OpenCV camera interoperability
+
+The focused interoperability CI job tests `opencv-python==4.13.0.92` and
+`opencv-python==5.0.0.93`. It checks model-aware operations, native parameter
+exchange, image-map layouts and the guarded fisheye calibration handoff. The
+supported dependency range remains wider; these two versions are the explicit
+interoperability regression targets, not a claim that every historical build
+has been exhaustively compared.
+
+`ds_msp.cv` retains legacy Double Sphere `K, D` calls and adds an explicit
+`model=` form. KB and RadTan parameter export requires the correct native
+family. Native fisheye projection and inverse-domain restrictions remain in
+force; the handoff rejects incompatible observations instead of disabling
+condition checks. Its adapter resolves the fisheye flag namespace for each
+version and uses row-shaped observation arrays. See [Work with OpenCV](reference/cv.md)
+for runnable examples, accepted options, and error handling.

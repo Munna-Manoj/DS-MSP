@@ -59,3 +59,4 @@ zero-padded and monotonic (`ADR-NNNN`); CI checks this index stays complete and 
 > the governance system is demonstrated against real architecture from day one. Adoption date is the
 > date the record was written, not the date the code first shipped. **ADR-0007 onward** are decisions
 > recorded as they are made (ADR-0007: a convert-robustness fix found by real-data study).
+| [ADR-0047](ADR-0047-explicit-opencv-interoperability.md) | Explicit camera models and guarded OpenCV calibration handoff | Accepted | Structural camera protocol, typed parameter and calibration results, explicit native domains; interop may compose ops and calib services |

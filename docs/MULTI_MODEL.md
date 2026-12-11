@@ -155,26 +155,21 @@ Use `solve_pnp_robust` when some 3D–2D matches may be wrong. It estimates pose
 
 ### Direct OpenCV interop
 
-`cam.K` and `cam.distortion` plug straight into OpenCV once you convert to KB or RadTan, whose distortion convention is exactly OpenCV's:
+Keep your camera object when using the model-aware `ds_msp.cv` operations. Their point and map arrays work with OpenCV without fitting a different lens. When a native camera function requires `K, D`, explicitly import or export KB fisheye or RadTan perspective parameters and keep the family label with them.
 
-{* docs_src/guides/multi_model/opencv_interop.py hl[19,23,33,34] *}
+{* docs_src/guides/multi_model/opencv_interop.py *}
 
-<div class="termy">
+Expected output:
 
-```console
-$ python -m docs_src.guides.multi_model.opencv_interop
-(1080, 1920, 3)
-[[610.42, 480.34], [719.18, 469.51], [598.87, 589.38], [716.85, 580.9]]
+```text
+projection agreement: True
+corrected image: (64, 96)
+native family: fisheye
 ```
 
-</div>
+The example generates its own image and points. Projection agreement checks these forward-facing samples; it does not extend native OpenCV to full-sphere geometry. For unsupported native model families, use a model-aware operation or inspect the error of an explicit conversion.
 
-The projected points land within a couple of pixels of the original detections, so the round trip through `convert`, `solve_pnp` and `cv2.projectPoints` is self-consistent. The original detections were:
-
-- `[610, 480]`
-- `[720, 470]`
-- `[600, 590]`
-- `[715, 580]`
+The [OpenCV interoperability reference](reference/cv.md) covers arrays, poses, invalid points, legacy Double Sphere calls, and a complete example of starting native fisheye calibration from DS-MSP-estimated intrinsics.
 
 ### Save to Kalibr YAML
 

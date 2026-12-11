@@ -131,7 +131,7 @@ forbidden_modules = [
     "ds_msp.data", "ds_msp.geometry", "ds_msp.models", "ds_msp.detect",
     "ds_msp.ops", "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg",
     "ds_msp.stereo", "ds_msp.rig", "ds_msp.vo",
-    "ds_msp.io", "ds_msp.cv", "ds_msp.ldc", "ds_msp.isaac_sim",
+    "ds_msp.io", "ds_msp.cv", "ds_msp.opencv_calibration", "ds_msp.ldc", "ds_msp.isaac_sim",
 ]
 
 [[tool.importlinter.contracts]]
@@ -141,7 +141,7 @@ source_modules = ["ds_msp.data"]
 forbidden_modules = [
     "ds_msp.geometry", "ds_msp.models", "ds_msp.detect", "ds_msp.ops",
     "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo",
-    "ds_msp.rig", "ds_msp.vo", "ds_msp.io", "ds_msp.cv", "ds_msp.ldc", "ds_msp.isaac_sim",
+    "ds_msp.rig", "ds_msp.vo", "ds_msp.io", "ds_msp.cv", "ds_msp.opencv_calibration", "ds_msp.ldc", "ds_msp.isaac_sim",
 ]
 
 [[tool.importlinter.contracts]]
@@ -151,7 +151,7 @@ source_modules = ["ds_msp.geometry"]
 forbidden_modules = [
     "ds_msp.models", "ds_msp.detect", "ds_msp.ops", "ds_msp.adapt",
     "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo", "ds_msp.rig",
-    "ds_msp.vo", "ds_msp.io", "ds_msp.cv", "ds_msp.ldc", "ds_msp.isaac_sim",
+    "ds_msp.vo", "ds_msp.io", "ds_msp.cv", "ds_msp.opencv_calibration", "ds_msp.ldc", "ds_msp.isaac_sim",
 ]
 
 [[tool.importlinter.contracts]]
