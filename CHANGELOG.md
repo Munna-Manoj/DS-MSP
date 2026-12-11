@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.32.1](https://github.com/Munna-Manoj/DS-MSP/compare/v0.32.0...v0.32.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* harden Studio and improve documentation readability ([0131644](https://github.com/Munna-Manoj/DS-MSP/commit/013164446449590345b22206cb0a4dc944674460))
+
+
+### Documentation
+
+* apply reader-first review to all 89 pages ([21712fb](https://github.com/Munna-Manoj/DS-MSP/commit/21712fbba91aedd9c91e072e1e2b47e056f80c38))
+* keep book and example setup navigation explicit ([678f235](https://github.com/Munna-Manoj/DS-MSP/commit/678f235aad2281b0bef2fd4e281aa1bb0e87ebce))
+* organize calibration, Python, and concepts reading paths ([abc3fd2](https://github.com/Munna-Manoj/DS-MSP/commit/abc3fd29be4bb3ff0f4e3643010cd9cba69c4f34))
+* review all 89 pages for calibration, Python, and geometry ([d8e0fc9](https://github.com/Munna-Manoj/DS-MSP/commit/d8e0fc96745508c3ef8daadcd1399f6b8ab00017))
+
 ## [0.32.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.31.0...v0.32.0) (2026-12-10)
 
 
