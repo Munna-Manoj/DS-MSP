@@ -4,11 +4,20 @@ description: "Follow a rig calibration from installation and board images throug
 
 # Rig calibration tutorial
 
-Follow a terminal workflow from board photos to a calibrated camera rig: a group of cameras with fixed positions relative to one another. You will read the run’s decision, check a separate capture, and export the result.
+A camera rig holds several cameras in fixed positions relative to each other. Use the synthetic five-camera rig from MC-Calib to estimate each lens and camera pose, check the result and export the calibration.
+
+<details class="field-guide" markdown="1">
+<summary>Preview the five-camera result</summary>
+
+Each line joins two cameras that saw the board at the same time. Its number counts those shared frames. Trace the route between the two outermost cameras to see how the solver can relate them without a direct view of the same board.
+
+<div data-field="links"></div>
+
+</details>
 
 ![Camera poses of the sample rig, shown in Studio's 3D view](../../assets/studio/guide/rig/12-rig-3d.webp){ .shot }
 
-Start with the [installation and data setup](01-install-and-data.md). Allow about 30 minutes for the walkthrough, plus data download and computation; the time depends on your computer. The transcripts are recorded runs on the synthetic Scenario_2 data, not values your own capture must reproduce. To click through the same job in the browser, follow the [Studio rig guide](../../studio-tutorial/04-rig.md).
+Start with [installation and data setup](01-install-and-data.md). Allow about 30 minutes to follow the steps, plus time to download the images and run the solver. For a browser workflow, follow the [Studio rig guide](../../studio-tutorial/04-rig.md).
 
 ```mermaid
 flowchart LR
@@ -33,7 +42,7 @@ flowchart LR
 
 ## Understand the rig-calibration decision { #the-decision }
 
-The top of every report holds one of three decisions. The exit code carries it, so scripts and CI can act on it.
+Read the decision at the top of the report. Scripts can use the corresponding exit code.
 
 | Decision | Exit code | Meaning |
 |----------|-----------|---------|
@@ -41,9 +50,9 @@ The top of every report holds one of three decisions. The exit code carries it, 
 | `PROCEED WITH CAUTION` | 2 | Review the reported weakness against your application’s needs. |
 | `DO NOT USE` | 3 | A camera or link is undetermined, or a check failed. |
 
-Exit code 1 means an error (bad config, missing images), not a verdict.
+Exit code 1 means an error such as a missing input file or invalid configuration prevented a decision.
 
-The data is a public synthetic 5-camera rig, so every result can be compared with the truth.
+The recorded runs use Scenario_2. The scene provides known camera poses for comparison. The validation exercise splits one recording to demonstrate the procedure. Use a separately acquired recording to check whether your own rig has moved.
 
 <span id="next"></span>
 

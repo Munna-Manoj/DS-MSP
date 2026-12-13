@@ -6,6 +6,15 @@ description: "Evaluate rig calibration against a synthetic Blender scene with kn
 
 Run a rig calibration on a synthetic scene with known ground truth and read its error against that truth.
 
+<details class="field-guide" markdown="1">
+<summary>What can a known synthetic rig reveal?</summary>
+
+Compare four runs on the same five-camera layout. The camera positions stay fixed. The available board observations change. Check which cameras still share enough observations to estimate their relative positions.
+
+<div data-field="links"></div>
+
+</details>
+
 ![The five calibrated cameras of Scenario_2 seen from above](assets/guide/rig-top-view.webp){ .shot }
 
 You need:
@@ -75,7 +84,7 @@ Full details: calibration_report.txt
 
 </div>
 
-The recorded decision is PROCEED and the median fit is **0.04 px**. PROCEED means the enabled checks passed; the transcript itself says independent truth was not supplied. The next step compares against the scene ground truth.
+The recorded decision is PROCEED and the median fit is **0.04 px**. PROCEED means the enabled checks passed. The transcript itself says independent truth was not supplied. The next step compares against the scene ground truth.
 
 The precision is tighter than the tutorial's run because the lenses are held fixed:
 
@@ -132,8 +141,7 @@ DS⁺ was removed from DS-MSP in [ADR-0031](https://github.com/Munna-Manoj/DS-MS
 - A config naming `dsplus` fails with that message.
 - Only the `given` rows (RadTan, intrinsics fixed) still correspond to a runnable configuration.
 
-A full-pose rerun of Scenario 1 found DS⁺ from scratch metres off over the ROI, while Double
-Sphere and KB from scratch were within 2 mm p95.
+In Scenario 1, we checked how far calibration errors displaced points in a region of interest (ROI) extending from 1 to 10 metres in depth. With DS⁺ fitted from scratch, the 95th percentile of displacement was 425 mm. With Double Sphere and Kannala–Brandt fitted from scratch, it was below 2 mm.
 
 Each scenario runs in three modes:
 

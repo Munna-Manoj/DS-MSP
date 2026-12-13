@@ -4,24 +4,21 @@ description: "Load camera calibration from Kalibr YAML and write supported DS-MS
 
 # Read and write Kalibr camchain YAML
 
-Load a Kalibr camchain YAML into a DS-MSP camera model, and write a DS-MSP model back out as Kalibr YAML.
+Kalibr stores calibration in a YAML file called a **camchain**. Load an existing camera from that file or write a fitted DS-MSP camera for use in Kalibr.
 
-A **camchain** is Kalibr's per-camera calibration file: one YAML stanza per camera, chained by relative extrinsics between consecutive cameras. This recipe moves calibrations in and out of the Kalibr ecosystem without retyping intrinsics. It does not run a calibration.
+Each section of the file describes one camera. Starting with the second camera, a matrix also maps 3D points from the previous camera’s coordinates into the current camera’s coordinates.
 
-What you need:
+[Install DS-MSP](../learn/install.md) to use your own file. For the examples, follow [the source setup](../learn/README.md#setup-once) and work from the repository root. The [writing example](#write-a-model-to-kalibr-yaml) and [round-trip check](#confirm-the-round-trip) need no external data.
 
-- DS-MSP installed: `pip install ds-msp`.
-- A Kalibr `camchain*.yaml` file to read, or a DS-MSP model to write out. The write recipe needs no files.
-- To follow the read recipes, run from the repo root. They read the TUM-VI dataset fetched by `scripts/download_datasets.sh tumvi` into `datasets/tumvi/`.
+To reproduce the reading examples, download the TUM-VI sample first.
 
-
-For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
+```bash
+bash scripts/download_datasets.sh tumvi
+```
 
 ## Read a camchain in one call
 
-`load_kalibr(path, cam="cam0")` reads one camera's stanza and returns the matching
-DS-MSP model. The function picks the model class from the YAML's `camera_model` /
-`distortion_model` fields, so you get back the right type automatically:
+Select the first camera. The loader uses both the projection and distortion fields to choose a DS-MSP model.
 
 ```python
 from ds_msp.io.kalibr import load_kalibr
@@ -164,11 +161,18 @@ The reloaded model is the same class with identical `params`: max difference **0
 - RadTan with `k3 ≠ 0` loses only `k3`.
 - `model.params` is each model's flat parameter vector (Double Sphere: `[fx, fy, cx, cy, xi, alpha]`). Comparing `params` is the quickest way to assert two models are equal.
 
+<details class="field-guide" markdown="1">
+<summary>Which way does the camera transform run?</summary>
+
+Choose an image pair. The same board corner has different coordinates in the two cameras. Transform the left camera’s estimate into the right camera frame before comparing it with the right camera’s estimate.
+
+<div data-field="extrinsics"></div>
+
+</details>
+
 ## Read stereo extrinsics
 
-A multi-camera camchain stores each camera's pose relative to the previous one in
-`T_cn_cnm1`, a 4×4 transform. Call `load_kalibr_extrinsics(path, cam="cam1")` to
-read that matrix:
+The **extrinsics** describe the position and orientation of one camera relative to another. Read the second camera’s 4 × 4 matrix to transform points from camera 0 to camera 1.
 
 ```python
 import numpy as np
@@ -184,7 +188,7 @@ This transform example also uses the TUM-VI camchain. See
 [`examples/06_stereo_extrinsics_tumvi.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/06_stereo_extrinsics_tumvi.py#L83)
 for the runnable call.
 
-`T_cn_cnm1` maps points from the *previous* camera's frame into this one, so `cam1`'s `T_cn_cnm1` is `T_cam1_cam0`. The TUM-VI stereo baseline read here is **0.10109 m** (about 10 cm).
+The translation column gives the location of camera 0’s center in camera 1’s coordinates. Its length is the **baseline**, the distance between the two cameras. For this TUM-VI pair the baseline is 0.10109 m, about 10 cm.
 
 Only `cam1` and later cameras carry `T_cn_cnm1`. `cam0` is the chain origin, so this call raises an error:
 

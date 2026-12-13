@@ -4,22 +4,22 @@ description: "Fit a target camera model to an existing calibration and inspect c
 
 # Convert a calibration between camera models
 
-Fit another camera model to an existing calibration in Python, without reopening the calibration photos. Use this when a downstream tool expects a different model, then check how much projection error and field-of-view coverage the conversion changes.
+If your application expects a different camera model, fit it to the lens you already calibrated. Check both how far the predicted pixels move and which viewing directions you lose.
 
-What you need:
+<details class="field-guide" markdown="1">
+<summary>Why compare the same viewing directions?</summary>
 
-- DS-MSP installed: `pip install ds-msp`.
-- A *source* model you have already calibrated. This recipe uses the bundled sample calibration so it runs with no files; [load your own](#load-your-own-calibration) at the end.
+A **bearing** is a viewing direction. Change the axial shift and inspect the arrows at the center and edge. The simulation keeps each direction fixed, so the arrows show how the lens parameters alone move the predicted pixels.
 
-Conversion fits the target model to reproduce the source's geometry. It adds no new information.
+<div data-field="lens"></div>
 
+</details>
 
-For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
+Follow [the source setup](../learn/README.md#setup-once) and run the Python examples from the repository root. The first example uses a bundled calibration. Once you know how to read the report, [load your own calibration](#load-your-own-calibration).
 
 ## Convert in one call
 
-`convert(source, target_class, width=..., height=...)` returns the fitted target
-model and a quality report. Pass the source *instance* and the target *class*:
+Supply the calibrated camera object, the target model class and the image dimensions. The converter creates the new camera and returns it with a report.
 
 {* docs_src/how_to/convert_between_models/convert_in_one_call.py hl[14:16] *}
 
@@ -33,30 +33,30 @@ converged=True
 
 </div>
 
-`kb` is the fitted `KannalaBrandtModel`. Its projections approximate the source camera over the sampled region.
-
-`report["rms_px"]` is the root-mean-square pixel disagreement between the two models, sampled over the fitted region. Here it reads 0.0027 px. That is small sampled disagreement, not proof of an exact conversion or a check against the physical lens.
-
-You pass `KannalaBrandtModel` (the class), not an instance. The converter
-constructs and fits the target itself.
+The fitted Kannala–Brandt model and the original camera differ by 0.0027 pixels in root-mean-square (RMS) distance over the sampled directions. Both predictions could still differ from the physical lens. Check a separate photograph if you need to measure physical accuracy.
 
 ## Choose a profile
 
-`convert()` uses only the source lens parameters and the image resolution. The
-`profile` argument decides what the fit aims at:
+The source parameters and resolution define a map from pixels to directions. A profile chooses where to sample that map and how much each sample influences the fit.
 
 | `profile` | Fits | Use it when |
 | :--- | :--- | :--- |
 | `"calibration"` (default) | Samples a disk around the principal point, including valid source rays beyond 90° incidence; uses Cauchy weighting. | Approximate the source over a central lens region while reducing the influence of large disagreements. |
 | `"fca"` | Samples the full image in the forward hemisphere (`z > 0`) and uses plain least squares. | Compare forward-facing ray maps with the original Fisheye-Calib-Adapter settings. |
 
-The default disk has radius `max(width, height)/2` around the principal point. This is a sampling choice, not knowledge of where your board was actually observed. If you have a saved [lensinfo file](convert_with_lensinfo.md), it supplies representative board views instead.
+The default disk is centered on the principal point, the pixel on the optical axis. Its radius is half the longer image dimension. The disk may include areas where no board was ever detected. A [saved lens file](convert_with_lensinfo.md) supplies representative board views if you want to match their coverage.
 
-For the default Cauchy weighting, the scale is `sqrt((1.4826·MAD)² + 0.5²)` px, where MAD is the median absolute deviation used to estimate residual spread. The 0.5 px term keeps the scale from becoming too small.
+The default Cauchy weighting reduces the influence of large differences. Let MAD denote the median absolute deviation of the residuals in pixels. The scale in pixels is
 
-A recorded comparison on four real fisheye cameras (130–190°), against direct DS-MSP fits of the target model, found:
+$$
+s = \sqrt{(1.4826\,\mathrm{MAD})^2 + 0.5^2}.
+$$
 
-- The default profile came within +1% in 21 of 24 fair cases, and within +1.7% in all of them.
+Even if the measured spread vanishes, the 0.5 pixel term keeps the scale positive.
+
+A recorded experiment compared conversion with direct fits of the target model on four fisheye cameras covering 130° to 190°. It retained cases where the source calibration fit the observations at least as well as the direct target calibration. Positive percentages mean a higher error after conversion.
+
+- The default profile increased the error by at most 1% in 21 of the 24 retained cases. The largest increase was 1.7%.
 - The worst case was EUCM → DS on a 190° camera.
 - On the 140° camera, KB4 → DS is +41% with `"fca"` and −6% with `"calibration"`.
 
@@ -102,10 +102,9 @@ Check `converged`, the RMS and maximum errors, and whether `n_target_valid` cove
 
 ## Pick a target model
 
-Any supported camera-model class can be a target. The fit depends on the chosen model, sampled region, parameter bounds, initialization, and optimization result. These numbers are from converting the
-bundled Double Sphere calibration (1920×1080) with the default profile.
+The table compares four targets for the bundled 1920 × 1080 Double Sphere calibration. The Unified Camera Model (UCM) and Extended Unified Camera Model (EUCM) use different projection shapes. RadTan is a pinhole with radial and tangential distortion. Only the RadTan row restricts the field to 120°. All rows use the default profile.
 
-With `profile="fca"` the lossy rows read lower (UCM 0.334, RadTan 0.768). That profile minimises ray-map RMS over the whole image, while the default reduces the influence of large residuals over its disk-shaped region. Compare the same region and error definition before ranking the results.
+The alternative FCA profile gives lower RMS values for UCM (0.334 pixels) and RadTan (0.768 pixels). The sampling region and weights also changed. Compare the same region and error definition before ranking the results.
 
 | Target model | Class | Recorded `rms_px` | Interpretation for this sample |
 | :--- | :--- | :--- | :--- |
@@ -114,8 +113,7 @@ With `profile="fca"` the lossy rows read lower (UCM 0.334, RadTan 0.768). That p
 | UCM | `UCMModel` | 1.071 | Larger disagreement; compare with your pixel tolerance. |
 | RadTan @ 120° | `RadTanModel` | 1.220 | Applies only to the requested 120° view. |
 
-Supported models: **UCM, EUCM, Kannala-Brandt, RadTan, Double Sphere**.
-All implement the same contract, so any can be a source *or* a target.
+All five models can serve as either source or target. Reproduce the EUCM row with the following program.
 
 {* docs_src/how_to/convert_between_models/pick_target_model.py hl[12:13] *}
 
@@ -130,9 +128,7 @@ rms_px=0.044
 
 ## Restrict the FOV for narrow targets
 
-Pinhole-style models (RadTan) cannot represent a >180° fisheye. Converting one without
-limiting the field of view lets rays the target can never reproduce drag down the fit.
-Pass `max_fov_deg` to fit and report only the representable region:
+RadTan starts with a forward pinhole projection. Directions 90° or more from the optical axis have no forward intersection with its image plane. For a wide source, choose a smaller full field of view that covers the region you need. The example applies that limit to both the fit and the report.
 
 {* docs_src/how_to/convert_between_models/restrict_fov.py hl[14:16] *}
 

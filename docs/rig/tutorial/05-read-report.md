@@ -6,11 +6,20 @@ description: "Read a rig calibration report, locate the decision and diagnostics
 
 # 5. Read the calibration decision and camera poses
 
-Use the saved report to decide what needs attention before you use a calibration. This page explains the decision, image errors, uncertainty estimates, and the direction of saved camera transforms.
+The five-camera run passed its enabled checks. Before using the poses, find out which checks ran, what the reported uncertainties mean and which way the saved matrices transform a point.
+
+<details class="field-guide" markdown="1">
+<summary>Which report entry changes the decision?</summary>
+
+Remove 12 shared frames. Compare the uncertainty between cameras 3 and 4 with the uncertainty of camera 4 relative to camera 0. The weak-links exercise sets a limit on the second value. The original run below has no such limit.
+
+<div data-field="links"></div>
+
+</details>
 
 ![Studio's result page for the same rig: the verdict, the error and the camera table](../../assets/studio/guide/rig/11-result-verdict.webp){ .shot }
 
-Studio shows the same evaluation as a page. This page reads it in the terminal.
+The Studio screen and the terminal summary below present the same evaluation.
 
 Use the `out/` folder from [Calibrate all five cameras](04-full-rig.md). The transcript below is a recorded sample; its values and unperformed checks are part of that example.
 
@@ -51,7 +60,7 @@ $ echo $?
 
 </div>
 
-Read it from the top. Each part of the page means this:
+In the recorded run, camera 4 has the largest estimated rotation uncertainty relative to the reference, 0.046°. The report says repeatability was never checked. To test whether those poses repeat, you need another capture.
 
 | Part | What it tells you |
 |---|---|
@@ -67,9 +76,9 @@ Read it from the top. Each part of the page means this:
 
 When a camera must be fixed, a line under `RESULT` names the cameras not to use.
 
-The status words:
+Use the status beside each camera to decide what to do next.
 
-- `check` means the camera is usable but something about it is weak.
+- `check` flags a weakness. Compare it with your application’s tolerance before using the result.
 - `FIX` means do not use it yet.
 
 [Page 6](06-weak-links.md) shows both.
@@ -122,11 +131,12 @@ lens: OK  1-sigma projection error per camera (limit 1.00 px on the widened medi
 
 ## Step 4: read the poses
 
-Every pose is camera -> reference:
+The report includes both directions of each transform. The camera file stores the direction **from the individual camera to camera 0**. For a quick check, transform the origin of the individual camera. The resulting point should equal that camera’s centre in camera 0 coordinates.
 
-- It maps a point in the camera's own frame into camera 0's frame.
-- Its translation is the camera's centre seen from camera 0.
-- The report and `calibrated_cameras_data.yml` (key `camera_pose_matrix`) use the same convention.
+| Field | Direction in this run |
+|---|---|
+| YAML `camera_pose_matrix` and report `T_ref_c` | Individual camera to camera 0 |
+| Report `T_c_ref` | Camera 0 to individual camera |
 
 Save this as `read_poses.py` and run it on the results folder:
 
@@ -147,7 +157,7 @@ cam 4: centre [-1.9339 -0.0001 -0.5092]  rot 30.02 deg  same as YAML: True
 
 The centres match the extrinsics table from page 4, and `same as YAML: True` shows that the report and the file hold the same matrix. The reverse direction is in [Pose convention](../reference/pose-convention.md).
 
-**If your code expects reference -> camera, invert the matrix.** Using the wrong direction applies the wrong coordinate transform. The inverse includes both the inverse rotation and the corresponding transformed translation; it is not just a sign change.
+If you need to project a point expressed in camera 0 coordinates into another camera, use the reverse transform from the report or invert the complete saved matrix. Reversing a transform requires rotating the translation as well as changing its sign.
 
 <span id="next"></span>
 

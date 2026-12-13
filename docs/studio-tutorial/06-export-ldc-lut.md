@@ -4,13 +4,9 @@ description: "Export a calibrated camera from Studio as a TI LDC mesh or an Isaa
 
 # Export a TI LDC mesh and an Isaac Sim LUT
 
-Export a calibrated camera for TI Jacinto hardware or Isaac Sim. A lens distortion correction (LDC) mesh corrects a hardware image; a lookup table (LUT) gives the simulator the calibrated lens projection.
+For TI Jacinto hardware, export a lens distortion correction (LDC) mesh to straighten camera images. For Isaac Sim, export a lookup table (LUT) so the simulator can render a scene through the calibrated lens.
 
-You need:
-
-- A finished calibration, such as the one from [Calibrate one camera](02-one-camera.md).
-
-The screenshots use that one-camera result, a 2592 x 1800 fisheye lens.
+[Start Studio](index.md#install-and-start-studio) with a [saved calibration](02-one-camera.md). The screenshots use a 2592 × 1800 fisheye camera.
 
 ## Step 1: Open Export
 
@@ -34,9 +30,18 @@ Leave **camera_0** ticked <span class="mk">1</span> (**Fisheye · 2592 × 1800 p
 
 ![camera_0 ticked and the Next: What to write button](../assets/studio/guide/export/04-cameras.webp){ .shot }
 
+<details class="field-guide" markdown="1">
+<summary>How does the TI mesh fill an output pixel?</summary>
+
+Choose an output column. The mesh stores source image positions at grid points. Between those points the hardware estimates a source position from neighboring entries. Compare that estimate with the position calculated directly from the lens model.
+
+<div data-field="mesh"></div>
+
+</details>
+
 ## Step 5: Turn on both files
 
-Turn on **TI LDC mesh** <span class="mk">1</span> and **Isaac Sim lens LUT** <span class="mk">2</span>. In the sample, Studio measures the mesh with the default settings: **0.048 / 0.13** px, **Usable**. These are typical and worst sampled differences from the calibrated model, not physical camera accuracy. Read the status for your own settings.
+Turn on **TI LDC mesh** <span class="mk">1</span> and **Isaac Sim lens LUT** <span class="mk">2</span>. The sample preview rates the mesh **Usable**. The two errors, **0.048 / 0.13** pixels, are the typical and worst differences between the mesh and the lens model at the sampled points. A close match tells you how well the mesh reproduces that model. The camera calibration needs its own accuracy check.
 
 Click **Next: Name and start**.
 
@@ -66,7 +71,7 @@ Click **In Isaac Sim (LUT)**.
 
 ![The test room as Isaac Sim draws it from the LUT](../assets/studio/guide/export/09-preview-lut.webp){ .shot }
 
-The files are in the folder you named, under the folder Studio saves results in:
+Open the folder you named under Studio’s results directory. Check the export list before moving files to the device.
 
 - `ldc/camera_0_ldc_mesh.bin`: the hardware mesh. The adjacent JSON file records its dimensions and settings.
 - `isaac_lut/`: two floating-point image textures (EXR), a JSON settings file (manifest), and a scene camera (USD).

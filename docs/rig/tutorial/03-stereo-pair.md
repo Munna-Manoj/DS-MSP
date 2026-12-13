@@ -6,13 +6,22 @@ description: "Calibrate a stereo pair from shared board observations and inspect
 
 # 3. Calibrate a stereo pair
 
-Calibrate two cameras together and read where one sits relative to the other. The browser version is the [Studio stereo guide](../../studio-tutorial/03-stereo.md).
+Estimate how far camera 1 sits from camera 0 and how camera 1 is oriented relative to camera 0. The solver uses the board as a common reference whenever both cameras see it at the same instant.
 
-You need the image folders and `calib_param.yml` from [install and data](01-install-and-data.md). Run the commands from the directory containing that configuration file.
+<details class="field-guide" markdown="1">
+<summary>How is a stereo transform checked?</summary>
+
+Practice on a separate TUM-VI stereo pair before checking the five-camera rig. Transform the fitted board origin from the first camera into the second camera’s coordinates. Compare it with the second camera’s estimate in millimetres. The left image error, in pixels, answers a different question about the fit to the image.
+
+<div data-field="extrinsics"></div>
+
+</details>
+
+Run the commands beside the configuration from [Prepare the rig images](01-install-and-data.md). For a browser workflow, see the [Studio stereo guide](../../studio-tutorial/03-stereo.md).
 
 ## Step 1: run two cameras
 
-For this sample, the relative pose is estimated from frames where both cameras observe the same board. A pose describes position and orientation. The recorded run has 15 such shared frames.
+The first two folders provide 15 shared frames. Together they constrain the **relative pose**, the position and orientation of one camera in the other camera’s coordinates.
 
 <div class="termy">
 
@@ -26,7 +35,7 @@ $ echo $?
 
 ## Step 2: read the decision and the weakest link
 
-The notes name the weakest link and its uncertainty (one standard deviation, in degrees and in length units).
+The only camera pair is 0–1. The notes give its estimated uncertainty as one standard deviation for rotation in degrees and position in metres.
 
 <div class="termy">
 
@@ -42,7 +51,7 @@ DECISION: PROCEED   (exit code 0)
 
 </div>
 
-The reported rotation uncertainty is 0.040 degrees at one standard deviation. That is a precision estimate from the fit, not a measured bound on the true rotation error. No acceptance limit was set for it in this run; [Improve weak camera connections](06-weak-links.md) shows how to set one.
+The fit estimates a rotation uncertainty of 0.040°. The true error could be larger. The run had no acceptance limit for this quantity. [Improve weak camera connections](06-weak-links.md) shows how to set one.
 
 ## Step 3: read the pose of camera 1
 
@@ -61,7 +70,14 @@ $ grep -A4 "^-- extrinsics" out_stereo/calibration_report.txt
 
 </div>
 
-The scene was built with a 15 degree turn and a baseline of 1.005 (from `GroundTruth.yml`). The calibration gives 15.005 degrees and 1.0051. `baseline` is the distance between the two camera centres, in the unit of `square_size`.
+The **baseline** is the distance between camera centres. It uses the same unit as the board square size, metres here.
+
+| Quantity | Synthetic scene | Fitted pair |
+|---|---|---|
+| Relative rotation | 15° | 15.005° |
+| Baseline | 1.005 m | 1.0051 m |
+
+The reference values come from the dataset’s ground-truth file. With five cameras, some pairs have no shared frames. The next step uses other cameras to connect them.
 
 <span id="next"></span>
 

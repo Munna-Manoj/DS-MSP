@@ -4,45 +4,41 @@ description: "Map a fisheye image into spherical, cylindrical, and pinhole coord
 
 # Reproject an image onto a sphere or cylinder
 
-Represent a calibrated fisheye image in spherical, cylindrical or pinhole coordinates while keeping track of the same viewing rays. Use this lesson when a pinhole crop removes directions your application needs.
+A pinhole crop can cut off a board near the edge of a fisheye photograph. How much of the board can you keep by mapping the same viewing rays onto a sphere or cylinder?
 
-<figure markdown="span">
-![The same camera data represented in different image charts. Each chart assigns pixel coordinates to viewing directions and has its own coverage limits.](../assets/learn/sphere_cylinder_pinhole_morph.gif)
-<figcaption>The same camera data represented in different image charts. Each chart assigns pixel coordinates to viewing directions and has its own coverage limits.</figcaption>
-</figure>
+Select a corner in the source photo. Switch between **Cylinder** and **Sphere**. The corner stays in the same column, but the spacing between rows changes. Now try **Pinhole plane** and adjust the balance. Watch the gold ray and the 3D board stay fixed as the output image changes.
+
+<div data-optics="ray" hidden></div>
+<div data-board-lab="cylinder"></div>
+
+The pink point tests a different distance on the same ray. The floor grid is spaced at 20 cm. The surface carrying the image is a drawing of directions. Its radius gives no information about the distance to the wall.
 
 ## Prepare the image-chart example { #before-you-start }
 
 Read [pixels and rays](01_fisheye_and_camera_models.md) and [projection validity](03_projection_validity.md). Use a [repository checkout](README.md#setup-once) with DS-MSP installed and run commands from its root.
 
-The example uses `test_config.json`, `anns.json` and the images bundled in `assets/`. Run `python examples/08_reproject_sphere_cylinder.py`; no TUM-VI download or `[calib]` extra is needed.
+Run the example from the repository root. The photos, annotations and calibration are bundled.
+
+~~~bash
+python examples/08_reproject_sphere_cylinder.py
+~~~
 
 <span id="1-a-camera-is-a-bijection-between-rays-and-pixels"></span>
 
 ## 1. Relate rays to image coordinates
 
-A central camera models viewing rays through one optical centre. Within a valid, invertible domain, projection maps a ray direction to a pixel and unprojection maps the pixel back to that direction. The ray directions occupy part of the unit sphere $S^2$; the usable image also depends on sensor bounds and coverage.
+Imagine looking straight ahead, then turning to face the selected corner. The horizontal turn from forward is **azimuth**, denoted by lambda and positive to the right. The upward tilt from the horizontal is **elevation**, denoted by psi. Both angles use radians.
 
-A pinhole (gnomonic) projection divides by the forward coordinate. Its radial coordinate grows without bound as the ray approaches 90° from the optical axis:
-
-$$
-\tan\theta \to \infty
-$$
-
-
-The 90° limit belongs to the pinhole mapping, not to flat sensors in general: a fisheye uses a different mapping onto its flat image. Spherical and cylindrical charts assign other coordinates to the viewing rays, with their own seams, singularities, and coverage limits. Changing charts does not add scene information or recover depth.
-
-Throughout, the ray convention matches the library: x right, y down, z forward, and
-`DoubleSphereCamera.project([x, y, z]) → (pixels, valid)`. Every ray has two angles:
+The camera axes point right, down and forward in that order. Because the camera’s y axis points down, the elevation calculation reverses its sign.
 
 $$
-\underbrace{\lambda = \operatorname{atan2}(x,\, z)}_{\text{azimuth (longitude)}}
-\qquad
-\underbrace{\psi = \operatorname{atan2}\!\big(-y,\, \sqrt{x^2+z^2}\big)}_{\text{elevation (latitude)}}
+\begin{aligned}
+\lambda &= \operatorname{atan2}(x,z) \\
+\psi &= \operatorname{atan2}(-y,\sqrt{x^2+z^2})
+\end{aligned}
 $$
 
-
-with the inverse
+Azimuth is undefined at the poles. Elsewhere the two angles give the unit direction below.
 
 $$
 (x, y, z) = (\cos\psi \sin\lambda,\; -\sin\psi,\; \cos\psi \cos\lambda)
@@ -51,80 +47,54 @@ $$
 
 ## 2. Three charts, three sets of intrinsics
 
-Each representation is a different rule for turning a ray's two angles into a pixel.
+A **chart** is a rule for assigning image coordinates to directions. The sphere and cylinder share a horizontal rule. To see where they differ, follow a corner above the center of the image.
 
-All three have coordinate parameters — a focal-like scale $f$ (pixels per radian, or per unit)
-and a centre $(c_x, c_y)$.
+Use u for column and v for row. The center coordinates carry subscripts x and y. The sphere and cylinder share a scale f. The pinhole has its own focal length in pixels.
 
-Here are the forward laws (ray → pixel); the inverse laws (pixel → ray) follow in the breakout
-just below:
+### Sphere
 
-| Chart | Column law (azimuth) | Row law (elevation) | Valid range |
-|-------|----------------------|---------------------|-------------|
-| Sphere (equirectangular) | $u = c_x + f\,\lambda$ | $v = c_y - f\,\psi$ | Full sphere, with a longitude seam and non-unique pole coordinates |
-| Cylinder | $u = c_x + f\,\lambda$ | $v = c_y - f\,\tan\psi$ | $\lvert\psi\rvert<90°$ |
-| Pinhole (gnomonic) | $u = c_x + f_p\,\dfrac{x}{z}$ | $v = c_y + f_p\,\dfrac{y}{z}$ | $z>0$ |
-
-Inverse laws (pixel → ray). Each forward law inverts as follows.
-
-Sphere:
+In the spherical image, equal changes in either angle give equal pixel steps along the corresponding axis. An upward tilt moves the corner to a smaller row number. The first line maps angles to pixels. The second recovers the angles.
 
 $$
-\lambda = \frac{u-c_x}{f}
+\begin{aligned}
+u &= c_x+f\lambda & v &= c_y-f\psi \\
+\lambda &= (u-c_x)/f & \psi &= (c_y-v)/f
+\end{aligned}
 $$
 
-$$
-\psi = \frac{c_y-v}{f}
-$$
+### Cylinder
 
-
-Cylinder:
+The cylinder uses the same column. Imagine following the ray outward until it hits a vertical cylinder of radius one. The height of that intersection is the tangent of elevation. As you look farther up or down, equal changes in elevation cover more rows. Use the arctangent to reverse the mapping.
 
 $$
-\lambda = \frac{u-c_x}{f}
+\begin{aligned}
+u &= c_x+f\lambda & v &= c_y-f\tan\psi \\
+\lambda &= (u-c_x)/f & \psi &= \arctan((c_y-v)/f)
+\end{aligned}
 $$
 
-$$
-\psi = \arctan\!\frac{c_y-v}{f}
-$$
+### Pinhole
 
-
-Pinhole — construct a direction from the pixel, then normalize it if a unit ray is required:
+Intersect a forward ray with a plane one unit ahead. Dividing by its forward component gives the horizontal and vertical offsets on that plane. Both offsets grow near the horizon.
 
 $$
-\big(\tfrac{u-c_x}{f_p},\,\tfrac{v-c_y}{f_p},\,1\big)
+\begin{aligned}
+u &= c_x+f_p\,x/z \\
+v &= c_y+f_p\,y/z
+\end{aligned}
 $$
 
+For the inverse, subtract the principal point and divide by focal length. Normalize this vector if you need a unit bearing.
 
-Two things to notice here:
-
-1. Sphere and cylinder share the column law exactly. Both store azimuth linearly:
-
-    $$u = c_x + f\lambda$$
-
-    They differ in one place only — the row. The sphere is linear in the elevation angle
-    $\psi$; the cylinder is linear in $\tan\psi$ (the height where the ray pierces a unit
-    cylinder).
-
-    So *the cylinder is the sphere with a vertical $\tan$ warp* — same azimuth, re-spaced rows.
-
-2. The pinhole bends both axes through $\tan$. Using the angles:
-
-    $$x/z = \tan\lambda$$
-    $$y/z = -\tan\psi/\cos\lambda$$
-
-    The vertical *couples* to azimuth (that $1/\cos\lambda$) — which is why straight world
-    lines stay straight in a pinhole but the periphery balloons, and why it dies at $z=0$
-    ($\lambda$ or $\psi \to 90°$).
+$$
+\mathbf a=\big((u-c_x)/f_p,\ (v-c_y)/f_p,\ 1\big)
+$$
 
 ## 3. The maps that move a pixel between charts
 
-To convert a pixel from one chart to another, unproject to a ray in
-the source chart, project with the target chart.
+Unproject in the starting chart, then project in the destination. For the same center and scale, subscript s denotes the sphere and c the cylinder.
 
-Composing the table above gives closed forms. With sphere and cylinder sharing $(f, c_x, c_y)$:
-
-Sphere ↔ cylinder — columns are untouched, only the row warps:
+The two images assign the same column to a ray. To find its new row, recover the elevation from its spherical row and apply the cylinder’s tangent rule.
 
 $$
 u_c = u_s, \qquad v_c = c_y - f\,\tan\!\Big(\frac{c_y - v_s}{f}\Big)
@@ -135,37 +105,13 @@ u_s = u_c, \qquad v_s = c_y - f\,\arctan\!\Big(\frac{c_y - v_c}{f}\Big)
 $$
 
 
-Sphere → pinhole — go via the ray (valid only on the front hemisphere $z>0$):
-
-$$
-\lambda=\tfrac{u_s-c_x}{f},\ \psi=\tfrac{c_y-v_s}{f}
-\ \Rightarrow\ (x,y,z)=(\cos\psi\sin\lambda,-\sin\psi,\cos\psi\cos\lambda)
-\ \Rightarrow\ u_p=c_x^p+f_p\tfrac{x}{z},\ v_p=c_y^p+f_p\tfrac{y}{z}
-$$
-
-
-Pinhole → sphere — the easiest inverse, since a pinhole pixel *is* a ray:
-
-$$
-(x,y,z)=\Big(\tfrac{u_p-c_x^p}{f_p},\,\tfrac{v_p-c_y^p}{f_p},\,1\Big)
-\ \Rightarrow\ \lambda=\operatorname{atan2}(x,z),\ \psi=\operatorname{atan2}(-y,\sqrt{x^2+z^2})
-\ \Rightarrow\ u_s=c_x+f\lambda,\ v_s=c_y-f\psi
-$$
-
-
-Cylinder ↔ pinhole is the same idea (compose cylinder-inverse with pinhole-forward). These are
-the functions `sphere_pix_to_ray`, `cylinder_pix_to_ray`, `ray_to_sphere_pix`,
-`ray_to_cylinder_pix` in [`examples/08_reproject_sphere_cylinder.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/08_reproject_sphere_cylinder.py#L66-L94).
+For a pinhole destination, recover the unit direction from the angles first. Check that it points forward before dividing. To go back, use the pinhole inverse above and recover both angles from the resulting direction. See the [implementation of the chart maps](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/08_reproject_sphere_cylinder.py#L66-L94).
 
 <span id="the-number-that-proves-theyre-inverses-not-approximations"></span>
 
 ### Check numerical round trips
 
-Round-trip a 200×120 grid of pixels through the composed maps and back — same formulas as
-the table above, as real code.
-
-The script below runs both round trips: `sphere → cylinder → sphere`, and `sphere → pinhole →
-sphere` restricted to the front hemisphere where the pinhole chart is even defined:
+The program maps a grid of 200 by 120 pixels from sphere to cylinder and back. It repeats the test for a pinhole, restricting the input to the front hemisphere.
 
 {* docs_src/learn/spherical_and_cylindrical_reprojection/roundtrip_maps.py hl[55,63] *}
 
@@ -184,35 +130,20 @@ The recorded residuals are near float64 round-off (~1e-13 px) on the sampled val
 
 ## 4. The same fisheye, stored three ways
 
-Resampling the bundled fisheye through each chart (every sample taken from the real
-`DoubleSphereCamera.project`) produces these three views:
+Compare the desk edge and the vertical lines in the same photograph.
 
 | Sphere (equirectangular) | Cylinder | Pinhole (gnomonic) |
 |---|---|---|
 | ![sphere](../assets/learn/reproj_sphere.png) | ![cylinder](../assets/learn/reproj_cylinder.png) | ![pinhole](../assets/learn/reproj_pinhole.png) |
 | wide angular coverage; vertical lines may curve | vertical world lines stay vertical when aligned with the cylinder axis | straight lines remain straight; the periphery stretches |
 
-And the morph — *moving from one to another* by blending the per-pixel ray and re-projecting,
-so the endpoints are the exact charts above (asserted to float precision in the render):
+<button type="button" data-view-mode="sphere">Compare the measured corner in each chart</button>
 
-![sphere → cylinder → pinhole morph](../assets/learn/sphere_cylinder_pinhole_morph.gif)
-
-Watch the azimuth (horizontal) stay fixed from sphere to cylinder — only the rows slide as
-elevation re-spaces through $\tan$.
-
-Then both axes bend through $\tan$ into the pinhole, and some regions become black: a pinhole view cannot represent rays at or beyond 90° from its optical axis (the [Chapter 3](03_projection_validity.md)
-story, seen from the other side).
+The pinhole view loses rays at or beyond a right angle from its forward axis. A finite raster can lose other directions sooner. Follow the [validity checks](03_projection_validity.md) to separate these cases.
 
 ## 5. Check the annotated board corners
 
-The bundled fisheye has 30 annotated checkerboard corners in `anns.json`. Use these pixels to inspect chart conversion separately from image appearance.
-
-We push each raw corner through the conversion math, `raw pixel → DS-unproject → ray → chart
-pixel`, and draw it on each representation.
-
-The transformed annotations should align with the resampled corners, subject to annotation, calibration, and interpolation error.
-
-The green grid connects the corners so you can watch the board bend while the dots stay put:
+Unproject the 30 annotated corners, then project each bearing into the destination. The green grid connects the resulting pixels. Check whether they line up with the resampled board.
 
 | Raw fisheye | Pinhole (gnomonic) |
 |---|---|
@@ -224,9 +155,7 @@ The overlay is a visual consistency check. For a numerical check, compare the co
 
 ### The numbers behind the pictures
 
-Round-trip every corner all the way back —
-`raw → ray → chart pixel → ray → raw` — and measure how far it lands from where it started
-(`python examples/08_reproject_sphere_cylinder.py` prints this table):
+The example maps each annotation into a chart and back to the source photograph. These errors measure the change in pixel address.
 
 | Representation | Mean round-trip error | Max | Corners checked |
 |---|---:|---:|---:|
@@ -242,27 +171,13 @@ Recover the corresponding unit rays before applying ray-based geometry. A chart 
 
 ### Ray-based geometry transfers unchanged
 
-Because every chart is just a relabelling of the *same rays*, anything ray-based is
-representation-agnostic and transfers directly:
+The [two-view constraint](08_two_view_geometry_on_rays.md) uses the bearings expressed in the correct camera frames. A plane through the camera center intersects the unit sphere in a great circle. The same locus can curve in the flattened image.
 
-- [Epipolar geometry](08_two_view_geometry_on_rays.md) still holds on
-  <abbr title="A unit-length direction vector — magnitude carries no information, only direction.">bearing vectors</abbr>:
-
-    $$\mathbf{x}_2^\top E\,\mathbf{x}_1 = 0$$
-
-    On the sphere image an epipolar *line* becomes an epipolar *great circle*.
-
-- Triangulation, PnP, bundle adjustment operate on rays, so they don't care whether you
-  stored the measurement as a sphere, cylinder, or pinhole pixel. Spherical
-  <abbr title="Structure from Motion">SfM</abbr> and spherical stereo are standard for exactly
-  this reason.
-- A point on the unit sphere represents a bearing direction, not a recovered scene depth.
+Triangulation can reuse the recovered bearings. A fit that minimizes pixel errors also depends on the chart’s local scale. Transform the measurement uncertainty or evaluate residuals in the original capture before comparing fits.
 
 ### The cylinder's blind spot
 
-The cylindrical chart still represents rays from the same optical centre. Its vertical coordinate uses a $\tan$ map
-that cannot represent the poles ($\pm 90°$ elevation sit at infinity). Running
-`examples/08_reproject_sphere_cylinder.py` prints the gap for one panorama height:
+At the poles the cylinder would need infinite height. Compare the top row for a fixed panorama size.
 
 <div class="termy">
 
@@ -278,12 +193,6 @@ Same image height, different elevation reach (top row of the panorama):
 
 A finite cylindrical image covers a limited elevation band. Triangulate only observations represented by the chosen image and valid in the source calibration. Equirectangular coordinates can cover the full sphere, but retain a longitude seam and non-unique coordinates at the poles.
 
-Changing charts still requires the original camera calibration.
+A calibration error follows the ray into every output. If a measured corner lands in the wrong place in several views, check the source lens and resolution before changing the output chart.
 
-The equirectangular image is `fisheye pixel → DS-unproject → ray → sphere pixel`. The hard
-part, the calibration that produced `ξ, α, f, c`, happens upstream, and the sphere just
-inherits it. A representation is only as correct as the calibration it was warped from.
-
----
-
-Continue with [two-view geometry](08_two_view_geometry_on_rays.md) to use the recovered rays for motion estimation. The animation script checks its endpoints against the corresponding chart reprojections.
+Continue with [two-view geometry](08_two_view_geometry_on_rays.md) to use the recovered rays for motion estimation.

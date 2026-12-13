@@ -4,8 +4,17 @@ description: Use DS-MSP's shipped testing helpers to check custom camera models,
 
 # Camera-model testing helpers
 
-Use `ds_msp.testing` when implementing a camera model or checking a downstream model against DS-MSP's camera contract. The module provides a pinhole stand-in, synthetic point sampling, and finite-difference checks for projection Jacobians and retractions.
+Check a new camera model against the [camera interface](core.md) with simulated points and a pinhole camera. Compare each predicted pixel derivative with the change measured after a small numerical perturbation.
 
-Read the [camera contract](core.md) before using these helpers. A passing gradient check compares analytic and numerical derivatives at the sampled inputs; it does not establish calibration accuracy on a physical lens.
+<details class="field-guide" markdown="1">
+<summary>Why can a round trip pass with the wrong calibration?</summary>
+
+Change a lens parameter and compare the projected pixels with the original measured corners. Projecting and unprojecting with the same changed model can recover the starting ray even when the predicted pixels miss the measurements.
+
+<div data-field="lens"></div>
+
+</details>
+
+A passing derivative check applies to the sampled inputs. To assess lens accuracy, compare predictions with independent measurements from the physical camera.
 
 ::: ds_msp.testing

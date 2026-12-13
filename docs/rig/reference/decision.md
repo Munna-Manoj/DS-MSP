@@ -4,19 +4,31 @@ description: "Interpret rig calibration decisions and reason codes, including in
 
 # Decision and reasons
 
-Use the decision to find what needs attention before using a calibration. Each check contributes a reason with an explanation and a recommended action.
+Read the calibration decision before using any saved camera poses. A reason identifies a finding, the cameras it affects and the recommended action. The most severe reason determines the decision.
 
-`ds_msp.rig.decision.decide` combines these reasons. The decision is stored in three places:
+<details class="field-guide" markdown="1">
+<summary>What separates caution from a disconnected camera?</summary>
 
-- `calibration_acceptance.json` -> `decision`.
-- `calibration_report.json` -> `decision`.
-- The process exit code ([CLI](cli.md#exit-codes)).
+With only three shared frames, camera 4 is still connected to the rig but its uncertainty exceeds the selected limit. Removing every shared frame disconnects the camera. Compare the actions the report recommends for each case.
+
+<div data-field="links"></div>
+
+</details>
+
+For scripts, read the [process exit code](cli.md#exit-codes). To explain it, look up the decision record in the [saved results](output-files.md).
+
+| File | Field |
+|---|---|
+| `calibration_acceptance.json` | `decision` |
+| `calibration_report.json` | `decision` |
+
+If a check refused the run, read the [refusal files](output-files.md#refused-run) before inspecting any results left by an earlier calibration.
 
 <span id="rule"></span>
 
 ## How reasons determine the decision
 
-Each reason has a level. The decision is the worst level present (`decision.decide_level`):
+Use the highest severity present in the record, starting at the top of the table.
 
 | Worst level | Decision | Exit code | Meaning |
 |---|---|---|---|
@@ -24,13 +36,13 @@ Each reason has a level. The decision is the worst level present (`decision.deci
 | `caution` | `PROCEED_WITH_CAUTION` | 2 | Inspect the named weakness before deciding whether the result suits your task. |
 | `info` or none | `PROCEED` | 0 | Enabled checks passed; read notes about checks not performed. |
 
-Adding a reason never improves the decision. A gate's value decides the level of its own reasons ([Gates and profiles](gates-profiles.md)):
+For checks controlled by a [gate](gates-profiles.md), the selected setting normally determines the severity of a failure. Some findings [always block use](gates-profiles.md#reasons-that-ignore-the-gate-setting).
 
 - `refuse` -> `block`.
 - `warn` -> `caution`.
 - `off` -> the check is not run.
 
-Reasons are sorted block, caution, info, then by camera and code. `headline` is the first block reason, else the first caution, else "every check passed".
+Reasons appear in order of severity, then by camera and code. The headline shows the first blocking reason, otherwise the first caution. If neither is present, the headline reads “every check passed”.
 
 ## Decision record
 

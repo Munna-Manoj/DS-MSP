@@ -4,19 +4,28 @@ description: Read DS-MSP as a practical book, from pixels and rays through calib
 
 # Learn the concepts
 
-Learn how a camera turns the 3D world into pixels, then use that geometry to calibrate cameras and work across views. This book is for developers, researchers, and robotics practitioners who want to understand the methods, their assumptions, and where they can be reused.
+How far away is the corner of a printed board in a photograph? Trace the pixel to a viewing direction, then recover distance using the board’s known dimensions or a second camera with known spacing.
 
-If you need a usable camera calibration first, follow [Calibrate cameras](../how-to/README.md). The course is a separate path; Studio does not require you to complete it.
+<details class="field-guide" markdown="1">
+<summary>Begin with one observation</summary>
 
-The worked programs use Python and NumPy. Later lessons introduce vectors, matrices, and optimization; follow the linked explanations when those concepts are new.
+Select a corner and move the point along its gold ray. The same pixel can represent many distances. Look for the extra measurement that fixes the distance in the single-camera and stereo lessons.
 
-Start with [installation](install.md), [your first projection](first-steps.md), and [validity masks](validity-masks.md). You do not need camera hardware or a dataset for those lessons. Each part below names what you should know before continuing and what you will be able to do afterward.
+<div data-field="sphere"></div>
+
+</details>
+
+If you need a usable camera calibration first, follow [Calibrate cameras](../how-to/README.md). You can use Studio without completing these lessons.
+
+The worked programs use Python and NumPy. Follow the linked explanations as you encounter vectors, matrices and optimization.
+
+Open [the interactive photo](01_fisheye_and_camera_models.md#what-happens-to-a-real-photo) to start in the browser. To reproduce the calculations in Python, begin with [installation](install.md), [your first projection](first-steps.md), and [validity masks](validity-masks.md). You do not need camera hardware or a dataset for those lessons. Each part below names what you should know before continuing and what you will be able to do afterward.
 
 ## Part 1: Pixels, rays, and camera models
 
 Learn to distinguish image coordinates, viewing directions, and depth. The first lesson is self-contained. The next two use small fixtures included in the [source checkout](README.md#setup-once), without a dataset download.
 
-1. [Understand a fisheye camera](01_fisheye_and_camera_models.md): turn pixels into rays and explain image rectification.
+1. [Trace a fisheye pixel](01_fisheye_and_camera_models.md) from a photograph to a 3D ray. Then [build a virtual camera](01_fisheye_and_camera_models.md#return-a-prediction-to-the-physical-camera) and return a metric prediction to the source frame.
 2. [Follow Double Sphere](02_double_sphere_model.md): connect the API to the forward and inverse calculations.
 3. [Check projection validity](03_projection_validity.md): separate a model's angular domain from actual image coverage.
 
@@ -27,9 +36,10 @@ After this part, you should be able to read a camera's parameters, use masks cor
 Calibration fits a model to measured image points. Continue here after Part 1, and complete the optional [TUM-VI download](README.md#setup-once) for the real-image experiments. You can also work directly with [your own camera photos](../CALIBRATE_GUIDE.md).
 
 1. [Calibrate a real fisheye](capstone_calibrating_a_real_camera.md): detect a board, fit intrinsics, and compare a reference.
-2. [Recover AprilGrid corners](robust_aprilgrid_detection.md): investigate missing observations near the image edge.
-3. [Choose a loss and evaluate the fit](robust_losses_and_evaluation.md): understand outliers and residual statistics.
-4. [Choose a camera model](../explain/choosing_a_camera_model.md): evaluate fit, coverage, and parameter stability.
+2. [Calibrate a wide-angle camera with OpenCV](opencv_fisheye_calibration.md) and validate the fit on new photographs.
+3. [Recover AprilGrid corners](robust_aprilgrid_detection.md): investigate missing observations near the image edge.
+4. [Choose a loss and evaluate the fit](robust_losses_and_evaluation.md): understand outliers and residual statistics.
+5. [Choose a camera model](../explain/choosing_a_camera_model.md): evaluate fit, coverage, and parameter stability.
 
 After this part, you should distinguish a small training residual from evidence that a calibration generalizes. [Model equivalence](../explain/are_two_models_the_same_camera.md) explains why comparing raw focal values across model families can mislead.
 
@@ -46,14 +56,14 @@ After this part, you should be able to state which way a transform maps points a
 
 ## Part 4: Recover motion and depth
 
-Build on calibrated rays and transforms to connect observations of a scene. The first examples in this part generate synthetic data, letting you inspect known results before dealing with tracking or image-matching failures.
+Build on calibrated rays and transforms to connect observations of a scene. Inspect the real image examples, then use the synthetic Python checks to separate errors in the geometry from tracking or matching failures.
 
 1. [Recover motion from two views](08_two_view_geometry_on_rays.md): estimate relative pose and reject incorrect matches.
 2. [Estimate stereo depth](stereo_depth.md): compare views over candidate distances and inspect ambiguous matches.
-3. [Estimate a trajectory](visual_odometry.md): consume point tracks and evaluate aligned position error.
+3. [Estimate a trajectory](visual_odometry.md): follow points across frames and compare the estimated path with a reference after alignment.
 4. [Verify loop closure](loop_closure_on_fisheye.md): check candidate revisits using appearance and geometry.
 
-The motion and depth APIs are geometry building blocks. The trajectory lesson explains its scale limits, and the stereo lesson explains why a valid depth hypothesis is not necessarily an accurate one. Read the [two-view derivation](../explain/two_view_geometry.md) for the essential-matrix equations.
+Check which distances you can trust. A trajectory from one moving camera needs a scale reference. Even with a known stereo baseline, similar-looking patches can lead to the wrong depth. Read the [two-view derivation](../explain/two_view_geometry.md) for the essential-matrix equations.
 
 ## Part 5: Use a calibrated lens elsewhere
 

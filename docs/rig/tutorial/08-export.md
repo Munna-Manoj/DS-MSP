@@ -6,13 +6,13 @@ description: "Load a calibrated camera in Python and export TI LDC meshes or Isa
 
 # 8. Use and export the calibrated cameras
 
-Load a camera in Python and write meshes and look-up tables for hardware and simulators.
+Load the lens fitted to camera 0 and project two points to check the result. Then export an image correction mesh for TI hardware and a lens lookup table for Isaac Sim.
 
 ![The export preview in Studio: the corrected image from a TI LDC mesh](../../assets/studio/guide/export/08-preview-ldc.webp){ .shot }
 
 The browser version is the [Studio export guide](../../studio-tutorial/06-export-ldc-lut.md).
 
-You need the `out/` folder from [page 4](04-full-rig.md).
+Use the results from [Calibrate all five cameras](04-full-rig.md). Check the [calibration decision](05-read-report.md) before using a camera in another application.
 
 ## Step 1: see what a run wrote
 
@@ -52,11 +52,13 @@ RadTanModel(fx=1579.397, fy=2106.227, cx=910.621, cy=687.648, k1=0.00029, k2=0.0
 
 </div>
 
-A point straight ahead (`[0, 0, 2]`) lands on the principal point (910.62, 687.65). `valid=True` means projection succeeded inside the model’s mathematical domain. It does not by itself confirm that the resulting pixel lies inside your sensor image; check image bounds when using it.
+The first point lies on the optical axis. It projects to the principal point at column 910.62 and row 687.65. The second point lies to the right and above, so its column increases and its row decreases.
+
+A valid projection lies within the lens model’s mathematical domain. Also check the pixel against the image width and height before reading it.
 
 ## Step 3: export meshes and look-up tables
 
-Two config keys write per-camera files for other tools: `export_ldc` (a mesh for TI's lens-distortion-correction hardware) and `export_isaac_lut` (look-up tables for Isaac Sim). Run again with both set.
+The next command enables both exports and writes to a new folder. Each camera gets its own mesh for TI lens distortion correction (LDC) and its own lookup tables for Isaac Sim.
 
 <div class="termy">
 
@@ -88,4 +90,4 @@ To use them, see [Export an LDC mesh](../../how-to/export_ldc_mesh.md) and [Expo
 
 ## Look up export settings and saved files
 
-The [Reference](../reference/cli.md) lists every key and file. To check or repeat a run, see [verify and replay a run](../reference/output-files.md#run-manifest-and-replay).
+Look up [configuration keys](../reference/config-keys.md), [command options](../reference/cli.md) or [how to verify and replay a run](../reference/output-files.md#run-manifest-and-replay).

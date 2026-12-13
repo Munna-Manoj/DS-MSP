@@ -4,24 +4,23 @@ description: "Look up rig calibration configuration keys, defaults, accepted val
 
 # Config keys
 
-Look up a setting in the rig’s `calib_param.yml`, including its default and effect. For a working first configuration, start with [install and prepare images](../tutorial/01-install-and-data.md).
+Use a rig configuration to tell the solver where the images are, what the cameras saw and how large the board is. The [image preparation guide](../tutorial/01-install-and-data.md) includes a complete example.
 
-Set a key in the file or override it for one run with `--set key=value`. An absent key takes its default unless the selected profile changes it.
+A setting in the file overrides the profile default. A command-line override takes precedence for one run and leaves the file unchanged.
 
-Two notes on `--set`:
+| Override | Syntax |
+|---|---|
+| One setting | `--set key=value` |
+| Several settings | Repeat `--set` for each key. |
+| One model per camera | `--set camera_models=ds,ds,kb` for a three-camera rig. Only this setting accepts a comma-separated list. |
 
-- It is repeatable.
-- Only `camera_models` takes a comma-separated list: `--set camera_models=ds,ds,kb`.
+The **Studio** label in each row identifies where Studio displays the setting. Basic settings appear on the first screen and expert settings under “more options”. Both use the same solver.
 
-*Level* is the section of the Studio form that shows the key: `basic` is on the first screen,
-`expert` is behind "more options". It does not change behaviour.
-
-The tables below are generated from the shipped schema, `ds_msp.rig.config_schema.PROPERTIES`
-(the same schema the Studio forms use):
+Studio and the tables below use the same configuration schema.
 
 ## Settings by task
 
-Start with **Boards**, **Cameras**, and **Images**. The solver adjusts lens values (intrinsics), camera positions and orientations (extrinsics), and target poses together; this is called bundle adjustment. A gate controls what happens when a diagnostic check fails.
+Begin with **Boards**, **Cameras** and **Images**. The solver jointly adjusts lens parameters (intrinsics), relative camera poses (extrinsics) and board poses unless you fix some of them. This joint fit is called bundle adjustment. A gate specifies how to respond when a check fails.
 
 <details markdown="1">
 <summary>Regenerate these tables from the schema</summary>
@@ -152,8 +151,7 @@ directory (`calib_param.load_config`).
 
 ## Reusing detections
 
-Detection is the slow step. Any run with a `save_path` writes `detected_keypoints_data.yml` and
-`calibrated_objects_data.yml`; a later run can read them instead of the images.
+To compare solver settings on identical observations, reuse the detected corners and target geometry from a saved run.
 
 | Goal | Keys |
 |---|---|
@@ -169,12 +167,14 @@ Three practical points:
 - The file schema is MC-Calib's, so files from either tool are read by the other.
 - `ds_msp/rig/configs/calib_param.keypoints.template.yml` is a ready config.
 
-**Pixel convention.** Corners are stored with integer coordinates at pixel centres (`pixel_center`). OpenCV 4.x ChArUco corners come out 0.5 px high, so DS-MSP shifts them by -0.5 px.
+**Check the pixel convention before reusing corners.** DS-MSP places pixel centres at integer coordinates. Raw OpenCV 4.x ChArUco detections use coordinates half a pixel larger on each axis. The loader subtracts 0.5 px from both coordinates when the file or configuration identifies that convention.
 
-A keypoints file without a `pixel_convention` label is read unchanged, with a warning. If it was written by an earlier release from OpenCV 4.x, do one of these (`io.mccalib.keypoint_pixel_shift`):
-
-- Set `keypoints_pixel_convention: "opencv4_charuco"`.
-- Re-detect the corners.
+| Input | What to do |
+|---|---|
+| Labelled `pixel_center` | Read unchanged. |
+| Labelled `opencv4_charuco` | Let the loader apply the shift once. |
+| Unlabelled, known to contain raw OpenCV 4.x ChArUco coordinates | Set `keypoints_pixel_convention: "opencv4_charuco"`. |
+| Unlabelled, origin unknown | The loader warns and reads the coordinates unchanged by default. Detect the corners again from the source images to establish the convention. |
 
 ## Initial intrinsics
 

@@ -4,14 +4,18 @@ description: "Convert a calibrated lens to another camera model in Studio using 
 
 # Convert a lens to another model
 
-Fit another camera model to the data in a saved lens file or lens picture. This example converts to RadTan (pinhole projection with radial and tangential distortion), without the original photos.
+Use a saved lens calibration to predict how the same camera would behave in another model. Here Studio fits a pinhole model with radial and tangential distortion (RadTan) to a saved Kannala-Brandt lens.
 
-You need:
+<details class="field-guide" markdown="1">
+<summary>What should you inspect after converting a lens?</summary>
 
-- One of: `Cam_000.dsl` from a result, the `lens.png` from [the previous guide](07-lens-picture.md), or a picture written with `--qr` (also after a screenshot or resize).
+Move the blend slider and watch the edge of the board. The simulated change shows where two models can disagree even if the center looks right. After conversion, check the parts of the image your application uses.
 
-The screenshots convert the Kannala-Brandt lens of `one_camera`.
+<div data-field="lens"></div>
 
+</details>
+
+Have a saved lens file or [lens picture](07-lens-picture.md) ready. The example uses the one-camera calibration.
 
 Before the first step, [install and start Studio](index.md#install-and-start-studio). Keep it running in your browser. The terminal alternatives use the same installed DS-MSP environment.
 
@@ -33,7 +37,7 @@ The converter accepts these input types:
 
 ![The Drop a lens here circle](../assets/studio/guide/convert/02-drop-a-lens.webp){ .shot }
 
-Here: `Cam_000.dsl`. Studio shows the lens, **Kannala-Brandt**, and the file name above it.
+After loading the sample file, check that Studio identifies the source model as **Kannala-Brandt**.
 
 ## Step 3: Pick RadTan and convert
 
@@ -43,7 +47,7 @@ Click **RadTan** <span class="mk">1</span>, then **Convert to Pinhole, radial-ta
 
 ## Step 4: Read the result
 
-Read the fit error. The sample says **Pinhole, radial-tangential fits the stored views to 0.964 px RMS (95% under 1.63 px), over 58 views** <span class="mk">1</span>. Under **The same conversion from a terminal**, **Copy** copies the command.
+The sample reports **Pinhole, radial-tangential fits the stored views to 0.964 px RMS (95% under 1.63 px), over 58 views** <span class="mk">1</span>. Read that as a comparison of two models. For 95% of the reconstructed corners, the predictions differ by less than 1.63 pixels. Under **The same conversion from a terminal**, click **Copy** to keep the command.
 
 ![The fit line and the values: fx 1003.81, fy 1003.72, cx 1275.74, cy 874.87, k1 -0.1440, k2 0.01549, p1 0.00001722, p2 0.00006213, k3 -0.0006408](../assets/studio/guide/convert/04-result.webp){ .shot }
 

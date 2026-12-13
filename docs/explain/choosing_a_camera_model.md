@@ -6,11 +6,22 @@ description: "Compare camera models using measured fit, parameter sensitivity, r
 
 # Choose a camera model for your lens
 
-Compare candidate models over the image region your application needs. This chapter is for developers and researchers who already understand [camera models](../learn/01_fisheye_and_camera_models.md) and want to interpret model-selection measurements.
+Two lens models can agree near the center of an image and disagree near the edge. Decide which part of the image your application needs, then compare [camera models](../learn/01_fisheye_and_camera_models.md) over that region.
+
+<details class="field-guide" markdown="1">
+<summary>Do central observations tell you enough about the lens?</summary>
+
+Change the blend weight in the Double Sphere simulation. Watch the predicted corners close to the principal point, where the optical axis meets the image, and then near the edge. If you had only the central detections, which changes could you have missed?
+
+<div data-field="lens"></div>
+
+</details>
 
 For a guided comparison using photographs, use Studio's [Measure my lenses](../studio-tutorial/02-one-camera.md) step first.
 
 ![Radius errors for two models fitted to a mild and a demanding synthetic lens](../assets/guide/choose-profile.webp){ .shot }
+
+The plots compare the predicted distance from the image center with the distance given by each synthetic reference. Look for angles where the curves depart from zero. A large difference matters most when your application uses that part of the image.
 
 <span id="step-1-run-the-diagnostics"></span>
 
@@ -43,7 +54,7 @@ Read the following six diagnostics alongside the program's output. The mild lens
 
 ## Understand the radial profile
 
-For a central, radially symmetric camera, the **radial profile** `r(θ)` maps an angle from the optical axis to an image radius. This simplified comparison does not describe every optical effect: asymmetric distortion, unequal focal scales, and image processing can also matter.
+For a central, radially symmetric camera, the **radial profile** maps an angle from the optical axis to an image radius. This simplified comparison does not describe every optical effect: asymmetric distortion, unequal focal scales, and image processing can also matter.
 
 Each model defines a family of profiles. A conversion searches that family for a fit to a reference camera over sampled rays. Read [model equivalence](are_two_models_the_same_camera.md) for the relationship between model parameters and the resulting map.
 
@@ -76,9 +87,13 @@ Set an error budget for your application before comparing candidates. Sample the
 
 ## B. Inspect local parameter sensitivity
 
-The **shape Jacobian** `J` records how changing each shape parameter changes `r(θ)` at the sampled angles. Similar columns mean that two parameter changes can produce similar effects.
+Change one shape parameter slightly and record how far each prediction moves radially. Repeat for each parameter. These columns of rates of change form the **shape Jacobian**, called J below. Nearly parallel columns mean that changing one parameter can imitate a change in another.
 
-This example reports the condition number of **`JᵀJ`**, the Gram matrix. It is the ratio of that matrix's largest to smallest singular value, and equals the square of the condition number of `J` when `J` has full column rank.
+The **condition number** compares the strongest and weakest responses to parameter changes. The program reports it for the Gram matrix, formed by taking the dot product of every pair of columns. If the columns are independent, the Gram matrix has the square of the Jacobian’s condition number.
+
+$$
+\kappa_2(J^\top J)=\kappa_2(J)^2
+$$
 
 <div class="termy">
 
@@ -100,7 +115,7 @@ Do not treat these values as universal pass/fail bands. They depend on parameter
 
 ## C. Check what an extra parameter changes
 
-Project one shape-Jacobian column onto the span of the others. The remaining **residual fraction** measures how much of its local effect cannot be reproduced by those columns. The printed cosine measures directional similarity; a magnitude near one indicates strong overlap.
+Take the column for the new parameter. Find the combination of the old columns that reproduces it most closely. The **residual fraction** is the length of the part left over divided by the original column length. A small fraction means most of the effect can already be produced locally. A cosine close to 1 or −1 means the two directions nearly coincide or oppose one another.
 
 <div class="termy">
 
@@ -176,7 +191,17 @@ All three models round-trip these samples with very small numerical error. Both 
 
 ## F. Match sampling to the task
 
-Uniform pixel sampling and uniform angular sampling emphasize different parts of a lens. For a monotonic radial profile and a complete circular image region, an annulus has area `2πr dr`; its weight per angular interval is therefore proportional to `r(θ) r′(θ)`. Image cropping and validity masks change this weighting.
+A grid of evenly spaced pixels can emphasize some viewing angles more than others. Imagine a thin ring at radius r, with a small width dr, both in pixels. For a complete circle, the area dA in square pixels is the circumference times that width.
+
+$$
+dA=2\pi r\,dr
+$$
+
+The derivative of radius with respect to angle converts that area into weight per radian. Cropping or masking removes part of the ring and changes the weight.
+
+$$
+\frac{dA}{d\theta}=2\pi r(\theta)\,r'(\theta)
+$$
 
 <div class="termy">
 
@@ -198,6 +223,8 @@ Choose a sampling domain that matches the task, report it, and inspect error ver
 <span id="what-a-defensible-answer-sounds-like"></span>
 
 ## Make and record the choice
+
+Use the diagnostics together before adopting a model for a new lens.
 
 1. Compare fit error and coverage against your application's tolerances.
 2. Investigate poor fits using multiple valid starts and appropriate parameter bounds.

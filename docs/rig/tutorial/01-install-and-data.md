@@ -6,22 +6,31 @@ description: "Install the rig calibration tools and prepare board-image folders 
 
 # 1. Prepare the rig images and configuration
 
-Prepare the images and configuration used throughout the terminal rig tutorial. You will finish with five camera folders and a `calib_param.yml` file that describes their board and lens model.
+Prepare one image folder per camera and a configuration describing the target and lenses. In the synthetic five-camera example, matching filenames tell the solver which cameras saw the board at the same instant.
+
+<details class="field-guide" markdown="1">
+<summary>Why must image filenames identify the same instant?</summary>
+
+The interactive example uses a separate TUM-VI stereo recording. The same timing rule applies to the five-camera exercise. Switch between synchronized pairs and watch the board move. If the left and right images came from different instants, the solver could mistake that movement for a difference between camera poses.
+
+<div data-field="grid"></div>
+
+</details>
 
 ![Four of the sample photos: the board seen by cameras 1 and 2 in one frame, and by cameras 3 and 4 in another](../../assets/guide/rig-photos.webp){ .shot }
 
-The photos are:
+The four rendered views come from two frames. The folder numbers start at 1, while report IDs start at 0.
 
-- `Cam_002` and `Cam_003` of frame 00098.
-- `Cam_004` and `Cam_005` of frame 00099.
+- Frame 00098 shows cameras 1 and 2 in folders `Cam_002` and `Cam_003`.
+- Frame 00099 shows cameras 3 and 4 in folders `Cam_004` and `Cam_005`.
 
-Each frame shows the board to two neighbouring cameras at most. That is why a rig of five links by chains of frames.
+At most two neighbouring cameras see the board in each frame. Across many frames, those pairs form a chain connecting all five cameras.
 
 The Studio guide does the same setup with a [folder picker](../../studio-tutorial/04-rig.md).
 
 Start with Python 3.10 or later and an isolated environment from [Install DS-MSP](../../learn/install.md). The commands below assume that environment is active.
 
-This terminal walkthrough uses Bash-compatible shell syntax and Unix tools such as `head`, `grep`, `sed`, and `wc`. Run it in a suitable macOS or Linux shell. The command blocks are not PowerShell instructions. On Windows, the [Studio walkthrough](../../studio-tutorial/index.md) provides the browser route; use a separately configured compatible shell if you want to follow these exact terminal commands.
+The commands use Bash and Unix utilities on macOS or Linux. On Windows, use a Bash-compatible shell or follow the [Studio walkthrough](../../studio-tutorial/index.md).
 
 <span id="step-1-install"></span>
 
@@ -45,7 +54,7 @@ usage: ds-msp-calibrate-rig [-h] [--config CONFIG] [--init-config PATH]
 
 ## Step 2: download the sample camera images
 
-The tutorial uses the 5-camera Blender scene "Scenario_2" from the [MC-Calib](https://github.com/rameau-fr/MC-Calib) project. It is a synthetic rig with a known truth.
+Use Scenario_2 from the [MC-Calib](https://github.com/rameau-fr/MC-Calib) Blender scenes. It includes the original camera parameters and poses for comparison with your estimates.
 
 1. Download MC-Calib's [synthetic data](https://drive.google.com/file/d/1CxaXUbO4E9WmaVrYy5aMeRLKmrFB_ARl/view?usp=sharing), linked from its README.
 2. Unpack it. The name of the top folder depends on the archive; the commands below call it `Blender_Images`.
@@ -101,7 +110,7 @@ save_path: "out"
 
 Lengths in the results (camera separations and positions) use the unit of `square_size`. `length_unit: "m"` declares that unit as metres, so the evaluation page can show millimetres.
 
-The file produces no output yet; the next page runs it. To see every key:
+The configuration is ready for the first calibration. To inspect settings omitted from the example, use either of these resources.
 
 - `ds-msp-calibrate-rig --init-config full.yml` writes them all to a file.
 - [Config keys](../reference/config-keys.md) describes each one.

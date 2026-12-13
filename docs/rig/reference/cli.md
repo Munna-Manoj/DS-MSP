@@ -4,14 +4,25 @@ description: "Look up ds-msp-calibrate-rig commands, flags, calibration and vali
 
 # CLI: `ds-msp-calibrate-rig`
 
-Use this reference to choose a rig command, automate runs, or interpret an exit code. For a first calibration, follow [the terminal walkthrough](../tutorial/index.md).
+Start a rig calibration from a configuration file or an MC-Calib scenario directory. For automated runs, use the [exit code](#exit-codes) to decide whether to continue and keep the report for the reasons.
 
-`ds-msp-calibrate-rig` has two input modes:
+<details class="field-guide" markdown="1">
+<summary>Which recorded run should return a warning?</summary>
 
-- A config file: `--config calib_param.yml` (see [Config keys](config-keys.md)).
-- A scenario folder: the positional `scenario`.
+Remove 12 shared frames to see a connection with high uncertainty (exit 2). Remove all shared frames for camera 4 to see a disconnected camera (exit 3). The [weak links example](../tutorial/06-weak-links.md) reproduces both outcomes.
 
-Four flags do something else and exit:
+<div data-field="links"></div>
+
+</details>
+
+Choose the input that matches your data. For a first run, see the [terminal walkthrough](../tutorial/index.md).
+
+| Input | Command form |
+|---|---|
+| Images or saved detections described by a [configuration file](config-keys.md) | `ds-msp-calibrate-rig --config calib_param.yml` |
+| MC-Calib scenario directory | `ds-msp-calibrate-rig scenario` |
+
+Four options finish without fitting cameras.
 
 - `--init-config`, `--init-intrinsics` and `--init-accuracy-profile` write a template.
 - `--evaluate DIR` prints the one-page evaluation of a saved result.
@@ -142,9 +153,7 @@ run was refused and wrote no results.
 | 3 | `DO_NOT_USE`: at least one blocking reason | `decision.EXIT_CODE` |
 | 1 | Error: command-line usage error, uncaught exception (bad config value, missing file, no board found, non-finite solve), or a strict-bridge refusal | `cli._Parser`, `cli.main` |
 
-Usage errors exit 1, not Python's `argparse` default of 2, so 2 always means
-`PROCEED_WITH_CAUTION` (`cli._Parser.error`). Measured: running with no arguments prints
-`error: ...` and exits 1 with no calibration run.
+An invocation without arguments prints a usage error and exits with code 1. This preserves code 2 for completed runs with a caution decision.
 
 <span id="other-behaviour"></span>
 

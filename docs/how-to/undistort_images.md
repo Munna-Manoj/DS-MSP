@@ -4,24 +4,24 @@ description: "Rectify a calibrated fisheye image into a pinhole view and choose 
 
 # Undistort a fisheye image
 
-Create a perspective image from a calibrated Double Sphere fisheye frame in Python. The `balance` setting chooses how much scene to keep and how much empty border to crop.
+Choose **Pinhole plane** and move **Balance** to straighten the fisheye photograph. Watch the board near the edge as you trade a wider view with empty corners for a tighter crop.
 
-A pinhole view is a perspective image whose valid rays lie in a forward-facing half-space. It cannot contain a full view wider than 180 degrees; see [projection validity and field of view](../explain/projection_validity_and_fov.md) for the limits.
+<div data-optics="ray" hidden></div>
+<div data-board-lab="plane"></div>
 
-What you need:
+Each output pixel specifies a viewing direction. The remapper finds the pixel in the original photograph that sees the same direction and copies its color.
 
-- `ds_msp` installed, plus `opencv-python` and `numpy` (both come with it).
-- A calibrated camera, here a Double Sphere model with known intrinsics. To calibrate first, follow [camera calibration](../CALIBRATE_GUIDE.md).
-- The snippets read `assets/test_image.jpg`, which ships in the repo. Run them from the repo root, or point the path at your own fisheye frame.
+Move **Simulated range**. The pink point moves along the ray, but the source pixel stays fixed. The virtual pinhole and the fisheye share a camera center, so the mapping works without knowing the point’s distance. Moving the center would change the viewing direction by an amount that depends on depth.
 
+For the derivation and a square crop aimed at an object, see [return a prediction to the physical camera](../learn/01_fisheye_and_camera_models.md#return-a-prediction-to-the-physical-camera).
 
-For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
+## Prepare the example
+
+Use a [source checkout](../learn/README.md#setup-once) with DS-MSP, OpenCV and NumPy installed. Run the examples from the repository root. They use the bundled first photo with rounded calibration parameters. For your own capture, use its matching [calibration](../CALIBRATE_GUIDE.md) and resolution.
 
 ## Undistort an image in three calls
 
-Build the camera, ask for a new pinhole intrinsic matrix, then remap. `ds_msp.cv` mirrors the
-[`cv2.fisheye`](https://docs.opencv.org/4.x/db/d58/group__calib3d__fisheye.html) function
-calling style. These functions use Double Sphere parameters `D = [xi, alpha]`; do not substitute an OpenCV fisheye coefficient vector. For another DS-MSP camera model, use [the general image operations](../reference/ops.md).
+Build the camera, choose the output intrinsics and then sample the source. The [OpenCV-style interface](../reference/cv.md) uses the two Double Sphere coefficients in order, axial shift followed by blend weight. OpenCV fisheye distortion coefficients describe a different model.
 
 {* docs_src/how_to/undistort_images/estimate_and_undistort.py hl[20,21,28,29] *}
 
@@ -36,17 +36,11 @@ D = [0.183, 0.809]
 
 </div>
 
-The program writes `undistorted.jpg` in the system temporary directory. With an accurate calibration, the perspective mapping straightens scene lines that curved under the fisheye projection.
-
-The new focal length (`284.56 px`) is shorter than the original (`711.57 px`) because `balance=0.0` zooms out to keep the widest possible view.
-
-`estimateNewCameraMatrixForUndistortRectify` returns a single matrix `K_new` with `fx_new == fy_new`, so the chosen output focal scale is the same on both image axes. Pass that exact `K_new` to `undistortImage` via `Knew=` so the map and the matrix agree.
+The program writes the straightened JPEG in the system temporary directory. The widest setting uses a focal length of 284.56 pixels. Pass the same output matrix to the remapper and to downstream code that interprets the resulting pixels.
 
 ## Or use the object API
 
-If you already have a `DoubleSphereCamera`, `undistort_image` does the same job in one call and hands back the matrix it chose. Called with `K_new=None`, it builds a balanced matrix at `balance=0.5`.
-
-`undistort_image` takes no `balance` argument, and passing one raises `TypeError`. To pick a different balance, build the matrix with `estimateNewCameraMatrixForUndistortRectify(..., balance=...)` and pass it as `K_new=`:
+The object method chooses a balance of 0.5 by default. To change it, supply a precomputed matrix. The example also shows the exception raised when balance is passed directly to the image method.
 
 {* docs_src/how_to/undistort_images/object_api.py hl[21,27,32:34] *}
 
@@ -62,17 +56,11 @@ TypeError: DoubleSphereCamera.undistort_image() got an unexpected keyword argume
 
 </div>
 
-The two APIs are equivalent:
+The example deliberately tries an unsupported argument. The final line shows the corrected call with a new camera matrix and a focal length of 569.12 pixels.
 
-- The OpenCV-style functions use familiar names but require the Double Sphere coefficient convention above.
-- The object method is the shorter path when you already hold the camera.
+## Choose the balance { #control-the-fov-vs-border-trade-off-with-balance }
 
-## Control the FOV-vs-border trade-off with `balance`
-
-`balance` slides between two extremes of the same image:
-
-- **Lower** `balance` keeps more of the scene, at the cost of black corners.
-- **Higher** `balance` crops in until the borders are gone.
+A lower setting keeps more of the room. A higher setting zooms in. Use the table to choose a starting point for this capture.
 
 | `balance` | New focal `fx_new` | Black-border fraction | What you get |
 | :-- | :-- | :-- | :-- |
@@ -84,7 +72,7 @@ The two APIs are equivalent:
 
 ### Measure the trade-off on the bundled image
 
-The example’s `black_fraction` counts pixels whose three color channels are all zero. It is a useful border proxy on this sample, but a genuinely black object also counts; it is not a geometric validity mask. Run the example to compare this proxy across the three crops:
+The script counts pixels where all three channels are zero. A black object also contributes to this count. Use the geometric sampling mask when you need to distinguish real black content from missing coverage.
 
 {* docs_src/how_to/undistort_images/balance_tradeoff.py hl[27:34] *}
 
@@ -101,46 +89,24 @@ midpoint(0.0, 1.0) = 426.84  (balance=0.5 gives 426.84)
 
 </div>
 
-For this bundled camera, going from `balance=0.0` to `balance=1.0`:
-
-- The black-border fraction drops from `0.075` to `0.000`.
-- The focal length exactly doubles, from `284.56 px` to `569.12 px`.
-- `balance=0.5` gives `426.84 px`, exactly the midpoint. `balance` interpolates the focal linearly, so you can predict any intermediate value.
-
-For this example, removing empty borders narrows the view. Check your own image and calibration rather than assuming the same focal ratio or black-pixel fraction.
+On this sample the focal length doubles across the slider. Empty borders shrink as the view narrows. The amount of missing coverage depends on the source lens and image dimensions.
 
 ## Troubleshooting: my undistorted image has black borders
 
-Black borders can occur where the output view asks for rays outside the source image. First check that the calibration and image dimensions match, then tune `balance`:
+An empty border means a requested direction lacks a source sample. Verify the input dimensions and calibration first. Raise balance to narrow the field of view. If you need more of the source, lower it and retain a mask for unsupported samples.
 
-- Raise it toward `1.0` to crop the empty corners away.
-- Lower it toward `0.0` to keep more scene.
+An unreadable file fails earlier. If the image loader returns no image, check the working directory and input path.
 
-For the geometric limits of the output view, see
-[Projection validity and FOV](../explain/projection_validity_and_fov.md).
-
-Check that `cv2.imread` returned an image before passing it to `undistortImage`. The following error in this example means the image could not be read:
-
-```text
+~~~text
 AttributeError: 'NoneType' object has no attribute 'shape'
-```
-
-The image path did not resolve. Run from the repo root so `assets/test_image.jpg` is found.
+~~~
 
 ## Compare output views and coverage { #try-it-yourself }
 
-Set `balance=0.3` in `estimateNewCameraMatrixForUndistortRectify`. Before you run it, predict:
-
-- Will the black-border fraction be closer to `0.075` or to `0.000`?
-- Will `fx_new` land between `284.56` and `569.12`?
-
-Then pass the resulting `K_new` through `undistortImage(img, cam.K, cam.D, Knew=K_new)`, as in the setup snippet, and check your guess with `black_fraction(...)` on that result.
+Set balance to 0.3 in the viewer. Predict the focal length by moving 30 percent of the way between the two endpoints. Verify your answer in the readout, then try the same setting in the Python example.
 
 <span id="related"></span>
 
 ## Continue with other camera models and projection limits
 
-- **Why this works:** [Projection validity and FOV](../explain/projection_validity_and_fov.md) explains why a > 180° FOV can't fit a pinhole and black borders are geometric, not a defect.
-- **Functions used here:** [`ds_msp/cv.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/cv.py) (`estimateNewCameraMatrixForUndistortRectify`, `undistortImage`).
-- **Object API:** [`ds_msp/model.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/model.py) (`DoubleSphereCamera.undistort_image`, `compute_K_new`).
-- **Any `CameraModel`:** the `Undistorter` class in [`ds_msp/ops/undistort.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/ops/undistort.py) generalizes the algorithm to the newer contract-based models in `ds_msp.models`.
+Read about [projection limits](../explain/projection_validity_and_fov.md), compare the [camera interface](../reference/core.md) with the [OpenCV-style functions](../reference/cv.md), or use the [general image operations](../reference/ops.md) for other camera models.

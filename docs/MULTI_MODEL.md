@@ -6,9 +6,22 @@ description: "Use a common camera interface across DS-MSP models for projection,
 
 Use the same projection and image-processing interface with five camera models. This guide connects model conversion, image correction, and pose estimation for Python applications.
 
+<details class="field-guide" markdown="1">
+<summary>Which errors grow toward the edge?</summary>
+
+Change the focal length and watch how the error grows toward the edge. Then move the image center. Which change shifts even the points near the middle? Check the largest error as well as the median before choosing a replacement lens model.
+
+<div data-field="lens"></div>
+
+</details>
+
 ![The same camera in five models: distance from the centre against angle, and the distance in px between each converted model and the source](assets/guide/models-same-camera.webp){ .shot }
 
-You need `pip install ds-msp`. The Python snippets run on the bundled Double Sphere sample, `DoubleSphereModel.sample()` (1920 x 1080, about 222 degrees field of view). The figure converts that sample into four other models; the right panel is the distance in px between each converted model and the source.
+Install DS-MSP before running the Python examples. They use the bundled Double Sphere sample, a 1920 × 1080 camera with a field of view of about 222°. The right panel shows how far each converted model places a pixel from its position in the original model.
+
+~~~bash
+python -m pip install ds-msp
+~~~
 
 To convert a lens in the browser instead, follow the [Studio convert guide](studio-tutorial/08-convert.md).
 

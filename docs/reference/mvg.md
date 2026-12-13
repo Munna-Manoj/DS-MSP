@@ -6,8 +6,19 @@ description: "Look up bearing-vector essential matrices, relative pose, RANSAC e
 
 # Multi-view geometry API
 
-Estimate relative camera motion and 3D points from matched viewing directions with `ds_msp.mvg`. Inputs are bearing vectors from calibrated pixels, not raw fisheye pixel coordinates.
+Match the same scene point in two images. Use each camera’s calibration to turn its measured pixel into a unit viewing direction, then estimate the motion between cameras from many such pairs.
 
-The [two-view lesson](../learn/08_two_view_geometry_on_rays.md) supplies a complete example. Relative translation has unknown scale unless another measurement fixes it. RANSAC selects a consistent subset of matches; triangulation estimates where their viewing rays meet.
+<details class="field-guide" markdown="1">
+<summary>Which correspondence produces the selected 3D point?</summary>
+
+Shift the right pixel. The gap between the two rays measures how closely they pass each other. The estimated range measures how far the recovered point lies from the camera.
+
+<div data-field="match"></div>
+
+[Pair, calibration and data credit](../learn/stereo_depth.md#test-a-real-stereo-pair)
+
+</details>
+
+Random sample consensus (RANSAC) finds matches consistent with a common motion. Triangulation then estimates a 3D point from each pair of rays. For a reconstruction in metres, supply a length such as the distance between the camera centres. The [two-view lesson](../learn/08_two_view_geometry_on_rays.md) explains the scale ambiguity.
 
 ::: ds_msp.mvg

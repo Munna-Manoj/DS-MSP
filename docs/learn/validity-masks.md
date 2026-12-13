@@ -4,13 +4,22 @@ description: "Filter invalid projections and unprojections in Python while keepi
 
 # Work with valid pixels
 
-Use validity masks to select usable results before passing them into another calculation. A returned array alone is not enough to decide which observations are valid.
+Which projected points can you use? Check the **validity mask**, a yes-or-no result for each input, before using the returned coordinates.
 
-This lesson continues [First steps](first-steps.md), but the program below is complete and can run on its own.
+<details class="field-guide" markdown="1">
+<summary>Can an invalid input coexist with a usable output?</summary>
+
+The red cross marks a pixel with no valid viewing direction. The crop still has a usable center and four side midpoints, enough to aim and size the virtual view. Save the crop’s sampling mask to check which output pixels have source data.
+
+<div data-field="mask"></div>
+
+</details>
+
+After [installing DS-MSP](install.md), you can run the program on its own. For a first example of projection and unprojection, see [First steps](first-steps.md).
 
 ## Add a point outside this model's domain
 
-Save the program as `valid_pixels.py`. The third point points far behind this camera. For these parameters, the projection mask rejects it.
+Save the program as **valid_pixels.py**. The third point lies far behind the camera. Predict which entry the mask will reject for this particular lens.
 
 {* docs_src/learn/validity_masks/tutorial_py310.py hl[10,11,12,13] title["valid_pixels.py"] *}
 
@@ -30,9 +39,9 @@ ray lengths: [1.0, 1.0]
 
 </div>
 
-You started with three points and kept two pixels. Both selected pixels could be unprojected, and both returned ray directions have unit length to the six decimal places printed here.
+You started with three points and kept two pixels. Both selected pixels could be unprojected, and both returned ray directions have unit length to the precision shown.
 
-Do not replace the model's mask with `z > 0`. The accepted directions depend on the model and its parameters; the [projection-validity lesson](03_projection_validity.md) explores that boundary.
+Testing only whether a point lies in front of the camera would reject some valid wide-angle directions. The boundary depends on the model and its parameters. The [projection-validity lesson](03_projection_validity.md) explores that boundary.
 
 ## Keep corresponding data aligned
 

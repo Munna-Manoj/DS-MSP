@@ -4,11 +4,12 @@ description: "Look up DS-MSP Studio launch options, supported tasks, and the cor
 
 # Studio reference
 
-Look up Studio launch options and command equivalents after [installing and starting Studio](index.md#install-and-start-studio). The optional frontend-build section is for contributors using a source checkout.
+Use these options to choose which results Studio opens, where it looks for files and whether it can start new calibration jobs. [Install Studio](index.md#install-and-start-studio) before running the commands.
 
 <span id="options-of-ds-msp-studio"></span>
 
 ## Launch options
+Run the help command in the environment where you installed Studio to check the options available in your version.
 
 <div class="termy">
 
@@ -161,11 +162,9 @@ $ ds-msp-calibrate-rig --config calib_param.yml --studio
 
 Every saved calibration also ends with the line `view in DS-MSP Studio:  ds-msp studio --open "<result folder>"`. Run that command at any time to open the result.
 
-For the optional frontend build below, install Node.js 22.12 or newer and npm and use a source checkout. The released Python package already contains the built interface; normal Studio use does not need this build step.
-
 ## Build the interface from a source checkout
 
-Released wheels include the built interface. In a git checkout, build it once:
+Released wheels contain the interface. If you run Studio from a source checkout, install Node.js 22.12 or newer and npm. From the repository root, build the interface once.
 
 ```console
 cd web

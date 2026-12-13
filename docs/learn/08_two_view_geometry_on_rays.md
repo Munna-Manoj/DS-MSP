@@ -4,9 +4,20 @@ description: Recover camera rotation and translation direction from two images, 
 
 # Estimate motion from two images
 
-When two images contain the same scene points, their viewing directions can reveal how the camera moved. This lesson estimates the relative rotation and translation direction, then examines what changes when some point matches are wrong.
+Two photographs show the same room from different positions. By matching points in both images, you can estimate how the camera turned and the direction it moved.
 
-The result does not include an absolute distance in metres. A small scene nearby and a proportionally larger scene farther away can produce the same images. Keep that scale limit in mind when using the reconstructed points.
+<details class="field-guide" markdown="1">
+<summary>What happens when the second bearing misses the first?</summary>
+
+Start with a stereo pair whose camera spacing, or **baseline**, is known in metres. Move the right observation and watch where the two rays pass closest to each other. The known baseline lets you read the distance from the camera to the estimated point, called its **range**, in metres.
+
+<div data-field="match"></div>
+
+[Pair, calibration and data credit](stereo_depth.md#test-a-real-stereo-pair)
+
+</details>
+
+Now take away the baseline measurement. Imagine doubling both the room dimensions and the distance between the cameras. Each matched point still appears along the same two directions. The images alone therefore leave the scale unknown. The solver below reports distances in units of one baseline.
 
 ## Prepare the two-view examples { #before-you-start }
 
@@ -24,11 +35,15 @@ Three terms will recur:
 
 ## 1. Recover a known motion { #1-the-smallest-thing-that-works-rays-in-pose-out }
 
-The example builds 40 scene points, applies a known rotation and translation, and converts each point into a unit viewing direction in each camera. The two arrays, `f1` and `f2`, have shape `(N, 3)`; corresponding rows must describe the same point.
+Project 40 known scene points into two cameras. Store one unit bearing per row, with three columns per camera. Corresponding rows must describe the same point.
 
 ### Run the synthetic pose example
 
-The main call is `R, t, X = recover_pose(f1, f2)`. `R` is a rotation matrix, `t` is a unit translation direction, and `X` contains the reconstructed points. At least eight correspondences are required.
+Supply at least eight matches. The solver returns the rotation, a unit translation direction and the reconstructed points.
+
+~~~python
+R, t, X = recover_pose(f1, f2)
+~~~
 
 The complete program below includes the synthetic-scene setup and functions that compare the result with the known motion. You can run its module directly after the repository setup.
 
@@ -50,11 +65,15 @@ translation-dir error: 0.00e+00 deg
 
 ### Interpret the recovered pose
 
-The reported pose errors compare the estimated motion with the synthetic motion used to create the observations. With no added noise, they are close to the rounding limit of the numerical calculations. Exactly zero and a small value such as `1e-6` can both occur on different numerical-library versions.
+The noise-free pose errors should be close to numerical precision. Small differences across numerical libraries are expected.
 
-The transform follows `X2 = R @ X1 + t`. Since `t` has unit length, the reconstructed scene uses the same arbitrary scale. It is not a measurement of the physical distance travelled by a camera.
+Call the coordinates of a point in cameras 1 and 2 X₁ and X₂. Apply the rotation R to the first coordinates and add the translation t to obtain the second. The solver sets the translation length to one. If you know the baseline in metres, multiply the reconstructed coordinates by that length to recover metres.
 
-A later step explains **cheirality**, the positive-depth check that selects a physically consistent direction for the translation.
+$$
+X_2=RX_1+t
+$$
+
+A later step explains how the solver chooses a translation direction by checking whether points lie along both observed rays. This test is called **cheirality**.
 
 ## 2. Understand why the inputs are rays { #2-why-rays-not-pixels }
 
@@ -62,31 +81,34 @@ A calibrated camera converts each image pixel into a viewing direction. Working 
 
 ### The epipolar constraint
 
-For a matched scene point, the two viewing rays and the line joining the camera centres lie in one plane. This relationship is called the **epipolar constraint**.
+For a matched scene point, the two viewing rays and the line joining the camera centers lie in one plane. This relationship is called the **epipolar constraint**.
 
 <figure markdown="span">
 ![Two viewing rays and the line joining the cameras form a plane](../assets/learn/two_view_epipolar.png)
 <figcaption>The blue and red rays observe the same scene point. Their shared plane constrains the relative camera motion.</figcaption>
 </figure>
 
-The equation is:
+Call the two unit bearings f₁ and f₂. The rotation R expresses the first bearing in the second camera’s coordinates. The translation t points from the second camera center to the first in that frame.
+
+Taking the cross product of t with the rotated first bearing gives a vector perpendicular to the plane. The **essential matrix** E performs that rotation and cross product together. For a perfect match, the second bearing lies in the plane, so its dot product with the perpendicular vector is zero.
 
 $$
-f_2^\top E\, f_1 = 0, \qquad E = [t]_\times R
+E=[t]_\times R
 $$
 
+$$
+f_2^\top E f_1=0
+$$
 
-Here `f1` and `f2` are matched unit rays. `E`, the **essential matrix**, combines the rotation `R` and translation direction `t`; `[t]×` represents the cross product with `t`. The [two-view explanation](../explain/two_view_geometry.md) derives the equation and its rank constraint.
+The [two-view explanation](../explain/two_view_geometry.md) derives the rank constraint on the essential matrix.
 
-### A special case, not a different algorithm
+### Prepare bearings for each lens
 
-For a pinhole model, an intrinsic matrix `K` relates image coordinates to directions. A fisheye model generally needs its nonlinear `unproject()` operation. Once the valid rays have been computed, the two-view estimator uses the same `(N, 3)` input convention.
+For a pinhole camera, apply the inverse intrinsic matrix and normalize the direction. For a fisheye lens, use its calibrated inverse projection. Discard a match if either observation is invalid. Keep the two arrays in the same row order.
 
 ## 3. Inspect the essential-matrix fit { #3-the-eight-point-estimator-on-rays }
 
-`essential_from_rays` estimates `E` from at least eight correspondences; fewer raise `ValueError`. `epipolar_residual` then evaluates `f2ᵀ E f1` for each matched pair.
-
-The value `f2ᵀ E f1` is an **algebraic residual**: it measures the raw equation above. It is not a pixel error or an angle. Use the angular residual introduced with RANSAC when choosing an angular matching threshold.
+Fit the matrix using at least eight pairs of matched bearings. For each pair, compute the dot product above. Its deviation from zero is the **algebraic residual**. It has no pixel or angular units. To set a threshold in degrees, use the angular residual in the matching experiment below.
 
 <details markdown="1">
 <summary>Open the complete runnable program</summary>
@@ -105,17 +127,15 @@ max epipolar residual: 5.69e-16
 
 The tiny residual checks the equation on this synthetic, noise-free scene. The final digits can vary with floating-point arithmetic. It does not establish the accuracy of a calibration or motion estimate on real images.
 
-The optional `normalize=True` argument changes the numerical conditioning of the fit when the rays are unevenly distributed. The real-data example uses it during re-fitting. See [the API reference](../reference/mvg.md) for the parameter and the [derivation](../explain/two_view_geometry.md) for its assumptions.
+Optional normalization can improve conditioning when rays cluster together. The real-data example uses it during refitting. See the [API reference](../reference/mvg.md) and [derivation](../explain/two_view_geometry.md).
 
 ## 4. Select a physically consistent pose { #4-decompose-and-pick-the-physical-pose-the-cheirality-step }
 
-The essential matrix gives four rotation-and-translation candidates: two rotations, each paired with either sign of the translation direction. `recover_pose` reconstructs points for the candidates and uses positive depth to select a pose.
+There are two candidate rotations and two possible signs of translation for each. Triangulate the observations under each of those four poses and count points with positive distance along both viewing rays.
 
 ### Four candidates, one physical pose
 
-The positive-depth check is called **cheirality**. For wide-angle cameras, positive depth means positive distance along the observed ray, not a positive camera `z` coordinate. A valid ray can point more than 90° away from the optical axis and therefore have a negative `z` component.
-
-Using a `z > 0` test would incorrectly reject those observations. This is related to the distinction between image coverage and projection validity in [the validity lesson](03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0), but the checks answer different questions: whether a ray belongs to the model's domain, and whether a reconstructed point lies along the observed direction.
+This sign check is called **cheirality**. A wide-angle lens can record a ray more than 90° from the forward axis. A point along that bearing has positive range even when its forward coordinate is negative. The [validity lesson](03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0) explains which directions the model accepts.
 
 ### Check a synthetic scene through Double Sphere
 
@@ -224,7 +244,7 @@ RANSAC relative pose (20 inliers / 22 = 90.9%):
 
 The recorded image pair produced 22 tracked matches, of which RANSAC accepted 20. Its median angular residual was about `0.02 rad`, or `1.1°`. Do not compare that number directly with the earlier `5.69e-16` algebraic residual: they are different quantities.
 
-The reported angle of approximately `108°` is **not a validated translation error**. The recovered translation and the motion-capture baseline are expressed in different coordinate systems. Their camera-to-body transformation and reference-point offset must be accounted for before making an accuracy comparison.
+The reported angle of approximately 108° compares directions expressed in different coordinate systems. You cannot interpret it as a translation error. First express the camera motion and the motion-capture baseline in the same frame and account for the offset between the camera center and the tracked point on the body.
 
 The printed camera model is Kannala–Brandt because that is the calibration supplied with TUM-VI. The estimator still receives rays, as it did for the Double Sphere example. These observations demonstrate the input workflow; they do not establish motion accuracy on this sequence.
 

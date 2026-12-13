@@ -4,39 +4,44 @@ description: "Understand the direction, coordinate frames, and matrix layout of 
 
 # Pose convention
 
-Use this reference when loading camera poses into Python, a robot, or a viewer. A pose describes a camera’s position and orientation relative to a coordinate frame.
+The saved camera pose maps a point from that camera’s coordinates into the reference camera’s coordinates. To project a point in the reference frame, first apply the inverse transform, then project with the destination camera’s lens model.
 
-In DS-MSP’s notation, `T_destination_source` maps points **from the source frame into the destination frame**. Thus `T_c_ref` maps reference-camera coordinates into camera `c`; the saved YAML uses the inverse direction.
+<details class="field-guide" markdown="1">
+<summary>Check a transform against a visible target</summary>
 
-| Name | Maps | Where it appears |
+Orbit the pair and find the left origin and gold right center. Compare the two estimates of the board origin in a common frame. Transform a point with translation and a direction with rotation alone.
+
+<div data-field="extrinsics"></div>
+
+</details>
+
+Read the destination first and the source second in each matrix name. In the table, **ref** means the reference camera and **c** means the individual camera. The report includes both directions.
+
+| Task | Matrix | Location |
 |---|---|---|
-| `T_c_g` (also `T_c_ref`) | reference -> camera: `X_cam = T_c_g @ X_ref` | `RigState.T_c_g` in code; `T_c_ref` in `calibration_report.json` -> `extrinsics[*]` |
-| `T_ref_c = inv(T_c_ref)` | **camera -> reference**: `X_ref = T_ref_c @ X_cam` | `calibrated_cameras_data.yml` -> `camera_<i>/camera_pose_matrix`; `extrinsics[*].T_ref_c` |
+| Place the camera in the rig | `T_ref_c` | Report `extrinsics[*].T_ref_c` or YAML `camera_<i>/camera_pose_matrix` |
+| Express a rig point in the camera frame | `T_c_ref` | Report `extrinsics[*].T_c_ref` or Python `RigState.T_c_g` |
 
-The transforms are 4 × 4 matrices. In the equations above, `X` is a homogeneous point `[x, y, z, 1]`; for a three-component point, use `R @ X + t` with the matrix’s rotation and translation blocks.
+The two 4 × 4 matrices are inverses. Append a fourth coordinate of 1 to a point and multiply the resulting column by the matrix for the required direction. Applying the other matrix should return the original point.
 
-Derived quantities in the report are all camera -> reference:
+For a direction, use a fourth coordinate of 0. Moving the origin changes a point’s coordinates but leaves a direction unchanged.
+
+The report expresses the camera centre and orientation in the reference frame. The baseline is the distance from the reference camera’s centre.
 
 | Field (`extrinsics[*]` in `calibration_report.json`) | Definition |
 |---|---|
-| `center_in_ref` | Camera centre in the reference frame: translation of `T_ref_c` (`-R.T @ t` of `T_c_ref`). |
-| `baseline` | Norm of `center_in_ref`. |
+| `center_in_ref` | Camera centre in the reference frame, given by the first three entries in the last column of `T_ref_c`. |
+| `baseline` | Distance between the two camera centres in the same units as the board square size. |
 | `rot_deg`, `rot_axis` | Angle (degrees) and unit axis of the rotation of `T_ref_c` (`so3_log`). Zero axis for the reference camera. |
 | `pose_convention` | The string "camera -> reference (orientation and centre of the camera in the reference camera frame)". |
 
-The YAML pose is written as `inv(T_c_g[c])` (`io.mccalib.save_mccalib_cameras`). Four facts go with it:
-
-- It equals `T_ref_c` because the reference camera's `T_c_g` is the identity (measured on a 3-camera run: maximum deviation 0.0).
-- The reference camera is `RigState.ref_cam_id`: the first camera of the first camera group (`calibrate.py:613`).
-- Lengths are in the unit of `square_size`.
-- Report rotations are in degrees.
+The solver uses the first camera in its first camera group as the reference. Its transform is the identity. The saved pose is the inverse of the solver’s reference-to-camera transform. Lengths use the unit of the board square size, and the report lists rotations in degrees.
 
 <span id="check-it"></span>
 
 ## Verify the saved transform
 
-From [a source checkout](../../learn/README.md#setup-once), run this synthetic example; it needs no captured images. Build a two-camera rig, ask the report code for the extrinsics, write the camera YAML and read
-`camera_pose_matrix` back:
+Run the synthetic two-camera example from [a source checkout](../../learn/README.md#setup-once). It compares the report with a saved and reloaded YAML pose. No images are required.
 
 {* docs_src/rig/reference/pose_convention.py *}
 
@@ -52,5 +57,4 @@ centre_in_ref = [0.2744, -0.0296, 0.1278]
 
 </div>
 
-`_extrinsics_data` is private to `ds_msp.rig.report`; the snippet uses it because it is exactly
-the function that fills the report.
+All three comparisons should return true. The example uses the report generator’s private helper to reproduce its output. In application code, read the saved report fields directly.

@@ -1,0 +1,51 @@
+camera,setting,views,corners,train_rms_px,error
+A,checked,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 34
+A,skew,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 34
+A,center,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 36
+A,focal,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 193
+A,order1,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 68
+A,order2,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 41
+A,order3,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 36
+A,order0,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 84
+A,f0.25,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 34
+A,f0.27,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 40
+A,f0.3,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 43
+A,f0.32,576,16240,,fabs(norm_u1) > 0
+A,f0.35,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 144
+A,f0.375,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 84
+A,f0.4,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 159
+A,f0.45,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 40
+A,f0.5,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 34
+A,f0.55,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 32
+A,pinhole,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 36
+A,restore700,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 43
+A,dsguess,576,16240,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 43
+A,none,576,16240,2159.5187502672875,
+A,recompute,576,16240,,fabs(norm_u1) > 0
+A,recomputeZero,576,16240,,fabs(norm_u1) > 0
+B,checked,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 0
+B,skew,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 0
+B,center,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 0
+B,focal,400,11355,9.416053424727139,
+B,order1,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 91
+B,order2,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 0
+B,order3,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 0
+B,order0,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 107
+B,f0.25,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 0
+B,f0.27,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 0
+B,f0.3,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 40
+B,f0.32,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 109
+B,f0.35,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 109
+B,f0.375,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 110
+B,f0.4,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 110
+B,f0.45,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 40
+B,f0.5,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 0
+B,f0.55,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 0
+B,pinhole,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 0
+B,pin85restore,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 26
+B,restore700,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 26
+B,restore750,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 26
+B,dsguess,400,11355,,CALIB_CHECK_COND - Ill-conditioned matrix for input array 26
+B,none,400,11355,308.2029938748335,
+B,recompute,400,11355,,fabs(norm_u1) > 0
+B,recomputeZero,400,11355,,fabs(norm_u1) > 0

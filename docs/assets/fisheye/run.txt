@@ -1,0 +1,11 @@
+OpenCV 4.11.0 TUM-VI left 55 views
+Direct CALIB_CHECK_COND - Ill-conditioned matrix for input array 21
+All fixed  fx 191.15 px
+  k1 to k4 0.000000 0.000000 0.000000 0.000000
+  train 0.5996 px  test 0.5735 px  (3548 corners)
+Pass 1  fx 192.16 px
+  k1 to k4 -0.001589 0.000000 0.000000 0.000000
+  train 0.5991 px  test 0.5728 px  (3548 corners)
+Pass 2  fx 191.17 px
+  k1 to k4 0.011738 -0.011410 0.004292 -0.000845
+  train 0.5929 px  test 0.5679 px  (3548 corners)

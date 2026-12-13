@@ -6,7 +6,16 @@ description: "Read rig calibration evaluations on published MC-Calib image seque
 
 # Compare rig calibrations on real image sequences
 
-Compare recorded DS-MSP and MC-Calib results on seven public image sequences and one private two-camera rig. Use this study to understand the reported fit, pose differences, and uncertainty limits before interpreting a rig benchmark.
+DS-MSP and MC-Calib estimated the same rigs from seven public image sequences and one two-camera capture. The physical camera positions were not independently surveyed. Compare the two estimates to see where they disagree. Agreement alone cannot tell you how close either estimate is to the physical rig.
+
+<details class="field-guide" markdown="1">
+<summary>How do you compare two estimates without a physical survey?</summary>
+
+Use this separate TUM-VI pair to compare the fitted board origins after applying a reference transform. Agreement is evidence of consistency. The MC-Calib studies below use their own captures.
+
+<div data-field="extrinsics"></div>
+
+</details>
 
 Results 1 to 4 were measured with the code released as ds-msp 0.19.0.
 
@@ -73,13 +82,17 @@ fisheye.
 | Seq05 non-overlapping | 0.333 px / 0.333 px | 0.137° / 0.94 mm |
 | Stereo fisheye | 0.310 px / 0.270 px | 0.009° / 0.04 mm |
 
-On all seven rigs, DS-MSP's extrinsics agree with MC-Calib's to within 0.15° and 1.6 mm per camera pair. Its held-out RMS values are close to MC-Calib’s; Seq02 is slightly higher (0.392 versus 0.391 px).
+On all seven rigs, DS-MSP's extrinsics agree with MC-Calib's to within 0.15° and 1.6 mm per camera pair. Its held-out RMS values are close to MC-Calib’s. Seq02 is slightly higher (0.392 versus 0.391 px).
 
 Three end-to-end runs per sequence on a pre-release build gave the same extrinsics to within 2×10⁻¹⁰° and 2×10⁻⁹ mm, and four of the seven sequences were bit-identical. 0.19.0 matches that build to within 10⁻⁴°.
 
-The repeatability figures use the chordal rotation distance, 2·asin(‖R₁ − R₂‖_F / 2√2).
+For the repeatability check, compare the two rotation matrices directly. Subtract corresponding entries, square the differences, add them and take the square root. This gives the Frobenius norm in the numerator below. The angle between the rotations is in radians.
 
-The usual arccos((trace(R₁ᵀR₂) − 1) / 2) loses precision near zero. In double precision it reports 2–5×10⁻⁶° even for bit-identical rotations. An earlier version of this page quoted that floor (5×10⁻⁶°) as the repeatability.
+$$
+\Delta\theta = 2\arcsin\left(\frac{\lVert R_1-R_2\rVert_F}{2\sqrt{2}}\right)
+$$
+
+Identical matrices give exactly zero by subtraction. Computing the angle from the trace of the relative rotation instead can lose precision near zero. In these runs that calculation reported differences of two to five millionths of a degree even for identical inputs.
 
 ## Result 2: a private two-camera rig
 

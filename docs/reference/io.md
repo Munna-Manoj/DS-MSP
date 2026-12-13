@@ -6,8 +6,8 @@ description: "Look up calibration and pose readers and writers for Kalibr, MC-Ca
 
 # Camera files and pose exchange
 
-Read or write calibrated lenses and camera poses with `ds_msp.io`. Select a format supported by the application receiving your result.
+Choose the format the receiving application can read, then check whether it supports the calibrated camera model. Some formats require [model conversion](../how-to/convert_between_models.md).
 
-Start with [Kalibr files](../how-to/read_write_kalibr.md) or [COLMAP and nerfstudio export](../how-to/export_reconstruction.md). Format support differs by model; conversion may be needed. Check image dimensions, camera IDs, and transform direction when loading another tool’s data.
+After loading a file, verify the image dimensions and camera IDs. Check which coordinate system each pose maps **from** and **to**. See [Kalibr files](../how-to/read_write_kalibr.md) or [COLMAP and nerfstudio export](../how-to/export_reconstruction.md) for worked examples.
 
 ::: ds_msp.io

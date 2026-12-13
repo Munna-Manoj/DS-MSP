@@ -4,11 +4,11 @@ description: Choose a browser or terminal calibration workflow, prepare your ima
 
 # Calibrate cameras
 
-Use calibration-board photos to estimate your lens parameters and, for several cameras, their relative positions and orientations. The Studio guides require no Python programming or prior study of camera equations.
+A calibration tells you which direction each image pixel represents. With several cameras you also need their positions and orientations relative to one another.
 
 ## Choose a workflow
 
-Studio is the local browser interface. The terminal walkthrough is useful when you want to repeat commands or automate a run. Both routes produce calibration results that you can inspect and export.
+Choose Studio for a guided browser workflow with no programming. Choose the terminal if you want to save settings and repeat a run. Both produce results you can inspect and export.
 
 | You have | Use Studio | Use the terminal |
 |---|---|---|
@@ -21,9 +21,18 @@ New to the tool? [Install DS-MSP](../learn/install.md), then [start Studio](../s
 
 ## Prepare the images and board settings
 
-The board's shape and measured dimensions must match the settings you enter. Use the preparation instructions in your chosen walkthrough before starting a run. A folder of ordinary scene photos is not a substitute for the board images expected by these workflows.
+Photograph a printed calibration board. Count its squares and measure one side of a square, then use those measurements in the setup for your chosen workflow. Ordinary scene photos lack the known dimensions these workflows require.
 
 For a multi-camera run, the cameras need shared observations that connect them. The [rig walkthrough](../studio-tutorial/04-rig.md) shows the folder layout and how to inspect those connections.
+
+<details class="field-guide" markdown="1">
+<summary>Which cameras see the same target?</summary>
+
+Check which numbered tags appear in both photos taken at the same time. The photos link the two cameras through a common board pose. For a larger rig, a chain of shared views can connect cameras that never see the board together.
+
+<div data-field="grid"></div>
+
+</details>
 
 ## Check the result before using it
 

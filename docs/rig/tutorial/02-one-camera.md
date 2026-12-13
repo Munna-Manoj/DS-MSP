@@ -6,13 +6,24 @@ description: "Calibrate one camera from board images and inspect the resulting l
 
 # 2. Calibrate one camera from the sample rig
 
-Calibrate the lens of a single camera and read its decision. The browser version is the [Studio one-camera guide](../../studio-tutorial/02-one-camera.md).
+Start with the first image folder. Check how closely the fitted lens and pose predict the observed board corners before you estimate the positions of the other cameras.
 
-Use the folder and configuration from [Prepare the rig images](01-install-and-data.md), and run commands from the directory containing `calib_param.yml`. The transcript shows a recorded sample run; inspect your own decision and values.
+<details class="field-guide" markdown="1">
+<summary>What does a successful single-camera fit look like?</summary>
 
-## Step 1: run it on camera 1
+Select **Offset +15 cm** to move the board away from its fitted position. Compare predicted corners with detections, then switch to the refined pose. Pixel differences measure image error. Board translation describes movement in 3D.
 
-`--set` overrides one config key for this run. Here it reduces the rig to one camera and writes to its own folder.
+<div data-field="pose"></div>
+
+</details>
+
+Run the commands beside the configuration from [Prepare the rig images](01-install-and-data.md). The first folder is `Cam_001`, which appears as camera 0 in the report. For a browser workflow, see the [Studio one-camera guide](../../studio-tutorial/02-one-camera.md).
+
+<span id="step-1-run-it-on-camera-1"></span>
+
+## Step 1. Calibrate camera 0
+
+The two overrides select one camera and a separate output folder. The saved five-camera configuration stays unchanged.
 
 <div class="termy">
 
@@ -28,7 +39,7 @@ Exit code 0 means `PROCEED`. The report is in `one.log` and in `out_one/calibrat
 
 ## Step 2: read the decision
 
-The decision is the first thing in the report. Read its notes even when it says `PROCEED`: passing enabled checks does not mean a second capture or independent measurement was used.
+Read the notes under the decision. In the recorded run the enabled checks passed, but there was no second capture to check the poses.
 
 <div class="termy">
 
@@ -46,11 +57,11 @@ DECISION: PROCEED   (exit code 0)
 
 </div>
 
-The median reprojection error is 0.045 px over 518 corners in 35 images. Reprojection error is the distance between where a corner was seen and where the calibrated lens says it should be.
+**Reprojection error** is the distance in pixels between a measured corner and the position predicted from the fitted lens and board pose. The median was 0.045 px across 518 corners in 35 images.
 
 ## Step 3: read the lens
 
-The report lists the calibrated lens. The scene's true focal length is 1579.63 px (from the dataset's `GroundTruth.yml`).
+The synthetic scene specifies a horizontal focal scale of 1579.63 px in its ground-truth file. Compare that value with the first fitted parameter below.
 
 <div class="termy">
 
@@ -64,9 +75,16 @@ cam 0  radtan  1824x1376
 
 </div>
 
-`fx` is the horizontal focal scale in pixels; in this recorded run it is within 0.02% of the dataset’s reference value. `fy` is the vertical focal scale, `cx` and `cy` locate the principal point, and the `k`/`p` values describe distortion. See the [camera-model reference](../../reference/models.md) for parameter definitions.
+The fitted horizontal focal scale of 1579.81 px is within 0.02% of the reference. The [camera-model reference](../../reference/models.md) describes the remaining parameters.
 
-To calibrate a single camera without a rig, use `ds-msp-calibrate` ([Calibrate any model](../../how-to/calibrate_any_model.md)).
+| Fields | Meaning |
+|---|---|
+| `fx`, `fy` | Horizontal and vertical focal scales in pixels |
+| `cx`, `cy` | Pixel where the optical axis meets the image, called the principal point |
+| `k1`, `k2` | Radial distortion coefficients shown in the excerpt |
+| `p1`, `p2` | Tangential distortion coefficients |
+
+For a standalone camera, follow [Calibrate any model](../../how-to/calibrate_any_model.md). For a rig, add a second camera so you can estimate the distance and rotation between cameras.
 
 <span id="next"></span>
 

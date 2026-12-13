@@ -6,7 +6,16 @@ description: "Check supported dependencies, coordinate conventions, and known ve
 
 # Supported dependencies and known issues
 
-Use this page when installing DS-MSP, upgrading dependencies, or comparing results from different environments. It lists supported version ranges and known changes that can affect detected image points or documentation builds.
+Before upgrading DS-MSP, check the supported Python and dependency versions. A change in the image detector can move measured corner positions even when the photographs stay the same.
+
+<details class="field-guide" markdown="1">
+<summary>Which detector result should you compare after an upgrade?</summary>
+
+Run both versions on the same images at the same detection scale. First check whether they find the same tags. Then compare their corner coordinates in the original images. A shift here can change the estimated pose even if the calibration code stayed the same.
+
+<div data-field="detect"></div>
+
+</details>
 
 The numerical core uses NumPy. OpenCV detects board features, while optional interfaces add their own dependencies. Floating-point results can vary with NumPy and its underlying linear-algebra libraries; compare tolerances rather than requiring every final digit to match.
 

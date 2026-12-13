@@ -4,17 +4,15 @@ description: Build camera workflows with DS-MSP Python examples, integration gui
 
 # Build with Python
 
-Use DS-MSP as a camera library or combine its calibration, image, geometry, and export functions in your own application. Start with a runnable example, then use the module reference for exact parameters and return values.
+Choose a Python example by the data you already have and the result you need. For array shapes, units and return values, jump to the [module reference](#look-up-an-interface).
 
 ## Run a first example
 
 [Install DS-MSP](../learn/install.md), then [project three points into an image](../learn/first-steps.md). Learn to [handle validity masks](../learn/validity-masks.md) before passing projected pixels or viewing directions into another calculation.
 
-You can begin with synthetic data. A physical camera and a downloaded dataset are not required for these first programs.
+The first programs run on synthetic points, so you can try them before collecting images.
 
 ## Build a complete workflow
-
-Choose an example based on the input you already have and the result your application needs.
 
 | Your application needs to… | Start with |
 |---|---|
@@ -29,7 +27,7 @@ The [Python recipes](python-recipes.md) collect additional entry points. [Models
 
 ## Look up an interface
 
-The following module pages describe signatures, parameters, returned arrays, and constraints. Their API sections come from source docstrings. For the mathematical reasoning, follow [Learn the concepts](../learn/book.md).
+The module pages below include the interface documentation from the source code. For the mathematical reasoning, follow [Learn the concepts](../learn/book.md).
 
 ## Represent a camera
 

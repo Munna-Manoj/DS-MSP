@@ -6,19 +6,32 @@ description: "Read the historical EUCM+, DS+, and Kannala–Brandt comparison, i
 
 # Historical comparison of extended camera models
 
-Review the measurements that informed the removal of EUCM⁺ and the later retirement of DS⁺. This case study is for readers of the [model-selection chapter](choosing_a_camera_model.md); neither extended model is part of the current API.
+An extra lens parameter can bring predicted corners closer to the detections. The decision to retire two experimental models depended on what happened to the fit, the usable field of view and the time required to recover viewing directions.
+
+<details class="field-guide" markdown="1">
+<summary>What can you miss when the board stays near the center?</summary>
+
+Change one lens setting in the second board photograph. Compare the movement of the predicted corners near the center and near the edge. This separate simulation explains why the study compared two different regions of the same lens class.
+
+<div data-field="lens"></div>
+
+</details>
 
 ## What can be reproduced today
 
-The current `examples/10_evaluating_camera_models.py` compares EUCM and Double Sphere against synthetic Kannala–Brandt (KB) references. Follow the [source setup](../learn/README.md#setup-once), then run it from the repository root. It does not reproduce the removed-model rows below.
+The current model-selection program fits the Extended Unified Camera Model (EUCM) and Double Sphere to synthetic Kannala–Brandt (KB) lenses. Follow the [source setup](../learn/README.md#setup-once), then run it from the repository root.
 
-The historical TUM-VI capture is public, but the extended-model implementations used here are no longer shipped. The two industrial captures are private and are not included in the repository. These results are preserved as a decision record, not a current benchmark to run verbatim.
+```bash
+python examples/10_evaluating_camera_models.py
+```
 
-EUCM⁺ and DS⁺ each had nine parameters, including division distortion and tilt. Their cores were EUCM and UCM respectively; DS⁺ should not be confused with the supported Double Sphere model.
+Use the program to investigate the effect of settings on a fit. It cannot recreate the historical table. Only the TUM-VI capture is public, and the two experimental models are no longer in the package.
+
+The study added division distortion and tilt to two existing projections. EUCM⁺ started from EUCM. DS⁺ started from the Unified Camera Model (UCM), despite its similar name to Double Sphere. Both experimental models had nine parameters.
 
 ## Compare the recorded lens fits
 
-The study used these three captures:
+The field of view (FOV) describes the lens. The board may cover only part of that field. Compare the last two rows to see why the distinction matters.
 
 | lens | FOV | character |
 |---|---|---|
@@ -26,7 +39,7 @@ The study used these three captures:
 | **Industrial fisheye, full-FOV capture** | ~158° | strong θ⁵ bend, periphery observed |
 | **Same lens class, inner-field only** | ~158° | as seen by a multi-camera rig (limited FOV) |
 
-The following values are median reprojection errors in pixels from recorded fits using multiple initial estimates. They measure agreement with fitting observations, not independently measured physical accuracy.
+For each capture, the study tried several initial estimates and measured the pixel distance between predicted and detected corners. The table reports the median on the fitting images. The number in parentheses gives the parameter count.
 
 ![Recorded median reprojection errors for the historical model comparison](../assets/guide/case-study-medians.webp){ .shot }
 
@@ -42,15 +55,15 @@ The same model can fit different captures differently. Results also depend on in
 
 ## Why the initial redundancy claim changed
 
-The investigation separated local parameter coupling from the fit attainable by a whole model family.
+Two questions were easy to confuse. Can other parameters imitate a small change near the fitted values? Can a simpler model reproduce the entire fit after all its parameters change?
 
 ### A false start we corrected
 
-An early interpretation called EUCM⁺ mathematically redundant after observing a condition number near 10¹⁸ on the inner-field fit. That conclusion was too broad: the fit was at a boundary, with alpha at its upper limit and beta near 0.001.
+On the inner-field capture, some combinations of parameters barely changed the predicted pixels while others moved them substantially. A condition number near 10¹⁸ measured this imbalance. It initially suggested that the extra parameter was redundant. But the estimate sat at a boundary, with alpha at its upper limit and beta near 0.001. The measurement described sensitivity near that particular fit.
 
 On the full-field capture, EUCM⁺ reduced the recorded median from EUCM's 2.096 px to 0.311 px. Historical bound-relaxation runs found an EUCM result near 1.2 px. These experiments challenged the initial redundancy claim, but did not establish either family's global minimum.
 
-A local sensitivity calculation describes a particular parameter setting. Read it alongside fit results, parameter bounds, and initialization checks; it is not a proof about the entire model family.
+Repeat a fit from several starting values and inspect its parameter limits before drawing a conclusion about the model family.
 
 <span id="why-the-study-recommended-removing-eucm"></span>
 

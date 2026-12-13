@@ -4,20 +4,29 @@ description: "Export a calibrated camera to an Isaac Sim lens lookup table and i
 
 # Export a calibrated camera to Isaac Sim
 
-Export a lens lookup table (LUT) for an Isaac Sim camera using your calibrated projection. This guide takes you from a calibration file to a loaded camera and checks the rendering approximation.
+Use your calibration to make an Isaac Sim camera render the same viewing directions as the real lens. DS-MSP stores the mapping between pixels and directions in two lookup table (LUT) textures.
+
+<details class="field-guide" markdown="1">
+<summary>What should a simulator do with unsupported directions?</summary>
+
+Inspect a corner for which the lens has no usable sample. Export the mask to see which pixels need special handling. This example illustrates missing coverage separately from the Isaac Sim rendering test.
+
+<div data-field="mask"></div>
+
+</details>
 
 ![The Isaac Sim preview in Studio: the test room as the LUT camera renders it](../assets/studio/guide/export/09-preview-lut.webp){ .shot }
 
-The exporter works through the common `CameraModel.project` and `unproject` interface, so there is no model-specific renderer code.
+The preview shows a test room rendered through the exported lens. To check the placement of a specific point, compare its rendered position with the prediction from the calibration as described in step 5.
 
-You need:
+Start with a saved camera or its parameters.
 
 - A calibrated camera: a calibration result, a camchain, or typed lens values. DS, UCM, EUCM, KB and RadTan are supported.
-- `pip install ds-msp`. Isaac Sim is needed only for Steps 4 and 5.
+- [Install DS-MSP](../learn/install.md). Steps 1 through 3 run without Isaac Sim. Install Isaac Sim for steps 4 and 5.
 
 The recorded command output uses a sample calibration of 58 photos (2592 x 1800, Kannala-Brandt). To click through the same export, follow the [Studio export guide](../studio-tutorial/06-export-ldc-lut.md).
 
-Choose the route that matches your input. For an existing calibration file, go to [generate from an existing result](#step-2-generate-from-an-existing-result). For explicit model parameters, use [typed lens values](#step-3-generate-from-typed-lens-values). The calibration-time route below requires the photos and configuration from [calibrate a single camera](../CALIBRATE_GUIDE.md).
+Choose **one** of the first three steps. With an [existing calibration file](#step-2-generate-from-an-existing-result), use step 2. With [explicit model parameters](#step-3-generate-from-typed-lens-values), use step 3. For step 1, prepare the photos and configuration from [single-camera calibration](../CALIBRATE_GUIDE.md). All three routes continue at step 4.
 
 ## Step 1: Generate the LUT while calibrating
 
@@ -219,7 +228,7 @@ DS_MSP_ISAAC_LUT_OUTPUT_DIR=./lut_report \
 
 Inspect `report.json` and the PNG captures in the output directory. The project records passing results for the five supported models on Isaac Sim 6.0.1.0 / Kit 110.1.2; that result does not establish compatibility with every build or GPU.
 
-That validator shows that the LUT loads and distorts the image. It does not measure where a point lands.
+A visible difference from the pinhole render confirms that the simulator applied the LUT. Measuring geometric error requires a separate check.
 
 For geometric accuracy, render small emissive points along rays unprojected from known pixels, and compare their centroids with those pixels. The recorded experiment used Isaac Sim 6.0.1 / RTX 5090 and format v2, with these results for its tested lens parameters:
 

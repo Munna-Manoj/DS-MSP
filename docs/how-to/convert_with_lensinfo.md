@@ -6,27 +6,26 @@ description: "Convert a lens from its saved lensinfo file and inspect the output
 
 # Convert a saved lens calibration
 
-Use a saved `lensinfo.dsl` or `lens.png` to fit another supported camera model without reopening the original photos. This guide covers terminal commands, Python integration, and the checks needed before using the converted lens.
+A saved DS-MSP lens file contains the fitted lens and a selection of board views. Use those views to fit another camera model when you no longer have the photographs.
+
+<details class="field-guide" markdown="1">
+<summary>Why check the image center after conversion?</summary>
+
+Move the principal point, the pixel where the optical axis meets the image. Watch the predictions shift together. If you see a similar shift after importing a lens, check the resolution and parameter order.
+
+<div data-field="lens"></div>
+
+</details>
 
 ![Studio's convert page: a Kannala-Brandt lens converted to RadTan, with the fit line and the new values](../assets/studio/guide/convert/04-result.webp){ .shot }
 
-The picture is Studio's result for the sample photos. Studio calibrates through the rig pipeline, so its numbers differ slightly from the `ds-msp-calibrate` run used below.
+The screenshot shows Studio’s conversion. Studio estimated the source lens with the rig calibration workflow. The terminal example below starts from a separate single-camera fit, so its numbers differ slightly.
 
-A calibration run with a save directory writes `lensinfo.dsl` beside its camchain by default. The default calibration payload limit is 1 KB; the file stores the source model and a compact selection of representative board views.
+[Install DS-MSP](../learn/install.md), then choose where to start.
 
-A recorded comparison on four real fisheye cameras found gaps below 1% for the selected cases described in [the conversion evaluation](#how-close-is-it). That result is conditional on the source fit and tested data; inspect the error and usable field of view for every new conversion.
-
-You need:
-
-- `pip install ds-msp`.
-- A `lensinfo.dsl` or `lens.png` from a calibration. Step 1 makes one.
-
-To convert in the browser, follow the [Studio convert guide](../studio-tutorial/08-convert.md).
-
-
-For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
-
-If you already have `lensinfo.dsl` or `lens.png`, skip to [convert from the terminal](#step-2-convert-from-the-terminal). Otherwise, first prepare the photos and `calib_config.yml` using [calibrate a single camera](../CALIBRATE_GUIDE.md); set its output directory to `results` to match the commands below.
+- With a saved lens file or original lens PNG, go to [terminal conversion](#step-2-convert-from-the-terminal) or [Studio conversion](../studio-tutorial/08-convert.md).
+- With board photos, [prepare a single-camera configuration](../CALIBRATE_GUIDE.md) and set the output directory to **results**. Step 1 saves the lens beside the calibration.
+- To try the synthetic Python example in step 5, follow [the source setup](../learn/README.md#setup-once) and run it from the repository root.
 
 <span id="step-1-calibrate-and-look-at-the-export"></span>
 
@@ -62,7 +61,9 @@ wrote radtan.json
 
 </div>
 
-Read the `fit` line: the recorded conversion has 0.977 px RMS over 1954 reconstructed corners, reaching 67.0 degrees from the optical axis (the direction straight ahead). These corners are generated from the saved source model and representative views; this number is not a new error measurement on the original photos. RadTan is a pinhole model, so on a wider lens the converter searches for the widest tested field meeting the 1 px RMS target and prints a note. If no candidate meets the target, it returns the lowest-error candidate; inspect the reported RMS and coverage. [Fisheye to pinhole](#fisheye-to-pinhole-what-radtan-can-cover) explains the choice.
+The source model predicts 1,954 corner positions across 58 saved views. The new model differs from those predictions by 0.977 pixels in root-mean-square (RMS) distance. The farthest corner lies 67° from the optical axis, the direction straight ahead. This comparison uses reconstructed corners. You need actual detections to measure error on the original photos.
+
+Check coverage alongside error. For a wide lens, the [RadTan conversion](#fisheye-to-pinhole-what-radtan-can-cover) can restrict the fitted region to meet a 1-pixel RMS target. When none of the tested regions meets the target, the converter returns the one with the lowest error.
 
 Another target:
 
@@ -108,7 +109,9 @@ A screenshot needs readable QR codes because it does not retain the original PNG
 
 - Size: 0.35x to 2x of its saved size, resized with area or linear filtering.
 - Format: PNG, and JPEG down to quality 40.
-- OpenCV: 4.7 and 5.0, the range DS-MSP supports.
+- OpenCV versions in the recorded tests were 4.7 and 5.0.
+
+Test recovery with the decoder you plan to use. In a separate [Python decoder test](https://github.com/Munna-Manoj/DS-MSP/blob/main/tests/io/test_lens_png.py), a picture resized to 70% using linear interpolation and saved at JPEG quality 70 decoded with OpenCV 5.0.0. The same test failed to read any QR codes with OpenCV contrib headless 4.11.0. Keep the original PNG or lens file for reliable transfer.
 
 A rotated photo of a screen does not decode, so copy the file itself when you can. The [Studio lens-picture guide](../studio-tutorial/07-lens-picture.md) shows both files.
 
@@ -143,11 +146,9 @@ params: 996.135, 996.006, 1276.3, 876.135, 0.239801, -0.0273987, -0.0907627, 0.0
 
 </div>
 
-The parameters are exactly the original KB values. So a chain such as KB, DS, EUCM, UCM, KB gives at every step what converting the original KB calibration straight to that model gives. If only each converted model were saved, later conversions would instead fit an approximation that may already have lost information.
+The final parameters reproduce the original Kannala–Brandt (KB) calibration exactly. The converted file keeps that original calibration and adds about 30 to 50 bytes for the new model.
 
-- On a 140 degree benchmark camera, KB converted back from an EUCM step scored 3.25 px on the original photos.
-- Converted straight from the original, it scored 0.35 px.
-- A converted file is about 30 to 50 bytes larger than the calibration it came from.
+Why keep the original? In a separate 140° camera experiment, fitting KB to an intermediate EUCM approximation gave an error of 3.25 pixels on the original photos. Starting from the original calibration gave 0.35 pixels. Keeping the original prevents those approximation errors from accumulating.
 
 ## Step 5: Convert in Python
 
@@ -166,7 +167,7 @@ fit_rms_px=0.09
 
 </div>
 
-This recipe builds a synthetic KB camera, so it runs with no files. With 40 views every view fits and the file is 474 bytes. With a real calibration of a few hundred images the writer keeps the most representative views up to 1024 bytes.
+All 40 views of the synthetic Kannala–Brandt camera fit in a 474-byte file. When a larger calibration would exceed the default 1024-byte limit, the writer selects representative views.
 
 ## Convert saved lenses in Studio { #in-ds-msp-studio }
 
@@ -193,15 +194,21 @@ The **Convert** tab opens a lens you were sent: drop, choose or paste a `lensinf
 
 ## Fisheye to pinhole: what RadTan can cover
 
-RadTan is a pinhole model. It maps a ray at angle theta off the optical axis to a radius of `f * tan(theta)`, bent by its distortion polynomial.
+RadTan first projects each viewing direction onto a plane in front of the camera. Consider a ray at angle theta from the forward axis. For equal horizontal and vertical focal scales, write the focal length as f and the undistorted distance from the principal point as r. Measure both in pixels.
 
-A ray at 90 degrees or more has no pinhole image, and near 90 degrees the radius grows without bound. A wide fisheye converted to RadTan therefore only fits a central field of view. The converter handles this for you:
+$$
+r = f \tan\theta, \qquad 0 \le \theta < 90^\circ.
+$$
+
+As the ray turns sideways, the intersection moves farther out on the plane. At 90° the ray runs parallel to the plane. Beyond 90° it points away. The distortion polynomial acts on the projected coordinates, so it needs a finite forward intersection first.
+
+The converter limits the region used for fitting in the following ways.
 
 - Corners at 90 degrees or more off axis are always left out.
 - If RadTan’s initial fit exceeds 1 px RMS (`--fov-tol`), the converter tries narrower fields in 10 degree steps. It selects the widest tested field within tolerance; if none qualifies, it retains the lowest-error tested fit. Check the printed result rather than assuming the tolerance was met.
 - It prints every field of view it tried and what it left out. Use the model only inside that field of view.
 
-On a 190 degree fisheye from the benchmark (its data reaches 100 degrees off axis):
+On a fisheye rated at 190°, some fitted directions reached 100° from the optical axis. The table gives full angular widths. For example, 130° covers directions up to 65° on either side of the axis.
 
 | Field of view | RadTan fit RMS | Corners used |
 |---|---|---|
@@ -218,9 +225,9 @@ The recorded narrower-lens examples met the tolerance without further restrictio
 - The 140 degree fisheyes in the benchmark reach about 70 degrees off axis. RadTan fits all of their data (0.7 to 0.9 px), so nothing is left out.
 - The sample lens in Step 2 is similar: its data reaches 67.0 degrees off axis, and RadTan covers all of them (0.977 px RMS).
 
-The other direction needs no limit. A pinhole calibration converted to a fisheye model is fitted on exactly the corners that calibration saw, so the result covers the same field of view. Outside it, both models are extrapolating.
+When converting a pinhole calibration to a fisheye model, the source corners already lie in the forward field. A wider target model adds no measurements outside that region. Treat predictions there as extrapolations.
 
-A fit whose RMS is a quarter of the image diagonal or more is not a fit: the command prints an error, writes nothing and exits with status 1.
+If the RMS reaches a quarter of the image diagonal, the command reports an error, writes nothing and exits with status 1. Compare acceptable runs with the [recorded calibration fits](#how-close-is-it) below.
 
 ## Compare conversion with recorded calibration fits { #how-close-is-it }
 

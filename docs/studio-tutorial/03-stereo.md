@@ -4,21 +4,30 @@ description: "Calibrate two synchronized cameras in DS-MSP Studio and inspect th
 
 # Calibrate a stereo pair
 
-Get the lens values of two cameras and where one camera sits from the other.
+A stereo calibration estimates each lens and the position and orientation of one camera relative to the other. Photograph the same board at the same instant so both cameras observe the same board pose.
 
-You need:
+Prepare the following inputs before starting Studio.
 
 - Two folders of board photos, `Cam_001` and `Cam_002`, inside one parent folder.
 - Each camera’s images use one resolution. Photos taken at the same moment carry the same file name in both folders.
 - The size of one printed square, measured with a ruler.
 
-The screenshots use the sample pair: 99 photos per camera of a 5 x 5 ChArUco board with 0.192 m squares.
+The stereo example uses 99 images per camera of a 5 × 5 ChArUco board with 0.192 m squares. Enter your own square size. It sets the physical scale of every reported distance.
 
-The counts, board dimensions, and errors shown below belong to this recorded example. Enter the dimensions of your actual board and compare the reported counts with your folders. Read your run’s decision and corrective actions rather than expecting the sample numbers.
+Check the file names before loading the parent folder. Matching names tell Studio which images belong to the same instant. A moving board in mistimed photos can look like a change in camera position.
+
+<details class="field-guide" markdown="1">
+<summary>Why does the board need to appear in both images?</summary>
+
+The distance between camera centers is the **baseline**. Change the image pair and watch the board move while the baseline stays fixed. Each camera gives a separate estimate of the same board corner, the board origin. The displayed mismatch is the distance between those estimates after expressing both in one camera frame.
+
+<div data-field="extrinsics"></div>
+
+</details>
 
 ## Step 1: Open New calibration
 
-Start Studio as in [Calibrate one camera](02-one-camera.md), then click **New calibration**.
+[Install and start Studio](index.md#install-and-start-studio), then click **New calibration**.
 
 ![The New calibration tab in the top bar](../assets/studio/guide/stereo/01-new-calibration.webp){ .shot }
 
@@ -42,7 +51,7 @@ Click **Find the board in my photos**. Check the square count <span class="mk">1
 
 ![5 squares across and down, square size 0.192 metres](../assets/studio/guide/stereo/05-board-size.webp){ .shot }
 
-Studio looks for the board in sample photos of each camera. It says **The board was found in 8 of 9 sample photos**. Both cameras show **16 of 16 corners found**.
+The label **The board was found in 8 of 9 sample photos** counts photos. Both cameras show **16 of 16 corners found** because a complete 5 × 5 board has four rows of four interior intersections.
 
 ![The board found in 8 of 9 sample photos, 16 of 16 corners in both cameras](../assets/studio/guide/stereo/06-board-check.webp){ .shot }
 
@@ -64,7 +73,7 @@ Click through these three steps:
 - **Next: More settings**
 - **Next: Name and start**
 
-The defaults of those steps suit a first calibration.
+Keep the default settings for your first run. Review any doubtful results before starting.
 
 ## Step 6: Name it and start
 
@@ -80,7 +89,7 @@ The job page shows progress. When it ends, read your run’s decision and any re
 
 ## Step 8: Read the verdict
 
-Read your run’s decision. A green result means the enabled checks passed; `px` measures the discrepancy in image pixels between predicted and detected board corners. The sample says **Your stereo pair is calibrated**: 2 of 2 cameras ready, typical error 0.04 px, 95% under 0.10 px.
+A green verdict means the enabled checks passed. The example reports **Your stereo pair is calibrated** for both cameras. Half the predicted board corners land within 0.04 pixels of the detections and 95% land within 0.10 pixels.
 
 ![Your stereo pair is calibrated, 2 of 2 cameras ready, typical error 0.04 px, 95% under 0.10 px](../assets/studio/guide/stereo/11-result-verdict.webp){ .shot }
 
@@ -100,7 +109,7 @@ Open **All the numbers**. The table lists the one pair: **cam00 and cam01**, **a
 
 ![How well cameras agree table with the weakest pair marked](../assets/studio/guide/stereo/13-camera-links.webp){ .shot }
 
-The plus-or-minus values estimate uncertainty from the captured images. They are not guaranteed error bounds against the real camera positions. Use [a second capture](../rig/tutorial/07-validate.md) to check repeatability.
+The estimates describe how precisely these photos constrain the relative camera positions and orientations. The actual error can be larger. Use [a second capture](../rig/tutorial/07-validate.md) to check repeatability.
 
 The result folder holds the lens values and camera positions in `calibrated_cameras_data.yml`, one lens file per camera in `lensinfo/`, and `calib_param.yml`, the settings Studio used.
 
@@ -154,7 +163,7 @@ view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/stereo_cli"
 
 </div>
 
-The same typical error as Studio's result page: median 0.04 px.
+The terminal reports a median error of 0.04 pixels, matching Studio.
 
 </details>
 

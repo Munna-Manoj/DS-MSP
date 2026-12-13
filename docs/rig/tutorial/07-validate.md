@@ -6,25 +6,30 @@ description: "Validate a calibrated rig against a separate capture and interpret
 
 # 7. Check the rig against another capture
 
-Calibrate on one capture and check the poses against a second capture.
+Check whether a second set of images gives the same camera poses. The tutorial splits one recording to demonstrate the check, then deliberately swaps two camera folders to show how a mismatch appears.
+
+<details class="field-guide" markdown="1">
+<summary>What does a mismatch look like on a fresh image?</summary>
+
+In this separate lens example, move the principal point, where the optical axis lands in the image. A wrong lens setting can shift predictions across the frame. In the rig exercise below, the deliberate error comes from assigning images to the wrong camera.
+
+<div data-field="lens"></div>
+
+</details>
 
 ![Rotation difference per camera between two captures, as shot and with two camera folders swapped](../../assets/guide/rig-validate.webp){ .shot }
 
-The green bars are Step 2: all four cameras differ by under 0.005 degrees. The red bars are Step 3: swapping two folders moves cameras 1 and 3 by about 30 degrees.
+The green bars show the four non-reference cameras with their correct IDs. Their rotations differ between the two sets by less than 0.005°. The red bars show the same comparison after swapping two folders. Cameras 1 and 3 now differ by about 30°.
 
 You need `rig_data/` and `calib_param.yml` from [page 1](01-install-and-data.md).
 
-A small fitting error describes agreement with the images used to estimate the cameras. A separately acquired capture tests whether the estimated poses repeat within their uncertainty. Differences can reveal a moved camera, inconsistent observations, or a calibration problem; agreement alone is not an independent measurement of absolute accuracy.
+A small fitting error tells you how well the calibration predicts the training images. A separate recording tests whether the poses repeat within their estimated uncertainty. Establishing absolute accuracy also requires an independent measurement.
 
 ## Step 1: split the capture
 
 The tutorial has one recording, so it is split in two. Odd-numbered images go to `session_a/` and even-numbered ones to `session_b/`. The shell loop below is specific to the sample’s numeric `.png` filenames and the Bash-compatible environment from [example setup](01-install-and-data.md). For your own recordings, prepare two image folders and a configuration for each instead.
 
-**This is the other half of the same recording, not a new day or a new board position.**
-
-- It shows the mechanics and catches mistakes such as swapped cameras.
-- It cannot show that the rig stayed fixed over time.
-- For that, validate against a capture taken another day.
+For a stability check over time, collect a fresh set of observations on a different day. Splitting one recording can catch problems such as swapped camera IDs but cannot reveal later movement.
 
 <div class="termy">
 
@@ -39,7 +44,7 @@ save_path: "out_b"
 
 </div>
 
-`session_b.yml` is the config of the second capture. You do not run it yourself. The first run reads it.
+The next command reads the second configuration automatically. Run only the calibration for session A.
 
 ## Step 2: calibrate A, validate on B
 
@@ -57,7 +62,7 @@ $ grep "agree" out_a/calibration_report.txt
 
 </div>
 
-In this recorded run, all four camera poses pass the agreement check. The median difference is 0.0002181, in the unit of `square_size`. This note replaces the earlier "poses were not checked" note.
+All four non-reference cameras pass the agreement check. The median position difference is 0.0002181 m, about 0.22 mm. The report now includes a comparison where the original run said the poses were unchecked.
 
 `ds-msp-calibrate-rig --evaluate out_a --length-unit m` now has these second-capture columns for every camera:
 
@@ -91,11 +96,7 @@ DECISION: DO NOT USE   (exit code 3)
 
 The folders `Cam_002` and `Cam_004` are cameras 1 and 3 in the report. The pose of each differs between the sessions by about 30 degrees.
 
-The limit `19.6` applies to `d^2`:
-
-- `d^2` is the squared distance between the two poses, in units of their combined uncertainty.
-- The limit is a Hotelling T^2 limit that accounts for the number of frames and the number of tests across the rig (see [Decision](../reference/decision.md), `validation_disagrees`).
-- Both `d^2` values are far above it.
+The report compares rotation and position separately. Each score is a squared difference scaled by the combined uncertainty of both estimates. Both scores for camera 1 far exceed the dimensionless limit of 19.6. The [decision reference](../reference/decision.md) explains how the Hotelling test accounts for the frame count and the number of comparisons.
 
 `--evaluate` shows the size of each disagreement.
 
@@ -110,7 +111,7 @@ $ ds-msp-calibrate-rig --evaluate out_a_bad --length-unit m | grep -A2 "repeatab
 
 </div>
 
-Cameras 2 and 4 pass, with differences of 0.013 degrees. The fix for cameras 1 and 3 reads "check the mount (did it move between captures?), then the lens". Correct the wiring and run again.
+Cameras 2 and 4 still pass, with rotation differences of 0.013°. Before adjusting a mount or recalibrating a lens, check the mapping from folders to camera IDs. Restore the correct assignments and rerun the comparison.
 
 Validate again whenever the rig may have been touched. With `validate_config` in the config file, every run is validated.
 

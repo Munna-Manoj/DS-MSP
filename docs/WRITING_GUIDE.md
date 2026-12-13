@@ -2,6 +2,28 @@
 
 Write for the person trying to understand or use DS-MSP. A successful build proves that pages can be generated; it does not prove that a reader can follow them. Review the rendered page and the complete path to its prerequisites before considering a documentation change finished.
 
+## Required review for every page
+
+Open the published page directly, without the sidebar or a previous lesson. Apply these rules to introductions, captions, interactive controls and downloadable examples.
+
+1. **Identify the subject before referring to it.** Name the camera, input, dataset or task in the opening. Give the decision or observation the reader will make. Avoid openings such as “This fisheye works” or “Use this page.” A reference page can begin with the operation and its required input.
+2. **Give each sentence a job.** It must establish context, define a term, guide an action, interpret evidence or state a limit. Delete repeated summaries, audience labels and promises about what the page will explain.
+3. **Explain a term where it first matters.** Describe the physical operation before introducing its technical name. Expand unfamiliar abbreviations. For an alternative model, explain what changes, when to use it and one limit. A link alone cannot teach the prerequisite.
+4. **Separate prose from notation.** Put formulas and runnable code in their own blocks. Define frames, units, symbols and assumptions first. Follow each block with the expected result and how to interpret it.
+5. **Show the evidence beside the question.** Identify the capture and label measured, fitted and simulated quantities. For a comparison, align both views, change one variable, mark the same object and state the visible consequence with units. A reader must be able to identify the change without guessing a color code. Provide a text equivalent and keyboard controls.
+6. **Use a figure only where it answers the page’s question.** Never add a demonstration to satisfy a page count. Keep unrelated exercises off the path to the first result. Inspect the initial state and a failure case on desktop and phone. Label axes and coordinate frames in every 3D scene.
+7. **Bound conclusions.** Report the inputs, method, retained observations, independent checks and limitations of comparisons. Separate a failed configuration from a limitation of the model. Keep private captures and identifiers out of the public site.
+
+Before merging, run the navigation checks in the documentation tests. They catch mechanical violations. For each changed lesson, a reviewer must also be able to name the input, predict what a control changes and explain what the result permits them to conclude. Revise any page that fails that reading test.
+
+### Read the lesson twice
+
+On the first reading, follow one observation from the input to the decision. Before touching a control, predict what will change. After using it, name what stayed fixed and explain the result in ordinary language. If the explanation depends on a term introduced later, move its definition to the point of need.
+
+On the second reading, ask another reviewer to start at the figure or example with no preceding context. Can they distinguish the measurement, the model estimate and the simulation? Have them reproduce one value, try a boundary case and state what the evidence leaves uncertain. Revise the prose and the figure together, then repeat the failed check.
+
+For example, a fisheye photograph can contain a corner whose ray never meets a plane in front of the camera. A caption that says the corner disappeared leaves the reader guessing which representation lost it. Name the missing intersection and show that the measured pixel remains visible.
+
 ## Apply the GitBook documentation skills
 
 Use the relevant skills from [GitBook's AI toolkit](https://www.gitbook.com/ai-toolkit) when editing documentation:

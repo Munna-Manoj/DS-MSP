@@ -4,22 +4,31 @@ description: "Diagnose missing AprilGrid corners near fisheye image edges and co
 
 # Recover AprilGrid corners near the image edge
 
-Investigate missing AprilGrid detections before changing your camera calibration. This guide is for readers who have run the [calibration lesson](capstone_calibrating_a_real_camera.md) and need better observation coverage.
+In pair 316 of the TUM-VI calibration photographs, the detector finds only four of the 36 numbered square markers on the AprilGrid board in the left image. Can enlarging the same photograph recover more markers?
 
-<figure markdown="span">
-![AprilGrid detections on TUM-VI frames. Peripheral tags can require a different detection scale from tags near the image center.](../assets/learn/aprilgrid_detection.gif)
-<figcaption>AprilGrid detections on TUM-VI frames. Peripheral tags can require a different detection scale from tags near the image center.</figcaption>
-</figure>
+<details class="field-guide" markdown="1" open>
+<summary>Can a second detection scale rescue this image?</summary>
+
+Each marker, or **tag**, has a unique number. Switch to the combined detections and check which tag numbers appear in both cameras. Try pair 276 next.
+
+<div data-field="detect"></div>
+
+</details>
+
 
 ## Prepare the detection experiment { #before-you-start }
 
 Use the [repository and TUM-VI setup](README.md#setup-once), with the `[calib]` extra installed, and run from the repository root. The snippets on this page use downloaded calibration images; they are excerpts from the experiment, not dataset-free examples.
 
-The capstone command, `python examples/03_calibrate_tumvi_aprilgrid.py`, uses multi-scale detection by default. The tables below record particular detection experiments; compare settings on the same images before drawing a conclusion.
+The capstone combines detections across image scales. Use the same frames for each comparison.
+
+~~~bash
+python examples/03_calibrate_tumvi_aprilgrid.py
+~~~
 
 ## 1. The symptom: most of the board goes undetected
 
-Point the detector at TUM-VI's calib footage and count tags per frame (the board has 36):
+Count the tags in three calibration frames at their original resolution. A full board has 36 tags.
 
 ```python
 import glob
@@ -39,7 +48,7 @@ frame 316: 4/36 tags
 frame 276: 0/36 tags
 ```
 
-In this recorded frame, the board is visible but only four tags are detected. Compare detection settings on the same image before deciding whether to recapture it.
+Return to frame 316. You can see the board even though the detector found only four tags. Before taking new photographs, change the detection scale and repeat the count on that same frame.
 
 <span id="2-why-it-happens-and-why-its-not-curved-edges"></span>
 
@@ -49,7 +58,7 @@ Peripheral tags can occupy few pixels. Upscaling can change the detector's respo
 
 The following diagnostic uses private helpers from DS-MSP. Their names and behavior may change; use the public `detect_aprilgrid` function in application code.
 
-Continuing the `paths` and `det` from §1's setup:
+Reuse the image paths and detector from the first step.
 
 ```python
 from ds_msp.detect.detect import _detect_union          # detect at several scales, union by id
@@ -64,8 +73,8 @@ native     : 4 /36
 multi-scale: 26 /36
 ```
 
-4 → 26 from upscaling alone. Across a 12-frame spread the recall goes from 155/432 (36%)
-to 408/432 (94%).
+Combining the scales raises the count in frame 316 from 4 to 26. Across 12 frames there are 432 possible tag detections.
+The fraction found rises from 155/432 (36%) to 408/432 (94%). This count uses every board position in each frame as the denominator.
 
 <span id="3-what-the-robust-libraries-actually-do-myth-vs-reality"></span>
 
@@ -79,16 +88,16 @@ Board-guided recovery requires a correct target definition. It cannot recover im
 
 ## 4. Detect at several scales
 
-Detect on up-scaled copies of the image and union the results by tag id. The default
-`scales=(1, 2, 3)` is what took recall from 36% to 94% above:
+Run the detector at the original, double and triple resolutions. Combine the results by tag number
+so that a tag seen at several scales counts once. These are the default scales used in the recorded comparison.
 
 ```python
 from ds_msp.calib import detect_aprilgrid
 dets = detect_aprilgrid(paths, scales=(1, 2, 3))     # default; pass (1,) for the old behaviour
 ```
 
-Adding corners the wrong way makes the calibration worse, not better. Two subtleties
-decide whether multi-scale detection helps or hurts.
+Finding more tags helps only if you locate their corners accurately.
+Check where refinement happens and how the refined positions return to the original image.
 
 <span id="subtlety-a-refine-at-the-detection-scale-not-at-native-resolution"></span>
 
@@ -97,8 +106,8 @@ decide whether multi-scale detection helps or hurts.
 `cv2.cornerSubPix` needs a search window. A window that suits a big central tag (say 5 px)
 spans several corners of a tiny peripheral tag and drags it onto the wrong one.
 
-If you detect at 3× but then refine at native resolution, you corrupt exactly the corners
-you just gained:
+Compare the last two rows. Both begin with detections at several scales,
+but only the last refines each tag at the scale where the detector found it.
 
 | Setting | Median reprojection error | Focal error |
 |---|---|---|
@@ -106,8 +115,8 @@ you just gained:
 | multi-scale, refine at native res | 0.87 px | 1.7% |
 | multi-scale, refine at detection scale | 0.105 px | 0.7% |
 
-The fix is to refine each tag *in the up-scaled image where it's big*, with a window sized
-to the tag, and only then map the corner back
+Refine each tag in the enlarged image before converting its corners back to native coordinates.
+Choose a search window that fits the tag
 ([`_subpix`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/detect/detect.py#L73-L83)
 clamps the window to ~¼ the tag's shortest edge).
 
@@ -115,29 +124,42 @@ clamps the window to ~¼ the tag's shortest edge).
 
 ### Map corners back using pixel centers
 
-`cv2.resize` follows a pixel-*centre* convention: a feature at native coordinate `N` lands
-at `(N + 0.5)·s − 0.5` in the up-scaled image.
+OpenCV measures coordinates from pixel centers. Call the native coordinate N, the resized coordinate c and the scale factor s. The half-pixel shift converts between a center and an edge before scaling.
 
-Inverting that naïvely as `c / s` over-shifts every corner by a constant `0.5·(1 − 1/s)`
-(0.25 px at 2×, 0.33 px at 3×). A *constant* shift in all corners doesn't blur the fit — it
-moves the principal point:
+$$
+c=s(N+\tfrac12)-\tfrac12
+$$
+
+Undo both shifts to recover the original coordinate.
+
+$$
+N=\frac{c+\tfrac12}{s}-\tfrac12
+$$
+
+Dividing by the scale alone introduces a positive offset of 0.25 px at double size and about 0.33 px at triple size.
+
+$$
+\frac{c}{s}-N=\frac12\left(1-\frac1s\right)
+$$
+
+The fitted principal point can absorb a systematic shift.
 
 | Coordinate mapping | Principal-point error |
 |---|---|
-| map back with `c / s` | ~0.83 px (biased) |
-| map back with `(c + 0.5)/s − 0.5` | ~0.03 px |
+| Divide by scale alone | ~0.83 px |
+| Invert the pixel-center mapping | ~0.03 px |
 
-In this experiment, `cx, cy` shifted by about 0.8 px in the same direction even though focal agreement and reprojection residuals looked good.
+Both principal-point coordinates shifted by about 0.8 px while the focal estimate and residuals still looked good.
 
-A systematic coordinate offset can be absorbed into the principal point. A small root mean square (RMS) residual alone may therefore miss it.
+The optimizer can compensate for a uniform shift in the measured pixels by moving the principal point. Check its coordinates against a reference even if the root mean square (RMS) residual is small.
 
 <span id="5-fix-2-board-guided-recovery-opt-in-for-the-last-mile"></span>
 
 ## 5. Recover tags using the board layout
 
-For tags multi-scale still misses, use the board's known geometry. Fit a *local* homography
-from the nearest detected tags, predict where the missing tag must be, and re-detect inside
-a small up-scaled <abbr title="Region of Interest">ROI</abbr>.
+If a tag is missing, use its neighbors to predict where to look. Fit a **local homography**,
+a mapping from the flat board to a small patch of the image, using nearby detections.
+Enlarge the predicted patch and run the detector again.
 
 The recovery step accepts a candidate only when its tag ID is decoded again. This helps reject incorrect candidates; it does not guarantee correct IDs or accurate corner positions:
 
@@ -147,13 +169,13 @@ target = AprilGridTarget(6, 6, 0.088, 0.3)           # TUM-VI board
 dets = detect_aprilgrid(paths, scales=(1, 2, 3), target=target, recover=True)
 ```
 
-On this dataset multi-scale already grabs everything recoverable, so recovery is mostly
-redundant here.
+For the frames in this comparison, the extra search added little after detection at three scales.
+Its value depends on how many tags the first pass misses.
 
 A separate recorded test recovered 25 tags from six initial detections. Try recovery when fewer scales leave gaps, then inspect the recovered corners before trusting the fit.
 
-Its honest limit: a homography *extrapolates* poorly to tags right on the image border —
-which is where the next idea comes in.
+A prediction outside the cluster of detected tags extends the local mapping beyond the area that constrained it.
+Near the image border, try changing the viewing direction before running the detector again.
 
 <span id="6-the-frontier-detect-on-a-reprojected-view"></span>
 
@@ -192,8 +214,7 @@ mine       191.020   191.007   254.951   256.859
 
 </div>
 
-`|Δfx| = 0.042 px` on an `fx ≈ 191 px` focal — a 0.02% agreement with TUM-VI's published
-Kannala-Brandt calibration, tightened from ~0.7% with single-scale detection.
+The recovered horizontal focal length differed by 0.042 px from the published value of about 191 px. That reduced the relative difference from roughly 0.7% with single-scale detection to 0.02%.
 
 ## Compare detection scales and recovery { #try-it-yourself }
 

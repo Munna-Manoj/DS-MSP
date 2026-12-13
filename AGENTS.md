@@ -58,3 +58,54 @@ Contributor rules are in `CLAUDE.md` (working principles) and `docs/process/HAND
 6. Measure before you explain, and cite the paper or the file and line. Never claim a camera
    model "can't" do something without a measured residual under a correct initialization.
 7. No secrets, absolute local paths or hostnames in tracked files.
+
+## Documentation review
+
+Read the required review in docs/WRITING_GUIDE.md before changing any page. Name the
+input and decision before referring to them. Introduce unfamiliar concepts in plain
+language. Remove sentences and figures that do not help the reader perform or check
+the task. Run the navigation tests and review each changed lesson as a direct entry point.
+No page needs an interactive figure unless it serves the lesson.
+
+## Applied geometry tutorials
+
+Apply these rules to DS-MSP lessons, examples and interactive documentation (NFR-DOCS-001,
+NFR-DOCS-002). Start with an engineering decision and a real capture. Finish with a result
+the reader can reproduce, inspect and use. Keep equations and code in separate blocks outside
+explanatory sentences. Define symbols, frames, units and assumptions before using them.
+
+- Use photographs paired with their actual calibration, target specifications and observations.
+  Distinguish measurements, fitted quantities, chosen demo values and independent truth. A
+  synthetic control can check the math after the real example.
+- Explain each technical concept and mathematical step visually, including those in guides
+  and API examples. Link a real annotated 2D observation to its calibrated 3D geometry and
+  add a controlled simulation or rendering. Show what changes, what stays fixed and a
+  numerical check. Map each equation term to the selected observation, frame and units.
+  Label simulated changes and distinguish them from captured data and solver iterations.
+  A shared scene must open at the relevant example for each concept.
+- Every 3D visualization must show labeled X, Y and Z axes by default. Anchor each frame
+  at its origin and orient it with the actual pose. Use red X, green Y and blue Z, state
+  the coordinate convention and identify any inset. Verify axes after orbit, zoom and pose
+  changes on desktop and mobile. A floor grid alone is insufficient.
+- Teach rays with linked image and 3D views. Place a known board using its fitted pose and
+  measured scale. Wrap the actual image on the ray surface. Never imply scene depth from a
+  single bearing. Keep the physical camera, board and observations fixed when changing the
+  representation. Show where a selected pixel goes and which samples leave the field of view.
+- Prefer an inspectable control over a GIF. Show balance, planar, spherical and cylindrical
+  remaps on the same capture. Identify experimental surfaces as such. Link to the existing
+  Lens Play site for general model exploration instead of duplicating its animations.
+- Teach PnP in the single-camera board view. Link measured pixels to fixed unprojected rays,
+  the rigid board pose and reprojection residuals. Label deliberate offsets separately from
+  solver estimates. Keep the stereo sweep focused on the synchronized pair.
+- For monocular inference, demonstrate a fixed-resolution virtual crop, output intrinsics,
+  orientation, depth convention and the inverse transform back to the source camera. Test
+  the round trip. Separate resampling effects from changes in geometry.
+- For stereo, use a synchronized TUM-VI pair and its actual extrinsics. Compare native and
+  mixed-lens or cropped sphere sweeps. Expose costs, missing overlap and ambiguous matches.
+  Link the camera images to an orbitable reconstruction. Let readers follow a measured
+  match through unprojection, triangulation and reprojection, and propagate pixel and
+  extrinsic errors into 3D. Distinguish sampled sensitivity
+  from a statistical confidence interval or a guaranteed bound.
+  Attribute data and record preprocessing. Never present a winning hypothesis as ground truth.
+- Before release, verify numerical outputs against the library, exercise the controls and
+  inspect desktop and mobile layouts. Check invariants when users change representations.

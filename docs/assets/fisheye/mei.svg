@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 435" role="img" aria-labelledby="t d">
+<title id="t">Why a ray at 95° still projects to the right</title>
+<desc id="d">In a top-down section, the sphere point lies slightly behind the camera center, but in front of the shifted center. Its depth changes from negative 0.087 to positive 1.074.</desc>
+<rect width="620" height="435" rx="7" fill="#102333"/>
+<g font-family="system-ui,sans-serif" fill="#e7f2f5" font-size="17">
+<text x="22" y="30" fill="#a9c4ce" font-size="15">TOP VIEW   /   distances in sphere radii</text>
+<g stroke="#86a7b7" fill="none" stroke-width="1.6">
+<circle cx="300" cy="216" r="134"/><path d="M82 216H566l-10 -6m10 6-10 6M300 345V52l-6 10m6-10 6 10"/>
+<path d="M144.39 216V388M288.32 82.51V388" stroke-dasharray="4 5" opacity=".6"/>
+<path d="M365 216A65 65 0 0 0 294.33 151.25" stroke="#ffd067"/>
+</g>
+<path stroke="#ffd067" stroke-width="3" d="M300 216L288.32 82.51"/>
+<path stroke="#62eddf" stroke-width="3" d="M144.39 216L288.32 82.51M144.39 382H288.32m-143.93-6v12m143.93-12v12"/>
+<circle cx="144.39" cy="216" r="5.5" fill="#62eddf"/><circle cx="300" cy="216" r="5.5" fill="#fff"/><circle cx="288.32" cy="82.51" r="6" fill="#ffd067"/>
+<text x="313" y="58">+X right</text><text x="457" y="201">+Z forward</text>
+<text x="347" y="156" fill="#ffd067">95°</text><text x="275" y="73" text-anchor="end" fill="#ffd067">Point on sphere</text>
+<text x="27" y="241" fill="#62eddf">Shifted center</text><text x="310" y="241">Camera center</text>
+<text x="216" y="414" fill="#62eddf" text-anchor="middle">Shifted depth  +1.074</text>
+<text x="351" y="359">Original depth  −0.087</text><path d="M342 353L294 335" fill="none" stroke="#e7f2f5"/>
+</g></svg>
