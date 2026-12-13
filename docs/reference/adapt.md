@@ -6,9 +6,23 @@ description: "Look up camera-model conversion interfaces, fitting controls, and 
 
 # Camera-model conversion API
 
-Fit a target camera model to a calibrated source using `ds_msp.adapt`. Conversion approximates the source projection; it does not add new measurements of the physical lens.
+Fit a second camera model to pixels predicted by an existing calibration. Conversion error measures how closely the new model reproduces the original projection. Testing the physical lens requires independent observations.
 
-Use `convert` for a camera object or `convert_from_lensinfo` for saved lens data. Inspect fit error and retained sample counts together. Follow [model conversion](../how-to/convert_between_models.md) for a runnable example and report definitions.
+<details class="field-guide" markdown="1">
+<summary>How should conversion error be reported?</summary>
+
+Change one parameter of the original lens and compare the median and largest pixel shifts for the same set of viewing directions. This simulation illustrates the error measure. A conversion instead fits the parameters of the target model.
+
+<div data-field="lens"></div>
+
+</details>
+
+| Available input | Entry point |
+|---|---|
+| Calibrated camera object | `convert` |
+| Saved lens data | `convert_from_lensinfo` |
+
+Read the sampled error alongside the retained sample count. A small error over the centre can hide a loss of coverage at the edges. The [model conversion guide](../how-to/convert_between_models.md) gives a runnable example and defines the report fields.
 
 ## Convert a camera object
 

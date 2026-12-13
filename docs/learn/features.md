@@ -4,13 +4,24 @@ description: Find learning material, task guides, and API references for DS-MSP 
 
 # Find your task
 
-Choose a path based on what you need to finish. You can calibrate in Studio without completing the Python or geometry lessons.
+Choose a task based on what you have. Start with calibration if you have board photos, use Python if you need to process measurements, or follow the lessons to understand the geometry.
+
+<details class="field-guide" markdown="1">
+<summary>Do you need to change a lens or a view?</summary>
+
+Switch the right camera from the original image to a crop. Check which part of the scene remains visible in both cameras. The crop changes the usable overlap even when the physical camera calibration stays fixed.
+
+<div data-field="overlap"></div>
+
+[Pair, calibration and data credit](stereo_depth.md#test-a-real-stereo-pair)
+
+</details>
 
 - [Calibrate cameras](../how-to/README.md): prepare images, fit the cameras, inspect the result, and export it.
 - [Build with Python](../reference/index.md): run examples and combine DS-MSP functions in your software.
 - [Learn the concepts](book.md): follow the geometry and understand the assumptions behind each method.
 
-The detailed map below is for readers looking for a specific capability. “Learn” explains the method, “Do the task” gives a procedure, and “Reference” describes the interface.
+For a specific capability, use the task link for instructions or the reference link for interface details. When a lesson is available, the first link explains the method.
 
 For a continuous reading path, follow [the DS-MSP book](book.md). For a first successful Python call, start with [installation](install.md) and [projecting three points](first-steps.md). The reference links describe exact parameters and returned values.
 

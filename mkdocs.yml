@@ -16,6 +16,8 @@ validation:
 # checkout at all); process/ and WRITING_GUIDE.md are tracked but contributor-facing, not
 # reader-facing, so they're excluded here too.
 exclude_docs: |
+  **/__pycache__/
+  **/*.py[co]
   process/
   research/
   readme-options/
@@ -125,8 +127,15 @@ extra_css:
   - stylesheets/extra.css
 
 extra_javascript:
+  - javascripts/optics.js
+  - path: javascripts/field.js
+    type: module
+  - path: javascripts/stereo-space.js
+    type: module
+  - path: javascripts/stereo-lab.js
+    type: module
   - javascripts/mathjax.js
-  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+  - https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-mml-chtml.js
 
 nav:
 - Start here:
@@ -212,6 +221,7 @@ nav:
     - Projection limits explained: explain/projection_validity_and_fov.md
   - Understand calibration:
     - Fit a camera to board photos: learn/capstone_calibrating_a_real_camera.md
+    - Calibrate a wide-angle camera with OpenCV: learn/opencv_fisheye_calibration.md
     - Find board corners near the edge: learn/robust_aprilgrid_detection.md
     - Handle incorrect observations: learn/robust_losses_and_evaluation.md
     - Choose a camera model: explain/choosing_a_camera_model.md

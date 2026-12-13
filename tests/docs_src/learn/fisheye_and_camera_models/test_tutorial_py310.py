@@ -15,7 +15,7 @@ def test_printed_pixel_ray_roundtrip(capsys):
     tutorial_py310.main()
     assert capsys.readouterr().out == (
         "valid pixels: [True, True, True]\n"
-        "unit rays: [[0.0, 0.0, 1.0], [0.479, 0.0, 0.878], [0.0, 0.479, 0.878]]\n"
+        "unit rays: [[-0.5581, -0.2478, 0.7919], [0.1315, -0.3046, 0.9434], [0.1237, 0.3993, 0.9085]]\n"
         "round-trip below 1e-9 px: True\n"
     )
 

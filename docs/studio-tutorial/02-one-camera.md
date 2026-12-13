@@ -4,16 +4,40 @@ description: "Use DS-MSP Studio to calibrate one camera from board photos and in
 
 # Calibrate one camera
 
-Get the lens values of one camera from a folder of board photos.
+Studio fits a lens to photographs of a printed board. The distance in pixels between a detected corner and the model’s prediction is the **reprojection error**.
+
+<div data-optics="error"></div>
+
+Select **Largest error** and compare both frames. In the enlarged crop, the cyan cross marks the recorded corner and the gold ring marks the prediction. The gap is measured in original image pixels.
+
+| Frame | Median error | Largest error |
+|---|---:|---:|
+| 01 | 0.289 pixels | 1.031 pixels |
+| 02 | 0.484 pixels | 1.725 pixels |
+
+For this exercise we held the [bundled lens parameters](https://github.com/Munna-Manoj/DS-MSP/blob/main/test_config.json) fixed and fitted the board pose separately to each frame’s 30 corners. These errors describe the fit to those same observations. A larger gap tells you where to inspect the image. It cannot identify the cause on its own.
+
+<details class="field-guide" markdown="1">
+<summary>How can a lens choice move the predicted corners?</summary>
+
+Keep the second board photo fixed. Change the focal scales to spread the predictions away from the image center or bring them closer together. Reset the slider, then move the principal point, the pixel where the camera’s forward axis meets the image. The predictions shift together.
+
+<div data-field="lens"></div>
+
+</details>
+
+## Calibrate your own camera
+
+The walkthrough uses a different set of photographs. Studio now estimates the lens from all the views together. Include views near the edges so the fit also depends on what the lens does there.
 
 Before starting, [set up Python and a virtual environment](../learn/install.md), then return here to install Studio.
 
 You need:
 
-- A folder of roughly 20 to 60 sharp board photos from this camera, all at the same resolution. Include different positions and tilts; image count alone does not ensure useful coverage.
+- A folder of roughly 20 to 60 sharp photos from one camera at one resolution. Vary the board’s position and tilt.
 - The size of one printed square, measured with a ruler.
 
-The screenshots show 58 photos of a 7 x 7 ChArUco board with 0.1 m squares. Use your own photo count and measured board dimensions; the sample values are not required results.
+The screenshots show 58 photos of a 7 × 7 ChArUco board with 0.1 m squares. Enter the dimensions of your own board.
 
 ## Step 1: Start Studio
 
@@ -60,7 +84,7 @@ Check the square count <span class="mk">1</span>. Type the size of one square an
 
 ![7 squares across and down, square size 0.1 metres](../assets/studio/guide/one/07-board-size.webp){ .shot }
 
-Studio marks the corners it finds in a few sample photos. Here: **36 of 36 corners found**.
+Inspect the markers on the photo. A 7 × 7 board has six interior intersections in each direction, so a complete detection reads **36 of 36 corners found**.
 
 ![The board was found in all 4 sample photos, 36 of 36 corners](../assets/studio/guide/one/08-board-check.webp){ .shot }
 
@@ -100,16 +124,20 @@ The job page shows progress. When it ends, read the decision and any corrective 
 
 ![Your camera is calibrated, typical error 0.31 px, 95% under 0.93 px](../assets/studio/guide/one/14-result-verdict.webp){ .shot }
 
-A green result means the enabled checks passed for this run. In the sample, the typical error is 0.31 px and 95% of detected corners have an error below 0.93 px. `px` means pixels in the image. These values measure how closely the fitted camera predicts the board observations in the input photos.
+Read the verdict first. In this run Studio reported **PROCEED** because all enabled checks passed. Then compare the typical gap with the larger gaps.
 
+| Sample result | How to read it |
+|---|---|
+| Median of 0.31 pixels | Half the measured gaps are at or below this size. |
+| 95th percentile of 0.93 pixels | About one corner in twenty has a larger gap. |
 
+??? question "Does this guarantee the same accuracy tomorrow?"
+    These measurements come from the photos used to fit the lens. Inspect the images and warnings, then [check a separate capture](../rig/tutorial/07-validate.md) to see how well the result holds up.
 
-Inspect the images and warnings before using the result. A small fit error alone does not establish accuracy on a new capture; the [validation walkthrough](../rig/tutorial/07-validate.md) explains a separate check.
-
-
-
-The result folder holds the lens values in `calibrated_cameras_data.yml`, and a lens file in
-`lensinfo/` that the [export](06-export-ldc-lut.md) and [convert](08-convert.md) guides use.
+| Inside the result folder | Purpose |
+|---|---|
+| `calibrated_cameras_data.yml` | Camera parameters |
+| `lensinfo/` | Lens files for [export](06-export-ldc-lut.md) or [conversion](08-convert.md) |
 
 ## From the command line
 
@@ -118,8 +146,7 @@ This is an optional terminal route. You can finish the browser steps above witho
 <details markdown="1">
 <summary>Show the commands and recorded output</summary>
 
-Studio saved its settings as `calib_param.yml` in the result folder. Run that file to repeat
-the calibration without the browser:
+To repeat the calibration, point the command at the settings file saved in your result folder.
 
 <div class="termy">
 

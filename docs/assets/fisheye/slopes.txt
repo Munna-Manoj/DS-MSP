@@ -1,0 +1,5 @@
+Lens                 radius   limit    min g'  angle
+Direct update 1     1.28094  1.25637  -2.353  no solution
+Pass 1 update 1     1.27932  1.51781   0.899  75.06 deg
+Pass 1 final        1.48927  1.56464   0.988  85.63 deg
+Pass 2 final        1.49618  1.55927   0.909  86.09 deg

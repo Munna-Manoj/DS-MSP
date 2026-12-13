@@ -6,8 +6,17 @@ description: "Look up observation containers, correspondences, and dataset abstr
 
 # Calibration observations and datasets
 
-Store matched board points, detected pixels, and visibility masks with `ds_msp.data`. These records connect detection results to single-camera and rig calibration.
+Group measurements by camera and frame. Each detected pixel needs a matching point on the board, even when the camera sees only part of the board.
 
-An observation describes one camera at one frame. Keep point rows and pixel rows aligned; a visibility mask selects usable correspondences. See [calibration in Python](../how-to/calibrate_any_model.md) for the parallel-list input route.
+<details class="field-guide" markdown="1">
+<summary>What belongs in a single observation record?</summary>
+
+Select a tag and switch frame pairs. Frame, camera, tag and local corner identify the sample. Keep all four identities aligned when filtering.
+
+<div data-field="grid"></div>
+
+</details>
+
+Use the visibility mask to select matching rows in both arrays. If your points and pixels are already in separate lists, see [calibration in Python](../how-to/calibrate_any_model.md).
 
 ::: ds_msp.data

@@ -4,21 +4,34 @@ description: "Retrieve candidate revisits in fisheye image sequences, verify the
 
 # Verify a loop closure on fisheye images
 
-Find candidate revisits in an image sequence, then verify their geometry before accepting a loop closure. This lesson is for readers building on [two-view pose recovery](08_two_view_geometry_on_rays.md).
+A camera in the TUM-VI room sequence passes near an earlier position. Does the camera see the same part of the room again?
+
+<details class="field-guide" markdown="1" open>
+<summary>Is a nearby camera necessarily looking at the same scene?</summary>
+
+Compare samples 28 and 4. Check how far apart the camera positions are, then compare the directions the camera faces. A **loop closure** links two visits to the same place. To justify that link, look for matching details whose viewing rays agree with a single camera motion.
+
+<div data-field="loop"></div>
+
+</details>
 
 ## Prepare the TUM-VI revisit example { #before-you-start }
 
-Complete [the repository and TUM-VI setup](README.md#setup-once). Run `python examples/12_loop_closure_tumvi.py` from the repository root. The example uses the room1 sequence and prints precision/recall measurements.
+After [repository and TUM-VI setup](README.md#setup-once), run the room1 evaluation from the repository root to measure precision and recall.
 
-A similar-looking image is only a candidate revisit. Repeated patterns can produce false matches, so this workflow combines appearance retrieval with ray-based geometric verification. The example evaluates candidates; it does not provide a complete loop-closed SLAM system.
+~~~bash
+python examples/12_loop_closure_tumvi.py
+~~~
+
+A similar-looking image is only a candidate revisit. Check how many candidates survive the test on viewing rays. The program evaluates these matches and leaves any corrections to the camera path for a separate step.
 
 <span id="1-the-retrieval-cascade"></span>
 
 ## 1. Find a candidate revisit
 
-The script first finds similar images, then checks whether their matched rays support a camera motion. ORB descriptors are binary summaries of local image appearance; the vocabulary groups similar descriptors into reusable visual words.
+Start by finding small patches that look alike. An **ORB descriptor** summarizes a patch as a string of bits. Grouping similar descriptors into **visual words** lets you search for an entire image before checking individual matches.
 
-The steps are:
+Follow one query from its patch descriptions to a candidate image and a geometric check.
 
 ```text
 ORB descriptors
@@ -30,13 +43,14 @@ ORB descriptors
   → precision/recall operating point
 ```
 
-Bag of visual words deliberately removes descriptor order. For image \(d\), every ORB
-descriptor is assigned to a leaf word, and the counts become a sparse vector.
+The viewer pairs individual ORB descriptors. To search an entire sequence, assign each descriptor to a leaf in a vocabulary tree and count visits to each leaf. This **bag of visual words** loses spatial order. Check geometry after retrieval.
 
-The vocabulary is a hierarchical k-means tree:
+At each branch of the tree, count how many bits differ between the descriptor and each candidate center. This count is the **Hamming distance**. Follow the branch with the smallest count. With at most k branches at each of L levels, a large vocabulary needs relatively few comparisons.
 
-- Capacity is \(k^L\), with branching \(k\) and depth \(L\).
-- Quantization compares at most \(kL\) binary centers, using Hamming distance.
+\[
+\text{maximum words}=k^L,\qquad
+\text{comparisons per descriptor}\leq kL
+\]
 
 For binary descriptors a cluster center is the majority bit at each position. An arithmetic
 mean of descriptor bytes is not a valid ORB center.
@@ -47,17 +61,16 @@ mean of descriptor bytes is not a valid ORB center.
 
 **Term frequency (TF)** measures how often a word occurs within an image. **Inverse document frequency (IDF)** reduces the weight of words common across many images. Here a “document” means an image.
 
-Let \(n_{i,d}\) be word \(i\)'s count in image \(d\), \(N\) the number of vocabulary-training
-images, and \(N_i\) the number of those images that contain the word:
+The lower-case count records occurrences of a word in one image. The upper-case counts give the total training images and the subset containing that word. Use words observed in training.
 
 \[
 \operatorname{tf}_{i,d} = \frac{n_{i,d}}{\sum_j n_{j,d}}, \qquad
 \operatorname{idf}_i = \log \frac{N}{N_i}.
 \]
 
-IDF uses document frequency. Repeating one descriptor many times inside one image must not
-make the word look globally common. After TF-IDF weighting, the example L1-normalizes each
-vector.
+A pattern repeated many times on one wall contributes many occurrences in one image.
+It still counts only once toward the number of images containing the word. After combining the two weights,
+the example divides each image’s vector by the sum of its entries.
 
 For nonnegative vectors normalized to sum to one, the vocabulary similarity score has three equivalent forms:
 
@@ -67,9 +80,9 @@ s(v,w)=1-\frac{1}{2}\lVert v-w\rVert_1
       =\sum_i\min(v_i,w_i).
 \]
 
-The similarity score ranges from zero for disjoint supports to one for identical vectors. The inverted file
-stores a posting list for each word and accumulates only the final expression above. It is
-therefore exact for this score; it is not an approximate nearest-neighbor shortcut.
+Images with no shared words score zero. Identical normalized vectors score one.
+An **inverted file** lists the images that contain each word. The search visits only images that share words with the query
+and sums the smaller weight for each shared word. Absent words contribute zero, so the score stays exact.
 
 ## 3. Freeze the vocabulary before evaluation
 
@@ -86,11 +99,11 @@ For a stronger benchmark, train on separate sequences and hold out the evaluatio
 
 ## 4. Exclude trivial neighbors
 
-At 20 Hz the frame immediately before a query usually wins. It is visually similar but is not
-the long-range information a loop edge is meant to provide.
+At 20 Hz the previous image usually looks very similar to the query.
+Matching consecutive frames tells you little about whether the camera has returned after a longer trip.
 
-The example excludes the newest 15 seconds from retrieval. In a real system this should be
-a keyframe/time policy, not a magic image-count constant.
+The example ignores images taken in the last 15 seconds. Choose the exclusion time for your trajectory
+and sampling rate so that nearby frames cannot dominate the search.
 
 Repeated detections of the same revisit should also be grouped. Adding ten highly correlated
 edges does not create ten independent pieces of information.
@@ -99,34 +112,34 @@ edges does not create ten independent pieces of information.
 
 ## 5. Verify the candidate using calibrated rays
 
-Appearance only proposes a candidate. The verifier:
+A similar-looking image can show a different section of the same patterned wall. Check whether the matches agree with one camera motion.
 
-1. Hamming-matches ORB descriptors and applies a ratio test.
-2. Unprojects both pixel sets through the loaded TUM-VI camera calibration.
-3. Estimates relative pose from unit bearing vectors with angular RANSAC.
-4. Requires both an inlier count and an inlier ratio.
+1. Compare ORB descriptors by Hamming distance. Reject ambiguous matches by comparing the nearest match with the next closest.
+2. Unproject both sets of pixels with the calibrated TUM-VI camera to obtain viewing directions.
+3. Use [random sample consensus (RANSAC)](08_two_view_geometry_on_rays.md#5-make-it-robust-ransac-against-wrong-matches) to find a relative pose supported by the viewing rays.
+4. Count the matches that agree within the angular tolerance. Require both a minimum count and a minimum fraction of these **inliers**.
 
-The essential constraint still holds on calibrated bearing vectors. Applying a pinhole
+For a consistent match, the two rays and the line joining the cameras lie in one plane. The essential matrix expresses this constraint on calibrated directions. Applying a pinhole
 essential-matrix threshold directly to raw fisheye pixels silently changes the geometry,
 especially near the image boundary.
 
-Even geometric verification is not the final authority. A production SLAM system also checks
-the proposed transform against odometry, the pose graph, or a mutually consistent loop
-cluster. Robust pose-graph kernels are a final defence, not permission to accept weak loop
-edges.
+Before using the link to correct a map, compare the proposed motion with the trajectory
+estimated from consecutive frames or with other verified revisits. A false link can pull the map out of shape.
+Even if the optimizer reduces the influence of inconsistent links,
+you still need to reject weak matches before inserting them.
 
 ## 6. Choose the threshold from precision/recall
 
-A **true positive (TP)** is an accepted real revisit; a **false positive (FP)** is an accepted incorrect revisit; a **false negative (FN)** is a missed real revisit. For a threshold sweep:
+A **true positive (TP)** is a real revisit the system accepts. A **false positive (FP)** is an incorrect link it accepts. A **false negative (FN)** is a real revisit it misses. Precision asks what fraction of accepted links are correct. Recall asks what fraction of real revisits the system finds.
 
 \[
 \mathrm{precision}=\frac{TP}{TP+FP}, \qquad
 \mathrm{recall}=\frac{TP}{TP+FN}.
 \]
 
-A missed loop leaves drift; a false loop can deform the whole map. Report the PR curve and
-recall at zero observed false positives, then choose an operating point from the actual risk
-budget. Do not report only the best-looking threshold on the evaluation sequence.
+A missed loop leaves drift in the estimated path. A false loop can deform the whole map. Plot precision against recall
+as you vary the threshold. Report recall at zero observed false positives, then choose a threshold
+based on the cost of a false link in your application.
 
 The example labels pairs using motion-capture position and orientation. It reports recall at zero observed false positives and the best F1 score before and after ray verification. F1 is the harmonic mean of precision and recall. Zero observed false positives on this sequence is not a guarantee for future data.
 

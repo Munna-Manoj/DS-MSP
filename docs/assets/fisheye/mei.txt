@@ -1,0 +1,3 @@
+Used 54 of 55 views
+Shift 1.1613  training RMS 0.5863 px
+Omitted view indices [41]

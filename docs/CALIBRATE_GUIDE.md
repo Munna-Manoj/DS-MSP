@@ -6,6 +6,15 @@ description: "Calibrate one camera from board photos with the command-line tool 
 
 Estimate one camera’s lens parameters from board photos using the terminal. The result includes a camera file you can load in Python or export to another tool.
 
+<details class="field-guide" markdown="1">
+<summary>Are empty detections a reason to start over?</summary>
+
+In the example, select pair 276 and change the detection scale. Look at the marked corners in the photograph. If the marks miss the printed intersections, inspect your detections before fitting the lens.
+
+<div data-field="detect"></div>
+
+</details>
+
 ![The board views of the sample calibration drawn through the calibrated lens](assets/studio/guide/lenspng/lens-plain.webp){ .shot }
 
 ## Prepare your images and board measurements

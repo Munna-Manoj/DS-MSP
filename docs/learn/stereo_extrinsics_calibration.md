@@ -4,25 +4,30 @@ description: "Recover the transform between synchronized cameras from shared boa
 
 # Recover the transform between two cameras
 
-Estimate the rigid transform between synchronized cameras that observe the same calibration board. Use this lesson after calibrating one camera to understand how board poses become stereo extrinsics.
+The two TUM-VI cameras stay fixed to each other while a printed board moves. Use synchronized photographs to recover the rotation and translation between the cameras, together called **stereo extrinsics**.
 
-<figure markdown="span">
-![Synchronized views of one AprilGrid. Each paired frame provides two observations of the same board pose.](../assets/learn/stereo_pair.gif)
-<figcaption>Synchronized views of one AprilGrid. Each paired frame provides two observations of the same board pose.</figcaption>
-</figure>
+<details class="field-guide" markdown="1" open>
+<summary>Does the baseline change when the board moves?</summary>
+
+Switch between the three pairs. The board moves, but the distance between camera centers, called the **baseline**, stays fixed. Each camera estimates the position of the same board origin. The viewer expresses both estimates in the right camera’s coordinates so you can measure the gap between them.
+
+<div data-field="extrinsics"></div>
+
+</details>
+
 
 ## Prepare synchronized board images { #before-you-start }
 
 Complete [the repository and TUM-VI setup](README.md#setup-once), including `[calib]`, and the [single-camera lesson](capstone_calibrating_a_real_camera.md). Run commands from the repository root.
 
-The command `python examples/06_stereo_extrinsics_tumvi.py --stride 8` uses the TUM-VI calibration sequence. The recorded comparison below is against that dataset’s published transform. For your own captures, follow the [stereo rig tutorial](../rig/tutorial/03-stereo-pair.md).
+Sample every eighth frame of the TUM-VI calibration sequence. Compare the result with the published transform. For your own captures, follow the [stereo rig tutorial](../rig/tutorial/03-stereo-pair.md).
 
 <span id="1-the-minimal-working-example"></span>
 
 ## 1. Run the stereo example
 
-Run the companion script. It detects the board in both cameras, calibrates each, composes the
-extrinsic, and compares to the reference — the whole pipeline in one command:
+Run the companion script. It detects the board in both sets of images, fits one lens model per camera,
+and uses the paired board poses to estimate how to transform points from the left camera into the right.
 
 <div class="termy">
 
@@ -45,50 +50,50 @@ Stereo extrinsics  T_cam1_cam0  (from 55 frames)
 
 </div>
 
-That last block is the result. Starting from raw footage, the recovered `T_cam1_cam0` matches
-the published reference to 0.062° in rotation and 0.22 mm in translation — baseline
-101.23 mm vs 101.09 mm, about 0.2% off.
+Compare the final block with the published calibration. The rotation differs by 0.062° and the translation vector by 0.22 mm.
+The baseline measures only the length of that vector. The estimate is 101.23 mm
+and the reference is 101.09 mm, a difference of about 0.2%.
 
-The rest of the chapter walks through how those numbers appear, one step at a time.
+Why are the translation and baseline errors different? A change in translation direction can move the estimated camera center even when its distance from the other camera stays fixed.
 
-`--stride 8` keeps every 8th synced pair (55 frames here), reducing the number of views used in calibration. Runtime depends on your computer and settings.
+The command keeps every eighth synchronized pair, giving 55 pairs in this run. Runtime depends on the machine and settings.
 
-The result depends on the stride: `--stride 4` (the script default, 109 frames) gives 0.066°
-and 0.23 mm, and `--stride 2` (218 frames) gives 0.072° and 0.25 mm.
+Keeping every fourth pair, the default, gives 109 pairs and differences of 0.066° and 0.23 mm.
+Keeping every second pair gives 218 pairs and differences of 0.072° and 0.25 mm.
 
-Every number on this page is from the `--stride 8` run. If you quote a number, quote the
-stride that produced it.
+The worked example below uses every eighth pair. Record the sampling interval
+when comparing a run with the published transform.
 
 <span id="2-the-mental-model-the-shared-board-cancels-out"></span>
 
 ## 2. Relate the cameras through the shared board
 
-A shared board provides a coordinate frame observed by both cameras.
-Both cameras are hardware-synced, so at each timestamp `i` they photograph the board in the
-*exact same position*.
+Choose one pair of images and identify a corner visible in both.
+The cameras share a hardware trigger, so the corner occupies the same physical position
+in both exposures even though its coordinates differ between the cameras.
 
-Calibrating each camera gives you, per frame, the board's pose in that camera's coordinate
-frame:
+For each exposure, calibration estimates a **board pose**, the rotation and translation
+that map a point from board coordinates to camera coordinates.
 
 - `T_cam0_board[i]` — where the board sits, seen from cam0.
 - `T_cam1_board[i]` — the same physical board, seen from cam1.
 
-The board's pose is *unknown and different every frame* (someone is waving it around). But the
-two cameras are bolted together, so the transform *between* them never changes.
+A different pair may show the board in a new position. The rigid mounting keeps
+the transform from one camera to the other fixed across all pairs.
 
 ### The cancellation formula
 
-Compose one board pose with the inverse of the other and the moving board cancels:
+To find the camera transform, express a point in the board’s coordinates as an intermediate step.
 
 ```
 T_cam1_cam0  =  T_cam1_board[i]  ∘  (T_cam0_board[i])⁻¹
 ```
 
-Read it right to left: take a point in cam0's frame, go *back* to the board, then *forward*
-into cam1. The board is the bridge.
+Read the expression from right to left. Invert the left board pose to take a point from cam0 into board coordinates.
+Then apply the right board pose to express the same point in cam1.
 
-Because both cameras saw the *same* board at frame `i`, that bridge is identical on both sides
-and drops out, leaving the fixed rig transform.
+Both steps refer to one board at the same instant. If you accidentally pair photographs taken before
+and after the board moved, the result also includes the board’s motion.
 
 ```mermaid
 graph LR
@@ -99,17 +104,12 @@ graph LR
 
 ### Why you average across frames
 
-Every frame gives one estimate of `T_cam1_cam0`. With 55 frames you get 55 estimates of the
-same fixed quantity — so you average them.
+One synchronized pair gives one estimate of the camera transform. Small changes in detected
+corner positions make the 55 estimates differ. Combine them to estimate one fixed transform.
 
 The spread across frames measures consistency. Shared systematic errors can affect every frame, so small spread alone does not establish physical accuracy.
 
-![AprilGrid board sweeping through diverse poses while the two camera frusta and the T_cam1_cam0 rig arrow stay fixed (top-down view).](../assets/learn/stereo_extrinsics_invariance.gif)
-*Cameras bolted in place (blue = cam0, orange = cam1); an AprilGrid board sweeps through ten
-positions. Each frame recovers `T_cam1_cam0` via `estimate_relative_pose` — the rig arrow stays
-pinned while the board moves, the §2 cancellation in action.*
-
-The illustration uses a top-down X–Z view.
+Use the **Pair** control above to compare the two estimates of the board origin. The left pose places the grid in 3D. Transform that origin into the right camera and compare it with the right pose fitted from its own observations. The reported gap tests their agreement at one point. It does not measure the entire rig transform error.
 
 ## 3. Get the per-frame board poses
 
@@ -119,8 +119,7 @@ intrinsics.
 
 The excerpts below follow
 [`examples/06_stereo_extrinsics_tumvi.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/06_stereo_extrinsics_tumvi.py#L43-L48),
-which wraps this step in `calibrate_camera`. They need the TUM-VI dataset from the
-[example setup](README.md#setup-once), so they don't run standalone:
+which estimates the board poses for one camera at a time. The shorter helper below omits the script’s unused image-path argument. Prepare the TUM-VI dataset using the [example setup](README.md#setup-once).
 
 > The snippets below continue from this setup:
 > ```python
@@ -145,20 +144,13 @@ def calibrate_camera(detections, target):
     return out["model"], out["poses"]   # poses[i] = (rvec(3,), tvec(3,)) board->cam, metres
 ```
 
-Each entry of `poses` is a `(rvec, tvec)` pair encoding `T_camN_board` for that frame:
+Each pose maps board coordinates into camera coordinates. The first vector encodes the rotation as an axis scaled by its angle in radians. The second locates the board origin in the camera frame, in metres. Keep this direction when combining the two estimates as in section 2.
 
-- `rvec`: a Rodrigues rotation vector.
-- `tvec`: a translation in metres.
-- The pair is exactly the `Pose` type `estimate_relative_pose` expects.
 
-Each `tvec` is the board origin's position in the camera frame: it points from the
-camera origin to the board origin. It is the translation in `T_camN_board`, which
-maps board coordinates into camera coordinates; keep the §2 composition order.
+The board description gives the tag side length as 0.088 metres
+(88 mm). That measurement sets the scale of the fitted translation.
 
-The translation unit is metres because the board's metric size is set by `tag_size=0.088`
-(88 mm tags). Hold that thought.
-
-The translation comparison in §6 depends on the 88 mm board-size assumption. Uniform board scaling does not set rotation scale, although other calibration errors still affect rotation.
+If you enter the wrong tag size, all board distances scale together. Rotation depends on angles and has no corresponding length scale.
 
 ## 4. Frame alignment: same index, same timestamp
 
@@ -222,10 +214,10 @@ Small spread is evidence of repeatability across these frames. Check the referen
 
 ## 6. Score it against the published reference
 
-The payoff: compare the recovered transform to the value TUM-VI's authors published. This
-excerpt (from
-[`main()`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/06_stereo_extrinsics_tumvi.py#L82-L92))
-loads the extrinsic from the camchain and diffs the two transforms with `relative_pose_error`:
+Use the published transform in the TUM-VI calibration file as a reference. The following
+excerpt from
+[`main()`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/06_stereo_extrinsics_tumvi.py#L82-L92)
+loads that transform and computes the rotation and translation differences.
 
 ```python
 published = load_kalibr_extrinsics(CAMCHAIN, cam="cam1")   # 4x4 T_cn_cnm1 = T_cam1_cam0
@@ -257,7 +249,7 @@ Report rotation and translation separately, with the board dimensions and refere
 
 ## Test transform direction, scale, and frame count { #try-it-yourself }
 
-Deepen your understanding by modifying the code. Each of the following exercises isolates one part of the method:
+Change one input at a time. Record both the angle error and the translation error after each change.
 
 1. Swap the argument order. Call `estimate_relative_pose(poses1, poses0)` instead.
    - You've asked for `T_cam0_cam1`, the *inverse* rig transform. Predict the inverse translation using `t_inverse = -R.T @ t`; the baseline length stays unchanged.
@@ -265,8 +257,8 @@ Deepen your understanding by modifying the code. Each of the following exercises
 2. Break the scale on purpose. Re-run with `tag_size=0.066` in the `AprilGridTarget`.
    Predict what happens to `rot_deg` vs `trans_mm` before you look.
 
-   The baseline scales by 66/88, so the translation error blows up while rotation stays
-   put — the §6 lesson, measured.
+   The baseline scales by 66/88. The translation error increases
+   while the rotation should remain nearly unchanged.
 
    If you followed the snippets rather than the full script, redefine `target` with the new
    `tag_size`. Then re-call `calibrate_camera` on both cameras before re-running §5.

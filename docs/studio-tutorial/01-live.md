@@ -4,21 +4,23 @@ description: "Capture board photos with DS-MSP Studio guidance, review coverage,
 
 # Calibrate one camera live
 
-Capture board photos with Studio’s guidance, then calibrate the saved images. This walkthrough explains the live capture checks and how to inspect the resulting lens calibration.
+Use Studio’s live view to see which parts of the image still need board corners. Move the board to fill those gaps, then calibrate the camera from the views Studio saved.
 
-You need:
+For live capture, connect a camera to the computer running Studio and measure one square of the printed board with a ruler.
 
-- A camera attached to the computer that runs Studio.
-- The printed board, and the size of one square measured with a ruler.
-
-To try it without a camera, Studio can play a folder of photos as the camera. The screenshots use the sample folder of 58 photos of a 7 x 7 ChArUco board with 0.1 m squares.
-
+For practice without a camera, use a folder of board photos and the corresponding square size. Studio can replay the folder as a camera. The screenshots show a replay of 58 photos of a 7 × 7 ChArUco board with 0.1 m squares.
 
 Before the first step, [install Studio](index.md#install-and-start-studio). If it is already running and you want to change its replay option, stop it with Ctrl+C before starting it again below.
 
 ## Step 1: Start Studio
 
-With a camera attached, run `ds-msp studio`. To replay a folder instead, add `--live-replay`:
+For an attached camera, start Studio with the usual command.
+
+```bash
+ds-msp studio
+```
+
+For replay, use the command below instead. Replace the example folder with the path to your photos.
 
 <div class="termy">
 
@@ -54,21 +56,30 @@ Type a camera label <span class="mk">1</span> and a session name <span class="mk
 
 ## Step 5: Hold the board in view
 
-Check that the detected corner count matches your board. The sample view says **36 corners** <span class="mk">1</span>. Studio checks incoming frames for the board and keeps views that add useful capture coverage.
+Count the intersections inside the outer border. A 7 × 7 board has six interior intersections across and six down, so a complete detection gives **36 corners** <span class="mk">1</span>. Studio keeps views that add coverage.
 
 ![The live view with 36 corners found](../assets/studio/guide/live/05-board-found.webp){ .shot }
+
+<details class="field-guide" markdown="1">
+<summary>Can the detector miss a board that you can see?</summary>
+
+In the separate [AprilGrid example](../learn/robust_aprilgrid_detection.md), the detector finds no numbered square markers at the original image size in pair 276. Combine the scales to search for markers at several image sizes. Check the recovered outlines against the printed markers before counting the edge of the image as covered.
+
+<div data-field="detect"></div>
+
+</details>
 
 ## Step 6: Watch the coverage grow
 
 Move the board toward the suggestion under the live view.
 
-Under **Where corners were seen**, darker squares have more corners and pale squares have none yet. Here: **81% of the image** after 10 kept views.
+Under **Where corners were seen**, darker squares contain more detected corners. Aim for the pale squares where no corners have appeared. After 10 saved views, the example covers **81% of the image**.
 
 ![Where corners were seen, 81% of the image](../assets/studio/guide/live/06-coverage-10-views.webp){ .shot }
 
 ## Step 7: Check the saved photos
 
-**Saved photos** counts the views kept so far and lists each one with the reason it was kept. Here: **11 of 60 kept by itself**.
+Open **Saved photos** to see why Studio kept each view. In the example, **11 of 60 kept by itself** means Studio selected 11 frames automatically.
 
 ![Saved photos, 11 of 60 kept by itself](../assets/studio/guide/live/07-saved-photos.webp){ .shot }
 
@@ -78,7 +89,7 @@ Keep moving the board until Studio says **Enough views by every measure here**.
 
 ![The green Enough views by every measure here message](../assets/studio/guide/live/08-enough-views.webp){ .shot }
 
-The displayed indicators are capture checks, not proof of physical calibration accuracy. Every line under **Is the capture enough?** is ticked in the sample: here a lens from the kept views at median 0.27 px, 36° of board tilt and 94% of the image covered.
+In the example, the board reaches a tilt of 36° and covers 94% of the image across all saved views. A preliminary fit places the predicted corners a median of 0.27 pixels from the detections. These checks tell you when to try calibration. A separate capture tests whether the result repeats.
 
 ![Every check ticked under Is the capture enough?](../assets/studio/guide/live/09-capture-checks.webp){ .shot }
 
@@ -94,7 +105,7 @@ The job page shows progress. When it ends, read the decision and any recommended
 
 ## Step 10: Read the result
 
-In the sample, Studio says **Your camera is calibrated**: typical error 0.28 px, 95% under 0.74 px. Here `px` means image pixels; the error measures how closely the model predicts detected board corners. Your numbers depend on your images.
+Read **Your camera is calibrated** together with the reported errors. In the example, half of the predicted corners lie within 0.28 pixels of their detections and 95% lie within 0.74 pixels.
 
 The header says **Photos used 24**, matching the Calibrate button. Inspect the warnings and image previews as well as the numerical fit.
 
@@ -109,7 +120,7 @@ This is an optional terminal route. You can finish the browser steps above witho
 <details markdown="1">
 <summary>Show the commands and recorded output</summary>
 
-Live capture needs a camera and the browser. The photos it saved are an ordinary folder, so calibrating them again needs no camera (the `[detect]` progress lines and the report-path lines are left out here):
+To repeat calibration without a camera, use the saved photo folder. The terminal excerpt omits detection progress and the report paths.
 
 <div class="termy">
 

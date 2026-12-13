@@ -4,13 +4,13 @@ description: "Install DS-MSP in a Python environment, check the import, and choo
 
 # Install DS-MSP
 
-Install DS-MSP once, then choose the browser interface or the Python library. Studio lets you calibrate without writing a program; Python is still required to run the application on your computer.
+DS-MSP runs on Python 3.10 or later. Install the camera library first, then add Studio if you want to calibrate in a browser.
 
-You need Python 3.10 or later. If Python is not installed, start with the [official Python download and installation guidance](https://www.python.org/downloads/). The library's [compatibility page](../COMPATIBILITY.md) lists supported dependency versions.
+If Python is not installed, start with the [official Python download and installation guidance](https://www.python.org/downloads/). The library's [compatibility page](../COMPATIBILITY.md) lists supported dependency versions.
 
 ## Create an environment
 
-Open a terminal and run the commands for your operating system in a folder you can write to. The environment keeps DS-MSP’s packages separate from other Python software on your computer. Use the same terminal for the remaining steps.
+Open a terminal in a folder you can write to. Choose your operating system below. The first command creates a separate Python environment for DS-MSP. The next activates it so that the installation goes into that environment.
 
 === "macOS / Linux"
 
@@ -36,9 +36,11 @@ Open a terminal and run the commands for your operating system in a folder you c
 
     </div>
 
-Using `python -m pip` installs into the same interpreter that will run your examples.
+Keep this terminal open for the installation check. Using the same Python interpreter for installation and execution helps avoid missing-package errors.
 
 ## Check the installation
+
+Run the following check in the active environment. A successful import prints the short name of the Double Sphere camera model.
 
 <div class="termy">
 
@@ -53,7 +55,7 @@ If you see `ModuleNotFoundError`, activate the environment again and repeat the 
 
 ## Open Studio for camera calibration
 
-For calibration in your browser, install the Studio package below. Other optional packages serve different workflows:
+If you plan to calibrate in a browser, choose the Studio installation. The Python examples and command-line tools have different requirements.
 
 | Extra | Use it for |
 |---|---|

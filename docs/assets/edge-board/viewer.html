@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<meta charset=utf-8>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>At the edge of a fisheye · H190</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f3;color:#142b35;font:16px/1.55 system-ui;font-variant-numeric:tabular-nums}
+main{width:min(1270px,94%);margin:0 auto;padding:23px 0 64px}header,.controls,.spread,.actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}header,.kicker{font-size:12px;letter-spacing:1.6px;font-weight:700;color:#176b66}header{padding:0 0 12px;border-bottom:1px solid #b9cbca}h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,4.4vw,52px);line-height:1.1;letter-spacing:-.044em;margin:22px 0 10px}h2{font-size:clamp(22px,3vw,32px);letter-spacing:-.035em;line-height:1.17;margin:8px 0 16px}h3{font-size:19px;line-height:1.3;margin-bottom:9px}p{max-width:82ch;margin-bottom:12px}button,select{font:600 14px system-ui;cursor:pointer;padding:9px 13px;background:white;border:1px solid #b9c9c8;color:#18363e;border-radius:5px}button:hover,select:hover{border-color:#238c85}button[aria-pressed=true]{background:#075e5b;color:white;border-color:#075e5b}
+.controls{margin:18px 0 10px}
+.actions{justify-content:start}
+.pair{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,58fr);gap:2px;background:#354b58}
+.lab{background:#0b1a26;color:#edf6fa;border-radius:9px;overflow:hidden}
+.lab section{background:#102331;min-width:0}
+.spread{padding:11px 15px;font-size:14px}
+.spread span{color:#adc8d5;font-size:13px}
+.pic,#orbit{height:clamp(320px,34vw,444px);position:relative;background:#081825}
+.pic canvas,#orbit canvas{display:block;width:100%;height:100%}
+.pic canvas{cursor:crosshair}#orbit{touch-action:none;user-select:none;cursor:grab}#orbit.dragging,#orbit.dragging *{cursor:grabbing}
+.key{font-size:13px;padding:9px 15px;color:#c1d6df}
+.gold{color:#ffd36b}
+.red{color:#ff9291}
+.teal{color:#64ead6}
+.lab button{background:#213c4b;color:#e7f1f7;border-color:#507081;font-size:12px;padding:5px 10px}
+.lab button[aria-pressed=true]{color:#061e24;background:#71e1d1}#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}#labels span{position:absolute;transform:translate(-50%,-50%);font:bold 13px system-ui;white-space:nowrap;text-shadow:0 1px 4px black;background:#0b1d2ac9;padding:1px 4px;border-radius:3px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);background:#193342;border-top:1px solid #355363}
+.metrics div{padding:14px 16px}
+.metrics strong{font-size:clamp(16px,1.55vw,23px);display:block;font-weight:600}
+.metrics small{color:#bad1dc}
+.info{padding:14px 18px;background:#dfece9;color:#104d4d;margin-top:12px;border-left:3px solid #136d69}
+.part{margin-top:34px;border-top:1px solid #bdcbc9;padding-top:21px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.box{padding:19px;background:white;min-width:0;border:1px solid #d4ddda;border-radius:6px}
+.eq{font:21px/1.5 Georgia,serif;background:#eff5f5;text-align:center;padding:10px 6px;margin:12px 0;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#112634;color:#f6fafb;font-size:14px;padding:13px;border-radius:4px}input{accent-color:#126963}#cut{width:100%;display:block}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px;text-align:left;border-bottom:1px solid #c9d4d3}tr.active{background:#dbf1eb}
+.scroll{overflow:auto}small,footer{color:#425e68}a{color:#116965}footer{margin-top:25px;font-size:14px}#detail{width:100%;height:175px;display:block}summary{cursor:pointer;font-weight:600} @media(max-width:850px){.pair,.split{grid-template-columns:100%}
+.metrics{grid-template-columns:1fr 1fr}
+.pic{height:280px}#orbit{height:345px}
+.spread{padding:9px}
+.metrics div{padding:9px}
+.box{padding:12px}
+.eq{font-size:18px}
+.controls label{width:100%}header{font-size:10px}td,th{white-space:nowrap}
+.actions{gap:5px}button,select{padding:8px}
+.split{gap:12px}}
+
+.embedded main{width:100%;padding:0}
+.embedded .controls{padding:8px}
+.embedded .actions{gap:4px}
+.embedded .controls label{width:auto}
+.embedded .controls button,.embedded select{font-size:13px;padding:7px}
+.embedded header,.embedded h1,.embedded main>p:first-of-type{display:none}
+.embedded .controls{margin-top:0}
+main{display:flow-root}
+@media(min-width:600px) and (max-width:850px){
+ .pair{grid-template-columns:minmax(0,42fr) minmax(0,58fr)}
+ .pic,#orbit{height:300px}
+ .lab section .spread{min-height:100px;align-content:center}
+}
+@media(max-width:460px){.metrics strong{font-size:14px}
+.metrics small{font-size:12px}}
+#labels span::before{content:"";position:absolute;left:50%;top:50%;width:var(--leader);height:1px;background:currentColor;opacity:.45;transform-origin:left;transform:rotate(var(--angle));z-index:-1}
+#labels button.plane-dot{pointer-events:auto;position:absolute;transform:translate(-50%,-50%);width:8px;height:8px;border:1px solid #130c25;border-radius:50%;background:#d2b6ff;padding:0;box-shadow:0 0 0 1px #fff7}
+#labels button.plane-dot[aria-current=true],#labels button.plane-dot:hover{background:#ff9291;width:12px;height:12px;z-index:2;box-shadow:0 0 0 2px white}
+#framing{padding:6px 14px;color:#d2b6ff;font-size:13px}
+#span{vertical-align:middle;width:45%;accent-color:#cfb9ff}
+</style>
+<main>
+<header><span>DS-MSP &nbsp; / &nbsp; CAMERA GEOMETRY</span><span>H190 &nbsp; · &nbsp; BOARD OBSERVATIONS</span>
+</header>
+<h1>Why can a fisheye see a corner that a flat projection misses?</h1>
+<p>Camera A photographed a checkerboard near the edge of its field of view. Pick a corner in the photograph. The gold line shows the direction from the camera toward that corner. Imagine extending the line until it reaches the violet grid in front of the camera.</p>
+<p><b>Try two corners.</b> Select <b>Innermost</b> and look for the pink dot where the line meets the grid. Now select <b>Outermost</b>. The corner is still in the photograph. Its direction points slightly behind the camera, so the line can never reach the grid.</p>
+<p>Angles start at zero straight ahead. A ray at 90° runs parallel to the grid. <a href="#side-view">Try exactly 90°</a> in the side view.</p>
+<div class="controls">
+<div class="actions">
+<button id="cam0">Camera A · view 84</button>
+<button id="cam1">Camera B · view 107</button>
+</div>
+<div class="actions">
+<label>Board corner <select id="corner">
+</select>
+</label>
+<button id="worst">Outermost</button>
+<button id="inner">Innermost</button>
+</div>
+</div>
+<div class="lab">
+<div class="pair">
+<section>
+<div class="spread">
+<b>01 &nbsp; Measured pixels</b><span id="frame">
+</span>
+</div>
+<div class="pic">
+<canvas id="image" aria-label="Select any measured board corner">
+</canvas>
+</div>
+<div class="key"><span class="gold">◎ Selected</span> &nbsp; <span class="teal">● Used for the first pose estimate</span> &nbsp; <span class="red">● Included in the final fit only</span><br>White dashes · fitted 90° boundary
+</div>
+</section>
+<section>
+<div class="spread">
+<b>02 &nbsp; Camera coordinates</b>
+<div class="actions">
+<button id="home">Fit view</button>
+<button id="side">Side</button>
+<button id="grid" aria-pressed="true">Z = 1 plane</button>
+<button id="print" aria-pressed="true">Plane image</button>
+<button id="stretch" aria-pressed="false">See stretch</button>
+<button id="wrap" aria-pressed="true">Photo on sphere</button>
+</div>
+</div>
+<div class="key" style="border-top:1px solid #355363">Map pixels to the grid using &nbsp;
+<button id="trialLens" aria-pressed="false">OpenCV trial</button>
+<button id="fitLens" aria-pressed="true">DS-MSP fit</button>
+</div>
+<div id="orbit">
+<div id="labels">
+</div>
+</div>
+<div id="framing" hidden><label>View span <input id="span" type="range" min="1.61" max="4.56435" step="0.001" value="1.792"></label> <output id="extent"></output></div>
+<div class="key"><span style="color:#d2b6ff">● Corners projected onto the grid</span> · <span id="count"></span><br>Drag to rotate · Shift-drag or two fingers to pan · pinch or scroll to zoom · <span class="gold">gold viewing direction</span> · <span class="teal">teal fitted point</span> · <span class="red">dashed plane ray</span>
+</div>
+</section>
+</div>
+<div class="spread" style="background:#202840">
+<div><strong id="hit" style="color:#d1c1ff"></strong><div id="reason" aria-live="polite"></div></div>
+<button id="follow" aria-pressed="false">Follow hit</button>
+</div>
+<div class="key" style="background:#102331"><strong id="depth" style="color:#ffd36b;white-space:pre-wrap"></strong><br><span id="hemisphere"></span></div>
+<div class="metrics" id="metrics">
+</div>
+</div>
+<div id="alignment" class="info"></div>
+<div class="info" id="explain">
+</div>
+<h2>How to read the scene</h2>
+<p><b>The camera.</b> The three axes meet at the lens center. Red points right (X), green points down (Y) and blue points forward (Z). A corner can lie below and to the right of the image center and still have negative forward depth.</p>
+<p><b>The board.</b> The teal outline shows where DS-MSP estimates the printed board was. Its own axes start at the first interior corner. The white dashed line separates the part in front of the camera from the part behind it. The board can be almost perpendicular to the grid because its orientation depends on the board pose. The grid always faces the camera.</p>
+<p><b>The grid.</b> The violet plane is a drawing surface perpendicular to the blue axis. Each grid square is as wide as the distance from the camera to the plane. We draw that distance as 70 cm so the plane clears the board. The sphere shows the photograph at a chosen radius of 25 cm. Neither surface measures the distance to the board.</p>
+<h2>Can the same pixel give two different directions?</h2>
+<p>Select <b>Camera B</b>, then <b>OpenCV trial</b>. Corner 11 is the outermost corner. OpenCV’s unfinished calibration puts it at 89.37°. Select <b>Follow hit</b> to see the intersection 90.5 grid squares from the center. Select <b>Back to board</b>, then <b>DS-MSP fit</b>. The fitted angle is 96.32°, so the intersection disappears.</p>
+<p>The lens buttons change which estimate maps the photograph and its corners onto the grid. The board, sphere and gold line always use the DS-MSP fit. The dashed line shows the direction used for the grid. Select <b>See stretch</b> to look straight at the grid. Increase the view span to see more of the projection. The violet arc marks the display limit of 96 squares.</p>
+<section class="part">
+<div class="kicker">03 &nbsp; / &nbsp; CONTROLLED COMPARISON</div>
+<h2 id="experiment">What happens exactly at 90°?</h2>
+<p>To separate the effect of the grid from the choice of lens, both calculations below use the same OpenCV trial, even if you selected the DS-MSP fit above. The trial comes from the second update of the first calibration call. All four distortion coefficients were fixed at zero.</p>
+<p>Subtract the estimated image center from the measured pixel and divide each offset by its focal length. The two resulting coordinates form the vector <b>q</b>. For this trial its length <b>r</b> equals the angle from forward in radians. Away from the image center, dividing this vector by its length gives the direction across the image. At the center the ray points straight ahead. Its sideways components are zero and its forward component is one.</p>
+<div class="split">
+<div class="box">
+<h3>OpenCV · perspective plane</h3>
+<p>To reach the grid, divide the sideways component by the forward component. For a forward ray the distance from the grid center, measured in squares and labeled ρ, is the tangent of the angle in radians.</p>
+<div class="eq"><math display="block"><mi>ρ</mi><mo>=</mo><mfrac><mrow><mi>sin</mi><mi>r</mi></mrow><mrow><mi>cos</mi><mi>r</mi></mrow></mfrac><mo>=</mo><mi>tan</mi><mi>r</mi></math></div>
+<p>OpenCV 4.11 limits the angle to 90° before computing the scale. The last line labels the pair of grid coordinates returned by OpenCV as <b>p</b>. At the limit, rounding can produce huge numbers even though there is no intersection.</p>
+<pre id="plane">
+</pre>
+<p id="why">
+</p>
+</div>
+<div class="box">
+<h3>Unit sphere · same trial lens</h3>
+<p>On a unit sphere, keep the sideways components and the forward component together. The resulting three numbers describe a direction of length one, called a bearing.</p>
+<div class="eq"><math display="block"><mi mathvariant="bold">b</mi><mo>=</mo><mo>(</mo><mfrac><mi mathvariant="bold">q</mi><mi>r</mi></mfrac><mi>sin</mi><mi>r</mi><mo>,</mo><mi>cos</mi><mi>r</mi><mo>)</mo></math></div>
+<pre id="same"></pre>
+<p>At 90° the last component is zero. The first two still tell you which way the ray points. Beyond 90° the last component becomes negative.</p>
+</div>
+</div>
+<div class="box" style="margin-top:15px">
+<div class="spread">
+<b id="side-view">Side view through the selected ray</b>
+<button id="reset">Restore trial angle</button>
+</div>
+<div class="actions"><button data-angle="60">60°</button><button data-angle="89">89°</button><button data-angle="90">90°</button><button data-angle="95">95°</button></div>
+<canvas id="cut" aria-label="Ray and grid viewed from the side">
+</canvas>
+<label>Simulate a ray &nbsp;<input style="width:50%" id="theta" type="range" min="0" max="110" step=".01">
+</label> <span id="deg">
+</span>
+<p id="sim">
+</p>
+<small>Forward points right. The red line is the grid seen edge-on. An arrow means the intersection is outside the drawing. The slider changes only this cross-section. The photograph, fitted pose and table stay fixed.</small>
+</div>
+</section>
+<section class="part">
+<div class="kicker">04 &nbsp; / &nbsp; ACTUAL DS-MSP FIT</div>
+<h2>How a direction becomes a point in metres</h2>
+<div class="split">
+<div class="box">
+<h3>Recover the bearing with the fitted lens</h3>
+<p>Return to the lens that DS-MSP fitted across the photographs. The Kannala–Brandt model (KB) maps the angle from forward, in radians, to a normalized radius. Its four coefficients describe how the image departs from a radius proportional to angle. To recover the angle from a pixel, find the angle on the increasing part of the curve that gives the observed radius.</p>
+<div class="eq">r = θ + k₁θ³ + k₂θ⁵ + k₃θ⁷ + k₄θ⁹</div>
+<pre id="fitted">
+</pre>
+<p id="seed">
+</p>
+</div>
+<div class="box">
+<h3>Check the board against the photograph</h3>
+<p>The 100 mm squares give the corner’s coordinates on the board in metres (B). Rotate them by the fitted board orientation (R) and add the position of the board origin (t). The resulting camera point (P) has right, down and forward coordinates. The two-argument arctangent uses the sign of forward depth to distinguish directions in front of and behind the camera.</p>
+<div class="eq">P = R B + t<br>θ = atan2(√(X² + Y²), Z)</div>
+<pre id="point">
+</pre>
+<canvas id="detail">
+</canvas>
+<small>Actual pixels at higher magnification. Gold marks the detection. Teal marks the board prediction. The distance between them is the reprojection error.</small>
+</div>
+</div>
+<p class="info">The wire grid beyond the photograph is the modeled board extent. A bearing alone has no distance. The board supplies scale through its 100 mm squares. The fitted 3D point can miss the measured ray. The robust fit reduces the influence of large errors and does not guarantee subpixel accuracy at every corner.</p>
+</section>
+<section class="part">
+<div class="kicker">05 &nbsp; / &nbsp; CHECK THE EVIDENCE</div>
+<h2>Would removing the outer corners fix the calibration?</h2>
+<p>Each row is one detected corner. Compare the angle from the unfinished OpenCV trial with the angle from the fitted DS-MSP lens. The last column measures the distance between the detected pixel and the pixel predicted from the fitted board.</p>
+<div class="scroll">
+<table>
+<thead>
+<tr>
+<th>View</th>
+<th>Corner</th>
+<th>Trial angle</th>
+<th>OpenCV plane</th>
+<th>KB angle</th>
+<th>Fitted Z</th>
+<th>Error</th>
+</tr>
+</thead>
+<tbody id="rows">
+</tbody>
+</table>
+</div>
+<p style="margin-top:14px">Keep the trial lens fixed and estimate only the board position and orientation. Removing the listed corners let OpenCV estimate both poses. The root mean square pixel errors were 3.31 for view 84 and 2.08 for view 107. Removing the same number of inner corners did not help.</p><p><b>Both full calibrations still failed</b> when restarted without the listed corners. The experiment shows how sensitive the pose calculation was to these directions. It gives no evidence that the detector placed those corners incorrectly.</p>
+<details>
+<summary>Inspect the selected calibration and transform</summary>
+<pre id="raw">
+</pre>
+</details>
+<footer>H190 board interiors · OpenCV 4.11 · 1920 × 1536 sensor · 7 × 7 ChArUco board · 75 mm markers. Corner IDs are intersections, separate from printed marker IDs. Only pixels inside the printed boards are stored. Coordinates refer to the original sensors. Fitted angles and distances are estimates. They cannot certify the advertised field of view. No solver iteration is animated. Code references in the tested DS-MSP checkout include ds_msp/calib/bundle.py lines 83–115, ds_msp/geometry/calibrate_core.py lines 104–119 and ds_msp/models/kb_math.py.<br>
+<a href="https://github.com/opencv/opencv/blob/4.11.0/modules/calib3d/src/fisheye.cpp#L432-L482">OpenCV inverse projection</a> · <a href="views.json">45 measurements and fitted poses</a> · <a href="three-license.txt">Three.js license</a>
+</footer>
+</section>
+</main>
+<script type="module" src="scene.js">
+</script>
+</html>

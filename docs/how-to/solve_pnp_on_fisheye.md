@@ -4,43 +4,41 @@ description: "Estimate camera pose from 3D points and fisheye pixels using beari
 
 # Solve PnP on raw fisheye points
 
-Recover camera pose from known 3D points and matching fisheye pixels. Use this guide when a calibrated wide-angle camera must be included in a pose-estimation pipeline.
+Match each measured corner in a fisheye photo with its known 3D position on the board. **Perspective-n-Point** (PnP) estimates the rotation and translation that take the board coordinates into the camera frame.
 
-PnP (Perspective-n-Point) means solving for camera pose from n known 3D points and their 2D projections. A naive pinhole PnP only considers points with `z > 0`, so it has no concept of the wider region a fisheye sees.
+<details class="field-guide" markdown="1">
+<summary>Recover the board pose from one calibrated image</summary>
 
-For *why* the fisheye model's real validity boundary is an angular domain rather than
-`z > 0`, and how much further it reaches, see
-[Projection validity and FOV](../explain/projection_validity_and_fov.md).
+Select a corner. Keep its measured pixel fixed and compare the deliberately shifted board, the initial pose and the refined pose. Watch how the predicted pixel moves as the board changes position and orientation.
 
-What you need:
+<div data-field="pose"></div>
 
-- `ds_msp` installed, plus `opencv-python` and `numpy` (both come with it).
-- A calibrated camera, here a Double Sphere model with known intrinsics. To calibrate first, start with [single-camera calibration](../CALIBRATE_GUIDE.md).
-- At least **4 model-valid correspondences** for a coplanar target, or 6 for a non-coplanar full-sphere solve (see [Common failures](#common-failures)).
+</details>
 
+For your own data, prepare the camera calibration and the paired points.
 
-For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
+- [Install DS-MSP](../learn/install.md), which includes OpenCV and NumPy as dependencies.
+- Load the lens parameters for your photograph. If you need to estimate them first, follow [single-camera calibration](../CALIBRATE_GUIDE.md).
+- Supply at least four usable point pairs for a flat board. If the 3D points are spread through space, use at least six pairs for the full-sphere solver. Match the row order in the two arrays. See [common failures](#common-failures) if the solver rejects the pose.
 
-## Why `cv2.solvePnP` fails here
+For the synthetic examples, follow [the source setup](../learn/README.md#setup-once) and run the commands from the repository root. The programs generate the camera, points and pixels without a dataset download.
 
-`cv2.solvePnP` assumes a pinhole projection: a 3D point maps to a pixel through one focal length and an optional polynomial distortion. A fisheye lens does not project that way.
+## Why the camera model matters { #why-cv2solvepnp-fails-here }
 
-Past about 90° the pinhole math has no valid pixel at all. Feed raw fisheye pixels to `cv2.solvePnP` and it silently fits the wrong model, returning a pose that is degrees off.
+For each measured pixel, the calibrated lens gives a **bearing**, a unit vector pointing along the viewing ray. The same raw pixel can mean different directions under a pinhole and a fisheye calibration.
 
-`ds_msp` solves the right problem in three steps:
+DS-MSP first recovers those directions and removes any that the [calibrated lens rejects](../explain/projection_validity_and_fov.md). The next step depends on which way the rays point.
 
-1. **Unproject** each pixel to a 3D unit bearing ray (a direction the lens sees) with the
-   calibrated camera model.
-2. **Keep** every ray the model marks `valid`. A negative ray `z` is not discarded for lying past 90° off-axis.
-3. **Select by geometry.** Forward-only observations use the normalized-plane solve. With peripheral rays, non-coplanar targets use a bearing DLT (ADR-0018) and coplanar boards a bearing homography (ADR-0019).
+- If all rays point safely forward, intersect them with a plane one unit ahead of the camera. OpenCV can solve for the pose using these normalized plane coordinates.
+- A sideways ray is parallel to the plane. A ray pointing behind the camera never reaches it. For these cases DS-MSP can solve directly on the directions. It uses the flat-board solver for coplanar points or a 3D solver for six or more points spread through space.
 
-You get a `(success, rvec, tvec)` triple. Inspect the success flag and residuals; calibration error, mismatches, and degenerate point layouts can still prevent a reliable pose.
+On success, the translation gives the board origin in camera coordinates, in the same units as your board points. To check the pose, transform the corners into the camera frame and project them back through the calibrated lens. Compare the predicted pixels with the original measurements.
 
 ## The clean-data entry points
 
-Two equivalent calls do the same non-robust solve. Pick the object API when you already hold a camera, or the functional wrapper to replace an existing `cv2.solvePnP` call site.
+Choose the camera method if you already have a calibrated Double Sphere object. Choose the wrapper if your application stores a camera matrix and distortion coefficients separately.
 
-Both examples build the same synthetic scene: a known pose, and 40 world points projected through a Double Sphere model into fisheye pixels, then recovered.
+Both examples place 40 points in front of a virtual camera with a known pose. They project the points through the Double Sphere model and use the resulting pixels to estimate the pose. Because all rays point forward, both calls use the normalized plane.
 
 ### Object API: `cam.solve_pnp`
 
@@ -57,21 +55,13 @@ translation error: 0.00e+00 m
 
 </div>
 
-All 40 points are model-valid, and the recovered pose matches ground truth to
-the float64 round-off floor.
+All 40 points give usable directions. The iterative solver recovers the known pose on these noiseless inputs. The example prints rotation errors below 0.00001° and translation errors below one trillionth of a metre as zero.
 
-`cv2.SOLVEPNP_ITERATIVE` is an iterative Levenberg-Marquardt refine, not a closed-form solve. Here the data is noiseless and the model exactly invertible, so it converges to machine round-off.
-
-Details of the printed zeros:
-
-- The example normalizes display-only noise below `1e-05°` and `1e-12 m` to zero.
-- Any larger error stays visible and fails its mirrored test.
-- On real detections, measure the reprojection error and spatial coverage. This noiseless run does not establish noise robustness or guarantee subpixel accuracy.
+With real detections you rarely know the true pose. Inspect the pixel gaps across the board, especially at the edges, before using the result.
 
 ### Functional wrapper: `ds_cv.solvePnP`
 
-`ds_cv.solvePnP` takes `K` and `D` instead of a camera object, so it drops into an existing
-`cv2.solvePnP` call site with minimal changes:
+Pass the Double Sphere camera matrix and the two shape parameters to the wrapper. It converts the input to the same representation used by the camera method.
 
 {* docs_src/how_to/solve_pnp_on_fisheye/solve_pnp_cv_wrapper.py hl[31,32] *}
 
@@ -86,8 +76,7 @@ translation error: 0.00e+00 m
 
 </div>
 
-Same scene, same solve, identical error — the wrapper is a thin shim over `cam.solve_pnp`,
-not a different algorithm.
+The pose errors match the first example because the wrapper calls the same solver.
 
 ### Return-shape differences
 
@@ -99,14 +88,14 @@ The two entry points differ only in the shape of what comes back:
 
 ## Choose the robust estimator for mismatched points
 
-Use `solve_pnp_robust(cam, ...)` when detections can contain gross mismatches. It runs GNC-TLS (Graduated Non-Convexity with a Truncated-Least-Squares loss) on every model-valid unit bearing, then returns a hard inlier mask. GNC-TLS is a deterministic robust solve driven by an explicit inlier-noise bound.
+If one pixel is paired with the wrong board corner, a fit that trusts every pair can move the whole board to reduce that error. Set a pixel tolerance for correctly paired points. The robust solver limits the influence of larger discrepancies and returns a mask identifying the pairs it accepted.
 
 Where to find it:
 
 - Import it from `ds_msp` or `ds_msp.ops`. This form works with every modern camera-model object.
 - The legacy `DoubleSphereCamera` also provides `cam.solve_pnp_robust(...)` as a wrapper.
 
-The robust choices have deliberately different contracts:
+The default robust solver uses graduated non-convexity with truncated least squares (GNC-TLS). It starts with all valid directions and progressively limits the cost of large errors. Random sample consensus (RANSAC) instead tests poses generated from small subsets.
 
 | API | Use it when | Robust mechanism |
 | :-- | :-- | :-- |
@@ -115,28 +104,28 @@ The robust choices have deliberately different contracts:
 
 Both estimators work directly on the complete bearing sphere, given four (coplanar) or six (non-coplanar) bearings.
 
-- GNC-TLS does not sample minimal sets, so it does not depend on random minimal-set sampling. Numerical results can still vary across platforms.
+- GNC-TLS uses a deterministic sequence of fits. Numerical results can still vary across platforms.
 - Only the compatibility RANSAC API keeps a forward-only, normalized-plane fallback for an undersized non-coplanar bearing set.
 
-With `refine=True`, each bearing path polishes only its hard consensus:
+Optional refinement uses the accepted pairs to improve the pose. The solver then checks the candidate against the entire observation set.
 
-- The candidate is rescored over all valid bearings.
-- It is accepted only if support does not fall and the truncated local-pixel bearing score does not increase.
+- Count how many valid pairs lie within the pixel tolerance.
+- Keep the new pose only if that count stays the same or increases and the total cost with large errors capped does not rise.
 - The rationale is in [ADR-0021](https://github.com/Munna-Manoj/DS-MSP/blob/main/docs/process/architecture/decisions/ADR-0021-bearing-gnc-tls-pnp.md).
 
 ### Optional: interpret the bearing loss
 
-A **bearing** is a unit viewing direction. A chordal residual measures the straight-line distance between two such directions on the unit sphere.
+Imagine placing two points one unit from the camera, one along the measured ray and one along the predicted ray. The straight line joining those points is a chord. Its length measures disagreement between directions.
 
-The unweighted base residual is the squared chordal distance between observed and predicted unit rays. With one fixed concentration, that is an affine rescaling of the negative log likelihood under an isotropic von Mises–Fisher distribution on the sphere.
+Squaring the chord length gives a cost that depends only on angular separation. For an isotropic von Mises–Fisher distribution, a directional noise model with the same spread in all tangent directions, this cost is proportional to the negative log likelihood up to an additive constant at fixed concentration.
 
-The public pixel-bound path whitens each chord with a ray-varying anisotropic metric derived from `CameraModel.project_jacobian`. That makes the threshold truthful in local pixel units, but it is no longer one fixed-concentration isotropic vMF likelihood.
+The same angle can span different numbers of pixels at the center and edge of a fisheye image. DS-MSP uses the local derivative of the projection to scale the chord error in pixel units. Since the scale depends on position and direction, the fixed isotropic interpretation no longer applies.
 
-GNC-TLS supplies the gross-outlier model by truncating and graduating this whitened inlier cost. None of these interpretations makes the nonlinear pose solve globally certifiable.
+GNC-TLS caps the cost of a large error after this scaling. A robust fit can still converge to a local minimum.
 
 ## Contrast: pinhole PnP on the same points
 
-Hand the *same* fisheye pixels to `cv2.solvePnP` with the camera's pinhole `K`. It fits the wrong model:
+Repeat the 40-point experiment with the original fisheye pixels, the same camera matrix and zero pinhole distortion. The following call deliberately skips the conversion from pixels to calibrated directions.
 
 {* docs_src/how_to/solve_pnp_on_fisheye/pinhole_contrast.py hl[29,31] *}
 
@@ -150,7 +139,7 @@ cv2 translation error: 1.37 m
 
 </div>
 
-That is a `0.57°` rotation and `1.37 m` translation error from the *same* data. The gap is the fisheye distortion that `cv2.solvePnP` cannot model.
+The 0.57° rotation error and 1.37 m translation error measure the consequence of using the wrong viewing directions in this example. OpenCV also performed the successful forward solve above, after DS-MSP supplied the correct plane coordinates.
 
 ## Common failures
 
@@ -159,27 +148,18 @@ Start with these common symptoms:
 | Symptom | Cause | Fix |
 | :-- | :-- | :-- |
 | Pose is degrees off, no error raised | Used `cv2.solvePnP` with pinhole `K` on raw fisheye pixels | Switch to `cam.solve_pnp` / `ds_cv.solvePnP` |
-| `solve_pnp` returns `(False, None, None)` | Too few model-valid points: fewer than 4 for a coplanar target, or fewer than 6 for a non-coplanar full-sphere solve | Add valid correspondences and inspect `model.unproject(...)[1]` |
+| `solve_pnp` returns `(False, None, None)` | Too few usable points or an unsuccessful pose estimate | Inspect the validity mask and the point layout. Add corners across the image. |
 | Recovered pose flips or is unstable | Degenerate/near-degenerate point layout, incorrect 3D↔2D ordering, or too many outliers | Verify correspondence ordering; use `solve_pnp_robust`; add spatially diverse points |
 
-The solver drops any pixel that unprojects to an invalid ray before it solves.
+For a flat board, use at least four valid pairs. For a target with points at different depths, the robust solver needs six. With fewer than six non-coplanar points, the standard and RANSAC paths can fall back to a plane solve if four forward pairs remain. That fallback excludes peripheral directions that do not intersect the plane.
 
-This how-to's synthetic scene keeps every point in the forward hemisphere (`z > 0`), so it uses the classic normalized-plane solve. When valid correspondences extend past 90°, `solve_pnp` keeps them:
-
-- A **non-coplanar** target uses the bearing DLT from ADR-0018.
-- A **coplanar** board uses the bearing homography from ADR-0019.
-
-On failure:
-
-- `solve_pnp_robust` returns failure below its minimum usable set (4 coplanar, 6 non-coplanar).
-- The clean and compatibility APIs may use their legacy normalized-plane solve when at least four forward correspondences remain. Otherwise they also return failure.
+The [pose implementation](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/ops/pose.py) shows the selection between the direct bearing solution for 3D points (ADR-0018) and the planar board solution (ADR-0019).
 
 <span id="related"></span>
 
 ## Continue with ray geometry
 
-- **Two views instead of one:** [Two-view geometry on rays](../learn/08_two_view_geometry_on_rays.md) recovers the *relative* pose between two fisheye cameras from matched points, with no known 3D.
-- **The geometry behind the filter:** [Projection validity and FOV](../explain/projection_validity_and_fov.md) covers the real validity boundary (an angular domain, not `z > 0`).
+If you have matches between two photos but no known 3D points, use [two-view geometry on rays](../learn/08_two_view_geometry_on_rays.md) to estimate relative pose. For the limits of each viewing direction, see [projection validity and field of view](../explain/projection_validity_and_fov.md).
 
 ---
 

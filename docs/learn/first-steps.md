@@ -4,13 +4,22 @@ description: "Create a camera model, project three points into pixels, and recov
 
 # First steps
 
-Create a camera model, project three 3D points into pixels, and recover their viewing directions. This example uses chosen parameters, not a calibration of a physical camera.
+How much of a 3D point can you recover from one pixel? Project three points through a camera with known parameters, then use Python to recover their viewing directions.
+
+<details class="field-guide" markdown="1">
+<summary>Try a measured point before the three-point exercise</summary>
+
+Choose frame 01, corner 1. The corner lies above and left of the principal point, where the camera’s forward axis meets the image. Move along the ray and check whether the measured pixel moves.
+
+<div data-field="sphere"></div>
+
+</details>
 
 Complete [Install DS-MSP](install.md) first. You need NumPy arrays, but no photos or dataset.
 
 ## Create a small program
 
-Save this complete program as `first_steps.py`. The highlighted lines are the two operations to follow: `project()` maps points to pixels, and `unproject()` maps pixels to unit ray directions.
+Save the program under the filename shown below. The first highlighted line projects 3D points onto the image. The second unprojects the pixels to directions of length one.
 
 {* docs_src/learn/first_steps/tutorial_py310.py hl[10,11] title["first_steps.py"] *}
 
@@ -22,7 +31,7 @@ flowchart LR
     B -->|unproject| C["Unit ray: direction only"]
 ```
 
-A pixel identifies a direction. It does not tell you how far along that direction the point lies. That is why the program compares normalized directions rather than expecting `unproject()` to recover the original distance.
+Points at different distances along a ray have the same pixel. To compare the input points with the recovered directions, the program divides each input vector by its length. This operation is called **normalization**.
 
 ## Run the projection program { #run-it }
 
@@ -38,9 +47,9 @@ directions match: True
 
 </div>
 
-The central point lands at `[320, 240]`, the principal point chosen in the model. Moving right increases the first pixel coordinate; moving down increases the second.
+The point straight ahead lands at column 320, row 240, the principal point chosen for this exercise. Moving right increases the column. Moving down increases the row.
 
-`directions match: True` confirms that the returned unit rays agree with the directions of these three input points within NumPy's comparison tolerance.
+The final line confirms that the three returned unit rays agree with the normalized inputs within NumPy’s comparison tolerance.
 
 ## Read the returned arrays
 
@@ -58,7 +67,7 @@ The [camera contract](../reference/core.md) defines these shapes and coordinate 
 
 ## Try one change
 
-Change the first point from `[0., 0., 2.]` to `[0., 0., 4.]` and run the program again. Its pixel and unit ray should stay the same: you moved the point farther along the same viewing direction.
+Move the first point from two metres to four metres along the forward axis and run the program again. Its image position and unit ray should stay the same because the direction has stayed fixed.
 
 This calculation checks the model's forward and inverse maps. It does not check whether its chosen parameters fit a real lens; that requires calibration observations.
 

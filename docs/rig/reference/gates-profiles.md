@@ -4,20 +4,26 @@ description: "Configure rig diagnostic gates and profiles and understand which c
 
 # Gates and profiles
 
-Choose how a calibration responds to failed checks. A gate is a diagnostic check with a configurable consequence; a profile supplies several gate defaults together.
+A gate determines how the solver responds when a diagnostic check fails. A profile sets defaults for several gates at once. Choose limits in the units your application uses before judging a result.
+
+<details class="field-guide" markdown="1">
+<summary>Which uncertainty is tested against the limit?</summary>
+
+In the [weak links exercise](../tutorial/06-weak-links.md), cameras 3 and 4 share only three frames. Their relative rotation uncertainty is 0.0424°. Camera 4’s uncertainty relative to the reference camera is 0.053°. The limit of 0.05° applies to the second quantity.
+
+<div data-field="links"></div>
+
+</details>
 
 For a first calibration, use [the walkthrough](../tutorial/index.md), then return here when setting acceptance limits for your application.
 
 | Value | Effect |
 |---|---|
 | `off` | The check is not run (and produces no reason). |
-| `warn` | The check runs; a failure becomes a `caution` reason (the decision becomes `PROCEED_WITH_CAUTION`), usually with a Python warning. Results are written. |
-| `refuse` | A failure forces `DO_NOT_USE` (exit 3): a `block` reason, and the run raises `CalibrationRefused`, and **no calibration results are written** (see [Output files](output-files.md#refused-run)). |
+| `warn` | A failure normally adds a `caution` reason. Results are saved unless another gate refuses the run. |
+| `refuse` | A failure adds a `block` reason and raises `CalibrationRefused`. The command exits with code 3 and writes [refusal records](output-files.md#refused-run) instead of new calibration results. |
 
-Mapping: `decision._gate_level`. The overall decision is the worst reason level
-([Decision and reasons](decision.md)).
-
-Some findings always block use even when the gate is `warn`; see [reasons that ignore the gate setting](#reasons-that-ignore-the-gate-setting). The table above describes the general mapping.
+The [most severe reason](decision.md) determines the overall result. Check the [exceptions](#reasons-that-ignore-the-gate-setting) before assuming a warning setting permits use.
 
 ## Defaults and the production profile
 
@@ -127,7 +133,14 @@ The following reason codes fire at their own level whenever the check ran:
 
 ## Accuracy profile
 
-`accuracy_profile_path` names a JSON file that sets the comparison region and limits. Supply independent reference poses separately. ROI means region of interest: the 3D volume where the cameras will be used. `ds-msp-calibrate-rig --init-accuracy-profile PATH` writes a template.
+An accuracy profile defines the region of interest (ROI), the 3D volume where the cameras will be used, and the maximum acceptable errors. Supply independent reference poses separately.
+
+| Task | Setting or command |
+|---|---|
+| Create a template | `ds-msp-calibrate-rig --init-accuracy-profile PATH` |
+| Select the saved JSON file | `accuracy_profile_path` |
+
+The example below declares the dimensions in metres.
 
 ```json
 {

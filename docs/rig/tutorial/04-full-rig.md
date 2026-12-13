@@ -6,13 +6,22 @@ description: "Calibrate a five-camera rig, inspect relative poses, and check the
 
 # 4. Calibrate all five cameras
 
-Calibrate all five cameras together and read their poses. The browser version is the [Studio rig guide](../../studio-tutorial/04-rig.md).
+Cameras 2 and 4 never see the board together. Estimate their relative pose by fitting all five cameras at once, then trace the shared views that connect them.
+
+<details class="field-guide" markdown="1">
+<summary>Why can cameras 2 and 4 share a frame of reference?</summary>
+
+Trace the path between the outer cameras through camera 0. Compare a weak link with a disconnected one before interpreting the joint solution.
+
+<div data-field="links"></div>
+
+</details>
 
 ![The five calibrated cameras seen from above, with their optical axes](../../assets/guide/rig-top-view.webp){ .shot }
 
-The figure is drawn from the poses this page produces: cameras 1 and 2 on one side of camera 0, cameras 3 and 4 on the other.
+The top view shows the fitted rig. Camera 0 lies between cameras 1 and 2 on one side and cameras 3 and 4 on the other. Each line of sight shows the direction a camera faces.
 
-Use the folders and configuration from [Prepare the rig images](01-install-and-data.md). Run the following commands beside `calib_param.yml`; the numeric output is from a recorded Scenario_2 run.
+Run the commands beside the configuration from [Prepare the rig images](01-install-and-data.md). The transcript uses Scenario_2. For a browser workflow, see the [Studio rig guide](../../studio-tutorial/04-rig.md).
 
 ## Step 1: run all five cameras
 
@@ -91,9 +100,14 @@ $ grep -A7 "^-- extrinsics" out/calibration_report.txt
 
 </div>
 
-Cameras 1 and 3 are mirror images. Their baselines are 1.0051 and 1.0047, and their turns 14.999 and 14.981 degrees (the scene was built with 15 degrees and a baseline of 1.005). `rot(deg)` is the angle the camera is turned by, and `axis` is the line it turns about.
+Cameras 1 and 3 lie on opposite sides of camera 0. Compare their fitted distances from camera 0 and rotations with the known scene. The rotation axis gives the direction about which each camera turns.
 
-The weakest link is 2-4. Cameras 2 and 4 share no frame, so their relative pose is estimated through the chain of links via camera 0 (4-3-0-1-2). [Page 6](06-weak-links.md) shows how to strengthen a weak link.
+| Quantity | Synthetic scene | Camera 1 | Camera 3 |
+|---|---|---|---|
+| Distance from camera 0 | 1.005 m | 1.0051 m | 1.0047 m |
+| Rotation angle | 15° | 14.999° | 14.981° |
+
+The report identifies cameras 2 and 4 as the pair with the greatest estimated uncertainty. Their connection runs through cameras 1, 0 and 3. Each adjacent pair shares frames, even though the endpoints share none. See [Improve weak camera connections](06-weak-links.md) to test what happens when you remove observations.
 
 <span id="next"></span>
 

@@ -4,7 +4,7 @@ description: Understand camera-model choices, projection validity, and two-view 
 
 # Understand the geometry
 
-Read these explanations when you want to understand an assumption, a formula, or a surprising result. Choose the question closest to yours; for a continuous introduction, follow [the book](../learn/book.md).
+A camera maps each visible direction to a pixel. To follow one pixel from a photograph to a reconstructed point, start with [the book](../learn/book.md).
 
 ## Why do two calibrations have different focal values?
 
@@ -12,19 +12,30 @@ Different camera models assign different meanings to their parameters. [Compare 
 
 ## Which camera model should I use?
 
-[Choose a model for your lens and task](choosing_a_camera_model.md) by examining fit, coverage, parameter stability, and cost. The guide explains what to measure before interpreting a better or worse residual.
+A tracking system may need accurate directions only near the center, while a panorama also depends on the rim. [Choose a model for the part of the image you use](choosing_a_camera_model.md) and compare accuracy, stability and cost there.
 
 ## Why is a projected point invalid?
 
-[Projection validity and field of view](projection_validity_and_fov.md) separates the model's mathematical domain from image bounds and captured lens coverage. It also gives the Double Sphere forward and inverse conditions.
+A lens equation may return a pixel outside the photograph. [Projection validity and field of view](projection_validity_and_fov.md) explains how to distinguish a direction the model rejects from a valid direction that falls outside the sensor.
 
 ## How do two views recover motion?
 
-[Two-view geometry on bearing vectors](two_view_geometry.md) develops the essential-matrix constraint, pose decomposition, and triangulation. Read it alongside the [runnable two-view lesson](../learn/08_two_view_geometry_on_rays.md).
+A matching pair of pixels gives two viewing directions. The [two-view derivation](two_view_geometry.md) shows how several matches constrain the camera motion and how to estimate a point from two rays. Follow the [runnable two-view lesson](../learn/08_two_view_geometry_on_rays.md) to see the calculation on photographs.
+
+<details class="field-guide" markdown="1">
+<summary>How much can a small measurement error move a 3D point?</summary>
+
+Start with one pair of matched pixels. Increase the simulated pixel noise while keeping the cameras fixed. Reset it, then vary the uncertainty in the camera positions. Compare how far the reconstructed points spread in each experiment.
+
+<div data-field="noise"></div>
+
+[Pair, calibration and data credit](../learn/stereo_depth.md#test-a-real-stereo-pair)
+
+</details>
 
 ## What can a failed model experiment teach us?
 
-The [historical EUCM⁺, DS⁺, and KB comparison](case_study_eucmplus_dsplus_kb.md) shows how measurements changed a model-design decision. EUCM⁺ and DS⁺ were removed; this is a case study, not a guide to currently supported model classes.
+[Compare two retired camera models](case_study_eucmplus_dsplus_kb.md) to see why adding a parameter can improve the fit on one capture yet make a calibration harder to interpret.
 
 ## Put an explanation into practice
 

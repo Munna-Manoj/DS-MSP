@@ -6,8 +6,19 @@ description: "Look up board-detection adapters for checkerboards, ChArUco, and A
 
 # Board-detection API
 
-Turn board images into matched 3D board coordinates and 2D image pixels using `ds_msp.detect`. Choose the adapter for your printed target, then pass its observations to calibration.
+Choose the detector that matches the printed target. It pairs each detected pixel with a known 3D point in the board’s coordinate frame.
 
-ChArUco combines chessboard corners with numbered markers; AprilGrid uses numbered AprilTags. Checkerboard dimensions count interior corners, while ChArUco dimensions count squares. For image preparation, see [calibration in Python](../how-to/calibrate_any_model.md); for difficult edges, see [AprilGrid detection](../learn/robust_aprilgrid_detection.md).
+<details class="field-guide" markdown="1">
+<summary>Check tag IDs before building correspondences</summary>
+
+Select an outlined tag. The same ID should locate the same physical square in the second camera when visible. Missing detections must stay missing when the arrays are paired.
+
+<div data-field="detect"></div>
+
+</details>
+
+Count interior corners for a checkerboard and squares for a ChArUco board. ChArUco identifies chessboard corners using numbered markers. AprilGrid uses a grid of numbered AprilTags.
+
+For image preparation, see [calibration in Python](../how-to/calibrate_any_model.md). For tags near the edge of a fisheye image, see [AprilGrid detection](../learn/robust_aprilgrid_detection.md).
 
 ::: ds_msp.detect

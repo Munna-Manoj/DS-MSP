@@ -4,16 +4,13 @@ description: "Save a calibrated lens as a lens.png image, with optional QR codes
 
 # Write the lens picture
 
-Save a calibrated lens as a picture, `lens.png`, that holds the lens values inside it. You can write it plain, or with QR codes so the lens data can be recovered from a screenshot or resized copy when the codes remain readable.
+Studio stores the lens calibration inside the original PNG file. If you plan to share a screenshot or a resized copy, choose the version with visible QR codes so the recipient can recover the data from the pixels.
 
-You need:
-
-- A finished calibration (the screenshots use `one_camera`, a Kannala-Brandt lens), or its `lensinfo/Cam_000.dsl` file.
-
+The browser steps require a [finished calibration](02-one-camera.md). The screenshots use a Kannala-Brandt lens from the one-camera example.
 
 Before the first step, [install and start Studio](index.md#install-and-start-studio). Keep it running in your browser. The terminal alternatives use the same installed DS-MSP environment.
 
-If you have only a `.dsl` file, go directly to [From the command line](#from-the-command-line) and replace the example input path with your file. The Studio steps below require a saved calibration result.
+If you have only a saved lens file, skip to [From the command line](#from-the-command-line) and substitute its path for the sample input.
 
 ## Step 1: Open the result
 
@@ -31,7 +28,7 @@ Click **Download lens.png** <span class="mk">1</span>, then **Download a picture
 
 ## Step 3: Compare the two files
 
-The plain picture is the print alone. The shared one has five QR codes above and five below it.
+The plain picture shows the lens fingerprint alone. The shareable version adds five QR codes above it and five below.
 
 ![The plain lens.png: the board views drawn through the lens](../assets/studio/guide/lenspng/lens-plain.webp){ .shot }
 
@@ -87,6 +84,6 @@ The browser and terminal routes use the same picture export. The sizes above are
 
 ## Use the result
 
-Send a calibrated lens to a colleague as one picture. The receiver does not need your original photos. If you send a screenshot or resized QR picture, test that it opens before discarding the original.
+Keep the original lens file and send the picture to your colleague. Open the exact copy you plan to send in [Convert](08-convert.md) to check that the lens data survived resizing or compression.
 
 Next: [Convert a lens to another model](08-convert.md).

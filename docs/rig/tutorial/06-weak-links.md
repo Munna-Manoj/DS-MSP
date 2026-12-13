@@ -6,7 +6,16 @@ description: "Find weak camera-pair constraints in a rig report and identify whi
 
 # 6. Improve weak camera connections
 
-Find the camera pair that holds the rig together least well and see what to capture to fix it.
+A lens can fit the images from camera 4 accurately even when the solver cannot locate the camera in the rig. Remove shared observations in a copy of the five-camera dataset to see when the position becomes uncertain and when it becomes impossible to recover from these images.
+
+<details class="field-guide" markdown="1" open>
+<summary>Can one more shared frame make a difference?</summary>
+
+Start with 12 frames removed and then restore one. Compare the two recorded uncertainties. The improvement depends on the information in that particular view.
+
+<div data-field="links"></div>
+
+</details>
 
 ![The link graph before and after thinning the shared frames of cameras 3 and 4](../../assets/guide/rig-links.webp){ .shot }
 
@@ -32,11 +41,11 @@ pair 3-4: 15 shared frames, rotation 1-sigma 0.0322 deg
 
 </div>
 
-Every link has 14 or 15 shared frames, and every uncertainty is below 0.04 degrees. The next step makes one link thin.
+Each neighbouring pair shares 14 or 15 frames. Its estimated rotation uncertainty is below 0.04° at one standard deviation. Keep these values for comparison with the run below.
 
 ## Step 2: a thin link gives CAUTION
 
-Make a thin capture, then set a limit of 0.05 degrees on the pose uncertainty:
+Reduce the overlap between cameras 3 and 4. Set a limit of 0.05° on the estimated rotation uncertainty of each camera relative to the reference.
 
 1. Copy `rig_data/` to `rig_thin/`.
 2. Delete 12 of the 15 images that camera 4 shares with camera 3 from `rig_thin/Cam_005` (the file names are in the block below).
@@ -64,21 +73,23 @@ DECISION: PROCEED WITH CAUTION   (exit code 2)
 
 </div>
 
-The recorded report suggests three capture changes. Treat the frame count as an estimate, then rerun the checks:
+Camera 4 exceeds the limit. Its estimated rotation uncertainty **relative to camera 0** has reached 0.053°. The report suggests adding about one more shared view with camera 3 or 0. Vary the distance and tilt the board 20–40° about both axes to give the solver new information.
 
-- The partner cameras (3 or 0).
-- The number of frames (about 1).
-- How to move the board: near and far, tilted 20-40 degrees about both axes.
+Why does the pair itself appear to pass? Look up the direct connection between cameras 3 and 4.
 
-`python list_links.py out_thin` shows the thin link:
+~~~bash
+python list_links.py out_thin
+~~~
 
 ```text
 pair 3-4:  3 shared frames, rotation 1-sigma 0.0424 deg
 ```
 
+The 0.0424° estimate describes only the rotation between cameras 3 and 4. Relating camera 4 to camera 0 also depends on how well camera 3 is located. This is why the run can exceed the limit even when the direct pair is below it.
+
 ## Step 3: add a frame, get PROCEED
 
-Copy `Cam_005/00026.png` from `rig_data` back into `rig_thin/Cam_005`. This adds one shared frame, as the fix asked.
+Restore one of the removed images. Keep the uncertainty limit fixed so you can compare the decisions.
 
 <div class="termy">
 
@@ -93,11 +104,11 @@ pair 3-4:  4 shared frames, rotation 1-sigma 0.0336 deg
 
 </div>
 
-In this recorded experiment, the link’s estimated uncertainty fell from 0.0424 to 0.0336 degrees, and the decision became `PROCEED`. Adding one image is not a general guarantee; the new view must add useful information.
+With four shared frames, the direct pair’s uncertainty fell from 0.0424° to 0.0336°. The full run now passes the limit. One extra frame helped in this case. A repeated view from the same position may contribute much less.
 
 ## Step 4: a camera cut off gives DO NOT USE
 
-Cut camera 4 off from the rest of the rig:
+Now test whether fitting the lens alone is enough to locate a camera. Remove every shared view from a fresh copy of the capture.
 
 1. Copy `rig_data/` again to `rig_cut/`.
 2. Delete 15 images of `rig_cut/Cam_005`: the 12 above plus `00001.png`, `00002.png` and `00008.png`.

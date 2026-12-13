@@ -6,11 +6,31 @@ description: "Derive the essential matrix and relative-pose constraints on beari
 
 # Derive two-view geometry on bearing vectors
 
-Derive relative-pose recovery from calibrated viewing rays, including rays beyond a pinhole camera’s forward hemisphere. This mathematical companion assumes matrix algebra, cross products, and the [runnable two-view lesson](../learn/08_two_view_geometry_on_rays.md).
+When two cameras see the same point, each measured pixel determines a direction from its camera center. Several matches can recover the rotation between cameras and the direction of translation, but the distance between the cameras needs a separate measurement.
+
+<details class="field-guide" markdown="1">
+<summary>Find the epipolar plane in a real pair</summary>
+
+Choose a match. The line between the camera centers and the ray through the left pixel define a plane, the **epipolar plane**. The ray through the matching right pixel should lie in that plane. Shift the right observation and look for a gap between the rays.
+
+<div data-field="match"></div>
+
+[Pair, calibration and data credit](../learn/stereo_depth.md#test-a-real-stereo-pair)
+
+</details>
 
 ![60 random points around camera 1, 28 of them behind its image plane; the epipolar residual is 2.8e-17 for all of them](../assets/guide/two-view-rays.webp){ .shot }
 
-The figure is a synthetic pair with a 20 degree rotation. Every point, in front or behind the image plane, satisfies $f_2^\top E f_1 = 0$ to 2.8e-17, and `recover_pose` returns the rotation with 0.0 degrees of error. To run the associated tests, first complete the [source setup](../learn/README.md#setup-once). From the repository root, install development dependencies with `python -m pip install -r requirements-dev.txt`, then run the command below. The transcript is historical; counts and timings can change:
+The synthetic example checks the sign of the recovered motion. The cameras differ by 20°. Of the 60 points, 28 have a negative forward coordinate in camera 1. All 60 satisfy the plane equation to within 2.8 × 10⁻¹⁷ and the recovered rotation error rounds to 0.0°. The following sections explain why those 28 points still contribute.
+
+<details markdown="1">
+<summary>Run the implementation checks</summary>
+
+After [source setup](../learn/README.md#setup-once), install the test dependencies and run the geometry checks. The sample transcript records an earlier run.
+
+~~~bash
+python -m pip install -r requirements-dev.txt
+~~~
 
 <div class="termy">
 
@@ -22,67 +42,59 @@ $ pytest tests/mvg/test_two_view.py -q
 
 </div>
 
-Formal companion to [`ds_msp/mvg/two_view.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/mvg/two_view.py). Selected identities and numerical cases are checked in [`tests/mvg/test_two_view.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/tests/mvg/test_two_view.py),
-to help detect implementation regressions. Finite tests do not prove every mathematical claim or cover every degenerate input.
+The [tests](https://github.com/Munna-Manoj/DS-MSP/blob/main/tests/mvg/test_two_view.py) check selected identities and numerical cases in the [implementation](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/mvg/two_view.py). They do not cover every degenerate input.
 
-For the hands-on, runnable version of this material — recovering pose from a real image pair —
-see [Chapter 8, Two-view geometry on rays](../learn/08_two_view_geometry_on_rays.md).
+</details>
 
 ## Setup and conventions
 
-Two central cameras observe a 3D point. The relative pose $(R, t)$ maps a point from camera 1 to
-camera 2:
+Assume two central cameras view the same static point. Write X with subscript 1 or 2 for its coordinates in each camera. The rotation R changes the axes from camera 1 to camera 2. The translation t gives the first camera center in the second frame. Use the same length unit for both points and the translation.
 
 $$
 X_2 = R\,X_1 + t, \qquad R \in SO(3) .
 $$
 
-Each camera measures a **unit bearing vector** (a ray), not a pixel:
+Each camera measures a pixel. Its calibration converts the pixel into a **unit bearing vector**, a direction of length one. For a known 3D point, dividing its coordinates by its distance from the camera gives the same direction.
 
 $$
 f_1 = \frac{X_1}{\lVert X_1\rVert}, \qquad f_2 = \frac{X_2}{\lVert X_2\rVert} .
 $$
 
+Once both pixels have been converted to directions, the remaining steps use the same geometry for any central lens model.
 
-After unprojection, this derivation uses only viewing directions. It is therefore **model-agnostic** — Double Sphere, UCM, KB, … all produce bearing vectors and share this
-geometry.
-
-Write $\lambda_i$ for the **depth along the ray**:
+For each camera i, let lambda denote the distance from the camera center to the point.
 
 $$
 \lambda_i = \lVert X_i\rVert > 0 .
 $$
 
-Each point then splits into depth times direction:
+Multiply each direction by its distance to reconstruct the original point in that camera’s frame.
 
 $$
 X_1 = \lambda_1 f_1, \qquad X_2 = \lambda_2 f_2 .
 $$
 
-
 ## 1. The epipolar constraint holds on rays
 
-**Claim.** The epipolar constraint holds on rays:
+Rotate the first bearing into the second camera frame. Crossing the translation with that rotated bearing gives a normal to the epipolar plane. Its dot product with the second bearing must vanish. The **essential matrix** E combines the rotation and cross product in this test.
 
 $$
 f_2^\top E\, f_1 = 0, \qquad E = [t]_\times R .
 $$
 
-Here $[t]_\times$ is the skew matrix defined by
+Here the translation cross-product operator is the skew matrix defined by
 
 $$
 [t]_\times v = t \times v .
 $$
 
-
-**Proof.** Substitute $\lambda_i f_i$ for $X_i$ in the pose relation:
+**Proof.** Substitute the scaled bearings for the point coordinates in the pose relation:
 
 $$
 \lambda_2 f_2 = \lambda_1 R f_1 + t .
 $$
 
-Left-multiply by $f_2^\top [t]_\times$. Because $[t]_\times$ is skew, the term on the left
-vanishes:
+Take the cross product of the translation with both sides, then take the dot product with the second bearing. The left side vanishes because the cross product is perpendicular to that bearing.
 
 $$
 f_2^\top [t]_\times f_2 = 0 .
@@ -100,38 +112,38 @@ $$
 [t]_\times t = t \times t = 0 .
 $$
 
-With nonzero depth $\lambda_1$, divide through:
+With nonzero depth in camera 1, divide through:
 
 $$
 f_2^\top \underbrace{[t]_\times R}_{E}\, f_1 = 0. \qquad\blacksquare
 $$
 
-Geometrically, $f_2$, $t$, and $R f_1$ are coplanar — they all lie in the epipolar plane. The
+Geometrically, the second bearing, the translation, and the rotated first bearing are coplanar — they all lie in the epipolar plane. The
 scalar triple product states exactly that:
 
 $$
 f_2 \cdot (t \times R f_1) = 0 .
 $$
 
-
 *Tests:* `test_epipolar_constraint_holds_on_rays`, `test_essential_matches_skew_t_times_R_up_to_sign`.
 
 ## 2. Properties of the essential matrix
 
-**Rank and singular values.** For nonzero translation, $[t]_\times$ is skew and rank 2, with singular values
-$\{\lVert t\rVert, \lVert t\rVert, 0\}$. Right-multiplying by the orthogonal $R$ preserves
-singular values, so $E$ inherits the same set — **two equal, one zero**. Hence $E$ is rank 2
-with zero determinant:
+A cross product with a nonzero translation removes the component parallel to the translation. In the perpendicular plane it turns vectors by a quarter turn and scales their lengths by the distance between camera centers. The rotation preserves lengths. The result has two equal nonzero singular values, which measure the two surviving scale factors, and a third value of zero.
+
+$$
+\sigma(E) = (\lVert t\rVert,\lVert t\rVert,0)
+$$
 
 $$
 \operatorname{rank} E = 2, \qquad \det E = 0 .
 $$
 
-The code normalizes the singular values to $(1, 1, 0)$, since scale is unrecoverable.
+The code normalizes the singular values to one, one and zero, since scale is unrecoverable.
 
 *Tests:* `test_essential_singular_values_are_one_one_zero`, `test_essential_determinant_is_zero`.
 
-**Algebraic characterization (Huang–Faugeras).** A nonzero real $3\times3$ matrix is essential if and only if
+**Algebraic characterization (Huang–Faugeras).** A nonzero real three-by-three matrix is essential if and only if
 
 $$
 2\,E E^\top E - \operatorname{tr}(E E^\top)\,E = 0 .
@@ -160,65 +172,59 @@ A minimal five-point solver enforces this matrix constraint directly.
 
 ## 3. The eight-point algorithm and the manifold projection
 
-Each correspondence gives one linear equation in the 9 entries of $E$. Vectorize $E$ row-major:
+Each match supplies one equation in nine unknown entries. Multiplying all entries by the same nonzero number leaves the zero dot product unchanged, so only eight independent constraints are needed in a nondegenerate configuration. Stack the entries of E row by row into a vector e.
 
 $$
 e = \operatorname{vec}(E) .
 $$
 
-The epipolar constraint is then linear in $e$:
+The epipolar constraint is then linear in the vector of entries:
 
 $$
 f_2^\top E f_1 = (f_2 \otimes f_1)^\top e .
 $$
 
-Stacking $N \ge 8$ rows gives a homogeneous system:
+Stacking at least eight rows gives a homogeneous system:
 
 $$
 A e = 0, \qquad A_i = f_2^{(i)} \otimes f_1^{(i)} \in \mathbb{R}^9 .
 $$
 
+Compute the full singular value decomposition (SVD) of the design matrix. Take the last right singular vector and reshape its nine entries into three rows. With exactly eight independent rows, a reduced SVD omits the null vector you need.
 
-The unit-norm least-squares solution is the **right-singular vector of $A$ with the smallest
-singular value** (SVD), reshaped to $3\times3$.
-
-That raw $\hat E$ does not generally satisfy the rank / equal-singular-value structure. Project
-it onto the essential manifold. Take the SVD:
+Noise can break the equal singular values condition. Decompose the raw estimate before correcting it.
 
 $$
 \hat E = U\,\mathrm{diag}(\sigma_1,\sigma_2,\sigma_3)\,V^\top .
 $$
 
-Replace the singular values by $(1,1,0)$:
+Replace the singular values by one, one and zero:
 
 $$
 E = U\,\mathrm{diag}(1,1,0)\,V^\top .
 $$
 
-
-**Optimality (Eckart–Young).** Among all matrices with singular values $(\bar\sigma,\bar\sigma,0)$,
-the Frobenius-nearest to $\hat E$ keeps the same singular vectors and takes
+**Optimality (Eckart–Young).** Among all matrices with singular values equal in the first two positions and zero in the third,
+the Frobenius-nearest to the raw estimate keeps the same singular vectors and takes
 
 $$
 \bar\sigma = \tfrac{1}{2}(\sigma_1 + \sigma_2) .
 $$
 
-The third singular value drops to 0 because that is the nearest rank-2 matrix. Fixing $\bar\sigma$
-to 1 only rescales, and scale is free. So the projection is the optimal essential-matrix
-correction of the noisy linear estimate.
+Setting the smallest singular value to zero removes its direction. The mean minimizes the sum of squared changes to the other two. Rescaling that mean to one preserves the epipolar geometry. The nearest matrix claim applies before rescaling.
 
 *Tests:* `test_recover_pose_matches_ground_truth`, and `test_too_few_correspondences_raises`
-(the $N\ge8$ guard).
+(the eight-match guard).
 
-## 4. Decomposition into four $(R, t)$ candidates
+## 4. Decomposition into four pose candidates
 
-Start from the projected essential matrix, with $U$ and $V$ made proper rotations:
+The same epipolar equations allow two rotations and two possible signs for the translation. To construct those four combinations, start with the corrected essential matrix. Choose the signs of the singular vectors so the two basis matrices U and V are rotations.
 
 $$
 E = U\,\mathrm{diag}(1,1,0)\,V^\top, \qquad \det U = \det V = +1 .
 $$
 
-Flip signs otherwise, so the results are rotations rather than reflections. Define
+Use the following fixed rotation to build the two alternatives.
 
 $$
 W = \begin{pmatrix}0&-1&0\\1&0&0\\0&0&1\end{pmatrix} .
@@ -234,16 +240,14 @@ $$
 t = \pm\,U_{:,3} \quad (\text{unit}) .
 $$
 
-
 The decomposition yields **four** combinations. They are the genuine reconstructions plus their *twisted
 pairs* — a 180° rotation about the baseline and a reflected reconstruction. In a nondegenerate, noiseless configuration, the positive-ray-depth check selects the physical candidate. Noise and degeneracies can make the selection ambiguous.
 
-*Test:* `test_decompose_gives_four_proper_rotations` (each $R$ orthogonal, $\det = +1$, $t$ unit).
+*Test:* `test_decompose_gives_four_proper_rotations` (each rotation orthogonal, determinant one, unit translation).
 
-## 5. Cheirality — and why `z > 0` is the wrong test for wide-FOV
+## 5. Choose the pose using distances along the rays { #5-cheirality-and-why-z-0-is-the-wrong-test-for-wide-fov }
 
-To pick the physical solution, triangulate each correspondence. Keep the candidate whose points
-lie **in front of both cameras**.
+For each candidate pose, estimate a 3D point from each match using the next section. A physical point must lie along each observed ray, in the direction away from its camera center. This sign check is called **cheirality**.
 
 For a pinhole, the test is
 
@@ -251,30 +255,26 @@ $$
 z > 0 .
 $$
 
-For a fisheye that test is **wrong**. A ray past $90°$ has
+A wide-angle camera can see a point to the side or even slightly behind its forward hemisphere. At or beyond 90° the point satisfies
 
 $$
 z \le 0 ,
 $$
 
-yet it is a perfectly valid observation — the same >180° point made in
-[Chapter 3](../learn/03_projection_validity.md).
-
-The correct, model-free test is **positive depth *along the bearing vector***:
+A [valid fisheye observation](../learn/03_projection_validity.md) can therefore fail the pinhole check. Instead, require both signed distances along the measured rays to be positive.
 
 $$
 \lambda_1 > 0 \quad\text{and}\quad \lambda_2 > 0 ,
 $$
 
-where $\lambda_i$ are the triangulated depths of §6. `recover_pose` counts correspondences
-satisfying this and takes the maximum — robust to a few mistriangulated points.
+For each of the four candidate poses, count how many matches pass both checks. DS-MSP chooses the candidate with the highest count. Weak parallax or mismatches can still lead to the wrong choice.
 
-*Tests:* `test_recover_pose_matches_ground_truth` (selects the correct sign: $\hat t \cdot t > 0$),
+*Tests:* `test_recover_pose_matches_ground_truth` (selects the correct sign: positive dot product with the true translation),
 `test_all_triangulated_points_are_in_front`.
 
 ## 6. Midpoint triangulation
 
-Given the pose $(R, t)$, express both rays in **camera-1** coordinates.
+The two measured rays rarely intersect exactly because the detected pixels have some error. Find the closest point on each line and take their midpoint as the 3D estimate. First express both lines in camera 1 coordinates.
 
 Ray 1 passes through the origin:
 
@@ -282,7 +282,7 @@ $$
 P(\lambda_1) = \lambda_1 f_1 .
 $$
 
-Camera 2's centre in the camera-1 frame comes from its own origin ($X_2 = 0$):
+Camera 2's centre in the camera-1 frame comes from its own origin (zero coordinates in camera 2):
 
 $$
 c_2 = -R^\top t .
@@ -300,15 +300,13 @@ $$
 Q(\lambda_2) = c_2 + \lambda_2 d_2 .
 $$
 
-
-The point closest to both lines minimizes their squared gap:
+Choose the two signed distances that minimize the squared separation between the points on the lines.
 
 $$
 \lVert P(\lambda_1) - Q(\lambda_2)\rVert^2 .
 $$
 
-
-Setting the gradient to zero gives the standard $2\times2$ system. Both $f_1$ and $d_2$ are unit
+Setting the gradient to zero gives the standard two-by-two system. Both the first bearing and the transformed second bearing are unit
 vectors, so
 
 $$
@@ -325,7 +323,6 @@ $$
 d = f_1\!\cdot w_0, \qquad e = d_2\!\cdot w_0 .
 $$
 
-
 The depths then solve the system:
 
 $$
@@ -338,8 +335,7 @@ $$
 X = \tfrac12\big(\lambda_1 f_1 + c_2 + \lambda_2 d_2\big) .
 $$
 
-
-The denominator equals $\sin^2\theta$, where $\theta$ is the angle between the rays:
+The denominator equals the squared sine of the angle between the rays.
 
 $$
 1 - b^2 = \sin^2\theta .
@@ -352,10 +348,7 @@ The denominator vanishes for parallel or antiparallel directions. Nearly aligned
 
 ## 7. Numerical stability and degeneracies
 
-**Conditioning and spherical whitening.** Unit bearing vectors are already $O(1)$ and
-well-scaled. So $A$ is far better conditioned than the pixel design matrix the classic
-eight-point must Hartley-normalize. Pixel-domain Hartley normalization does **not** transfer to
-the sphere.
+**Conditioning and spherical whitening.** Unit bearings have bounded coordinates. A narrow cluster of bearings can still give a poorly conditioned design matrix. Pixel normalization assumes a plane, so it needs adapting to the sphere.
 
 The analogue — `normalize=True`, the 360-8PA idea — whitens the ray covariance, solves in the
 whitened frame, and maps back:
@@ -368,12 +361,13 @@ $$
 E = T_2^\top E' T_1 .
 $$
 
+An invertible change of coordinates preserves the noiseless constraint when undone on the matrix. In a recorded forward-cone experiment with 3 mrad noise, median pose error fell from 10.5° to 4.7°.
 
-The normalization preserves the exact constraint for noiseless, nondegenerate data. A recorded test lowered median pose error on clustered rays: for a forward cone at $\sigma = 3$ mrad, from $10.5°$ to $4.7°$.
+For a very narrow cone the covariance is nearly singular. Whitening can amplify noise along the weakest axis. The regularizer uses one percent of the largest covariance eigenvalue.
 
-The $\varepsilon I$ term (with $\varepsilon = 10^{-2}\lambda_{\max}$) is **load-bearing**. For a
-*very* narrow cone $\mathrm{Cov}$ is near-singular, so an unregularized $\mathrm{Cov}^{-1/2}$
-amplifies the degenerate axis and makes the estimate *worse*.
+$$
+\varepsilon = 10^{-2}\lambda_{\max}
+$$
 
 Regularization limits that amplification. The recorded clustered-ray test improves median pose error, but whitening is not guaranteed to improve every configuration.
 
@@ -391,13 +385,13 @@ A controlled test with 30% outliers compares RANSAC with an unprotected fit. See
 `test_ransac_beats_naive_eight_point_with_outliers`.
 
 **Backward stability.** Both the null-space solve and the decomposition are pure SVD, which is
-backward stable. The noise-free pipeline recovers pose to $\sim10^{-6}$°.
+backward stable. The noise-free pipeline recovers pose to about one millionth of a degree.
 
 **Noise sensitivity.** A recorded synthetic test showed approximately linear error growth over its tested noise range (`1e-4` rad produced about `0.01°`). Near-degenerate scenes can behave differently.
 
 *Test:* `test_noise_degrades_gracefully_and_monotonically`.
 
-**Degeneracy — pure rotation ($t \to 0$).** As $t \to 0$ the essential matrix collapses:
+**Degeneracy — pure rotation.** As the baseline shrinks to zero the essential matrix collapses:
 
 $$
 E = [t]_\times R \to 0 .
@@ -446,8 +440,4 @@ The rotation derivatives are checked numerically. Local rotation updates do not 
 
 ## Use the geometry in a workflow
 
-Relative pose + triangulation on rays is the front end of **Structure-from-Motion**. Chain
-two-view poses, triangulate a point cloud, and refine by manifold bundle adjustment with the
-**angular reprojection residual** — all without ever flattening the fisheye to a pinhole.
-
-A robust wrapper (RANSAC + spherical normalization) sits on top of the whole pipeline.
+Follow the [two-view exercise](../learn/08_two_view_geometry_on_rays.md) to recover motion from real images. If you know the distance between the cameras, scale the translation to that distance before triangulating. The reconstructed points then use the same length unit as your measured baseline.

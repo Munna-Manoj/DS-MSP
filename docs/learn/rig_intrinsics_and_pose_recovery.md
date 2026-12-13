@@ -4,22 +4,29 @@ description: "Diagnose weak lens coverage and bad board poses in a rig calibrati
 
 # Diagnose lens coverage and board-pose failures
 
-Separate a poorly constrained lens from a bad board pose when reviewing a rig calibration. Use this guide after a rig run reports weak coverage or large residuals on particular frames.
+Two cameras observing the same board may disagree about its position. Check whether the disagreement follows one photograph or persists across views that cover different parts of the lens.
+
+<details class="field-guide" markdown="1">
+<summary>Can you distinguish weak coverage from pose disagreement?</summary>
+
+The left photo shows the pixel error for one camera’s fitted board pose. The two board origins in 3D show where each camera places the same physical corner. Can the left image fit well even when the cameras disagree? Compare the parts of the board each camera can see.
+
+<div data-field="grid"></div>
+
+</details>
 
 ## Prepare the rig report and observations { #before-you-start }
 
 Complete [a rig calibration](../rig/tutorial/04-full-rig.md) and [read its report](../rig/tutorial/05-read-report.md). Keep the run’s configuration, observation data and report available. The code excerpts explain the pipeline; use the linked tutorial for a complete command sequence.
 
-A small training residual does not establish lens accuracy at unobserved angles. A bad board pose can also produce large residuals even when the lens and corner detections are sound. Inspect those cases separately before discarding data or changing the model.
+A **board pose** describes the board’s position and orientation in one exposure. The camera’s **intrinsics** describe how it maps directions to pixels across all exposures. If one photo disagrees with the others, check that pose. If errors recur near the same image edge across photos, check how many detections constrain that part of the lens.
 
 ## Preserve independently measured lens information
 
-For each camera, collect a separate calibration sequence that covers the intended
-image region. Every pixel need not contain a detected corner. What matters is that
-the measurements constrain the model's parameter combinations over the intended
-operating domain.
-
-Requirements for that sequence:
+For each camera, take a separate sequence that includes the edges you intend to use.
+A board near the center mostly tests directions close to the optical axis.
+Moving it toward the border tests how distortion changes with viewing angle.
+Use the following checks when you plan the sequence.
 
 - Vary board tilt, distance and azimuth.
 - Keep separate peripheral views for validation.
@@ -31,12 +38,12 @@ Supply the complete calibrated camera models through `cam_params_path`. The
 - `fix_intrinsic: true`: every observed camera needs a matching model, and all its parameters stay fixed through camera, frame and target refinement.
 - `fix_intrinsic: false`: the supplied models initialize the fit, and missing cameras are calibrated from scratch.
 
-In the second case, subsequent bundle adjustment may change all lens parameters,
-including high-order distortion, not just focal length and centre.
+With the second setting, the joint fit can adjust every lens parameter,
+including the higher-order distortion coefficients.
 
-Initialization alone does not retain the independent sequence's information.
-If the rig observes only central image regions, freeing a well-calibrated lens can
-again produce an inaccurate peripheral map.
+An initial guess tells the optimizer where to start. It does not tell the optimizer how strongly to trust that guess.
+If the rig images show corners only near the center, the fit can move away from a good solution
+at the edge without increasing the measured error by much.
 
 Freeze a trusted calibration when its uncertainty is acceptable for the application.
 For joint estimation with uncertain intrinsics, there are two principled alternatives:
@@ -49,9 +56,9 @@ The bundle API can retain observations as described below. DS-MSP does not curre
 Fixed-intrinsic rig uncertainty is conditional on those lens parameters. It does not
 include the uncertainty of the independent lens calibration.
 
-Do not fix the highest-order KB coefficient to zero solely because one synthetic
-lens happens to have that coefficient zero. That restricts the camera family and
-can bias other valid lenses. The implementation retains the full KB model.
+For a Kannala–Brandt (KB) lens, a synthetic example with zero fourth-order distortion
+does not justify setting that coefficient to zero for a physical lens.
+Doing so can bias the fit. DS-MSP retains the full KB model.
 
 ## Retain the independent observations during joint refinement
 
@@ -62,7 +69,11 @@ Steps:
 
 1. Assign a separate object-frame pose to every independent view, even when different cameras observed the same board.
 2. Give each capture a unique frame ID, so unrelated captures do not become false synchronized constraints.
-3. Initialize each pose by PnP through the estimated lens, using `T_group_board = inverse(T_camera_group) @ T_camera_board`.
+3. Use [Perspective-n-Point (PnP)](../how-to/solve_pnp_on_fisheye.md) to estimate the board pose in camera coordinates. Convert it to the common rig frame by inverting the transform from rig to camera. The letters B, C and G label the board, camera and rig frames. Each arrow points from the source frame to the destination.
+
+    $$
+    T_{G\leftarrow B}=T_{C\leftarrow G}^{-1}T_{C\leftarrow B}
+    $$
 
 Minimize the sum of rig and auxiliary reprojection objectives, with full lens
 parameters and rig geometry free. Auxiliary board poses are **nuisance parameters**: quantities needed to explain the observations, although the lens and rig are the parameters of interest.
@@ -72,18 +83,15 @@ Two cautions:
 - Do not rigidly attach that board to the rig target unless the physical acquisition actually guarantees the attachment.
 - This requires explicit observation assembly through the bundle API; there is no auxiliary-calibration configuration option.
 
-The following derivation is optional; the capture recommendations above do not require it. A **Jacobian** describes how predictions change with parameters, and **whitening** scales errors by their assumed uncertainty.
+Why can an extra view help if the solver must also estimate a new board pose? Only part of the image motion caused by changing the lens can be explained by moving the board. The following optional calculation isolates what remains.
 
-In a local whitened linear model, let `A` be an auxiliary view's intrinsic
-Jacobian and `B` its pose Jacobian. Eliminating that view's pose contributes a
-positive semidefinite intrinsic information matrix:
+A **Jacobian** describes how predictions respond to small parameter changes. First scale the residuals by their assumed noise, a step called **whitening**. Let A describe changes in the lens parameters and B changes in the board pose. The superscript plus denotes the Moore–Penrose pseudoinverse.
 
-$$
-A^\top \left(I - B B^{+}\right) A
+Project out the changes that a board movement can explain. A view can add information about a lens parameter or leave it unchanged. If moving the board can reproduce the entire effect of changing that parameter, the view adds no information about it. This is why the remaining information matrix is positive semidefinite.
 
 $$
-
-Here `B⁺` is the pseudoinverse and `I` is the identity matrix. The expression removes changes that can be explained by moving the board.
+A^\top (I-BB^+) A
+$$
 
 Independent views add such terms. This cannot increase the corresponding local
 covariance, under these conditions:
@@ -110,21 +118,40 @@ Two references frame this:
 
 ## Why coverage matters mathematically
 
-For known bearings, fixed centre and isotropic focal length, KB radial projection
-is linear in `b = [f, f*k1, f*k2, f*k3, f*k4]`, with design row
-`a(theta) = [theta, theta^3, theta^5, theta^7, theta^9]`.
-If the design matrix `A` has full column rank and measurement error satisfies
-`||e||2 <= epsilon`, ordinary least squares obeys
+Near the optical axis the high powers of the viewing angle are tiny. A large change in a high-order coefficient can therefore have little effect on the central pixels. To see why that matters at the rim, assume known viewing directions, a fixed principal point and equal focal scales.
 
-`|a(theta) (b_hat - b)| <= epsilon ||a(theta) A^+||2`.
+Group the focal scale and Kannala–Brandt distortion coefficients into the vector b. For each angle theta in radians, the row a contains the powers that multiply those coefficients.
 
-The bound follows directly from `b_hat - b = A^+ e` and Cauchy-Schwarz. Large prediction
-leverage outside the observed angular range means even bounded errors permit
-large extrapolation errors. QR/SVD improves numerical stability but does not
-supply missing measurements.
+$$
+b=f(1,k_1,k_2,k_3,k_4)^\top
+$$
+
+$$
+a(\theta)=(\theta,\theta^3,\theta^5,\theta^7,\theta^9)
+$$
+
+Stack those rows into A. Assume full column rank and bound the Euclidean norm of the radial measurement errors in pixels.
+
+$$
+\lVert e\rVert_2\leq\varepsilon
+$$
+
+Ordinary least squares maps measurement error into parameter error through the pseudoinverse.
+
+$$
+\hat b-b=A^+e
+$$
+
+Multiply by the row at the angle of interest and apply Cauchy–Schwarz. This bounds the radial prediction error in pixels.
+
+$$
+|a(\theta)(\hat b-b)|\leq\varepsilon\,\lVert a(\theta)A^+\rVert_2
+$$
+
+A large factor on the right permits substantial error at the rim even when the measured errors are small. Capture corners at those angles to constrain the fit. A more stable matrix factorization alone cannot provide the missing observations.
 
 The bound is conditional on known bearings. It is not an exact confidence
-certificate when board poses, centres and aspect ratio are estimated too.
+certificate when board poses, centers and aspect ratio are estimated too.
 
 For a local uncertainty calculation, marginalize those nuisance parameters and
 retain the complete intrinsic covariance, including correlations.
@@ -143,11 +170,11 @@ move that pose. Increasing the iteration cap alone need not escape that solution
 
 ### How recovery works
 
-After global bundle adjustment, and again after target refinement, the rig checks
-each object-frame's supported-corner fraction.
+After fitting the rig and again after refining the target, the solver counts how many
+observed corners agree with the projected board in each frame. A corner within the tolerance supports the pose.
 
 - Frames below 75% support receive fresh per-camera PnP candidates.
-- Support uses the existing pixel noise band (`3.03 * noise_bound`, or 3.03 pixels for the legacy API).
+- The support band is 3.03 times the pixel noise bound. The legacy API uses 3.03 pixels.
 - Candidates are judged against all cameras observing that object-frame; invalid projections count as unsupported.
 - A local pose polish holds the camera models, extrinsics and target fixed.
 
@@ -170,7 +197,7 @@ automatically cause correct detections to be discarded.
 
 `calibration_acceptance.json` records attempted recoveries under
 `solver.pose_recovery`: before/after counts, acceptance and unresolved frames.
-Unresolved final-stage frames warn.
+A warning identifies frames that still lack support after the final stage.
 
 The recovery record is a diagnostic, not a new physical-accuracy certificate. Correct
 detections cannot always be distinguished from coherent misdetections using
@@ -187,9 +214,11 @@ after the last joint solve, so an accepted recovery does not hide a later regres
 
 ## Check transform direction
 
-For column-vector transforms, a camera graph edge from `current` to `next` stores
-`T_next_current`. A path accumulated from the reference therefore updates as
-`T_next_reference = T_next_current @ T_current_reference`.
+Read a transform subscript from right to left. The right factor maps a point from the reference camera to the current camera. The new edge maps that result into the next camera. With column vectors, multiply the new edge on the left.
+
+$$
+T_{n\leftarrow r}=T_{n\leftarrow c}\,T_{c\leftarrow r}
+$$
 
 Reversing this order can be invisible on direct neighbours or commuting translations,
 but is wrong for a general rotated camera chain. The sparse-chain regression uses

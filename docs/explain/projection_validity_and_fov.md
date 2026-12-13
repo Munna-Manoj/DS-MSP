@@ -4,31 +4,31 @@ description: Derive Double Sphere projection-domain conditions and distinguish m
 
 # Understand projection validity and field of view
 
-Double Sphere has a parameter-dependent domain of projectable directions. This explanation is for readers who want the equations behind the [validity-mask lesson](../learn/03_projection_validity.md), including the distinction between a mathematical domain and a physical camera's image coverage.
+A fisheye lens can record light arriving from the side. To decide whether a 3D point has a usable pixel, check both whether the camera model accepts its direction and whether the predicted pixel falls inside the photograph.
 
 The formulas below correspond to [`ds_project` and `ds_unproject`](https://github.com/Munna-Manoj/DS-MSP/blob/main/ds_msp/models/ds_math.py). For the model definition, see [Usenko, Demmel and Cremers, “The Double Sphere Camera Model” (2018)](https://arxiv.org/abs/1807.08957).
 
 ## The projection domain is conical
 
-For a camera-frame point `(x, y, z)`, the angular condition is
+Imagine standing at the camera center and turning from straight ahead toward the side. The **projection domain** is the set of directions the model accepts. For Double Sphere, the lens parameters set a limiting angle measured from the forward axis.
 
-$$
-z > -w_2 d_1.
-$$
-
-
-Here `d1` is the distance to the camera origin:
+Express the point in the camera frame. The coordinates x, y and z measure displacement to the right, down and forward in the same length unit. The distance from the center is
 
 $$
 d_1 = \sqrt{x^2+y^2+z^2}.
 $$
 
+Exclude the camera center itself because it has no viewing direction. For all other points, compare the forward coordinate with the distance multiplied by a dimensionless boundary coefficient, written below as w with subscript 2.
 
-The coefficient `w2` is determined by the calibration parameters `alpha` and `xi`. Because the point norm appears on the right-hand side, this condition describes a cone of directions in 3D, not a fixed planar half-space. Using only `z > 0` would restrict the accepted directions to the forward hemisphere.
+$$
+z > -w_2 d_1.
+$$
+
+Moving the point twice as far along the ray doubles both sides. The test therefore depends only on direction. When the coefficient is positive, even a point with a slightly negative forward coordinate can pass.
 
 ### Compute the boundary coefficient
 
-Define an intermediate coefficient from `alpha`:
+The first step uses the lens parameter alpha, the weight that blends a distance and a forward coordinate in the projection. Compute the intermediate coefficient from the appropriate branch.
 
 $$
 w_1 = \begin{cases}
@@ -38,25 +38,23 @@ w_1 = \begin{cases}
 
 $$
 
-Then use `xi` to obtain the angular-boundary coefficient:
+The second lens parameter, xi, shifts the projection along the optical axis. Combine it with the intermediate coefficient to obtain the boundary.
 
 $$
 w_2 = \frac{w_1+\xi}{\sqrt{2w_1\xi+\xi^2+1}}.
 $$
 
-
 The implementation guards the square-root denominator numerically and also requires the final projection denominator to exceed `1e-8`. In application code, use the returned mask rather than duplicating only the angular inequality.
 
 ## Convert the boundary to an angle
 
-For a unit ray, `d1 = 1` and `z` is the cosine of the incidence angle measured from the forward axis. The angular boundary is
+Divide the angular test by the distance to the point. The left side is now the forward component of a unit ray, the cosine of the angle from the optical axis. At the boundary, the two sides are equal. Taking the inverse cosine gives the limiting angle.
 
 $$
 \theta_{\max}=\arccos(-w_2).
 $$
 
-
-When `w2` is positive, the angular domain extends beyond 90° from that axis. The sign depends on the parameters; greater-than-180° coverage is not an unconditional property of every parameter choice.
+The bundled calibration illustrates the difference between a one-sided angle and a full field of view. The inequality is strict, so the limiting direction itself is excluded.
 
 | Bundled-calibration quantity | Rounded value |
 |---|---|
@@ -66,57 +64,67 @@ When `w2` is positive, the angular domain extends beyond 90° from that axis. Th
 | Maximum incidence angle | `113.4°` |
 | Twice that angle | `227°` |
 
-The calculated angular limits describe the bundled model's mathematical angular domain. Sensor bounds, image-circle coverage, and application masks can restrict the usable image further. The [runnable boundary check](../learn/03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0) compares the formula with a sampled sweep.
+The model allows directions approaching 113.4° from the axis. Doubling that angle gives the width of the mathematical domain. It does not establish that the photograph spans 227°. Check the sensor bounds and usable image circle in the [validity-mask lesson](../learn/03_projection_validity.md), then compare the formula with a [sampled sweep](../learn/03_projection_validity.md#2-the-validity-test-is-a-half-space-not-z-0).
+
+<details class="field-guide" markdown="1">
+<summary>Can a direction point behind one camera and ahead of another?</summary>
+
+Read the value for the midpoint of the left edge. The source camera’s forward axis is Z. The negative Z component means the ray points more than 90° away from that axis. The model accepts the ray. Rotating a virtual camera toward it makes the same direction point forward in the new frame.
+
+<div data-field="mask"></div>
+
+</details>
 
 ## Follow the forward projection
 
-The forward map first computes a shifted axial coordinate and a second norm:
+To find where an accepted direction lands, first shift the forward coordinate by xi times the distance from the camera.
 
 $$
 z_1=z+\xi d_1.
 $$
 
-
+Recompute the distance with that shifted coordinate to obtain the second distance.
 $$
 d_2=\sqrt{x^2+y^2+z_1^2}.
 $$
 
-
-The projection denominator blends that norm with the shifted coordinate:
+The denominator D blends the second distance and the shifted forward coordinate using alpha.
 
 $$
 D=\alpha d_2+(1-\alpha)z_1.
 $$
 
-
-Pixel coordinates then follow from the focal scales and principal point:
+Divide the horizontal and vertical coordinates by D. The horizontal and vertical focal scales convert those ratios to pixels. Add the principal point, the pixel on the optical axis, to obtain the column u and row v.
 
 $$
 u=f_x x/D+c_x, \qquad v=f_y y/D+c_y.
 $$
 
-
-`fx` and `fy` scale normalized coordinates into pixels; `cx` and `cy` place the principal point. A point must satisfy both the angular condition and the numerical denominator check before its returned pixel is used. The [Double Sphere walkthrough](../learn/02_double_sphere_model.md) evaluates these quantities for one bundled observation.
+A finite column and row alone do not establish visibility. Apply the model’s validity mask and compare the coordinates with the image dimensions before sampling.
 
 ## Check all inverse-domain conditions
 
-Unprojection first normalizes the pixel:
+For the reverse operation, start with the measured column and row. Subtract the principal point and divide by the corresponding focal scales to obtain two dimensionless coordinates.
 
 $$
 m_x=(u-c_x)/f_x, \qquad m_y=(v-c_y)/f_y.
 $$
 
+Measure the squared radius in normalized image coordinates.
 
-The squared normalized radius is `r² = mx² + my²`. One square-root condition is
+$$
+r^2=m_x^2+m_y^2
+$$
+
+The inverse uses a square root. Its argument s must be nonnegative for the direction to be real.
 
 $$
 s=1-(2\alpha-1)r^2 \ge 0.
 $$
 
+When the blend weight exceeds one half, this condition limits the radius. At or below one half, the other inverse checks can still reject a pixel.
 
-For `alpha > 0.5`, this gives an upper bound on `r²`; for `alpha <= 0.5`, this particular condition imposes no finite radial bound. It is not the only inverse-domain check.
-
-DS-MSP also checks that the inverse denominator exceeds `1e-9` and that the second square-root argument is nonnegative. All three checks contribute to the returned validity mask. Invalid rays are zeroed by the implementation; downstream code must still apply the mask.
+DS-MSP checks two other conditions. The denominator used to calculate the axial coordinate must exceed one billionth, and the second square root must also have a nonnegative argument. A rejected pixel receives a zero vector. Apply the mask before using a vector as a direction.
 
 <details markdown="1">
 <summary>Read the inverse calculation and numerical guards</summary>
@@ -127,13 +135,11 @@ $$
 m_z=\frac{1-\alpha^2r^2}{\alpha\sqrt{s}+(1-\alpha)}.
 $$
 
-
 The second square-root argument is
 
 $$
 q=m_z^2+(1-\xi^2)r^2.
 $$
-
 
 For valid inputs, compute
 
@@ -141,10 +147,23 @@ $$
 k=\frac{m_z\xi+\sqrt{q}}{m_z^2+r^2}.
 $$
 
+Build the direction below, then divide by its length. Numerical clamps keep intermediate values finite. Always retain the validity flag.
 
-The ray is proportional to `(k mx, k my, k mz - xi)` and is normalized to unit length. The implementation clamps intermediate values to avoid numerical exceptions, but those clamps do not make an invalid input valid. At `alpha=1` and `s=0`, the inverse denominator vanishes; the denominator check rejects that boundary.
+$$
+\mathbf{b}=(k m_x,\ k m_y,\ k m_z-\xi)^\top
+$$
 
-The rig optimizer's configured bounds include `alpha` in `[0,1]` and `xi` in `[-1,1]`. Bounds on parameters do not replace the per-point domain checks, and they should not be read as a proof about every possible parameter choice outside those bounds.
+At the following boundary the inverse denominator vanishes.
+
+$$
+\alpha=1,\qquad s=0
+$$
+
+The rig optimizer limits its search to the ranges below. Check each sampled direction even when the fitted parameters lie inside these limits.
+
+$$
+0\leq\alpha\leq1,\qquad -1\leq\xi\leq1
+$$
 
 </details>
 
@@ -152,6 +171,6 @@ The rig optimizer's configured bounds include `alpha` in `[0,1]` and `xi` in `[-
 
 A pinhole divides by its forward coordinate. At 90° from its optical axis, that coordinate is zero, so a finite pinhole image cannot include the entire angular domain of a model that extends beyond the forward hemisphere.
 
-DS-MSP's `balance` setting changes the virtual pinhole focal scale. `balance=0` favors a wider view and may leave unmapped borders; `balance=1` favors a tighter crop. Black borders are a consequence of a particular output mapping and coverage, not a requirement for every rectified image.
+Move balance toward zero for a wider virtual pinhole view. Some border pixels may lose coverage. Move toward one for a tighter crop. Use the validity mask to distinguish unmapped directions from dark scene content.
 
 The [rectification experiment](../learn/03_projection_validity.md#compare-rectification-crops) shows the trade-off on a bundled image. For wider representations, use [spherical or cylindrical charts](../learn/spherical_and_cylindrical_reprojection.md). For geometry that already accepts bearings, keep the rays directly and avoid resampling the image.

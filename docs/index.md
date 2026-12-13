@@ -6,9 +6,26 @@ description: Calibrate a camera without writing code, build camera workflows in 
 
 Use DS-MSP to turn calibration-board photos into lens parameters and, for several cameras, their relative positions and orientations. Choose Studio’s browser controls or integrate the Python library into your software.
 
+<details class="field-guide" markdown="1">
+<summary>What can one photo tell you about distance?</summary>
+
+Pick a corner and change its simulated distance from the camera. The 3D point moves along a ray, but its projected pixel stays fixed. To recover distance, add another observation from a different position or use a target of known size.
+
+<div data-field="sphere"></div>
+
+</details>
+
+## Try the geometry in your browser
+
+[Follow one pixel into 3D](learn/01_fisheye_and_camera_models.md#what-happens-to-a-real-photo). Move a point along the gold ray and see why the photograph alone cannot tell you its distance.
+
+[Build a virtual camera](learn/01_fisheye_and_camera_models.md#return-a-prediction-to-the-physical-camera). Drag a box across a fisheye image, export a square crop and check a 3D prediction in the original frame.
+
+[Measure depth from stereo](learn/stereo_depth.md#test-a-real-stereo-pair). Play the sweep on a synchronized pair and inspect where a match places a point in the room.
+
 ## Choose what you want to do
 
-The documentation has three paths. You can start with the one you need; learning the mathematics is not a prerequisite for using Studio.
+Start with the tool you plan to use. The geometry lessons are also available independently.
 
 - [Calibrate cameras](how-to/README.md): use browser controls to turn photos into a checked calibration and export it. No programming required.
 - [Build with Python](reference/index.md): run examples, assemble workflows, and integrate DS-MSP into your software.

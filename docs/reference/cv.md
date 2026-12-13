@@ -6,8 +6,19 @@ description: "Look up DS-MSP’s OpenCV-compatible camera operations and their m
 
 # OpenCV-style Double Sphere functions
 
-Use `ds_msp.cv` when adapting an OpenCV-style workflow to a Double Sphere camera. The call shapes resemble `cv2.fisheye`, but `D` contains Double Sphere parameters `[xi, alpha]`.
+Supply a Double Sphere camera matrix and two shape parameters. The axial shift comes first, followed by the blend weight.
 
-The Double Sphere distortion parameters are not interchangeable with OpenCV’s four fisheye distortion coefficients. Some compatibility arguments are ignored, as documented below, and these wrappers do not return validity masks. For multiple models and explicit masks, use [the camera classes](models.md) and [image operations](ops.md).
+The OpenCV fisheye interface expects four different coefficients. Its distortion vector is incompatible with the Double Sphere functions.
+
+<details class="field-guide" markdown="1">
+<summary>What does a new camera matrix change?</summary>
+
+Slide balance and inspect the focal length and output coordinates. Keep the new matrix with the remapped image when handing the result to another library.
+
+<div data-field="plane"></div>
+
+</details>
+
+Check each function’s entry for compatibility arguments it ignores. For explicit validity masks or other lens models, use [the camera classes](models.md) and [image operations](ops.md).
 
 ::: ds_msp.cv

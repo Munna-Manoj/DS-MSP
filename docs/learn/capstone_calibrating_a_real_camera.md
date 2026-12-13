@@ -4,18 +4,29 @@ description: "Calibrate a fisheye camera from TUM-VI AprilGrid images and compar
 
 # Calibrate a real fisheye camera
 
-Fit camera intrinsics from AprilGrid images and compare the result with TUM-VI’s published calibration. Use this worked example after learning how pixels and rays relate; for your own photos, start with the [single-camera guide](../CALIBRATE_GUIDE.md).
+The TUM Visual-Inertial benchmark (TUM-VI) includes photographs of an AprilGrid, a printed board of individually numbered square markers. Use the measured corners to estimate the lens parameters and compare them with the published calibration.
 
-<figure markdown="span">
-![Detected corners and the fitted model’s projections overlaid on TUM-VI frames. Inspect residuals as well as the picture when judging a calibration.](../assets/learn/calibration_reprojection.gif)
-<figcaption>Detected corners and the fitted model’s projections overlaid on TUM-VI frames. Inspect residuals as well as the picture when judging a calibration.</figcaption>
-</figure>
+<details class="field-guide" markdown="1" open>
+<summary>Inspect the observations before fitting</summary>
+
+Change the frame and detection scale. Look for corners near the image edge. If every detection lies near the center, even an accurate fit there tells you little about the border.
+
+<div data-field="grid"></div>
+
+</details>
+
 
 ## Prepare the TUM-VI calibration data { #before-you-start }
 
 Complete [the repository and TUM-VI setup](README.md#setup-once), including the `[calib]` extra. Run commands from the repository root. The example uses the `dataset-calib-cam1_512_16` images and the `dataset-room1_512_16` reference calibration.
 
-Run `python examples/03_calibrate_tumvi_aprilgrid.py`. The results below are recorded results for the documented dataset and settings, not guaranteed values for your camera or a fresh run.
+Run the full example. You will compare its fitted camera with the published calibration. For your own photographs, follow the [single-camera guide](../CALIBRATE_GUIDE.md).
+
+~~~bash
+python examples/03_calibrate_tumvi_aprilgrid.py
+~~~
+
+[Fit these TUM-VI images in two OpenCV passes](opencv_fisheye_calibration.md), compare predictions on new photographs and trace an ill-conditioned view to its first lens update.
 
 ## Follow the calibration pipeline
 
@@ -29,23 +40,25 @@ graph LR
 
 ### Connect detections to the fitted camera
 
-1. Detect the board corners — `ds_msp.calib.detect_aprilgrid` (the one piece that needs
-   a tag backend; see the detector diagnosis below).
-2. Correspond — `ds_msp.calib.AprilGridTarget` knows where every tag corner sits in 3D
-   board metres, so a detected `tag_id` becomes a `(X,Y,Z) ↔ (u,v)` pair.
-3. Calibrate — `ds_msp.calib.calibrate` repeatedly predicts corner positions and adjusts the lens parameters and each board pose to reduce disagreement. It uses Levenberg–Marquardt optimization and model derivatives; see the [camera-model API](../reference/models.md) for the parameter definitions.
-4. Compare — line our `fx, fy, cx, cy, k1..k4` up against the published reference.
+1. Find each numbered tag and measure the image positions of its four corners.
+   If the detector finds no tags, check the printed border and detector settings below.
+2. Match each image position to its known location on the board.
+   The tag number and corner order identify a point in metres in the board’s coordinate system.
+3. Predict where each board point should appear in each photo. The difference between the prediction and the measured pixel is the **reprojection residual**. The Levenberg–Marquardt optimizer uses model derivatives to adjust the shared lens parameters and each photo’s board pose together. See the [camera-model API](../reference/models.md) for the parameter definitions.
+4. Compare the two focal lengths, the principal point and the four distortion coefficients with the published values.
 
-We calibrate a Kannala-Brandt model precisely because TUM-VI's published reference is
-KB, which allows a direct comparison of parameters in the same model family.
+TUM-VI publishes a Kannala–Brandt (KB) calibration. Fitting the same model lets you compare
+each parameter directly. A different model can assign a different meaning to the same parameter name.
 
 <span id="the-code-trimmed"></span>
 
 ### Follow the Python pipeline
 
-After preparing the datasets above, save this as `calibrate_example.py` in the repository root and run `python calibrate_example.py`. It illustrates the pipeline in
-[`examples/03_calibrate_tumvi_aprilgrid.py`](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/03_calibrate_tumvi_aprilgrid.py)
-runs, trimmed of argument parsing and print formatting:
+The [complete calibration example](https://github.com/Munna-Manoj/DS-MSP/blob/main/examples/03_calibrate_tumvi_aprilgrid.py) includes command-line parsing and formatted output. Save the shorter version below in the repository root under the filename in this command.
+
+~~~bash
+python calibrate_example.py
+~~~
 
 ```python
 import glob, os
@@ -108,29 +121,35 @@ Green markers show detected corners; red markers show the fitted projections. Th
 
 ### Interpret parameter differences and residuals { #reading-the-numbers }
 
-- Principal point to ~0.04 px. `cx` lands within 0.018 px; `cy` within 0.037 px.
-- Focal length to ~0.02%. `fx` agrees to 0.039 px — from a single camera, against a
-  reference fit with the full Basalt/Kalibr pipeline (both cameras + <abbr title="Inertial Measurement Unit">IMU</abbr>).
-- The higher-order `k1`–`k4` terms differ more: they're weakly constrained and trade off
-  against each other. That's why we judge the camera by reprojection error, not by staring
-  at `k4`.
-- The recorded median residual is 0.080 px on the observations used for fitting. This measures training fit; independent observations are needed to assess physical accuracy.
-- Report the median, the inlier RMS with its threshold and retained fraction, and the full residual distribution. Large residuals still matter even when a robust loss reduces their influence.
+- The principal point agrees within about 0.04 px. The column differs by 0.018 px and the row by 0.037 px.
+- The horizontal focal length differs by 0.039 px, about 0.02%. The example uses one camera.
+  The Basalt/Kalibr reference uses both cameras and an inertial measurement unit.
+- The four distortion coefficients differ more. Their effects can compensate for each other
+  over the angles covered by the observations. Compare predicted pixels across the image
+  before interpreting a difference in any single coefficient.
+- The median residual of 0.080 px describes the observations used to fit the lens. Test the fitted camera on independent images to assess how well it predicts new observations.
+- Read the root mean square (RMS) error alongside its selection rule. The reported inlier RMS of 0.160 px covers the 96% of corners within 1 px. The other corners still contributed to the fit. Inspect their errors too.
 
 The [detection comparison](robust_aprilgrid_detection.md) reports how multi-scale detection affected coverage and parameter agreement on this dataset. More peripheral observations can improve constraints, provided their corner locations are reliable.
 
 ### Same corners, different model
 
-The recorded Double Sphere fit has the same median residual on these corners
-(0.080 px median — run the snippet above with `DoubleSphereModel(fx=180, fy=180, cx=256,
-cy=256, xi=0.0, alpha=0.5)` as the seed to see it yourself).
+The Double Sphere fit also reached a median error of 0.080 px. To repeat the comparison, initialize the model with these values.
 
-Its stored focal parameter differs (`fx≈249.0, ξ≈0.30`) because `fx` is model-relative. The near-axis angular-to-pixel scale is `fx_DS/(1+ξ) ≈ 191.1` for this fit, close to the KB value.
+~~~python
+DoubleSphereModel(fx=180, fy=180, cx=256, cy=256, xi=0.0, alpha=0.5)
+~~~
+
+The stored horizontal focal parameter is about 249 px. For this lens, divide by one plus the axial shift to compare near-axis scales in pixels per radian. The result is close to the Kannala–Brandt slope.
+
+$$
+f_{\mathrm{eff}}=\frac{f_x}{1+\xi}\approx191.1
+$$
 
 DS parameters can be strongly correlated in a fit. Different seeds can produce different parameter values with similar sampled projections; compare those projections across the observed field rather than treating raw parameter agreement as the only criterion.
 
 A sampled comparison of the DS and KB projections and its limits is in [are two models the same camera?](../explain/are_two_models_the_same_camera.md).
-Judge a model by reprojection error, not by its raw focal.
+For a different model, compare image predictions at the viewing angles your application needs.
 
 ## Diagnose a detector that finds no tags
 
@@ -160,17 +179,17 @@ This example uses `scales=(1, 2, 3)` by default. Compare coverage and residuals 
 
 The recorded experiment also uses corner refinement and a robust loss:
 
-- Subpixel refinement. The raw detector localizes corners to ~1 px; `cv2.cornerSubPix`
-  sharpens them to the underlying intensity edge (median reprojection ~0.6 px → ~0.08 px) —
-  done *at the scale each tag was detected*, per the [detection deep-dive](robust_aprilgrid_detection.md).
-- A robust loss, not a hard cut. A few peripheral corners are still mis-localized
-  (curved-lens tags where `cornerSubPix` grabs the wrong edge) and would drag a plain L2 fit.
-- We don't *drop* them: we calibrate with a Cauchy loss that keeps every corner but
-  down-weights large residuals continuously (`calibrate(..., loss="cauchy", f_scale=0.5)`).
-  This preserves the observations while reducing the influence of large residuals. The [loss comparison](robust_losses_and_evaluation.md) reports cases where hard rejection gives better focal agreement; there is no universal winner.
-- This has its own [learning-by-doing page](robust_losses_and_evaluation.md) with the
-  <abbr title="Iteratively Reweighted Least Squares">IRLS</abbr> math and a runnable
-  hard-reject-vs-robust comparison (`examples/04`) — including how to interpret median, inlier RMS, and all-corner RMS together.
+- The raw detector locates a corner to about 1 px. Subpixel refinement uses the local intensity edge
+  at the scale where the detector found the tag. The recorded median error fell from about 0.6 px
+  to about 0.08 px. See the [corner refinement experiment](robust_aprilgrid_detection.md).
+- Near the image edge, refinement can follow the wrong edge of a curved tag.
+  A squared-error fit gives a large error considerable influence over the lens estimate.
+- The Cauchy loss retains every corner and gradually reduces the influence of large errors.
+  The example sets the loss scale to 0.5 px.
+  The [loss comparison](robust_losses_and_evaluation.md) reports cases where hard rejection gives better focal agreement.
+- Use the [worked example](robust_losses_and_evaluation.md) with the
+  equations for iteratively reweighted least squares and a comparison of hard rejection with robust fitting.
+  Compare the median, the inlier RMS and the RMS over all corners.
 
 ## Locate the calibration implementation
 
@@ -194,16 +213,14 @@ Use the [loss and evaluation lesson](robust_losses_and_evaluation.md) to interpr
 
 ## Beyond one camera: the stereo rig
 
-A rig has a second number that matters just as much as the intrinsics — the rigid transform
-between the two cameras. Because TUM-VI's `cam0` and `cam1` are hardware-synced, each
-instant sees the *same* board from both:
+The two TUM-VI cameras share a hardware trigger. Use the paired images above to check which tag IDs both cameras detected at the same instant.
 
-![Synchronized stereo views of the AprilGrid](../assets/learn/stereo_pair.gif)
+Compose the board poses from both cameras at each synchronized timestamp. Using every eighth frame, one run differed from the published transform by 0.062° in rotation and 0.22 mm in translation, about 0.2% of the baseline.
 
-Calibrate each camera, compose the per-frame board poses, and you recover the stereo extrinsic
-`T_cam1_cam0`. A recorded run differed from TUM-VI's published transform by 0.062° rotation and 0.22 mm translation (~0.2% of the baseline, `--stride 8`). These are comparison results for that run, not guaranteed accuracy.
+Follow the [stereo extrinsics chapter](stereo_extrinsics_calibration.md) to inspect that comparison.
 
-That's the next step up: see the [stereo extrinsics chapter](stereo_extrinsics_calibration.md)
-and run `python examples/06_stereo_extrinsics_tumvi.py --stride 8`.
+~~~bash
+python examples/06_stereo_extrinsics_tumvi.py --stride 8
+~~~
 
 For the geometry behind the next experiment, revisit [projection validity](03_projection_validity.md). Planned material is listed in the [roadmap](../ROADMAP.md).

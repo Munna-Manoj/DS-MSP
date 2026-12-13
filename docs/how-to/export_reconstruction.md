@@ -4,13 +4,27 @@ description: Export camera intrinsics and poses to COLMAP or nerfstudio and veri
 
 # Export cameras to COLMAP or nerfstudio
 
-Write calibrated camera parameters and image poses in formats used by reconstruction tools. Use this guide when you already have a calibration and poses and need to transfer them without confusing coordinate conventions.
+Export an existing calibration and one pose per image to COLMAP or nerfstudio. Read the poses back to check that the coordinate conventions survived the transfer.
 
 ## Prepare the camera and poses
 
-[Install DS-MSP](../learn/install.md). The complete example below creates a synthetic KB camera and two poses; it needs no images, external dataset, COLMAP installation, or nerfstudio installation.
+[Install DS-MSP](../learn/install.md). The example builds a synthetic Kannala–Brandt (KB) camera and two poses. It runs without photos, COLMAP or nerfstudio.
 
-For real data, supply the image width and height, one pose per image, and matching image names. A pose is the camera’s position and orientation; these exporters expect it as a matrix. Both exporters accept world-to-camera matrices: `X_camera = R @ X_world + t`. A camera center is not the same as the translation column; its world position is `-R.T @ t`.
+For real data, pair each image name with a matrix that maps points from world coordinates into camera coordinates. Supply the image dimensions as well.
+
+Write R for the rotation from world axes to camera axes and t for the location of the world origin in camera coordinates. A point X has two descriptions related by
+
+$$
+X_{\mathrm{camera}}=R X_{\mathrm{world}}+t.
+$$
+
+The camera center has zero coordinates in the camera frame. To find its position C in the world frame, undo the translation and then the rotation.
+
+$$
+C=-R^{\mathsf T}t.
+$$
+
+Keep the translations and the world points in the same length unit. Both exporters expect the following inputs.
 
 | Input | Shape or format | Meaning |
 |---|---|---|
@@ -21,11 +35,17 @@ For real data, supply the image width and height, one pose per image, and matchi
 
 ## Write and read back a small example
 
-Save this program as `export_cameras.py` and run `python export_cameras.py`. It writes temporary files, reads them back, and removes the temporary directory when finished.
+Save the program as **export_cameras.py**. It writes the files in a temporary folder, reads them back and removes the folder when finished.
 
 {* docs_src/how_to/export_reconstruction/tutorial_py310.py hl[20,21] *}
 
-Expected output:
+Run the program from the folder where you saved it.
+
+```bash
+python export_cameras.py
+```
+
+Check for two images and two successful pose comparisons.
 
 ```text
 COLMAP camera: OPENCV_FISHEYE

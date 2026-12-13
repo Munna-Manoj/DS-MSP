@@ -4,21 +4,22 @@ description: "Generate a TI LDC displacement mesh from a calibrated camera and c
 
 # Export a TI Jacinto LDC displacement mesh
 
-Export a calibrated lens for the TI Jacinto J7 / TDA4 hardware that corrects image distortion. This guide covers generating the files on your computer, checking their error, and loading them on a compatible board.
+TI Jacinto J7 / TDA4 hardware can straighten a fisheye image using a lens distortion correction (LDC) mesh. Generate the mesh from your calibrated lens and measure how closely it reproduces the lens projection before loading it on the device.
 
-LDC (Lens Distortion Correction) is hardware that undistorts a fisheye frame from a stored per-pixel displacement mesh, instead of a CPU or GPU remap.
+For each output pixel, the hardware needs to know where to read the original photo. The mesh stores a shift at each grid point and the hardware interpolates the shifts in between.
 
 ![Left: how far the mesh moves each output pixel. Right: the angle off the optical axis each sensor pixel sees. Both from the sample calibration](../assets/guide/ldc-mesh-maps.webp){ .shot }
 
-You need:
+In the left map, look for the largest shifts. The right map shows how far each sensor pixel looks away from the camera’s forward axis.
+
+Prepare the following inputs.
 
 - A calibrated camera: a calibration result folder, a Kalibr camchain, or typed lens values. Any DS-MSP model works (DS, UCM, EUCM, KB, RadTan); the exporter calls only `project()` and reads `K`.
-- `pip install ds-msp`. This page does not cover the board-side flashing toolchain.
+- [Install DS-MSP](../learn/install.md) on the computer generating the mesh. Device flashing is outside this procedure.
 
 The commands run on the sample calibration of 58 photos (2592 x 1800, Kannala-Brandt). To click through the same export, follow the [Studio export guide](../studio-tutorial/06-export-ldc-lut.md). To undistort on a CPU or GPU instead, see [Undistort a fisheye image](undistort_images.md).
 
-
-For the Python example modules on this page, follow [the source-repository setup](../learn/README.md#setup-once) and run `python -m docs_src...` from the repository root. Bundled-example programs do not require the optional TUM-VI download.
+The Python examples require [a source checkout](../learn/README.md#setup-once). Run them from the repository root.
 
 For an existing calibration file, start at [write files for every camera](#write-files-for-every-camera). The calibration-time route below requires the photos and configuration from [single-camera setup](../CALIBRATE_GUIDE.md) or [rig setup](../rig/tutorial/01-install-and-data.md). A saved camchain alone is sufficient for the existing-result route.
 
@@ -103,15 +104,24 @@ export summary: exports_typed/exports.json
 
 `ds-msp ldc` and `ds-msp lut` write one kind of file each, with the same camera choices. `ds-msp ldc --input FILE --list-cameras` lists what a file holds.
 
+<details class="field-guide" markdown="1">
+<summary>Choose a mesh spacing on a real lens</summary>
+
+Compare source-pixel error at several output columns. Halving the spacing increases the number of grid nodes in both directions. Check the worst location before choosing a memory budget.
+
+<div data-field="mesh"></div>
+
+</details>
+
 ## Step 3: Read the LDC error
 
-The error is how far the stored mesh sends a corrected pixel from where the lens values say it belongs, in pixels of the camera image. It covers the grid spacing and the rounding to eighths of a pixel that the file format uses. The page shows the typical (median) and the worst value.
+For each sampled output pixel, compare two positions in the source image. One comes directly from the calibrated lens. The other comes from the mesh, including interpolation and rounding to eighths of a pixel. The report gives the median and the largest distance between the two positions.
 
-**Shows the scene** is the share of the corrected image whose source lies on the sensor. The rest is black.
+**Shows the scene** measures how much of the output samples a position on the sensor. Pixels outside that area appear black.
 
 A mesh is marked **Do not use** when some shifts were too large for the file (`q3_overflow` in the record). Those shifts were cut off, so the edges are corrected wrongly.
 
-The record of the export above says, for `camera_0`: median 0.047 px, worst 0.131 px, shows the scene 84.3% (`in_view_fraction` 0.843), no overflow, no folded cells.
+For the sample camera, the median difference is 0.047 pixels and the worst difference is 0.131 pixels. The mesh covers 84.3% of the output. The report records an in-view fraction of 0.843 with no overflow or folded cells.
 
 The following recorded comparison used 184 calibrated cameras from seven MC-Calib sequences and six rendered 25-camera rigs. It helps choose a starting setting; check the error on your own export.
 
@@ -222,7 +232,6 @@ exact lens values. The corners were then found again in both images.
 - **No half-pixel offset.** Corners found in the exact correction lay a median of 0.05 to
   0.10 px from where the lens values put them. A half-pixel offset between the mesh and the
   lens values would show here as about 0.5 px.
-
 
 ## The mesh API in Python
 

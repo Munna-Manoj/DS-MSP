@@ -4,13 +4,36 @@ description: Estimate a monocular trajectory from tracked pixel correspondences 
 
 # Estimate a trajectory from tracked points
 
-Turn matching point tracks across several images into a camera trajectory. This lesson introduces DS-MSP's visual-odometry API for readers who already understand [relative motion from two views](08_two_view_geometry_on_rays.md).
+A camera in the TUM Visual-Inertial dataset (TUM-VI) moves through a room for four seconds and ends near its starting point. How far did it travel?
+
+<details class="field-guide" markdown="1" open>
+<summary>How far did the camera move?</summary>
+
+Press **Play**. The first photograph stays fixed while the right photograph shows the view from the moving gold camera. Switch to **From the side** to see the change in height.
+
+<div data-field="trajectory"></div>
+
+At the end, the camera has traveled **3.96 m** and sits just **15 cm** from the start. The first number adds the distances between consecutive camera centers. The second measures the straight line between the first and last centers.
+
+</details>
+
+### Where the path comes from
+
+The gold path comes from the dataset’s reference poses for the inertial measurement unit (IMU). The calibrated offset from that sensor to the left camera gives the camera path. Each of the 81 photographs has a reference measurement within 6 ms.
+
+The preview opens at the two-second mark. The grid sits 25 cm below the starting camera height to give a sense of scale. Its position does not measure the height of the floor.
+
+The marks on the photographs come from a separate calculation. A tracker follows corners across consecutive frames by matching small patches at several resolutions. This method is called **pyramidal Lucas–Kanade optical flow**.
+
+To check a match, follow a corner forward one frame and then back. Discard failed tracks, points outside the image and returns that miss by a pixel or more. A surviving track can still drift.
+
+Choose **Turn and cross** and scrub to the end. All the original tracks disappear while the reference camera keeps moving. To estimate a path from images alone, you would need fresh features along the way and enough shared points between consecutive frames. Estimating motion from images is called **visual odometry**.
 
 ## Prepare the point tracks
 
-[Install DS-MSP](install.md) and use Python 3.10 or later. The example creates its own scene and observations; no dataset or feature detector is needed. Save the complete program below as `trajectory.py`.
+[Install DS-MSP](install.md) and use Python 3.10 or later. The program below uses exact synthetic tracks so you can isolate the pose calculation.
 
-`estimate_trajectory()` takes one dictionary per frame. Each dictionary maps a landmark ID to its `(u, v)` pixel. Reuse an ID only for observations of the same scene point. Consecutive frames need at least eight common points for the default estimator.
+Supply one dictionary per frame. Each entry maps a landmark ID to its pixel coordinates. Reuse an ID only for the same scene point. The default estimator needs at least eight shared points between consecutive frames.
 
 ## Run a known four-frame trajectory
 
@@ -18,26 +41,34 @@ The example projects 80 synthetic scene points into four camera positions with e
 
 {* docs_src/learn/visual_odometry/tutorial_py310.py hl[17,18] *}
 
-Run `python trajectory.py`. Expected output:
+Save the program under the filename shown below and run it.
+
+~~~bash
+python trajectory.py
+~~~
+
+Expect one pose per frame and a successful consistency check.
 
 ```text
 camera poses: (4, 4, 4)
 aligned ATE below 1e-6: True
 ```
 
-`trajectory.poses` contains one camera-to-world matrix per frame, with the first camera defining the world frame. `trajectory.centers` extracts the world-frame camera positions. These output poses have the opposite direction from the world-to-camera matrices expected by the [reconstruction exporters](../how-to/export_reconstruction.md).
+Each output pose maps camera coordinates into the world frame defined by the first camera. The translation column gives the camera center. Invert the poses before sending them to [reconstruction exporters](../how-to/export_reconstruction.md) that expect world-to-camera transforms.
 
 ## Interpret the position error
 
-Absolute trajectory error (ATE) compares estimated and reference camera centers. The example calls `ate_rmse(..., align=True)`, which aligns the trajectories before comparison, including scale by default. The result measures agreement after that alignment, not recovery of a physical distance scale.
+**Absolute trajectory error** measures the separation between estimated and reference camera centers at matching times. The example aligns the paths in position, orientation and scale first. A path with the right shape but the wrong length in metres can therefore score well.
 
-The `True` output is a synthetic consistency check for these exact tracks and equal motion increments. It does not establish performance with image noise, occlusions, or a changing real trajectory. Use [the VO reference](../reference/vo.md) for relative pose error and alignment options.
+The synthetic check uses exact tracks and equal motion increments. On real frames, inspect drift and correspondence failures separately. See the [VO reference](../reference/vo.md) for alignment options.
 
 ## Supply real tracks carefully
 
 The current API consumes correspondences; it does not detect or track image features for you. Provide a calibrated model, correctly associated tracks, and usable pixels before calling it. The implementation unprojects observations internally, so filter invalid observations when preparing your track dictionaries.
 
-Monocular two-view translation has unknown absolute scale. DS-MSP fixes the first pair’s translation scale to 1, then uses previously triangulated landmarks shared with later pairs to propagate that scale. It takes the median ratio between established landmark distances and the new unit-scale triangulation.
+One camera observing two views can recover the direction of travel but lacks a distance measurement. DS-MSP assigns the first step a length of 1. To keep later steps on that scale, it uses scene points already located in 3D that appear again in the next pair.
+
+For each shared point, compare its established distance with the distance from triangulating the new pair at unit scale. The median of those ratios sets the scale for the new step.
 
 Scale propagation needs overlapping, correctly matched landmarks. If no usable known landmarks connect a pair to the existing map, its scale falls back to 1; the new step may then have the wrong length relative to earlier steps. Even with overlap, noisy geometry can cause drift. The trajectory remains subject to a global scale ambiguity and does not include loop-closure optimization.
 

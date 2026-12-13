@@ -4,12 +4,14 @@ description: "Locate rig calibration output files and understand the result, dia
 
 # Output files
 
-Find the camera parameters, reports, and diagnostic data saved by a rig calibration. The results folder is chosen by:
+Start with the report for the latest run. If a check refused calibration, the folder can still contain camera poses from an older run. Check the [refusal records](#refused-run) before loading those files.
 
-- `save_path` in a config run.
-- `--save-dir` (default `<scenario>/Results_dsmsp`) in a scenario run.
+| Run type | Where to look |
+|---|---|
+| Configuration file | Directory set by `save_path` |
+| Scenario directory | Directory set by `--save-dir`, defaulting to `<scenario>/Results_dsmsp` |
 
-`<prefix>` in a file name is `cam_prefix` (default `Cam_`).
+In the filenames below, `<prefix>` stands for the camera folder prefix, which defaults to `Cam_`.
 
 The following folder listing records the 5-camera run of the [tutorial](../tutorial/04-full-rig.md):
 
@@ -167,8 +169,7 @@ folder unless you choose so).
 
 ## Refused run
 
-A gate set to `refuse` that fires (see [Gates and profiles](gates-profiles.md)) raises
-`CalibrationRefused`. The folder then receives only:
+When a [gate](gates-profiles.md) configured to refuse a failed check stops the run, the solver raises a refusal exception. Look for the following records.
 
 | File | Contents |
 |---|---|

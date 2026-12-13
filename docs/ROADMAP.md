@@ -4,7 +4,7 @@ description: See what you can use in DS-MSP today and what remains planned for c
 
 # Available now and planned
 
-See which DS-MSP tools and lessons you can use now, and which capabilities remain planned. Use this page when deciding whether the current library covers your task.
+Check the available features before planning a calibration or a lesson. The planned items describe work that a current workflow should not depend on.
 
 Planned work has no committed release date.
 

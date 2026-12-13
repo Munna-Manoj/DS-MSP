@@ -4,7 +4,16 @@ description: Check which rays a Double Sphere model accepts, distinguish model v
 
 # Check projection validity
 
-A projected pixel is usable only when the model accepts the direction and the pixel falls in the image area you intend to use. This lesson shows how to keep those checks separate when working with wide-angle cameras.
+A crop around a board can extend past the usable part of a fisheye photograph. Before you use the crop, check whether the model gives a direction for each pixel and whether the photograph contains the samples you need.
+
+<details class="field-guide" markdown="1">
+<summary>Separate lens validity from image coverage</summary>
+
+Find the marked corner outside the model’s valid region. The crop still works because the camera uses the center and four side midpoints to aim and size the view. Export the sampling mask to see which output pixels can draw on the original photo.
+
+<div data-field="mask"></div>
+
+</details>
 
 <figure markdown="span">
 ![Top-down view of the Double Sphere model's valid and invalid directions](../assets/fov_cone_diagram.jpg)
@@ -21,7 +30,7 @@ The examples use the bundled `test_config.json` and `assets/test_image.jpg`. No 
 
 ## Separate validity from image coverage
 
-The model mask answers whether its projection or inverse is defined. Image width and height answer a different question: whether the resulting pixel lies in the sensor rectangle. An image-circle mask or application crop may impose a third restriction.
+Start with the model’s **validity mask**. Each entry tells you whether the model can project a point or unproject a pixel. For a projected point, check the image bounds next. Finally, check whether the lens illuminated that part of the sensor and whether your application kept it.
 
 | Check | Question it answers |
 |---|---|
@@ -33,9 +42,9 @@ A valid model ray may project outside the image. A pixel inside the image rectan
 
 ## Measure the model's angular boundary { #2-the-validity-test-is-a-half-space-not-z-0 }
 
-For Double Sphere, testing only `z > 0` would discard every direction more than 90° from the forward axis. The model instead uses a parameter-dependent angular condition, together with a numerical denominator check. Use the returned mask in application code.
+Imagine turning a ray away from the forward axis. At 90° its forward component reaches zero. Rejecting every ray at that point would discard directions that the bundled Double Sphere calibration still accepts.
 
-The following example computes the analytic boundary from the bundled `xi` and `alpha`, then sweeps 4,000 directions to compare it with `project()`.
+Compute that boundary from the two shape parameters and check it against 4,000 projected directions.
 
 {* docs_src/learn/projection_validity/validity_cone.py hl[24:27,33] *}
 
@@ -54,21 +63,23 @@ numeric check: 113.3 deg
 model-domain angular span: 227 deg
 ```
 
-The script's `model-domain angular span` is twice the analytic angle: the model's mathematical domain for these parameters. It does not establish that the physical camera captures a 227° image. The sampled boundary is slightly smaller because the sweep has finite angular spacing.
+The model-domain angular span covers both sides of the optical axis, so the program doubles the limiting angle. The resulting 227° describes the equations for these parameters. To know how much of that span the camera captures, you also need the sensor bounds and lens coverage.
+
+The sampled boundary falls slightly short of the analytic limit because the sweep tests angles at finite intervals.
 
 <details markdown="1">
 <summary>Read the angular-domain equation</summary>
 
-For a camera-frame point `(x, y, z)`, Double Sphere's angular condition is
+Compare the point’s forward coordinate z with its distance from the camera center, d₁. The coefficient w₂ depends on the two shape parameters. The Double Sphere model accepts directions on the following side of the boundary.
 
 $$
 z > -w_2 d_1.
 $$
 
 
-Here `d1` is the point's distance from the camera origin and `w2` is derived from `xi` and `alpha`, as calculated in the example. The boundary is conical in 3D; it is not a fixed planar half-space.
+Both sides scale equally as a point moves along its ray. That leaves a cone of directions whose boundary depends only on the lens parameters.
 
-For a unit ray, `d1 = 1` and `z` is the cosine of its angle from the forward axis. The boundary angle is therefore
+On a unit ray, the forward component equals the cosine of the angle from the optical axis. This gives the limiting angle.
 
 $$
 \theta_{\max} = \arccos(-w_2).
@@ -81,7 +92,7 @@ The implementation also requires a sufficiently positive denominator. Read [the 
 
 ## Compare rectification crops
 
-A pinhole output has its own optical axis and a finite image plane. Rays at or beyond 90° from that axis cannot all fit into that view. Rectification chooses which portion of the fisheye image to sample.
+A pinhole view needs each ray to meet a plane in front of its camera. A ray at 90° runs parallel to the plane, and a ray beyond 90° points away from it. Rectification must therefore select a portion of the fisheye view.
 
 Run the balance sweep to compare five crops of the bundled frame:
 

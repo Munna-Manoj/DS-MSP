@@ -1,6 +1,7 @@
 // MathJax config for pymdownx.arithmatex (generic mode) under Material for MkDocs.
 // Re-typesets on SPA-style page swaps so math renders after instant navigation.
 window.MathJax = {
+  output: { font: "mathjax-stix2" },
   tex: {
     inlineMath: [["\\(", "\\)"]],
     displayMath: [["\\[", "\\]"]],
@@ -8,14 +9,21 @@ window.MathJax = {
     processEnvironments: true,
   },
   options: {
-    ignoreHtmlClass: ".*|",
+    ignoreHtmlClass: ".*",
     processHtmlClass: "arithmatex",
   },
 };
 
+// The initial render belongs to MathJax. Only reprocess subsequent page swaps.
+let initialPage = true;
 document$.subscribe(() => {
-  MathJax.startup.output.clearCache();
-  MathJax.typesetClear();
-  MathJax.texReset();
-  MathJax.typesetPromise();
+  if (initialPage) {
+    initialPage = false;
+    return;
+  }
+  MathJax.startup.promise.then(() => {
+    MathJax.typesetClear();
+    MathJax.texReset();
+    return MathJax.typesetPromise();
+  });
 });

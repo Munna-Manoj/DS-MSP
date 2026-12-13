@@ -4,11 +4,13 @@ description: "Choose a Studio walkthrough for live capture, camera or rig calibr
 
 # Start Studio
 
-Studio is DS-MSP's browser interface for camera calibration. It runs on your computer; you do not need to write a Python program to select images, run a calibration, inspect the result, or export it.
+Studio runs in a browser on your computer. Use it to calibrate a camera from board photos, inspect the fit and export a lens without writing a Python program.
 
-Use Python 3.10 or later in an isolated environment; [install Python and DS-MSP](../learn/install.md) covers that setup.
+Follow [the Python setup instructions](../learn/install.md) to create and activate an isolated environment with Python 3.10 or later.
 
 ## Install and start Studio
+
+Run both commands in that environment. The first installs the browser interface and the second starts Studio.
 
 <div class="termy">
 
@@ -21,11 +23,22 @@ Press Ctrl+C to stop.
 
 </div>
 
-Studio opens in your browser. Keep the terminal running while you work. For a remote machine, follow the [SSH connection instructions](reference.md#remote-access); a `127.0.0.1` link refers to the computer where the browser runs.
+Keep the terminal running while you work. If Studio starts on another computer, use the [SSH connection instructions](reference.md#remote-access) to open it in your local browser.
+
+<details class="field-guide" markdown="1">
+<summary>What will Studio fit?</summary>
+
+Choose a corner on the printed board. The photograph fixes its measured pixel. Moving the board in the simulation changes where the camera predicts the corner will appear. During calibration, Studio estimates one lens for the entire set of photos and a separate board position and orientation for each photo.
+
+<div data-field="pose"></div>
+
+</details>
 
 <span id="calibrate"></span>
 
 ## Choose a calibration task
+
+Select a walkthrough based on the number of cameras and whether you have already taken the photos.
 
 | You have | Guide |
 |---|---|
@@ -35,6 +48,8 @@ Studio opens in your browser. Keep the terminal running while you work. For a re
 | Three or more cameras | [Rig](04-rig.md) |
 
 ## Use the result
+
+Once you have a calibration, choose the format your next tool needs.
 
 | You want | Guide |
 |---|---|

@@ -6,7 +6,16 @@ description: "Compare pose estimators under controlled synthetic corner corrupti
 
 # Compare pose estimators with corrupted corners
 
-Inspect how three pose estimators respond to deliberately corrupted image observations. This recorded benchmark is for developers studying robustness; it does not establish an outlier tolerance for arbitrary cameras or captures.
+How far does a camera pose move when some corner measurements are wrong? This benchmark deliberately moves selected corners and compares the resulting rotation and translation errors for three estimators. The measured errors apply to the simulated corruption used here.
+
+<details class="field-guide" markdown="1">
+<summary>How does a controlled outlier affect a measured image?</summary>
+
+Compare the three pose fits with one displaced corner. This small experiment isolates the mechanism. The rig benchmark below corrupts a fraction of observations and evaluates different methods.
+
+<div data-field="loss"></div>
+
+</details>
 
 ## Understand the experiment
 
