@@ -224,7 +224,13 @@ A result on its own capture (FR-UI-009):
   `worst_centre`, and `frames_needed` and `times`, the frames of the same kind needed. A limit
   not given falls back to the run's own.
 - `GET /api/run/task?id=&a=&b=&distance=&pixel_noise=`: 1-sigma uncertainty, sideways and in
-  depth, of a point the two cameras triangulate, and the same over a range of distances.
+  depth, of a point the two cameras triangulate. The point must project inside both images;
+  missing or invalid image dimensions, an out-of-view point or degenerate geometry return
+  `ok: false` with a reason and no accuracy values or curve. The route never substitutes
+  coordinate-transfer uncertainty. A valid answer has `mode: triangulate` and a `curve`
+  restricted to the contiguous valid sampled segment containing the selected distance.
+  Image bounds check geometric visibility, not occlusion, sensor operating range or
+  calibration-data coverage. The sampled curve does not certify unsampled distances.
 
 Other starting points and repeats (FR-UI-010):
 
