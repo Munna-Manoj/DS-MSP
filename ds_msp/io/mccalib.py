@@ -504,6 +504,14 @@ def save_mccalib_reprojection_error(rig, object_obs, path: str, *, cam_group: in
     by_frame: Dict[int, List] = {}
     for o in object_obs:
         by_frame.setdefault(o.frame_id, []).append(o)
+    # OpenCV matrices have no int64 depth. Keep the traditional int32 schema for
+    # ordinary indices; doubles preserve larger rebased capture IDs exactly.
+    frame_values = sorted(by_frame)
+    if any(abs(int(fr)) > 2**53 for fr in frame_values):
+        raise ValueError("frame IDs exceed exact OpenCV numeric storage (2**53); "
+                         "map capture IDs to compact frame indices before export")
+    frame_dtype = (np.int32 if all(-2**31 <= fr < 2**31 for fr in frame_values)
+                   else np.float64)
     fs = cv2.FileStorage(str(path), cv2.FILE_STORAGE_WRITE)
     fs.write("nb_camera_group", 1)
     fs.startWriteStruct(f"camera_group_{cam_group}", cv2.FileNode_MAP)
@@ -525,7 +533,7 @@ def save_mccalib_reprojection_error(rig, object_obs, path: str, *, cam_group: in
         fs.write("camera_list", np.asarray(cam_list, np.int32).reshape(-1, 1))
         fs.endWriteStruct()
         frame_list.append(fr)
-    fs.write("frame_list", np.asarray(frame_list, np.int32).reshape(-1, 1))
+    fs.write("frame_list", np.asarray(frame_list, frame_dtype).reshape(-1, 1))
     fs.endWriteStruct()
     fs.release()
 
@@ -609,9 +617,14 @@ def save_reprojection_images(rig, object_obs, image_root: str, save_dir: str, *,
 
 
 def _write_int_seq(fs, name, values):
+    values = [int(v) for v in values]
+    if any(abs(v) > 2**53 for v in values):
+        raise ValueError(f"{name} exceeds exact OpenCV numeric storage (2**53)")
     fs.startWriteStruct(name, cv2.FileNode_SEQ + cv2.FileNode_FLOW)
     for v in values:
-        fs.write("", int(v))
+        # Passing a large Python int can select OpenCV's bool overload. Explicit
+        # doubles avoid both that corruption and the C++ 32-bit int limit.
+        fs.write("", v if -2**31 <= v < 2**31 else float(v))
     fs.endWriteStruct()
 
 

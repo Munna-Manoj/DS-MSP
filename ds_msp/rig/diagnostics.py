@@ -78,7 +78,7 @@ def corner_residuals(rig: RigState, object_obs: List[ObjectObs],
         cols["dy"].append(d[:, 1])
         cols["valid"].append(valid)
         cols["within_band"].append(within)
-    types = {"cam": np.int32, "frame": np.int32, "object": np.int32, "row": np.int32,
+    types = {"cam": np.int32, "frame": np.int64, "object": np.int32, "row": np.int32,
              "board": np.int32, "corner": np.int32, "u": np.float64, "v": np.float64,
              "dx": np.float64, "dy": np.float64, "valid": bool, "within_band": bool}
     return {c: (np.concatenate(cols[c]).astype(types[c]) if cols[c]

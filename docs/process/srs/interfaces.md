@@ -33,6 +33,17 @@
 - **Versioning:** the public surface follows SemVer via Conventional Commits + release-please; a
   breaking change to any interface above requires a major bump and a note in `CHANGELOG.md`.
 
+## Numeric frame IDs in MC-Calib exports (IFC-06)
+
+Frame IDs identify observations; source filenames remain strings in `frame_paths`.
+Reprojection `frame_list` matrices use int32 when every ID fits that type, and
+float64 otherwise because OpenCV FileStorage matrices cannot store int64.
+Numeric sequences likewise write larger IDs as explicit doubles. IDs within
+`[-2**53, 2**53]` are preserved exactly; IDs outside that range raise `ValueError`
+instead of silently rounding. Map larger capture identifiers to compact indices
+before export. Third-party readers that require int32 also need compact indices.
+Diagnostic residual arrays retain frame provenance as int64 (FR-RIG-031).
+
 ## Internal (non-public) seams
 
 `core`, `geometry`, `detect`, and the `*_math` modules are **internal**: useful to contributors but
