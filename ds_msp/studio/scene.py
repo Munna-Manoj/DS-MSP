@@ -348,9 +348,15 @@ def task_uncertainty(folder: os.PathLike | str, a: int, b: int, distance: float,
     zero = np.zeros(6)
     u0 = pixels(X0, zero)
     intr = {i["cam_id"]: i for i in report.get("intrinsics") or []}
+    if any(c not in intr or not isinstance(intr[c].get("width"), (int, float))
+           or not isinstance(intr[c].get("height"), (int, float))
+           or not np.isfinite([intr[c]["width"], intr[c]["height"]]).all()
+           or intr[c]["width"] <= 0 or intr[c]["height"] <= 0 for c in (lo, hi)):
+        return {"ok": False, "reason": "image dimensions are missing or invalid; "
+                "visibility in both cameras cannot be verified"}
     inside = u0 is not None and all(
         0 <= u0[2 * k] <= intr[c]["width"] - 1 and 0 <= u0[2 * k + 1] <= intr[c]["height"] - 1
-        for k, c in enumerate((lo, hi)) if c in intr)
+        for k, c in enumerate((lo, hi)))
     if not inside:
         return {"ok": False, "reason": "at this distance the point is outside one camera's image"}
 
@@ -456,36 +462,51 @@ def task_transfer(folder: os.PathLike | str, a: int, b: int, distance: float) ->
 
 def task_answer(folder: os.PathLike | str, a: int, b: int, distance: float,
                 pixel_noise: float = 0.5) -> Dict[str, Any]:
-    """What the calibration means for this pair at ``distance``: a point located by both
-    cameras (:func:`task_uncertainty`, ``mode`` ``triangulate``) when they look the same way and
-    both see it, otherwise a point handed from one to the other (:func:`task_transfer`).
+    """Stereo uncertainty for the evaluated point, only when both cameras see it.
+
+    Never replace unavailable triangulation with coordinate-transfer uncertainty:
+    transfer assumes an independently measured 3D point and omits image measurement
+    error. It remains available through the explicit ``task_transfer`` function.
+    The actual projection checks determine visibility, not an optical-axis angle
+    shortcut: converging cameras more than 90 degrees apart can still overlap.
     ``lens_recorded`` is false when the run holds no lens uncertainty, as with lenses kept fixed:
     any error in those lenses is then not counted."""
-    report, acc = _json(Path(folder) / REPORT_FILE), _json(Path(folder) / ACCEPTANCE_FILE)
-    ext = {e["cam_id"]: np.asarray(e["T_c_ref"], float) for e in report.get("extrinsics") or []}
-    apart = False
-    if a in ext and b in ext and a != b:
-        R, _C = _relative(ext[a], ext[b])
-        apart = bool(R[2, 2] < 0)                      # viewing axes more than 90 degrees apart
-    doc = {"ok": False, "reason": _NO_SHARED_POINT[0]} if apart else task_uncertainty(folder, a, b, distance, pixel_noise)
-    if doc.get("ok"):
-        doc = {**doc, "mode": "triangulate"}
-    elif doc.get("reason") in _NO_SHARED_POINT:
-        doc = task_transfer(folder, a, b, distance)
+    acc = _json(Path(folder) / ACCEPTANCE_FILE)
+    doc = {**task_uncertainty(folder, a, b, distance, pixel_noise), "mode": "triangulate"}
+    if doc.get("reason") in _NO_SHARED_POINT:
+        doc["reason"] += (". Stereo depth uncertainty is unavailable for this point. "
+                          "Choose a point in the shared field of view; coordinate-transfer "
+                          "uncertainty is a different measurement.")
     doc["lens_recorded"] = acc.get("lens") is not None
     return doc
 
 
 def task_curve(folder: os.PathLike | str, a: int, b: int, pixel_noise: float,
-               distances: Sequence[float], mode: str = "triangulate") -> List[Dict[str, Any]]:
+               distances: Sequence[float], mode: str = "triangulate", *,
+               anchor_distance: Optional[float] = None) -> List[Dict[str, Any]]:
     """:func:`task_uncertainty` or, for ``mode`` ``transfer``, :func:`task_transfer` over several
-    distances (points the cameras cannot both see are left out)."""
+    distances. With an anchor, return only its contiguous valid sample segment so
+    a chart cannot connect across a sampled gap in shared visibility."""
+    samples = sorted(set(float(d) for d in distances))
+    if anchor_distance is not None:
+        samples = sorted(set(samples + [float(anchor_distance)]))
     out = []
-    for d in distances:
+    segment = []
+    segments = []
+    for d in samples:
         r = (task_transfer(folder, a, b, float(d)) if mode == "transfer"
              else task_uncertainty(folder, a, b, float(d), pixel_noise))
         if r.get("ok"):
-            out.append({"distance": r["distance"], "depth": r["depth"], "sideways": r["sideways"]})
+            point = {"distance": r["distance"], "depth": r["depth"], "sideways": r["sideways"]}
+            out.append(point)
+            segment.append(point)
+        elif segment:
+            segments.append(segment)
+            segment = []
+    if segment:
+        segments.append(segment)
+    if anchor_distance is not None:
+        return next((s for s in segments if any(p["distance"] == anchor_distance for p in s)), [])
     return out
 
 
