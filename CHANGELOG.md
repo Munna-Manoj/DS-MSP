@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.32.2](https://github.com/Munna-Manoj/DS-MSP/compare/v0.32.1...v0.32.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **io:** preserve large frame IDs in exports and diagnostics ([#147](https://github.com/Munna-Manoj/DS-MSP/issues/147)) ([4f614cb](https://github.com/Munna-Manoj/DS-MSP/commit/4f614cbb74591a444f3f86f6ef147aa0e69beb0f))
+* **studio:** keep uncertainty within shared camera visibility ([#146](https://github.com/Munna-Manoj/DS-MSP/issues/146)) ([a993549](https://github.com/Munna-Manoj/DS-MSP/commit/a99354923f1d5460693dd30dd6dc09320f86c954))
+
 ## [0.32.1](https://github.com/Munna-Manoj/DS-MSP/compare/v0.32.0...v0.32.1) (2026-12-13)
 
 
