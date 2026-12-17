@@ -385,9 +385,8 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
     def get_run_task(id: str = Query(...), a: int = Query(..., ge=0), b: int = Query(..., ge=0),  # noqa: A002
                      distance: float = Query(..., gt=0), pixel_noise: float = Query(0.5, ge=0, le=50)
                      ) -> Dict[str, Any]:
-        """What the calibration's uncertainty means for a point at ``distance``, located by
-        both cameras or handed from one to the other, and over a range of distances around it
-        (``curve``)."""
+        """Stereo uncertainty for a point visible to both cameras, plus the contiguous
+        valid sampled distance segment containing that point (``curve``)."""
         import numpy as np
 
         from .scene import task_answer, task_curve
@@ -395,9 +394,10 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
         doc = task_answer(folder, a, b, distance, pixel_noise)
         base = doc.get("baseline") if doc.get("ok") else None
         if base:
-            near, far = (0.05, 4) if doc["mode"] == "transfer" else (0.5, 40)
+            near, far = 0.5, 40
             grid = np.geomspace(max(near * base, distance / 20), max(far * base, distance * 4), 28)
-            doc["curve"] = task_curve(folder, a, b, pixel_noise, grid.tolist(), doc["mode"])
+            doc["curve"] = task_curve(folder, a, b, pixel_noise, grid.tolist(), doc["mode"],
+                                      anchor_distance=distance)
         return doc
 
     # -- folders ---------------------------------------------------------------------------

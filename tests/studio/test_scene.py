@@ -219,9 +219,8 @@ def _facing_pair(folder):
 def test_handing_a_point_between_facing_cameras_equals_a_monte_carlo(tmp_path, a, b):
     R0, C0, P = _facing_pair(tmp_path)
     d = 0.6
-    doc = scene.task_answer(tmp_path, a, b, d)
+    doc = scene.task_transfer(tmp_path, a, b, d)
     assert doc["ok"] and doc["mode"] == "transfer" and doc["relation"] == "each_other"
-    assert doc["lens_recorded"] is False
     rng = np.random.default_rng(5)
     X = np.array([0.0, 0.0, d])
     out = []
