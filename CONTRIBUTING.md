@@ -44,6 +44,9 @@ Follow the matching playbook — they walk REQ → ADR → code → tests → do
   there ([ADR-0004](docs/process/architecture/decisions/ADR-0004-cv2-scipy-free-foundation.md)).
 - Respect the [layering](docs/process/architecture/ARCHITECTURE.md); a new cross-layer edge needs an
   ADR and updated import-linter contracts.
+- Choose and pair the photos of a rig only through `ds_msp/detect/photo_set.py`. Do not list them by
+  extension or pair them by position or nearest time
+  ([ADR-0047](docs/process/architecture/decisions/ADR-0047-one-place-chooses-and-pairs-photos.md)).
 - New models need analytic Jacobians that pass the `-m jac` gradient check at ≤1e-6
   ([ADR-0003](docs/process/architecture/decisions/ADR-0003-analytic-jacobians.md)).
 - Back numerical claims with an asserting test, never prose. Keep large datasets and any local-only
