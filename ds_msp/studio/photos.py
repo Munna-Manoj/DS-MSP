@@ -2,9 +2,9 @@
 their frames line up, and whether the configured board is found in a few sample photos.
 
 These are the checks that catch a wrong folder layout or a wrong board description in
-seconds, before a calibration is started. They use the detector and the file-name rules of the
-calibration itself (:mod:`ds_msp.detect.charuco`), so what passes here is read the same way
-there.
+seconds, before a calibration is started. They use the detector of the calibration itself
+(:mod:`ds_msp.detect.charuco`) and its choice and matching of photos
+(:mod:`ds_msp.detect.photo_set`), so what passes here is read the same way there.
 """
 from __future__ import annotations
 
@@ -13,10 +13,9 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from ..detect.charuco import (
-    _DICT, _IMG_EXT, BoardSpec, _frame_id_from_name, _make_board, _validate_frame_association,
-    detect_image, make_detectors,
-)
+from ..detect.charuco import _DICT, BoardSpec, _make_board, detect_image, make_detectors
+from ..detect.photo_set import left_out_note, read_capture, split_folder
+from ..detect.photo_set import sample as sample_photos
 
 #: Widest picture :func:`thumbnail` returns, in pixels.
 THUMB_WIDTH = 640
@@ -35,11 +34,26 @@ _CAM_FOLDER = re.compile(r"^(?P<prefix>.*?)(?P<number>\d{3})$")
 
 
 def _images(folder: Path) -> List[Path]:
-    try:
-        return sorted(p for p in folder.iterdir()
-                      if p.is_file() and p.name.lower().endswith(_IMG_EXT))
-    except OSError:
-        return []
+    """The files of a folder that can be read as photos, in name order."""
+    return [Path(p) for p in split_folder(os.fspath(folder))[0]]
+
+
+def run_photos(root: Path, prefix: str, values: Dict[str, Any]) -> Dict[int, List[str]]:
+    """The photos of each camera that a calibration would use, for sampling. While the cameras
+    cannot be matched yet, every photo: the board and the lens can be looked at before that."""
+    folders = {k: os.fspath(d) for k, d in enumerate(camera_folders(root, prefix))}
+    got = read_capture(folders, values.get("frame_pattern") or None)
+    if got.problem:
+        return {k: split_folder(d)[0] for k, d in folders.items()}
+    return got.files
+
+
+def camera_folders(root: Path, prefix: str) -> List[Path]:
+    """``<prefix>001``, ``002``, ... under ``root``, up to the first gap."""
+    out: List[Path] = []
+    while (folder := root / f"{prefix}{len(out) + 1:03d}").is_dir():
+        out.append(folder)
+    return out
 
 
 def spread_order(n: int, first: int) -> List[int]:
@@ -91,11 +105,13 @@ def _subfolders(root: Path, prefix: Optional[str], used: Set[str]) -> List[Dict[
         return []
     out: List[Dict[str, Any]] = []
     for name in names:
-        n_images = len(_images(root / name))
+        photos, left_out = split_folder(os.fspath(root / name))
+        n_images = len(photos)
         m = _CAM_FOLDER.match(name)
         alike = len(used) < 2 or (m is not None and m.group("prefix") == prefix)
         reason = "" if n_images and alike else (
-            "holds no photos" if not n_images else "is named differently from the other cameras")
+            ("holds no file that can be read as a photo" if left_out else "holds no photos")
+            if not n_images else "is named differently from the other cameras")
         out.append({"name": name, "images": n_images, "proposed": not reason, "reason": reason,
                     "width": None, "height": None})
     return out
@@ -112,7 +128,7 @@ def scan_photos(root_path: str, cam_prefix: Optional[str] = None,
     from .lineup import origin
 
     doc = _scan_named(root_path, cam_prefix, frame_pattern)
-    doc.update(folders=[], needs_lineup=False, notes=[], lineup=None)
+    doc.update(folders=[], needs_lineup=False, lineup=None)
     root = Path(root_path)
     if not root.is_dir():
         return doc
@@ -132,6 +148,8 @@ def scan_photos(root_path: str, cam_prefix: Optional[str] = None,
         doc["problems"].append(f"{names} hold{'s' if len(spare) == 1 else ''} photos that would not be "
                                f"used: say which folder is which camera.")
     for f in doc["folders"]:
+        if f["name"] not in used and f["images"]:
+            doc["notes"] += left_out_note(f["name"], split_folder(os.fspath(root / f["name"]))[1])
         if f["images"]:
             img = cv2.imread(str(_images(root / f["name"])[0]), cv2.IMREAD_GRAYSCALE)
             if img is not None:
@@ -144,17 +162,18 @@ def _scan_named(root_path: str, cam_prefix: Optional[str] = None,
     """Cameras found under ``root_path`` in the layout the calibration reads
     (``<root>/<cam_prefix>001``, ``002``, ...).
 
-    Returns ``{"cam_prefix", "number_camera", "cameras", "shared_frames", "problems"}``. Each
-    camera has ``index`` (0-based), ``folder``, ``images``, ``width``, ``height`` (of its first
-    image; ``None`` if unreadable) and ``frames``. ``problems`` are sentences a person can act
-    on; an empty list means the folder is ready to calibrate."""
+    Returns ``{"cam_prefix", "number_camera", "cameras", "shared_frames", "problems", "notes"}``.
+    Each camera has ``index`` (0-based), ``folder``, ``images`` (the photos a calibration would
+    use), ``width``, ``height`` (of its first photo; ``None`` if unreadable) and ``frames``.
+    ``problems`` are sentences a person can act on; an empty list means the folder is ready to
+    calibrate. ``notes`` say which files are left out."""
     import cv2
 
     root = Path(root_path)
     problems: List[str] = []
     if not root.is_dir():
         return {"cam_prefix": cam_prefix, "number_camera": 0, "cameras": [],
-                "shared_frames": 0, "problems": ["This folder does not exist."]}
+                "shared_frames": 0, "problems": ["This folder does not exist."], "notes": []}
     prefix = cam_prefix if cam_prefix else guess_prefix(root)
     if prefix is None:
         direct = len(_images(root))
@@ -162,45 +181,26 @@ def _scan_named(root_path: str, cam_prefix: Optional[str] = None,
                 f"subfolder, Cam_001, Cam_002 and so on." if direct else
                 "Expected one subfolder per camera, named Cam_001, Cam_002 and so on.")
         return {"cam_prefix": None, "number_camera": 0, "cameras": [], "shared_frames": 0,
-                "problems": ["No camera folders found here. " + hint]}
+                "problems": ["No camera folders found here. " + hint], "notes": []}
 
     cameras: List[Dict[str, Any]] = []
-    frames_by_cam: Dict[int, set] = {}
-    index = 0
-    while True:
-        folder = root / f"{prefix}{index + 1:03d}"
-        if not folder.is_dir():
-            break
-        files = _images(folder)
+    folders = camera_folders(root, prefix)
+    capture = read_capture({k: os.fspath(d) for k, d in enumerate(folders)}, frame_pattern)
+    for index, folder in enumerate(folders):
+        files = capture.files.get(index, [])
         width = height = None
         if files:
-            img = cv2.imread(str(files[0]), cv2.IMREAD_GRAYSCALE)
+            img = cv2.imread(files[0], cv2.IMREAD_GRAYSCALE)
             if img is not None:
                 height, width = int(img.shape[0]), int(img.shape[1])
             else:
-                problems.append(f"{folder.name}: {files[0].name} could not be read as an image.")
-        else:
+                problems.append(f"{folder.name}: {os.path.basename(files[0])} could not be read as an image.")
+        elif not split_folder(os.fspath(folder))[1]:
             problems.append(f"{folder.name} holds no images.")
-        frames: set = set()
-        bad_name = None
-        for f in files:
-            try:
-                frame = _frame_id_from_name(str(f), frame_pattern)
-            except ValueError as exc:
-                bad_name = bad_name or str(exc)
-                continue
-            except (re.error, IndexError) as exc:
-                bad_name = bad_name or f"the file-name pattern cannot be used: {exc}"
-                continue
-            if frame in frames and bad_name is None:
-                bad_name = f"{folder.name}: two images have frame number {frame}"
-            frames.add(frame)
-        if bad_name:
-            problems.append(bad_name[0].upper() + bad_name[1:] + ".")
-        frames_by_cam[index] = frames
         cameras.append({"index": index, "folder": folder.name, "images": len(files),
-                        "width": width, "height": height, "frames": len(frames)})
-        index += 1
+                        "width": width, "height": height, "frames": len(capture.frames(index))})
+    if capture.problem:
+        problems.append(capture.problem[0].upper() + capture.problem[1:] + ".")
     if not cameras:
         problems.append(f"No folder named {prefix}001 here. Camera folders are numbered from "
                         f"001 with no gaps.")
@@ -210,19 +210,13 @@ def _scan_named(root_path: str, cam_prefix: Optional[str] = None,
     if cameras and extra:
         problems.append(f"{', '.join(extra[:4])} {'is' if len(extra) == 1 else 'are'} not "
                         f"used: the numbering stops at {cameras[-1]['folder']}.")
-    shared = 0
-    if len(cameras) > 1:
-        try:
-            _validate_frame_association(frames_by_cam)
-        except ValueError as exc:
-            problems.append(str(exc)[0].upper() + str(exc)[1:] + ".")
-        seen: Dict[int, int] = {}
-        for frames in frames_by_cam.values():
-            for f in frames:
-                seen[f] = seen.get(f, 0) + 1
-        shared = sum(1 for n in seen.values() if n >= 2)
+    seen: Dict[int, int] = {}
+    for index in range(len(cameras)):
+        for f in capture.frames(index):
+            seen[f] = seen.get(f, 0) + 1
+    shared = sum(1 for n in seen.values() if n >= 2)
     return {"cam_prefix": prefix, "number_camera": len(cameras), "cameras": cameras,
-            "shared_frames": shared, "problems": problems}
+            "shared_frames": shared, "problems": problems, "notes": capture.notes}
 
 
 def board_specs(values: Dict[str, Any]) -> List[BoardSpec]:
@@ -280,6 +274,7 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
     most = max(s.n_corners for s in specs)
     rows: List[Dict[str, Any]] = []
     total_found = total_tried = 0
+    photos = run_photos(root, prefix, values)
     n_cam = int(values.get("number_camera") or 0) or max_cameras
     for index in range(min(n_cam, max_cameras)):
         folder = root / f"{prefix}{index + 1:03d}"
@@ -293,15 +288,17 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
         found = best = tried = 0
         first: Optional[int] = None
         sample: Optional[Dict[str, Any]] = None
-        for k in spread_order(len(files), per_camera):
+        place = {os.fspath(f): k for k, f in enumerate(files)}     # as the thumbnails count
+        candidates = photos.get(index, [])
+        for i in spread_order(len(candidates), per_camera):
             if found >= per_camera or tried >= max_photos:
                 break
-            f = files[k]
+            gray = cv2.imread(candidates[i], cv2.IMREAD_GRAYSCALE)
+            if gray is None:                              # damaged: the next photo takes its place
+                continue
+            f, k = Path(candidates[i]), place[candidates[i]]
             tried += 1
             first = k if first is None else first
-            gray = cv2.imread(os.fspath(f), cv2.IMREAD_GRAYSCALE)
-            if gray is None:
-                continue
             hits = detect_image(detectors, gray)
             if hits:
                 found += 1
@@ -481,13 +478,9 @@ def find_board(root_path: str, values: Dict[str, Any], *, photos: int = 48,
     tried = 0
     n_cam = min(max_cameras, max(1, int(values.get("number_camera") or 1)))
     per_camera = max(6, photos // n_cam)
+    by_camera = run_photos(root, prefix, values)
     for index in range(n_cam):
-        files = _images(root / f"{prefix}{index + 1:03d}")
-        step = max(1, len(files) // per_camera)
-        for f in files[step // 2::step][:per_camera]:
-            gray = cv2.imread(os.fspath(f), cv2.IMREAD_GRAYSCALE)
-            if gray is None:
-                continue
+        for _path, gray in sample_photos(by_camera.get(index, []), per_camera):
             tried += 1
             corners, ids, _rejected = detector.detectMarkers(gray)
             if ids is None or len(ids) < 4:

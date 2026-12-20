@@ -1126,8 +1126,6 @@ def _rewrite_acceptance(res: Dict) -> None:
                                 default=_json_default) + "\n")
 
 
-_RECORD_IMG_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
-
 
 def _camera_images(cfg: RigConfig, cam: int, object_obs) -> List[str]:
     """The image files a camera was calibrated from: its folder under ``root_path``, else the
@@ -1135,8 +1133,8 @@ def _camera_images(cfg: RigConfig, cam: int, object_obs) -> List[str]:
     if cfg.root_path:
         d = os.path.join(cfg.root_path, f"{cfg.cam_prefix}{cam + 1:03d}")
         if os.path.isdir(d):
-            return sorted(os.path.join(d, f) for f in os.listdir(d)
-                          if f.lower().endswith(_RECORD_IMG_EXT))
+            from ..detect.photo_set import split_folder
+            return split_folder(d)[0]
     return sorted({o.image_path for o in object_obs
                    if o.cam_id == cam and getattr(o, "image_path", None)})
 

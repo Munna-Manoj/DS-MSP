@@ -21,7 +21,6 @@ intent of the rig pipeline (which carries ``object_id = 0``).
 
 from __future__ import annotations
 
-import glob
 import os
 import threading
 import warnings
@@ -34,15 +33,12 @@ import numpy as np
 
 from ..calib.camera_seed import fit_camera_views
 from ..heap import release_free_heap
-from ..detect.charuco import (BoardSpec, _frame_id_from_name, _validate_frame_association,
-                              _validate_frame_names, board_object_points,
-                             detect_image, detector_level, make_detectors)
+from ..detect.charuco import (BoardSpec, board_object_points, capture_photos, detect_image,
+                              detector_level, make_detectors, report_undecoded)
 from ..io.mccalib import keypoint_pixel_shift
 from .object3d import build_objects
 from .pose_init import robust_pose_irls
 from .types import BoardObs, Object3D, ObjectObs
-
-_IMG_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
 
 
 class NoBoardDetected(ValueError):
@@ -69,8 +65,7 @@ def _thread_detectors(specs, legacy, detector):
     return d
 
 
-def _detect_one_image(root_path, c, path, specs, cam_prefix, legacy, min_corners, subpix, detector,
-                      frame_pattern=None):
+def _detect_one_image(c, path, frame_id, specs, legacy, min_corners, subpix, detector):
     """Detect every board in one image — the unit of work for image-level load balancing (the
     big 2592px cameras have far more work than the 640px ones, so balancing per image, not per
     camera, keeps every core busy)."""
@@ -78,7 +73,6 @@ def _detect_one_image(root_path, c, path, specs, cam_prefix, legacy, min_corners
     if gray is None:
         return c, None, []
     dets = _thread_detectors(specs, legacy, detector)
-    frame_id = _frame_id_from_name(path, frame_pattern)
     out = []
     for board_id, corner_ids, pts in detect_image(dets, gray, min_corners=min_corners,
                                                    subpix=subpix):
@@ -115,18 +109,9 @@ def detect_board_obs_images(root_path: str, cam_ids: List[int], specs: List[Boar
     level = detector_level(detector, tuned=tuned)
     if workers is None:
         workers = (os.cpu_count() or 4)
-    files_by_cam: Dict[int, List[str]] = {}
-    frames_by_cam: Dict[int, set] = {}
-    for c in cam_ids:
-        cam_dir = os.path.join(root_path, f"{cam_prefix}{c + 1:03d}")
-        if not os.path.isdir(cam_dir):
-            continue
-        files = sorted(f for f in glob.glob(os.path.join(cam_dir, "*"))
-                       if f.lower().endswith(_IMG_EXT))
-        if files:
-            frames_by_cam[c] = _validate_frame_names(files, frame_pattern)
-            files_by_cam[c] = files
-    _validate_frame_association(frames_by_cam)
+    folders = {c: os.path.join(root_path, f"{cam_prefix}{c + 1:03d}") for c in cam_ids}
+    files_by_cam, frame_of = capture_photos({c: d for c, d in folders.items() if os.path.isdir(d)},
+                                            frame_pattern)
     # round-robin (image-index-major, not camera-major) so parallel progress is visibly
     # interleaved across cameras instead of draining one camera's directory before the next.
     tasks = []
@@ -148,14 +133,14 @@ def detect_board_obs_images(root_path: str, cam_ids: List[int], specs: List[Boar
             with lock:
                 seen[c] += 1
                 progress_cb(c, seen[c], counts[c], path)
-        return _detect_one_image(root_path, c, path, specs, cam_prefix, legacy,
-                                 min_corners, subpix, level, frame_pattern)
+        return _detect_one_image(c, path, frame_of[path], specs, legacy, min_corners, subpix, level)
 
     if workers and workers > 1 and len(tasks) > 1:
         with ThreadPoolExecutor(max_workers=workers) as ex:
             results = list(ex.map(_do, tasks))
     else:
         results = [_do(t) for t in tasks]
+    report_undecoded(tasks, results)
 
     all_obs: List[BoardObs] = []
     img_size: Dict[int, Tuple[int, int]] = {}

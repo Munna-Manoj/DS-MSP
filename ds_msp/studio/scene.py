@@ -154,24 +154,27 @@ def photo_index(folder: os.PathLike | str,
     if index:
         return {"how": "recorded", "index": index}
 
-    from ..detect.charuco import _frame_id_from_name
+    from ..detect.photo_set import number_frames, unreadable
 
     manifest = _json(folder / MANIFEST_FILE)
     resolved = ((manifest.get("configuration") or {}).get("resolved") or {})
     prefix = resolved.get("cam_prefix") or "Cam_"
     pattern = resolved.get("frame_pattern")
-    raw: Dict[Tuple[int, int], str] = {}
+    photos: Dict[int, List[str]] = {}
     for item in ((manifest.get("inputs") or {}).get("files") or []):
         path = str(item.get("path", ""))
         parent = os.path.basename(os.path.dirname(path))
         if not parent.startswith(prefix) or not parent[len(prefix):].isdigit():
             continue
-        try:
-            raw[(int(parent[len(prefix):]) - 1, _frame_id_from_name(path, pattern))] = path
-        except ValueError:
-            continue
-    if not raw:
+        if not (os.path.isfile(path) and unreadable(path)):
+            photos.setdefault(int(parent[len(prefix):]) - 1, []).append(path)
+    try:
+        photos, frame_of, _notes = number_frames(photos, pattern)
+    except ValueError:                           # the run could not have matched them either
+        frame_of = {}
+    if not frame_of:
         return {"how": "none", "index": {}}
+    raw = {(c, frame_of[p]): p for c, files in photos.items() for p in files}
     base = min(f for _c, f in raw)
     return {"how": "assumed", "index": {(c, f - base): p for (c, f), p in raw.items()}}
 

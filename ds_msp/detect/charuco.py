@@ -18,9 +18,9 @@ single-board object and detects corners for any board count.
 
 from __future__ import annotations
 
-import glob
 import os
 import re
+import sys
 import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -32,6 +32,7 @@ import numpy as np
 
 from ..data.observations import Object3D, ObjectObs
 from ..heap import release_free_heap
+from .photo_set import number_frames, read_capture, split_folder
 
 _DICT = cv2.aruco.DICT_6X6_1000
 
@@ -253,6 +254,28 @@ def _validate_frame_association(frames_by_cam: Dict[int, set]) -> None:
                      "naming or set frame_pattern so simultaneous images get the same frame id")
 
 
+def capture_photos(cam_dirs: Dict[int, str], frame_pattern: Optional[str] = None
+                   ) -> Tuple[Dict[int, List[str]], Dict[str, int]]:
+    """``(photos per camera, frame number per photo)`` of the camera folders, for a detection run:
+    what is left out is stated on stderr, and photos that cannot be matched raise ``ValueError``
+    before anything is detected."""
+    photos = read_capture(cam_dirs, frame_pattern)
+    for note in photos.notes:
+        print(f"[ds-msp] {note}", file=sys.stderr)
+    if photos.problem:
+        raise ValueError(photos.problem)
+    return photos.files, photos.frame_of
+
+
+def report_undecoded(tasks, results) -> None:
+    """State on stderr which photos had a sound header but did not decode. ``results`` are the
+    per-image ``(camera, image size or None, ...)`` of ``tasks``."""
+    bad = [path for (_c, path), r in zip(tasks, results) if r[1] is None]
+    if bad:
+        print(f"[ds-msp] {len(bad)} damaged photo{'' if len(bad) == 1 else 's'} left out, could not "
+              f"be decoded: {', '.join(bad[:5])}{' and more' if len(bad) > 5 else ''}", file=sys.stderr)
+
+
 def detect_image(detectors, gray: np.ndarray, *, min_corners: int = 4, subpix: bool = False
                  ) -> List[Tuple[int, np.ndarray, np.ndarray]]:
     """Detect every board in one image. Returns ``[(board_id, corner_ids, pts_2d), ...]``
@@ -289,8 +312,6 @@ def detect_image(detectors, gray: np.ndarray, *, min_corners: int = 4, subpix: b
     return out
 
 
-_IMG_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
-
 _TLS = threading.local()
 
 
@@ -309,7 +330,7 @@ def _thread_detectors(specs: List[BoardSpec], legacy: bool, detector: str = "sta
 
 
 def _detect_one_image(cam_id: int, path: str, obj: Object3D, min_corners: int, detectors,
-                      frame_pattern: Optional[str] = None
+                      frame_id: int
                       ) -> Tuple[Optional[Tuple[int, int]], List[ObjectObs]]:
     """Detect every board in one image and map corners onto ``obj`` — the unit of work for
     both `detect_folder` (sequential) and `detect_rig` (thread-pooled, image-level
@@ -317,7 +338,6 @@ def _detect_one_image(cam_id: int, path: str, obj: Object3D, min_corners: int, d
     gray = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
     if gray is None:
         return None, []
-    frame_id = _frame_id_from_name(path, frame_pattern)
     out: List[ObjectObs] = []
     for board_id, corner_ids, pts in detect_image(detectors, gray, min_corners=min_corners):
         rows, uvs = [], []
@@ -352,15 +372,14 @@ def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id:
     setting (`make_detectors`).
     """
     detectors = make_detectors(specs, legacy=legacy, detector=detector, tuned=tuned)
-    files = sorted(f for f in glob.glob(os.path.join(image_dir, pattern))
-                   if f.lower().endswith(_IMG_EXT))
+    files, _left_out = split_folder(image_dir, pattern)
     n = len(files)
-    _validate_frame_names(files, frame_pattern)
+    _, frame_of, _ = number_frames({cam_id: files}, frame_pattern)
     obs: List[ObjectObs] = []
     for i, path in enumerate(files, 1):
         if progress_cb is not None:
             progress_cb(cam_id, i, n, path)
-        _, o = _detect_one_image(cam_id, path, obj, min_corners, detectors, frame_pattern)
+        _, o = _detect_one_image(cam_id, path, obj, min_corners, detectors, frame_of[path])
         obs.extend(o)
     return obs
 
@@ -394,14 +413,7 @@ def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: 
         if os.path.isdir(d):
             cam_dirs[c] = d
 
-    files_by_cam: Dict[int, List[str]] = {}
-    frames_by_cam: Dict[int, set] = {}
-    for c, d in cam_dirs.items():
-        files = sorted(f for f in glob.glob(os.path.join(d, "*")) if f.lower().endswith(_IMG_EXT))
-        if files:
-            frames_by_cam[c] = _validate_frame_names(files, frame_pattern)
-            files_by_cam[c] = files
-    _validate_frame_association(frames_by_cam)
+    files_by_cam, frame_of = capture_photos(cam_dirs, frame_pattern)
     tasks: List[Tuple[int, str]] = []          # round-robin (cam_id, path) list, not camera-grouped
     i = 0
     while True:
@@ -421,7 +433,7 @@ def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: 
                 seen[c] += 1
                 progress_cb(c, seen[c], counts[c], path)
         detectors = _thread_detectors(specs, legacy, level)
-        return (c, *_detect_one_image(c, path, obj, min_corners, detectors, frame_pattern))
+        return (c, *_detect_one_image(c, path, obj, min_corners, detectors, frame_of[path]))
 
     n_workers = (os.cpu_count() or 4) if workers is None else workers
     if n_workers and n_workers > 1 and len(tasks) > 1:
@@ -429,6 +441,7 @@ def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: 
             results = list(ex.map(_do, tasks))
     else:
         results = [_do(t) for t in tasks]
+    report_undecoded(tasks, results)
 
     all_obs: List[ObjectObs] = []
     img_size: Dict[int, Tuple[int, int]] = {}

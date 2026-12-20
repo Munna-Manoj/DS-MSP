@@ -114,7 +114,7 @@ def test_scan_says_what_is_wrong(tmp_path):
         (root / "Cam_002" / f"{k:04d}.png").rename(root / "Cam_002" / f"{k + 50:04d}.png")
     text = " ".join(photos.scan_photos(str(root))["problems"])
     assert "Cam_004 is not used" in text and "timestamp" in text
-    assert "no frame index is shared" in text.lower()
+    assert "cannot be matched across cameras" in text
 
 
 def test_board_check_finds_the_right_board_and_not_a_wrong_one(tmp_path):
@@ -144,6 +144,14 @@ def test_browse_lists_folders_and_stays_inside_the_roots(client):
     assert images["path"] == str(root) and images["parent"] == "0:"
     for ref in ("0:..", "0:../..", "1:", "0:Images/../../.."):
         assert c.get("/api/browse", params={"ref": ref}).status_code == 404
+
+
+def test_browse_counts_the_photos_not_the_raw_files_beside_them(client):
+    c, root = client
+    for i in range(3):
+        cv2.imwrite(str(root / "Cam_002" / f"{i:04d}_raw.tiff"), np.ones((60, 80), np.float32))
+    images = c.get("/api/browse", params={"ref": "0:Images"}).json()
+    assert [(d["name"], d["images"]) for d in images["dirs"]] == [("Cam_001", 3), ("Cam_002", 3)]
 
 
 def test_scan_and_board_check_routes(client, tmp_path):

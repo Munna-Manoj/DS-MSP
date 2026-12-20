@@ -208,3 +208,44 @@ def test_a_result_keeps_its_own_lineup_and_lens_values(client):
     assert (folder / lineup.LENS_FILE).is_file()
     assert str(folder / lineup.LENS_FILE) in (folder / "calib_param.yml").read_text()
     c.post("/api/job/cancel", json={"id": job.json()["id"]}, headers=SEND)
+
+
+@pytest.mark.req("FR-UI-019")
+def test_raw_files_beside_the_photos_take_no_part_in_any_check(tmp_path):
+    """Counts, samples and frames come from the photos alone, from the choice of folders to the
+    check before a run."""
+    from ds_msp.detect.charuco import BoardSpec, _make_board
+    from ds_msp.studio import advisor, photos
+
+    board = _make_board(BoardSpec(5, 4, 0.04, 0.03, 1.0),
+                        cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_6X6_1000), 0, True)
+    page = cv2.copyMakeBorder(board.generateImage((300, 240)), 30, 30, 40, 40,
+                              cv2.BORDER_CONSTANT, value=255)
+    root = tmp_path / "photos"
+    for folder, tail in (("left", ""), ("depth cam", "_rgb")):
+        (root / folder).mkdir(parents=True)
+        for i in range(8):
+            stem = f"shot_{4100 + 7 * i}_{i}a{i}{tail}"
+            cv2.imwrite(str(root / folder / f"{stem}.png"), page)
+            if tail:
+                cv2.imwrite(str(root / folder / f"{stem}_raw.tiff"), np.ones((60, 80), np.float32))
+    first = scan_photos(str(root))
+    assert {f["name"]: f["images"] for f in first["folders"]} == {"left": 8, "depth cam": 8}
+    assert any(n.startswith("depth cam: 8 files left out") for n in first["notes"])
+
+    dest = str(lineup.stage(root, ["left", "depth cam"], tmp_path / "work"))
+    doc = scan_photos(dest)
+    assert doc["problems"] == [] and doc["shared_frames"] == 8
+    assert [(c["images"], c["frames"]) for c in doc["cameras"]] == [(8, 8), (8, 8)]
+    assert any(n.startswith("depth cam: 8 files left out") for n in doc["notes"])
+
+    values = {"root_path": dest, "number_camera": 2, "number_x_square": 5, "number_y_square": 4,
+              "square_size": 1.0}
+    check = photos.check_board(dest, values)
+    assert check["found"] == check["tried"] == 8
+    assert all(c["sample"]["file"].endswith(".png") for c in check["cameras"])
+    assert photos.find_board(dest, values)["photos"] == 16
+    for cam in (0, 1):
+        views, _px, size, tried = advisor.sample_views(dest, cam, values)
+        assert (len(views), size, tried) == (8, (380, 300), 8)
+    assert lineup.run_problems(values) == []

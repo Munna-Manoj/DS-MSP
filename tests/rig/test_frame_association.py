@@ -63,8 +63,10 @@ def test_detect_rig_honours_frame_pattern(tmp_path):
         for fr in (3, 4):
             cv2.imwrite(str(d / f"shot_{fr}_cam{cam}.png"), np.full((60, 80), 255, np.uint8))
     obj = single_board_object(spec)
-    with pytest.raises(ValueError, match="camera id"):
-        detect_rig(str(tmp_path), [0, 1], [spec], obj, workers=1)
+    # one name alone is ambiguous; the names of both cameras together settle which part counts
+    assert detect_rig(str(tmp_path), [0, 1], [spec], obj, workers=1)[0] == []
+    with pytest.raises(ValueError, match="does not match"):
+        detect_rig(str(tmp_path), [0, 1], [spec], obj, workers=1, frame_pattern=r"take_(\d+)")
     obs, _ = detect_rig(str(tmp_path), [0, 1], [spec], obj, workers=1,
                         frame_pattern=r"shot_(?P<frame>\d+)_cam")
     assert obs == []                                # blank images: names parsed, no boards

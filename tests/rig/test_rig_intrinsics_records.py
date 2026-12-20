@@ -77,11 +77,15 @@ def test_a_passed_crossvalidation_makes_the_record_validated(capture):
 
 
 def test_record_images_are_that_cameras_folder(tmp_path):
+    """A camera's record lists its own readable photos, not other files in the folder."""
+    import cv2
+
     from ds_msp.rig import calib_param
     for cam in (1, 2):
         d = tmp_path / f"Cam_{cam:03d}"
         d.mkdir()
-        (d / "000001.png").write_bytes(b"a%d" % cam)
+        cv2.imwrite(str(d / "000001.png"), np.full((8, 8), cam, np.uint8))
+        (d / "000002.png").write_bytes(b"not an image")
         (d / "notes.txt").write_text("x")
     cfg = tmp_path / "calib_param.yml"
     cfg.write_text(f"%YAML:1.0\nnumber_camera: 2\nroot_path: \"{tmp_path}\"\n")

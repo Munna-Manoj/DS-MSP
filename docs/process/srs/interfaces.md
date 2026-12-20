@@ -74,9 +74,11 @@ by default and under production) with
 each BA stage's solver termination status, front-end fallbacks, hand-eye links, the rejection
 ledger, config warnings, the observability audit's findings (`observability`), each camera's lens
 1σ in pixels with the parameters left at an optimizer bound (`lens`), and the block-split
-frame cross-validation of each lens (`crossval`), plus `diagnostics`: per-camera outlier shares (`outliers`), per-board flatness in target units (`board_flatness`) and the paths of `diagnostics/residuals.npz` (signed residual per observed corner) and `diagnostics/lens_sigma.npz` (each camera's 24x18 lens 1σ grid; FR-RIG-031). A numerical failure in any BA stage always refuses export. Filename-based rig ingestion uses the trailing frame
-number (or `frame_pattern`), rejects timestamp-like and trailing-camera-id names, collisions
-within a camera, and cameras that share no frame index.
+frame cross-validation of each lens (`crossval`), plus `diagnostics`: per-camera outlier shares (`outliers`), per-board flatness in target units (`board_flatness`) and the paths of `diagnostics/residuals.npz` (signed residual per observed corner) and `diagnostics/lens_sigma.npz` (each camera's 24x18 lens 1σ grid; FR-RIG-031). A numerical failure in any BA stage always refuses export. Filename-based rig ingestion first leaves out files the
+detector cannot decode, judged by content (notes, cut-off photos, 32-bit raw or depth images), and states them on stderr. Photos get their frame
+number from `frame_pattern`, else from the trailing frame number, else from a part of the names the
+cameras share exactly, such as a shot number. It rejects two usable photos of one moment in a
+camera, names that do not settle the pairing, and a camera that shares no moment with the others.
 
 
 ## Rig initialization and support diagnostics (IFC-03)
@@ -288,7 +290,8 @@ Setting up and running a calibration (FR-UI-007, FR-UI-008; absent under `--read
   its results are listed and new results can be saved in it. Returns `index` and `path`.
 - `POST /api/photos/scan` `{root_path, cam_prefix?, frame_pattern?}`: the cameras found in the
   layout the calibration reads, image sizes, shared frame count, `problems`, and `found`: the
-  settings, lens and corner files directly in that folder (`name`, `path`, `kind`).
+  settings, lens and corner files directly in that folder (`name`, `path`, `kind`). `images` counts
+  the photos the calibration would use; `notes` names the files left out and why.
 - `POST /api/photos/find-board` `{values}`: reads the board size from the ArUco markers in about
   48 photos: `ok`, `number_x_square`, `number_y_square`, `boards_seen`, `markers`, `photos`,
   `message`. `ok` is false when no whole board is seen at least twice; the size is not guessed.
