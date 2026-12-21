@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.33.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.32.3...v0.33.0) (2026-12-21)
+
+
+### Features
+
+* **detect:** detect each photo once and reuse it in every later step ([#152](https://github.com/Munna-Manoj/DS-MSP/issues/152)) ([8216998](https://github.com/Munna-Manoj/DS-MSP/commit/8216998119e8d1798d54cba8109c4367a065f0d1))
+
 ## [0.32.3](https://github.com/Munna-Manoj/DS-MSP/compare/v0.32.2...v0.32.3) (2026-12-21)
 
 
