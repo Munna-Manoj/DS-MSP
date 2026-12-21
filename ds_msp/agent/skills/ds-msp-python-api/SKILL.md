@@ -8,7 +8,13 @@ description: Use the DS-MSP Python API to load a calibrated camera, project 3D p
 ## Inputs from the user
 
 A calibrated camera (a result folder's `calibrated_cameras_data.yml`, a Kalibr camchain, a
-converted model JSON) or lens values. Needs `ds-msp` installed (`skills/ds-msp-install/SKILL.md`).
+converted model JSON) or lens values. Needs `ds-msp` installed (the `ds-msp-install` skill).
+
+## With the DS-MSP tools
+
+`lookup` with topic `api` and a name (for example `load_camera`, `KannalaBrandtModel`) returns
+the installed release's signature, docstring and methods; with words it lists matching names.
+Topic `models` gives each model's parameter order. Use it before reading source files.
 
 ## The five models
 
@@ -23,7 +29,7 @@ converted model JSON) or lens values. Needs `ds-msp` installed (`skills/ds-msp-i
 `ds_msp.models.registry.model_class("kb")` returns the class from the name and accepts aliases
 such as `double_sphere` and `kannala_brandt`. Every class has the same methods: `project`,
 `unproject`, `project_jacobian`, `from_params`, `to_dict`, `from_dict`, and the attributes `name`,
-`param_names`, `params`, `K`, `distortion`. Choosing a model: `docs/explain/choosing_a_camera_model.md`.
+`param_names`, `params`, `K`, `distortion`. Choosing a model: `https://munna-manoj.github.io/DS-MSP/explain/choosing_a_camera_model/`.
 
 ## Load, project, unproject
 
@@ -60,7 +66,7 @@ point lands at u = 2717.7, outside a 2592-pixel-wide image, and is still `valid`
 bounds yourself. The round trip `unproject(project(x))` returns the unit ray of `x` (error 1e-16).
 
 For several cameras of a rig, call `load_camera(path, i)` per index. The pose of camera `i` is in
-`camera_pose_matrix` (`skills/ds-msp-read-results/SKILL.md`).
+`camera_pose_matrix` (the `ds-msp-read-results` skill).
 
 ## Other loaders and conversion
 
@@ -76,9 +82,9 @@ print(type(ds).__name__, round(rep["rms_px"], 3))                 # DoubleSphere
 `convert` fits the target to the source over the image grid and returns `(model, report)`. It is
 a different procedure from `ds-msp convert --lensinfo`, which uses the stored board views, so
 the two numbers differ (on the `out_one` lens, ds at 100 degrees: 3.066 px from `convert`, 2.306 px from the CLI). Prefer the
-lensinfo route when a lens file exists (`skills/ds-msp-convert-lens/SKILL.md`). Other helpers
+lensinfo route when a lens file exists (the `ds-msp-convert-lens` skill). Other helpers
 exported by `ds_msp`: `solve_pnp`, `solve_pnp_robust`, `solve_pnp_ransac`, `Undistorter`,
-`undistortImage`, `relative_pose`, `triangulate_rays`. API reference: `docs/reference/`.
+`undistortImage`, `relative_pose`, `triangulate_rays`. API reference: `https://munna-manoj.github.io/DS-MSP/reference/`.
 
 ## Check success
 

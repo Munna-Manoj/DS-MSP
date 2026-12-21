@@ -11,7 +11,13 @@ description: Calibrate a stereo pair (two cameras) with ds-msp-calibrate-rig or 
   file name in both folders. At least 10 frames where both cameras see the board.
 - Board squares across and down, and the length of one square with its unit.
 - A camera model per camera (`radtan` for ordinary lenses, `kb`, `ds`, `eucm`, `ucm` for fisheye).
-- `ds-msp` from `main` (see `skills/ds-msp-install/SKILL.md`, section on the verdict).
+- `ds-msp` 0.30.0 or later (see the `ds-msp-install` skill, section on the verdict).
+
+## With the DS-MSP tools
+
+A stereo pair is a two-camera rig: follow the tool steps of the `ds-msp-rig` skill with the two
+camera folders. `read_result` gives camera 1's position from camera 0 (`xyz`, `dist`) with its
+1-sigma.
 
 ## Steps
 
@@ -54,13 +60,13 @@ What to do
 ```
 
 The run took about 5 seconds. Camera 1 is 700 mm from camera 0 and turned 0.0 degrees. Camera 0
-is the reference: every pose is relative to it. Pose convention: `docs/rig/reference/pose-convention.md`.
+is the reference: every pose is relative to it. Pose convention: `https://munna-manoj.github.io/DS-MSP/rig/reference/pose-convention/`.
 
 ## Studio
 
 `ds-msp studio --root . --port 8899 --token demo --no-browser`, then New calibration, My photos,
 Choose the photo folder (Studio says "Found 2 cameras and 198 photos"), Find the board in my photos,
-Measure my lenses, Start calibration. Guide: `docs/studio-tutorial/03-stereo.md`.
+Measure my lenses, Start calibration. Guide: `https://munna-manoj.github.io/DS-MSP/studio-tutorial/03-stereo/`.
 
 ## Check success
 
@@ -68,7 +74,7 @@ Measure my lenses, Start calibration. Guide: `docs/studio-tutorial/03-stereo.md`
   `+-pos` precision. A baseline that is off by centimetres means a wrong `square_size`.
 - `ds-msp-calibrate-rig --evaluate out_stereo` prints the same one-page evaluation again.
 - A stereo pair has one link only. To check it against a second capture, use
-  `validate_config` as in `skills/ds-msp-rig/SKILL.md`.
+  `validate_config` as in the `ds-msp-rig` skill.
 
 ## Common errors
 
@@ -76,4 +82,4 @@ Measure my lenses, Start calibration. Guide: `docs/studio-tutorial/03-stereo.md`
   or that camera's photos do not show the board. Result is DO NOT USE.
 - Few shared frames: the pose is weak (`link_uncertain`, `camera_not_linked`). Capture more
   frames where both cameras see the board, tilted 20 to 40 degrees.
-- Other verdict reasons: `skills/ds-msp-troubleshoot/SKILL.md`.
+- Other verdict reasons: the `ds-msp-troubleshoot` skill.

@@ -11,6 +11,12 @@ The result folder, or the terminal output. Read `calibration_report.txt` ("what 
 `calibration_report.json` -> `decision.reasons[]`. Each reason has `code`, `level`, `cams`, `pair`,
 `what`, `fix`. Quote `what` and `fix` to the user; they name the cameras.
 
+## With the DS-MSP tools
+
+`read_result` lists the reasons with their `fix` text; `read_result` with `camera` shows that
+camera's worst frames and error pattern; `lookup` with topic `reasons` (query: a code) gives the
+table row below. For a run that ended with an error, `job_status` returns the log tail.
+
 ## Exit codes and levels
 
 | Exit | Verdict | Worst reason level |
@@ -21,7 +27,7 @@ The result folder, or the terminal output. Read `calibration_report.txt` ("what 
 | 1 | error, nothing written | not a verdict |
 
 Adding a reason never improves the verdict. The first line of `calibration_report.txt` after
-`DECISION:` is the headline. Full table of reason codes: `docs/rig/reference/decision.md`.
+`DECISION:` is the headline. Full table of reason codes: `https://munna-manoj.github.io/DS-MSP/rig/reference/decision/`.
 
 ## Reason codes and what to do
 
@@ -31,7 +37,7 @@ Reproduced on the sample data: `link_uncertain`, `link_limits_unset`, `not_valid
 | Code | Level | Meaning | What to do |
 |---|---|---|---|
 | `link_limits_unset` | info | no uncertainty limits set | set `max_rotation_sigma_deg` and `max_centre_sigma` to what the application needs, or ignore |
-| `not_validated` | info | no second capture | set `validate_config` (`skills/ds-msp-rig/SKILL.md`) |
+| `not_validated` | info | no second capture | set `validate_config` (the `ds-msp-rig` skill) |
 | `validated` | info | second capture agrees | none |
 | `config_warning` | caution | unknown or ignored config key (measured: `bogus_key`) | fix or remove the key |
 | `link_uncertain` | caution or block (gate) | a pose is looser than its limit | capture the number of extra frames the `fix` text names, where both cameras see the board, board tilted 20 to 40 degrees, near and far |
@@ -54,7 +60,7 @@ Reproduced on the sample data: `link_uncertain`, `link_limits_unset`, `not_valid
 | `truth_failed` | block | independent ground truth disagrees | check mounts |
 
 Gates: a gate set to `warn` gives `caution`, `refuse` gives `block`, `off` skips the check
-(`docs/rig/reference/gates-profiles.md`).
+(`https://munna-manoj.github.io/DS-MSP/rig/reference/gates-profiles/`).
 
 ## Command errors
 

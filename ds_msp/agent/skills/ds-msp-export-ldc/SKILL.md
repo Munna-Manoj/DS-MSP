@@ -12,6 +12,12 @@ description: Export a TI Jacinto LDC (lens distortion correction) displacement m
   Or typed lens values (see below).
 - Optional: corrected output size, `--balance` (0 keeps the widest view, 1 crops tightest, default 0.5).
 
+## With the DS-MSP tools
+
+`export` with `source` (a result folder or `calibrated_cameras_data.yml`), a new `output`
+folder and `ldc: true` (optional `ldc_balance`, `ldc_output_size`, `cameras`) runs
+`ds-msp export --ldc` and returns the files written and the printed mesh error.
+
 ## Steps
 
 List the cameras, then write the mesh:
@@ -62,8 +68,8 @@ During calibration: `ds-msp-calibrate ... --ldc`, or `export_ldc: true` in the r
 - The board needs an output that shows the scene: read `output that shows the scene` (here 84.3 %
   at balance 0.5 and full size; 100.0 % with `--output-size 1920 1080 --balance 1`).
 - On the board, a test image shows straight lines after correction (Studio shows this in
-  Export, "On the TI board"). Guide: `docs/studio-tutorial/06-export-ldc-lut.md`, how-to:
-  `docs/how-to/export_ldc_mesh.md`.
+  Export, "On the TI board"). Guide: `https://munna-manoj.github.io/DS-MSP/studio-tutorial/06-export-ldc-lut/`, how-to:
+  `https://munna-manoj.github.io/DS-MSP/how-to/export_ldc_mesh/`.
 
 ## Common errors
 

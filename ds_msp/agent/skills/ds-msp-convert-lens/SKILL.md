@@ -12,6 +12,11 @@ description: Convert a calibrated lens to another camera model (kb, ds, eucm, uc
   picture written with `--qr`.
 - The target model: `kb`, `ds`, `eucm`, `ucm`, or `radtan`.
 
+## With the DS-MSP tools
+
+`convert_lens` with `lens` (a `.dsl` or `lens.png`), `to` (target model) and a new `output`
+folder runs `ds-msp convert` and returns what it printed, including the fit error.
+
 ## Convert
 
 ```console
@@ -38,7 +43,7 @@ Other targets from the same sample lens (kb, 130 degrees field of view):
 
 A high number is the fit of this conversion on this lens, not a property of the model. Try
 `--max-fov DEG`, another target, or calibrate the target model from the photos instead
-(`skills/ds-msp-calibrate-camera/SKILL.md`). Do not call a model unable to represent a lens
+(the `ds-msp-calibrate-camera` skill). Do not call a model unable to represent a lens
 from one conversion.
 
 ## Lens picture, with and without QR
@@ -65,12 +70,12 @@ of `--to` and `--png` is required.
 ## Studio
 
 Convert tab: drop a lens file on the circle, click the target model, click Convert. Guide:
-`docs/studio-tutorial/08-convert.md`. The lens picture guide: `docs/studio-tutorial/07-lens-picture.md`.
+`https://munna-manoj.github.io/DS-MSP/studio-tutorial/08-convert/`. The lens picture guide: `https://munna-manoj.github.io/DS-MSP/studio-tutorial/07-lens-picture/`.
 
 ## Check success
 
 The command exits 0 and prints `fit:` and `params:`. Re-load the JSON in Python with
-`model_class(d["model"]).from_params(np.array(d["params"]))` (`skills/ds-msp-python-api/SKILL.md`).
+`model_class(d["model"]).from_params(np.array(d["params"]))` (the `ds-msp-python-api` skill).
 
 ## Common errors
 

@@ -20,6 +20,7 @@
 | IFC-11 | Rig run manifest | File I/O + CLI | strict-JSON `calibration_manifest.json`: hashes of the photos the run read, and the other files of the camera folders with the reason each was left out (`inputs.left_out`); immutable-input verification and replay into a new output directory | `ds_msp/rig/provenance.py`, `tools/replay_rig_manifest.py` | NFR-REPRO-002 |
 | IFC-12 | Rig accuracy profile and report | File I/O + Python API + CLI | strict versioned profile JSON; schema-versioned all-pair SE(3), exact ROI displacement, and explicit evaluation status in `calibration_report.json` | `ds_msp/rig/accuracy.py`, `ds_msp/rig/report.py`, `ds-msp-calibrate-rig --init-accuracy-profile` | FR-RIG-024 |
 | IFC-13 | DS-MSP Studio | CLI + HTTP JSON API | `ds-msp studio --root DIR` / `--open DIR`, `ds-msp-calibrate-rig --studio`; `GET /api/runs`, `/api/run?id=`, `/api/run/diagnostics?id=&cam=`, `/api/run/file?id=&name=`, `/api/schema/rig-config`; run document schema `ds-msp-studio-run` v1 | `ds_msp/studio`, `ds_msp/rig/config_schema.py`, `ds_msp/rig/cli.py`, `web/` | FR-UI-001..006, FR-UI-029..032 |
+| IFC-14 | Assistant interface | CLI + MCP (JSON-RPC 2.0 on stdio) | `ds-msp mcp` with the tools `inspect_photos`, `calibrate_rig`, `calibrate_camera`, `job_status`, `read_result`, `convert_lens`, `export`, `lookup`; `ds-msp agent install|uninstall claude|codex|gemini|all`; Agent Skills in `ds_msp/agent/skills` | `ds_msp/agent`, `ds_msp/cli.py` | FR-AGENT-001 |
 
 ## Stability & conventions
 

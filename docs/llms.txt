@@ -1,11 +1,11 @@
 # DS-MSP
 
-> DS-MSP is a Python library and set of command-line tools for calibrating and using fisheye and wide-angle cameras. It provides five camera models (Kannala-Brandt, Double Sphere, EUCM, UCM and radial-tangential), single-camera, stereo and multi-camera rig calibration from ChArUco, checkerboard or AprilGrid photos, a pass or fail verdict with reasons (PROCEED, PROCEED WITH CAUTION, DO NOT USE), conversion of a lens between models, and export of TI LDC meshes and Isaac Sim lens LUTs. Install with `pip install ds-msp`; extras are `ds-msp[calib]` (AprilGrid) and `ds-msp[ui]` (the Studio browser interface). Commands: `ds-msp`, `ds-msp-calibrate-rig`, `ds-msp-calibrate`, `ds-msp-ldc`, `ds-msp-lut`. Step-by-step task files for coding assistants are in the `skills/` folder of the repository, indexed by `AGENTS.md`.
+> DS-MSP is a Python library and set of command-line tools for calibrating and using fisheye and wide-angle cameras. It provides five camera models (Kannala-Brandt, Double Sphere, EUCM, UCM and radial-tangential), single-camera, stereo and multi-camera rig calibration from ChArUco, checkerboard or AprilGrid photos, a pass or fail verdict with reasons (PROCEED, PROCEED WITH CAUTION, DO NOT USE), conversion of a lens between models, and export of TI LDC meshes and Isaac Sim lens LUTs. Install with `pip install ds-msp`; extras are `ds-msp[calib]` (AprilGrid) and `ds-msp[ui]` (the Studio browser interface). Commands: `ds-msp`, `ds-msp-calibrate-rig`, `ds-msp-calibrate`, `ds-msp-ldc`, `ds-msp-lut`. For coding assistants, `ds-msp agent install all` connects Claude Code, Codex and Gemini CLI to the DS-MSP MCP server (`ds-msp mcp`) and installs the task skills of the installed release; the skills are in `ds_msp/agent/skills/`, indexed by `AGENTS.md`.
 
 ## Agent skills
 
 - [AGENTS.md](https://github.com/Munna-Manoj/DS-MSP/blob/main/AGENTS.md): Task index with one line per task, and a pointer to the contributor rules.
-- [Skills folder](https://github.com/Munna-Manoj/DS-MSP/tree/main/skills): One SKILL.md per task: install, calibrate a camera, stereo pair, rig, read results, convert a lens, export LDC, export Isaac Sim LUT, Python API, troubleshoot.
+- [Skills folder](https://github.com/Munna-Manoj/DS-MSP/tree/main/ds_msp/agent/skills): One SKILL.md per task: install, calibrate a camera, stereo pair, rig, read results, convert a lens, export LDC, export Isaac Sim LUT, Python API, troubleshoot, learn.
 
 ## Start here
 

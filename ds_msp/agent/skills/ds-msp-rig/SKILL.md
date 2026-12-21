@@ -10,7 +10,23 @@ description: Calibrate a multi-camera rig (3 or more cameras) with ds-msp-calibr
 - One parent folder with `Cam_001`, `Cam_002`, ... Photos taken at the same moment share the file name.
 - Board squares across and down, square length and unit, camera count, camera model(s).
 - For validation: a second capture of the same rig in its own folder.
-- `ds-msp` from `main` (verdict, `validate_config`; see `skills/ds-msp-install/SKILL.md`).
+- `ds-msp` 0.30.0 or later (verdict, `validate_config`; see the `ds-msp-install` skill).
+
+## With the DS-MSP tools
+
+If the `ds-msp` MCP tools are available, use them instead of the commands below:
+
+1. `inspect_photos` with the parent folder. It lists the cameras, photos and frames shared
+   between cameras, and reads the squares across and down. Folders not named `Cam_001` ... are
+   fine: pass their names as `cameras`, in camera order. Mixed file types: `photo_glob`.
+   File names that are timestamps: `frame_pattern` (a regex on the name without extension, group
+   `frame`).
+2. Ask the user for the measured square size and unit, and the lens model per camera if unknown.
+3. `calibrate_rig` with `output`, `photos`, `cameras`, `board`, `models` and any other key in
+   `settings` (for a second capture: `validate_config`; fixed lenses: `cam_params_path` and
+   `fix_intrinsic`). `lookup` with topic `config` lists the keys.
+4. `job_status` (wait up to 45 s per call) until finished; it returns the decision.
+5. `read_result` for the summary, and `read_result` with `camera` for one camera's evidence.
 
 ## 1. Config file
 
@@ -32,7 +48,7 @@ save_path: "out_rig"
 ```
 
 Write every key with `ds-msp-calibrate-rig --init-config full.yml`. Override one with
-`--set key=value`. All keys: `docs/rig/reference/config-keys.md`.
+`--set key=value`. All keys: `https://munna-manoj.github.io/DS-MSP/rig/reference/config-keys/`.
 
 ## 2. Run and read the verdict
 
@@ -61,7 +77,7 @@ cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
 
 Exit 1 is an error (nothing written, for example the board was not found anywhere).
 The reasons are in `calibration_report.txt` ("what to fix") and in `calibration_report.json`
-under `decision.reasons[]`. Meaning of each reason code: `skills/ds-msp-troubleshoot/SKILL.md`.
+under `decision.reasons[]`. Meaning of each reason code: the `ds-msp-troubleshoot` skill.
 Print the one-page evaluation again at any time with `ds-msp-calibrate-rig --evaluate out_rig`
 (its exit code is the verdict).
 

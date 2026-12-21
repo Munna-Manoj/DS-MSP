@@ -10,6 +10,14 @@ description: Find intrinsics, extrinsics, uncertainty, reprojection error and th
 The result folder (the `save_path` of the run, for example `out_rig/`). Camera indices count from 0
 in the files and the report; the photo folders `Cam_001` ... are cameras 0 ... in the same order.
 
+## With the DS-MSP tools
+
+`read_result` with the result folder returns the decision, reasons with fixes, each camera's
+position, turn, 1-sigma and fit, and which file holds what, in a few kB. Add `camera` for one
+camera's lens parameters, errors, worst frames and error pattern. Prefer it to opening
+`calibration_report.json` (tens of kB) or `calibration_acceptance.json` (hundreds of kB). The
+table below is for reading the files from code.
+
 ## Where each thing is
 
 | You want | File | Key or path |
@@ -27,7 +35,7 @@ in the files and the report; the photo folders `Cam_001` ... are cameras 0 ... i
 | Lens for conversion | `lensinfo/Cam_000.dsl`, `lens.png` | input of `ds-msp convert` |
 | Per-camera record | `intrinsics/Cam_001.intrinsics.json` | `model`, `parameter_names`, `parameters`, `stats` |
 | One-page text | `evaluation.txt` | same as the terminal summary |
-| Everything else | `docs/rig/reference/output-files.md` | full file list |
+| Everything else | `https://munna-manoj.github.io/DS-MSP/rig/reference/output-files/` | full file list |
 
 Camera 0 is the reference; its `camera_pose_matrix` is the identity. `intrinsics[].params[].sigma`
 is `null` in the runs measured here; use the lens and pose uncertainty above.
@@ -57,7 +65,7 @@ Real output (5-camera rig):
 PROCEED 0 0.04060898365907382
 ```
 
-For a ready camera object use `ds_msp.rig.load_camera(path, index)` (see `skills/ds-msp-python-api/SKILL.md`).
+For a ready camera object use `ds_msp.rig.load_camera(path, index)` (see the `ds-msp-python-api` skill).
 The distortion vector order is the model's parameter order after `fx fy cx cy`: kb `k1 k2 k3 k4`,
 radtan `k1 k2 p1 p2 k3`. The `camera_model` key names the model.
 
@@ -71,6 +79,6 @@ is the verdict you saw in the terminal, and `overall_errors_px.median` matches "
 - `calibration_refused.json` instead of `calibration_report.json`: a gate set to `refuse` fired.
   Only the `calibration_refused*` files are written; the exit code is 3.
 - No `evaluation.txt` and no `decision` key: the run came from a release older than 0.30.0.
-  Install `main` (`skills/ds-msp-install/SKILL.md`).
+  Upgrade to 0.30.0 or later (the `ds-msp-install` skill).
 - Units: lengths use the unit of `square_size`. Set `length_unit` so reports show millimetres.
-- The pose is camera to reference, not reference to camera. Convention: `docs/rig/reference/pose-convention.md`.
+- The pose is camera to reference, not reference to camera. Convention: `https://munna-manoj.github.io/DS-MSP/rig/reference/pose-convention/`.

@@ -12,6 +12,12 @@ description: Export an NVIDIA Isaac Sim lens distortion LUT (two EXR files, a ma
 - Optional: `--texture-size WIDTH HEIGHT` (default: the calibrated image size).
 - About 80 MB of disk per 2592 x 1800 camera (two float32 EXR files).
 
+## With the DS-MSP tools
+
+`export` with `source`, a new `output` folder and `isaac_lut: true` runs
+`ds-msp export --isaac-lut`; a large LUT continues in the background, follow it with
+`job_status`.
+
 ## Steps
 
 ```console
@@ -41,8 +47,8 @@ four files in one folder.
 
 During calibration: `ds-msp-calibrate ... --isaac-lut`, or `--set export_isaac_lut=true` in a rig run.
 One command for LDC and LUT together: `ds-msp export --ldc --isaac-lut --output-dir DIR`
-(`skills/ds-msp-export-ldc/SKILL.md`). Guide: `docs/studio-tutorial/06-export-ldc-lut.md`,
-how-to: `docs/how-to/export_isaac_sim_lut.md`.
+(the `ds-msp-export-ldc` skill). Guide: `https://munna-manoj.github.io/DS-MSP/studio-tutorial/06-export-ldc-lut/`,
+how-to: `https://munna-manoj.github.io/DS-MSP/how-to/export_isaac_sim_lut/`.
 
 ## Check success
 

@@ -11,7 +11,19 @@ description: Calibrate the lens of one camera from a folder of ChArUco, checkerb
 - Board type and size. For ChArUco: squares across and down (the printed count, for example 7 x 7)
   and the length of one square, measured. Say the unit.
 - Camera model: `kb` for most fisheye lenses, `radtan` for an ordinary lens, or `ds`, `eucm`, `ucm`.
-- Needs `ds-msp` installed (`skills/ds-msp-install/SKILL.md`).
+- Needs `ds-msp` installed (the `ds-msp-install` skill).
+
+## With the DS-MSP tools
+
+If the `ds-msp` MCP tools are available, use them instead of the commands below:
+
+1. `inspect_photos` with the photo folder: checks the photos and reads the board's squares
+   across and down from the ChArUco markers. A folder holding the photos directly is one camera.
+2. Ask the user for the measured square size and its unit.
+3. ChArUco: `calibrate_rig` with `photos`, `cameras: ["."]` (photos directly in the folder) or
+   the camera subfolder, `board` and `models` (gives the verdict). Checkerboard or AprilGrid:
+   `calibrate_camera` (rows and cols are inner corners).
+4. `job_status` until finished, then report the decision, the reasons and the fit it returns.
 
 ## Option A: ds-msp-calibrate-rig (gives the verdict)
 
@@ -83,12 +95,12 @@ Give the user the link. Steps: New calibration, My photos, Choose the photo fold
 in my photos, type the square size, Measure my lenses, Start calibration, Open the result. With
 `--host` other than 127.0.0.1 a `--token` is required. The saved `calib_param.yml` in the result
 folder reruns the same calibration from a terminal. Guide with screenshots:
-`docs/studio-tutorial/02-one-camera.md`.
+`https://munna-manoj.github.io/DS-MSP/studio-tutorial/02-one-camera/`.
 
 ## Check success
 
 - Exit code 0 and `RESULT: PROCEED`, median under 1 px (the default bar: `--pass-px 1.0`, `--warn-px 3.0`).
-- `out_one/calibrated_cameras_data.yml` exists. Read it with `skills/ds-msp-read-results/SKILL.md`.
+- `out_one/calibrated_cameras_data.yml` exists. Read it with the `ds-msp-read-results` skill.
 - A low pixel error alone is not proof of accuracy. Say so if the user asks for physical accuracy.
 
 ## Common errors
@@ -98,4 +110,4 @@ folder reruns the same calibration from a terminal. Guide with screenshots:
   photos are not in `Cam_001/`. The message prints the board it expected.
 - `KeyError: unknown camera model 'foo'`: use `kb`, `ds`, `eucm`, `ucm` or `radtan`.
 - `config_warning` "unknown config key ... is ignored" (PROCEED WITH CAUTION): a typo in a key.
-- Result worse than 1 px: see `skills/ds-msp-troubleshoot/SKILL.md`.
+- Result worse than 1 px: see the `ds-msp-troubleshoot` skill.

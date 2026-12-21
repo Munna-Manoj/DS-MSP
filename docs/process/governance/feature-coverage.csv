@@ -23,3 +23,4 @@ Isaac Sim lens LUT export,ds_msp/isaac_sim,rig/tutorial/08-export.md,how-to/expo
 Camera-model test helpers,ds_msp/testing.py,learn/02_double_sphere_model.md,reference/testing.md,reference/testing.md,
 Shared export service,ds_msp/exports.py,rig/tutorial/08-export.md,how-to/export_ldc_mesh.md,reference/exports.md,
 Runtime memory utility,ds_msp/heap.py,reference/runtime.md,reference/runtime.md,reference/runtime.md,
+Coding assistants (MCP tools and skills),ds_msp/agent,how-to/use_with_coding_assistants.md,how-to/use_with_coding_assistants.md,how-to/use_with_coding_assistants.md,

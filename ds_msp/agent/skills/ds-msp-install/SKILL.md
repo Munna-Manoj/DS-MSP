@@ -32,8 +32,23 @@ usage: ds-msp-calibrate-rig [-h] [--config CONFIG] [--init-config PATH]
                             [--init-intrinsics PATH]
 ```
 
-The package installs five commands: `ds-msp` (subcommands `convert export ldc lut studio`),
+The package installs five commands: `ds-msp` (subcommands `convert export ldc lut studio mcp agent`),
 `ds-msp-calibrate-rig`, `ds-msp-calibrate`, `ds-msp-ldc`, `ds-msp-lut`.
+
+## Connect a coding assistant
+
+```console
+$ ds-msp agent install all          # or one of: claude, codex, gemini
+$ ds-msp agent status
+```
+
+This registers the `ds-msp` MCP server, started with the full path of this Python, so it works
+without an active virtual environment, and installs the skills of this release: Claude Code
+gets a local plugin, Codex and Gemini CLI read the skills from `~/.agents/skills`. When the
+assistant's command is not on `PATH`, the files are still written and the commands to run are
+printed. `--dry-run` shows the commands without running them. After upgrading DS-MSP run
+`ds-msp agent install all` again. `ds-msp agent uninstall <target>` removes only what install
+wrote.
 
 ## Check the version has the verdict
 
@@ -59,4 +74,4 @@ $ ds-msp-calibrate-rig --help | grep -c evaluate
 
 ## Next
 
-Calibrate one camera: `skills/ds-msp-calibrate-camera/SKILL.md`.
+Calibrate one camera: the `ds-msp-calibrate-camera` skill.

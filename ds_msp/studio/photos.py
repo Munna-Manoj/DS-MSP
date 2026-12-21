@@ -274,7 +274,9 @@ def warm_detections(root_path: str, values: Dict[str, Any], *, background: bool 
     if n_cam <= 0:
         n_cam = sum(1 for _ in root.glob(f"{prefix}[0-9][0-9][0-9]"))
     photos = run_photos(root, prefix, values)
-    paths = [p for c in range(n_cam) for p in photos.get(c, [])]
+    # the photos themselves, not links to them: a caller may remove its link folder (the
+    # assistant's inspect_photos does) while this runs, and the store is keyed by content
+    paths = [os.path.realpath(p) for c in range(n_cam) for p in photos.get(c, [])]
     tag = (str(root.resolve()), key)
     with _WARMING_LOCK:
         if tag in _WARMING:
