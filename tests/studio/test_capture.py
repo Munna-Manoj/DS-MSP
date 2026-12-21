@@ -5,6 +5,7 @@ import os
 import stat
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -90,6 +91,60 @@ def test_detections_are_reused_only_when_they_still_fit(tmp_path):
     os.utime(files[0], (future, future))
     again = {r["name"]: r["reuse"] for r in capture.history(str(photos), [tmp_path], values)["runs"]}
     assert not again["same"]["ok"] and "modified after" in again["same"]["why"]
+
+
+@pytest.mark.req("FR-UI-011", "FR-RIG-025")
+def test_files_a_run_cannot_read_do_not_stop_the_reuse(tmp_path):
+    """A depth file, a note or a cut-off photo beside the photos is nothing a run reads, so the
+    detections still fit; also for an earlier run that recorded such a file as an input."""
+    photos, files = _capture(tmp_path)
+    depth = photos / "Cam_001" / "0001_depth.tiff"
+    cv2.imwrite(str(depth), np.ones((40, 60), np.float32))
+    (photos / "Cam_002" / "notes.txt").write_text("lab notes\n")
+    np.save(photos / "Cam_002" / "0002.npy", np.zeros(3))
+    _earlier_run(tmp_path, photos, files, "chosen")
+    _earlier_run(tmp_path, photos, files + [depth], "listed_by_extension")
+    values = {**VALUES, "root_path": str(photos)}
+    why = {r["name"]: r["reuse"] for r in capture.history(str(photos), [tmp_path], values)["runs"]}
+    assert why["chosen"] == why["listed_by_extension"] == {"ok": True, "why": "6 photos unchanged"}
+
+    (photos / "Cam_002" / "0003.png").write_bytes(files[0].read_bytes()[:30])       # cut off
+    (photos / "unused").mkdir()                                                     # no camera
+    cv2.imwrite(str(photos / "unused" / "0000.png"), np.zeros((40, 60), np.uint8))
+    assert capture.history(str(photos), [tmp_path], values)["runs"][0]["reuse"]["ok"]
+
+    cv2.imwrite(str(photos / "Cam_002" / "0004.png"), np.zeros((40, 60), np.uint8))  # a photo
+    why = {r["name"]: r["reuse"] for r in capture.history(str(photos), [tmp_path], values)["runs"]}
+    assert not why["chosen"]["ok"] and "1 added" in why["chosen"]["why"]
+
+
+@pytest.mark.req("FR-UI-011", "NFR-REPRO-002")
+@pytest.mark.skipif(os.name != "posix", reason="links camera folders")
+def test_a_run_from_linked_camera_folders_records_all_its_photos(tmp_path):
+    """Studio lines cameras up as links to the user's folders, and the photos in them can be links
+    too. The manifest names each photo once, as the run read it, so the run's detections are
+    offered again while nothing changed."""
+    from ds_msp.rig import provenance as prov
+
+    user, files = _capture(tmp_path / "user")
+    store = tmp_path / "store"
+    store.mkdir()
+    linked = files[3]                                   # a photo that is itself a link
+    linked.rename(store / "0000.png")
+    linked.symlink_to(store / "0000.png")
+    lined = tmp_path / "rig" / "lineup"
+    lined.mkdir(parents=True)
+    for k, cam in enumerate(("Cam_001", "Cam_002")):
+        os.symlink(user / cam, lined / f"Cam_{k + 1:03d}", target_is_directory=True)
+    photos, left_out = prov.capture_inputs(lined, "Cam_", 2)
+    assert photos == sorted(str(lined / f.parent.name / f.name) for f in files) and left_out == []
+    detected = [lined / "Cam_002" / "0000.png"]         # how the run's detections name a photo
+    recorded = [Path(p) for p in sorted(set(photos) | {str(d) for d in detected})]
+    assert len(recorded) == 6
+    _earlier_run(tmp_path, lined, recorded)
+    values = {**VALUES, "root_path": str(lined)}
+    assert capture.history(str(lined), [tmp_path], values)["runs"][0]["reuse"] == {
+        "ok": True, "why": "6 photos unchanged"}
 
 
 @pytest.mark.skipif(os.name != "posix", reason="uses a shell script as the interpreter")

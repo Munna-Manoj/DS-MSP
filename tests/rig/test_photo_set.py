@@ -20,13 +20,11 @@ KEYS = [f"{4100 + 7 * i}_{h}"
         for i, h in enumerate(["aa01", "bb01", "cc22", "4040", "e5f6", "ab9c"])]
 
 
-#: Modules that still name photo extensions, and what for. None of them chooses the photos of a
-#: rig calibration; do not add one that does.
+#: Modules that name photo extensions. Every place that reads a camera folder (Studio, the rig
+#: run, its manifest, the reuse check, live replay, the single-camera command) chooses photos
+#: through this one; do not add another.
 KNOWN_EXTENSION_LISTS = {
-    "detect/photo_set.py",          # the one place that chooses photos
-    "rig/provenance.py",            # checksums of input files
-    "studio/capture.py",            # whether an earlier run's photos changed
-    "studio/live/sources.py",       # replay of a folder as a live camera
+    "detect/photo_set.py",
 }
 
 
@@ -298,7 +296,7 @@ def test_studio_and_the_rig_list_photos_in_one_place_only():
     import ds_msp
 
     root = Path(ds_msp.__file__).parent
-    found = {path.relative_to(root).as_posix() for part in ("detect", "rig", "studio")
+    found = {path.relative_to(root).as_posix() for part in ("detect", "rig", "studio", "calib")
              for path in (root / part).rglob("*.py") if '".tiff"' in path.read_text(encoding="utf-8")}
     assert found == KNOWN_EXTENSION_LISTS
 

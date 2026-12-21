@@ -97,6 +97,31 @@ def test_save_dir_flag_overrides_the_config_save_path(tmp_path, monkeypatch):
     assert captured["cfg"].save_path == str(tmp_path / "from_flag")
 
 
+@pytest.mark.req("FR-CALIB-007", "FR-RIG-025")
+def test_files_that_are_no_photos_are_left_out_and_stated(tmp_path, monkeypatch, capsys):
+    """The single-camera command chooses photos as Studio and the rig run do: a depth file that
+    sorts first, a note and a cut-off photo are left out and named, never counted as views."""
+    for i in range(3):
+        cv2.imwrite(str(tmp_path / f"view_{i:02d}.png"), np.full((48, 64), 100 + i, np.uint8))
+    cv2.imwrite(str(tmp_path / "a_depth.tiff"), np.ones((48, 64), np.float32))
+    (tmp_path / "notes.txt").write_text("lab notes\n")
+    (tmp_path / "view_09.png").write_bytes((tmp_path / "view_00.png").read_bytes()[:40])
+    seen = {}
+
+    def calibrate(board, files, model, w, h, **_kw):
+        seen.update(files=[f.split("/")[-1] for f in files], size=(w, h))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "calibrate_camera", calibrate)
+    monkeypatch.setattr(sys, "argv", ["ds-msp-calibrate", str(tmp_path), "--rows", "5", "--cols", "6",
+                                      "--square-size", "0.025", "--quiet"])
+    with pytest.raises(KeyboardInterrupt):
+        cli.main()
+    assert seen == {"files": ["view_00.png", "view_01.png", "view_02.png"], "size": (64, 48)}
+    err = capsys.readouterr().err
+    assert f"{tmp_path.name}: 3 files left out" in err and "a_depth.tiff" in err
+
+
 def _render_checkerboard(model, R, t, rows, cols, square, w, h, supersample=4):
     W, H = w * supersample, h * supersample
     img = np.full((H, W), 255, dtype=np.uint8)

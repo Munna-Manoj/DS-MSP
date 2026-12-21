@@ -24,7 +24,7 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, Mapping, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -36,7 +36,6 @@ _DEPENDENCIES = ("ds_msp", "numpy", "scipy", "opencv-python", "opencv-python-hea
                  "PyYAML")
 _THREAD_ENV = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
                "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
-_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
 
 def sha256_file(path: os.PathLike | str) -> str:
@@ -205,15 +204,25 @@ def runtime_environment() -> Dict[str, Any]:
     }
 
 
-def image_files_under(root: Optional[os.PathLike | str], *,
-                      exclude: Optional[os.PathLike | str] = None) -> list[str]:
-    """List raw calibration images deterministically; returns an empty list for no root."""
+def capture_inputs(root: Optional[os.PathLike | str], cam_prefix: str, number_camera: int,
+                   frame_pattern: Optional[str] = None
+                   ) -> Tuple[List[str], List[Dict[str, Any]]]:
+    """``(photos, left_out)`` of a rig capture, chosen as the run chooses them
+    (:func:`ds_msp.detect.photo_set.read_capture`). ``photos`` are the files the run reads;
+    ``left_out`` lists every other file in the camera folders with its size and why it was left
+    out. Both are absolute paths as the run reads them (through linked camera folders, as the
+    run's detections name them), in name order; both are empty without a root."""
     if not root or not os.path.isdir(root):
-        return []
-    excluded = Path(exclude).resolve() if exclude else None
-    return [str(p.resolve()) for p in sorted(Path(root).rglob("*"))
-            if p.is_file() and p.suffix.lower() in _IMAGE_SUFFIXES
-            and not (excluded and (p.resolve() == excluded or excluded in p.resolve().parents))]
+        return [], []
+    from ..detect.photo_set import capture_folders, read_capture
+
+    got = read_capture(capture_folders(os.fspath(root), cam_prefix, number_camera), frame_pattern)
+    photos = sorted(os.path.abspath(p) for files in got.files.values() for p in files)
+    left_out = []
+    for path, why in sorted(got.left_out.items()):
+        left_out.append({"path": os.path.abspath(path), "reason": why,
+                         "size_bytes": os.path.getsize(path) if os.path.isfile(path) else None})
+    return photos, sorted(left_out, key=lambda r: r["path"])
 
 
 def input_file_records(paths: Iterable[Optional[os.PathLike | str]]) -> list[Dict[str, Any]]:
@@ -232,16 +241,19 @@ def input_file_records(paths: Iterable[Optional[os.PathLike | str]]) -> list[Dic
 def build_manifest(scn, *, configuration: Optional[Mapping[str, Any]] = None,
                    source_paths: Sequence[os.PathLike | str] = (),
                    replay_argv: Sequence[str] = (), seed: Optional[int] = None,
-                   input_objects: Any = None, repo_path: Optional[os.PathLike | str] = None
-                   ) -> Dict[str, Any]:
-    """Build the immutable part of a run manifest; output hashes are attached after writing."""
+                   input_objects: Any = None, repo_path: Optional[os.PathLike | str] = None,
+                   left_out: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
+    """Build the immutable part of a run manifest; output hashes are attached after writing.
+    ``left_out`` names the files of the camera folders the run did not read, and why
+    (:func:`capture_inputs`); they are not inputs, so they are not hashed."""
     created = datetime.now(timezone.utc).isoformat()
     observations = observation_digest(scn)
     target = target_geometry_digest(input_objects if input_objects is not None
                                     else getattr(scn, "object", None))
     config = _jsonable(configuration or {})
     files = input_file_records(source_paths)
-    input_summary = {"observations": observations, "target_geometry": target, "files": files}
+    input_summary = {"observations": observations, "target_geometry": target, "files": files,
+                     "left_out": [dict(r) for r in left_out]}
     identity = {"created_utc": created, "pid": os.getpid(), "inputs": input_summary,
                 "configuration_sha256": _sha256_json(config)}
     run_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode("utf-8")).hexdigest()[:20]

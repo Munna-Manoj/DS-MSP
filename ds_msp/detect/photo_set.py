@@ -34,6 +34,9 @@ IMAGE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
 #: Photos of each kind looked at for board markers, and how many must show them, when a camera
 #: holds two kinds of images of the same moments.
 _KIND_SAMPLE, _KIND_MIN = 12, 2
+#: Why a photo that decodes was left out: the camera's other kind of image of the same moments
+#: was used (see :func:`number_frames`).
+OTHER_KIND = "another kind of image of the same moments"
 
 
 @dataclass
@@ -43,6 +46,7 @@ class PhotoSet:
     files: Dict[int, List[str]] = field(default_factory=dict)   #: camera -> photos, by name
     frame_of: Dict[str, int] = field(default_factory=dict)      #: photo -> frame number
     notes: List[str] = field(default_factory=list)              #: what was left out, and why
+    left_out: Dict[str, str] = field(default_factory=dict)      #: file -> why it was left out
     problem: Optional[str] = None
 
     def frames(self, cam: int) -> set:
@@ -354,6 +358,7 @@ def read_capture(folders: Mapping[int, str], pattern: Optional[str] = None) -> P
     for c, folder in folders.items():
         photos, left_out = split_folder(folder)
         out.notes += left_out_note(labels[c], left_out)
+        out.left_out.update((f, why) for why, files in left_out.items() for f in files)
         if photos:
             out.files[c] = photos
         elif left_out:
@@ -362,8 +367,19 @@ def read_capture(folders: Mapping[int, str], pattern: Optional[str] = None) -> P
     if out.problem:
         return out
     try:
-        out.files, out.frame_of, notes = number_frames(out.files, pattern, labels, look=True)
-        out.notes += notes
+        kept, out.frame_of, notes = number_frames(out.files, pattern, labels, look=True)
     except ValueError as exc:
         out.problem = str(exc)
+        return out
+    for c, photos in out.files.items():
+        used = set(kept.get(c, ()))
+        out.left_out.update((f, OTHER_KIND) for f in photos if f not in used)
+    out.files, out.notes = kept, out.notes + notes
     return out
+
+
+def capture_folders(root: str, cam_prefix: str, number_camera: int) -> Dict[int, str]:
+    """The camera folders of a rig capture that exist, as the rig run reads them."""
+    folders = {c: os.path.join(os.fspath(root), f"{cam_prefix}{c + 1:03d}")
+               for c in range(int(number_camera))}
+    return {c: d for c, d in folders.items() if os.path.isdir(d)}
