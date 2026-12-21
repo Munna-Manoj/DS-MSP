@@ -566,7 +566,7 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
 
     @app.post("/api/photos/check-board")
     def photos_check_board(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
-        from .photos import check_board
+        from .photos import check_board, warm_detections
         _manager()
         values, problems = configio.check_values(dict(body.get("values") or {}))
         board_keys = ("number_x_square", "number_y_square", "number_board", "length_square",
@@ -577,9 +577,12 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             raise HTTPException(400, f"{bad[0]['key']} {bad[0]['message']}")
         root = _inside(str(values.get("root_path") or ""))
         try:
-            return check_board(str(root), values)
+            result = check_board(str(root), values)
         except (ValueError, RuntimeError) as exc:
             raise HTTPException(400, f"this board cannot be built: {exc}") from None
+        if result.get("found"):           # the board is right: detect every photo now, in the
+            warm_detections(str(root), values)   # background, for the lens checks and the run
+        return result
 
     @app.post("/api/photos/find-board")
     def photos_find_board(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:

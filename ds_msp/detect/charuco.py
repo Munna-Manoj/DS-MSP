@@ -315,6 +315,13 @@ def detect_image(detectors, gray: np.ndarray, *, min_corners: int = 4, subpix: b
 _TLS = threading.local()
 
 
+def detectors_key(specs: List[BoardSpec], legacy: bool, detector: str) -> tuple:
+    """What the detectors a thread keeps were made from, by value: a new board list can have
+    the ``id()`` of a freed one, and another board's detections must never be stored."""
+    return (tuple((s.n_x, s.n_y, s.length_square, s.length_marker, s.id_offset) for s in specs),
+            bool(legacy), detector)
+
+
 def _thread_detectors(specs: List[BoardSpec], legacy: bool, detector: str = "standard"):
     """One detector set per worker thread, built once and reused across that thread's images
     (``CharucoDetector`` construction is non-trivial; per-image rebuilds would dominate) —
@@ -322,7 +329,7 @@ def _thread_detectors(specs: List[BoardSpec], legacy: bool, detector: str = "sta
     because that module builds board-level (object-free) detectors while this one detects
     straight onto a known fused `Object3D`."""
     d = getattr(_TLS, "dets", None)
-    key = (id(specs), legacy, detector)
+    key = detectors_key(specs, legacy, detector)
     if d is None or _TLS.key != key:
         d = make_detectors(specs, legacy=legacy, detector=detector)
         _TLS.dets, _TLS.key = d, key
@@ -330,16 +337,19 @@ def _thread_detectors(specs: List[BoardSpec], legacy: bool, detector: str = "sta
 
 
 def _detect_one_image(cam_id: int, path: str, obj: Object3D, min_corners: int, detectors,
-                      frame_id: int
+                      frame_id: int, store_key: Optional[str] = None
                       ) -> Tuple[Optional[Tuple[int, int]], List[ObjectObs]]:
     """Detect every board in one image and map corners onto ``obj`` — the unit of work for
     both `detect_folder` (sequential) and `detect_rig` (thread-pooled, image-level
-    load balancing across cameras of very different sizes)."""
-    gray = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
-    if gray is None:
+    load balancing across cameras of very different sizes). With ``store_key``
+    (:func:`ds_msp.detect.store.settings_key`) an identical earlier detection is reused."""
+    from .store import detect_photo
+
+    size, hits, _ = detect_photo(path, detectors, store_key, min_corners=min_corners)
+    if size is None:
         return None, []
     out: List[ObjectObs] = []
-    for board_id, corner_ids, pts in detect_image(detectors, gray, min_corners=min_corners):
+    for board_id, corner_ids, pts in hits:
         rows, uvs = [], []
         for cid, uv in zip(corner_ids, pts):
             key = (board_id, int(cid))
@@ -350,7 +360,7 @@ def _detect_one_image(cam_id: int, path: str, obj: Object3D, min_corners: int, d
             out.append(ObjectObs(object_id=obj.object_id, cam_id=cam_id, frame_id=frame_id,
                                  point_rows=np.array(rows, int), pts_2d=np.array(uvs, float),
                                  T_c_o=None, image_path=path))
-    return (gray.shape[1], gray.shape[0]), out
+    return size, out
 
 
 def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id: int, *,
@@ -371,7 +381,10 @@ def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id:
     this once per camera. ``detector`` (or the older ``tuned``) is the ChArUco detector
     setting (`make_detectors`).
     """
+    from .store import settings_key
+
     detectors = make_detectors(specs, legacy=legacy, detector=detector, tuned=tuned)
+    key = settings_key(specs, legacy=legacy, detector=detector_level(detector, tuned=tuned))
     files, _left_out = split_folder(image_dir, pattern)
     n = len(files)
     _, frame_of, _ = number_frames({cam_id: files}, frame_pattern)
@@ -379,7 +392,7 @@ def detect_folder(image_dir: str, specs: List[BoardSpec], obj: Object3D, cam_id:
     for i, path in enumerate(files, 1):
         if progress_cb is not None:
             progress_cb(cam_id, i, n, path)
-        _, o = _detect_one_image(cam_id, path, obj, min_corners, detectors, frame_of[path])
+        _, o = _detect_one_image(cam_id, path, obj, min_corners, detectors, frame_of[path], key)
         obs.extend(o)
     return obs
 
@@ -406,7 +419,10 @@ def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: 
     ``detector`` selects the ChArUco detector settings for every camera; see
     ``make_detectors``. ``tuned`` is the older compatibility option.
     """
+    from .store import settings_key
+
     level = detector_level(detector, tuned=tuned)
+    key = settings_key(specs, legacy=legacy, detector=level)
     cam_dirs: Dict[int, str] = {}
     for c in cam_ids:
         d = os.path.join(root_path, f"{cam_prefix}{c + 1:03d}")
@@ -433,7 +449,7 @@ def detect_rig(root_path: str, cam_ids: List[int], specs: List[BoardSpec], obj: 
                 seen[c] += 1
                 progress_cb(c, seen[c], counts[c], path)
         detectors = _thread_detectors(specs, legacy, level)
-        return (c, *_detect_one_image(c, path, obj, min_corners, detectors, frame_of[path]))
+        return (c, *_detect_one_image(c, path, obj, min_corners, detectors, frame_of[path], key))
 
     n_workers = (os.cpu_count() or 4) if workers is None else workers
     if n_workers and n_workers > 1 and len(tasks) > 1:

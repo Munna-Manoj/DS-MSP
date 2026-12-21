@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from ..detect.charuco import _DICT, BoardSpec, _make_board, detect_image, make_detectors
+from ..detect.charuco import _DICT, BoardSpec, _make_board, make_detectors
 from ..detect.photo_set import left_out_note, read_capture, split_folder
 from ..detect.photo_set import sample as sample_photos
 
@@ -251,6 +252,64 @@ def board_detectors(values: Dict[str, Any], specs):
     return make_detectors(specs, detector=level, legacy=legacy)
 
 
+_WARMING: set = set()
+_WARMING_LOCK = threading.Lock()
+
+
+def warm_detections(root_path: str, values: Dict[str, Any], *, background: bool = True
+                    ) -> Optional[threading.Thread]:
+    """Detect the board in every photo of every camera into the detection store
+    (:mod:`ds_msp.detect.store`), in a background thread by default, so the calibration that
+    follows starts with its detection done. Started once per photo folder and board setting
+    at a time; does nothing when the store is off. Changes no result."""
+    from ..detect.store import cache_dir, prefetch
+
+    if cache_dir() is None:
+        return None
+    root = Path(root_path)
+    prefix = values.get("cam_prefix") or guess_prefix(root) or "Cam_"
+    specs = board_specs(values)
+    key = board_store_key(values, specs)
+    n_cam = int(values.get("number_camera") or 0)
+    if n_cam <= 0:
+        n_cam = sum(1 for _ in root.glob(f"{prefix}[0-9][0-9][0-9]"))
+    photos = run_photos(root, prefix, values)
+    paths = [p for c in range(n_cam) for p in photos.get(c, [])]
+    tag = (str(root.resolve()), key)
+    with _WARMING_LOCK:
+        if tag in _WARMING:
+            return None
+        _WARMING.add(tag)
+
+    def work() -> None:
+        try:
+            prefetch(paths, lambda: board_detectors(values, specs), key,
+                     workers=max(1, (os.cpu_count() or 2) - 1))
+        finally:
+            with _WARMING_LOCK:
+                _WARMING.discard(tag)
+
+    if not background:
+        work()
+        return None
+    thread = threading.Thread(target=work, name="ds-msp-warm-detections", daemon=True)
+    thread.start()
+    return thread
+
+
+def board_store_key(values: Dict[str, Any], specs) -> str:
+    """The detection store key (:mod:`ds_msp.detect.store`) of :func:`board_detectors`, so a
+    board check and the calibration share each photo's detection."""
+    from ..detect.charuco import DEFAULT_DETECTOR
+    from ..detect.store import settings_key
+
+    level = values.get("charuco_detector")
+    level = str(level).strip().lower() if level not in (None, "") else DEFAULT_DETECTOR
+    legacy = values.get("charuco_legacy")
+    legacy = True if legacy in (None, "") else str(legacy).strip().lower() not in ("false", "0", "no")
+    return settings_key(specs, legacy=legacy, detector=level)
+
+
 def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
                 max_cameras: int = 12, max_photos: int = BOARD_CHECK_MAX_PHOTOS) -> Dict[str, Any]:
     """Detect the configured board in a few photos of each camera, spread over the capture:
@@ -265,16 +324,24 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
     index of the board each corner belongs to (``boards``). ``shown`` is the place of a photo
     that was tried, the sample's when there is one, so a thumbnail never shows an unchecked
     photo."""
-    import cv2
+
+    from ..detect.store import detect_photo, prefetch
 
     root = Path(root_path)
     prefix = values.get("cam_prefix") or guess_prefix(root) or "Cam_"
     specs = board_specs(values)
     detectors = board_detectors(values, specs)
+    key = board_store_key(values, specs)
     most = max(s.n_corners for s in specs)
+    n_try = int(values.get("number_camera") or 0) or max_cameras
+    photos = run_photos(root, prefix, values)
+    ahead: List[str] = []                 # the photos the loop below opens first, in parallel
+    for index in range(min(n_try, max_cameras)):
+        cands = photos.get(index, [])
+        ahead += [cands[i] for i in spread_order(len(cands), per_camera)[:2 * per_camera]]
+    prefetch(ahead, lambda: board_detectors(values, specs), key)
     rows: List[Dict[str, Any]] = []
     total_found = total_tried = 0
-    photos = run_photos(root, prefix, values)
     n_cam = int(values.get("number_camera") or 0) or max_cameras
     for index in range(min(n_cam, max_cameras)):
         folder = root / f"{prefix}{index + 1:03d}"
@@ -293,20 +360,19 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
         for i in spread_order(len(candidates), per_camera):
             if found >= per_camera or tried >= max_photos:
                 break
-            gray = cv2.imread(candidates[i], cv2.IMREAD_GRAYSCALE)
-            if gray is None:                              # damaged: the next photo takes its place
+            size, hits, _ = detect_photo(candidates[i], detectors, key)
+            if size is None:                              # damaged: the next photo takes its place
                 continue
             f, k = Path(candidates[i]), place[candidates[i]]
             tried += 1
             first = k if first is None else first
-            hits = detect_image(detectors, gray)
             if hits:
                 found += 1
                 n = sum(len(ids) for _b, ids, _p in hits)
                 if sample is None or n > len(sample["corners"]):
                     # the photo that shows the most corners, with where they were found
                     sample = {"photo": k, "file": f.name,
-                              "width": int(gray.shape[1]), "height": int(gray.shape[0]),
+                              "width": size[0], "height": size[1],
                               "corners": [[round(float(u), 1), round(float(v), 1)]
                                           for _b, _ids, pts in hits for u, v in pts],
                               "boards": [int(b) for b, ids, _pts in hits for _ in ids]}
