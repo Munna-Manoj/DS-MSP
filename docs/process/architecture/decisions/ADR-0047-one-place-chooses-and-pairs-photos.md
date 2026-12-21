@@ -21,7 +21,9 @@ guess is worse than a refusal.
 ## Decision
 
 `ds_msp/detect/photo_set.py` is the only code that chooses the photos of a rig and gives them frame
-numbers. Studio and both rig detectors call it. Its rules are:
+numbers. Every place that reads a camera folder calls it: Studio's checks, both rig detectors,
+the run manifest, Studio's check whether saved detections can be reused, live replay and the
+single-camera command. Its rules are:
 
 1. **Judge a file by its content, not its extension.** A file the detector cannot decode is left
    out. A TIFF that decodes is a photo like any other.
@@ -54,12 +56,17 @@ edge, and the import contracts still hold.
   second capture.
 - The folder chooser lists many folders at once, so it counts files with alike names together and
   reads three of them. One damaged photo among good ones is still counted there.
-- The check for changed photos, live replay and the single-camera command still list files by
-  extension.
+- The run manifest hashes the photos a run reads, and lists the other files of the camera folders
+  with the reason they were left out. A file added beside the photos that cannot be read does not
+  stop the reuse of saved detections.
+- Live replay skips a photo that does not decode and says so, instead of stopping.
 
 ## Verification
 
 `tests/rig/test_photo_set.py` covers stray files under random names, damaged files, TIFF photos,
 unequal cameras, duplicates and names that must be refused. It also fails when another module in
-`detect`, `rig` or `studio` starts its own list of photo extensions. `tests/studio/test_lineup.py`
+`detect`, `rig`, `studio` or `calib` starts its own list of photo extensions. The manifest, the
+reuse check, live replay and the single-camera command each have a test with stray files in
+`tests/rig/test_provenance.py`, `tests/studio/test_capture.py`,
+`tests/studio/test_live_sources.py` and `tests/calib/test_cli.py`. `tests/studio/test_lineup.py`
 follows one capture from the Studio scan to the rig's detection.
