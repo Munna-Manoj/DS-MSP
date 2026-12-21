@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.32.3](https://github.com/Munna-Manoj/DS-MSP/compare/v0.32.2...v0.32.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **studio:** use only readable photos and pair them by capture ([#150](https://github.com/Munna-Manoj/DS-MSP/issues/150)) ([2c131ff](https://github.com/Munna-Manoj/DS-MSP/commit/2c131ff2df8a242a9b00832a6721040a0d931e4c))
+
 ## [0.32.2](https://github.com/Munna-Manoj/DS-MSP/compare/v0.32.1...v0.32.2) (2026-12-17)
 
 
