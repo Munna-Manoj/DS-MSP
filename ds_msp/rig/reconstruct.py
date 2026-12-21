@@ -33,8 +33,8 @@ import numpy as np
 
 from ..calib.camera_seed import fit_camera_views
 from ..heap import release_free_heap
-from ..detect.charuco import (BoardSpec, board_object_points, capture_photos, detect_image,
-                              detector_level, make_detectors, report_undecoded)
+from ..detect.charuco import (BoardSpec, board_object_points, capture_photos,
+                              detector_level, detectors_key, make_detectors, report_undecoded)
 from ..io.mccalib import keypoint_pixel_shift
 from .object3d import build_objects
 from .pose_init import robust_pose_irls
@@ -59,26 +59,29 @@ def _thread_detectors(specs, legacy, detector):
     """One detector set per worker thread, built once and reused across that thread's images
     (CharucoDetector construction is non-trivial; per-image rebuilds would dominate)."""
     d = getattr(_TLS, "dets", None)
-    if d is None or _TLS.key != (id(specs), legacy, detector):
+    key = detectors_key(specs, legacy, detector)
+    if d is None or _TLS.key != key:
         d = make_detectors(specs, legacy=legacy, detector=detector)
-        _TLS.dets, _TLS.key = d, (id(specs), legacy, detector)
+        _TLS.dets, _TLS.key = d, key
     return d
 
 
-def _detect_one_image(c, path, frame_id, specs, legacy, min_corners, subpix, detector):
+def _detect_one_image(c, path, frame_id, specs, legacy, min_corners, subpix, detector,
+                      store_key=None):
     """Detect every board in one image — the unit of work for image-level load balancing (the
     big 2592px cameras have far more work than the 640px ones, so balancing per image, not per
     camera, keeps every core busy)."""
-    gray = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
-    if gray is None:
-        return c, None, []
+    from ..detect.store import detect_photo
+
     dets = _thread_detectors(specs, legacy, detector)
+    size, hits, _ = detect_photo(path, dets, store_key, min_corners=min_corners, subpix=subpix)
+    if size is None:
+        return c, None, []
     out = []
-    for board_id, corner_ids, pts in detect_image(dets, gray, min_corners=min_corners,
-                                                   subpix=subpix):
+    for board_id, corner_ids, pts in hits:
         out.append(BoardObs(cam_id=c, frame_id=frame_id, board_id=board_id,
                             corner_ids=corner_ids, pts_2d=pts, image_path=path))
-    return c, (gray.shape[1], gray.shape[0]), out
+    return c, size, out
 
 
 def detect_board_obs_images(root_path: str, cam_ids: List[int], specs: List[BoardSpec], *,
@@ -106,7 +109,10 @@ def detect_board_obs_images(root_path: str, cam_ids: List[int], specs: List[Boar
     camera 0's whole directory before camera 1 is ever touched, so the live progress readout
     showed a strictly sequential "cam 0 done, then cam 1 starts, ..." sweep even though the
     wall-clock work underneath was genuinely parallel — honest progress needs honest ordering."""
+    from ..detect.store import settings_key
+
     level = detector_level(detector, tuned=tuned)
+    key = settings_key(specs, legacy=legacy, detector=level, subpix=subpix)
     if workers is None:
         workers = (os.cpu_count() or 4)
     folders = {c: os.path.join(root_path, f"{cam_prefix}{c + 1:03d}") for c in cam_ids}
@@ -133,7 +139,8 @@ def detect_board_obs_images(root_path: str, cam_ids: List[int], specs: List[Boar
             with lock:
                 seen[c] += 1
                 progress_cb(c, seen[c], counts[c], path)
-        return _detect_one_image(c, path, frame_of[path], specs, legacy, min_corners, subpix, level)
+        return _detect_one_image(c, path, frame_of[path], specs, legacy, min_corners, subpix,
+                                 level, key)
 
     if workers and workers > 1 and len(tasks) > 1:
         with ThreadPoolExecutor(max_workers=workers) as ex:

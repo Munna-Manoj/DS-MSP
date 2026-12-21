@@ -215,30 +215,34 @@ def sample_views(root_path: str, cam: int, values: Dict[str, Any], *, per_camera
     """Board views of camera ``cam``, from photos spread over its capture and opened coarse to
     fine until ``per_camera`` show the board or ``max_photos`` were opened:
     ``(object_points, pixels, (width, height), photos_tried)``."""
-    import cv2
 
-    from ..detect.charuco import board_object_points, detect_image
-    from .photos import board_detectors, board_specs, guess_prefix, run_photos, spread_order
+    from ..detect.charuco import board_object_points
+    from ..detect.store import detect_photo, prefetch
+    from .photos import (board_detectors, board_specs, board_store_key, guess_prefix, run_photos,
+                         spread_order)
 
     root = Path(root_path)
     prefix = values.get("cam_prefix") or guess_prefix(root) or "Cam_"
     files = run_photos(root, prefix, values).get(cam, [])
     specs = board_specs(values)
     detectors = board_detectors(values, specs)
+    key = board_store_key(values, specs)
     boards = [np.asarray(board_object_points(s), float) for s in specs]
+    order = spread_order(len(files), per_camera)
+    prefetch([os.fspath(files[k]) for k in order[:per_camera + 4]],   # opened first, in parallel
+             lambda: board_detectors(values, specs), key)
     points: List[np.ndarray] = []
     pixels: List[np.ndarray] = []
     size: Optional[Tuple[int, int]] = None
     tried = seen = 0
-    for k in spread_order(len(files), per_camera):
+    for k in order:
         if seen >= per_camera or tried >= max_photos:
             break
-        gray = cv2.imread(files[k], cv2.IMREAD_GRAYSCALE)
-        if gray is None:                                  # damaged: the next photo takes its place
+        got, hits, _ = detect_photo(os.fspath(files[k]), detectors, key, min_corners=8)
+        if got is None:                                   # damaged: the next photo takes its place
             continue
         tried += 1
-        size = (int(gray.shape[1]), int(gray.shape[0]))
-        hits = detect_image(detectors, gray, min_corners=8)
+        size = got
         seen += bool(hits)
         for board, ids, uv in hits:
             points.append(boards[board][np.asarray(ids, int)])
