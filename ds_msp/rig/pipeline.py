@@ -524,7 +524,8 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
         if save_dir is not None:
             Path(save_dir).mkdir(parents=True, exist_ok=True)
             refused_path = Path(save_dir) / REFUSED_FILE
-            refused_path.write_text(json.dumps(_strict_json(out["acceptance"]), indent=2, allow_nan=False,
+            refused_path.write_text(json.dumps(_strict_json(acceptance_document(out["acceptance"], scn)),
+                                               indent=2, allow_nan=False,
                                                default=_json_default) + "\n")
             paths["refused"] = str(refused_path)
         out["paths"] = paths
@@ -538,7 +539,8 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
         paths = save_mccalib_results(rig, save_dir, object3d=refined_object,
                                      object_obs=scn.object_obs,
                                      camera_params_file_name=camera_params_file_name,
-                                     image_root=image_root, cam_prefix=cam_prefix)
+                                     image_root=image_root, cam_prefix=cam_prefix,
+                                     camera_names=_file_names(scn, cam_prefix))
         if image_root is not None:
             # both used to run fully serially, silently, *after* the BA had already
             # converged. Now parallel (see io/mccalib.py) and, if the caller carries a
@@ -559,17 +561,40 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
         from .lensinfo_export import write_rig_lensinfo
         if on_iter is not None and hasattr(on_iter, "set_stage"):
             on_iter.set_stage("(save) lensinfo export")
-        for cam, path in write_rig_lensinfo(rig, scn.object_obs, save_dir, cam_prefix=cam_prefix).items():
+        for cam, path in write_rig_lensinfo(rig, scn.object_obs, save_dir, cam_prefix=cam_prefix,
+                                            camera_names=_file_names(scn, cam_prefix) or None).items():
             paths[f"lensinfo_cam{cam}"] = path
     if save_dir is not None:
         diag["files"] = diagnostics.write_diagnostics(save_dir, corner_res, lens_grids)
         paths.update({f"diagnostics_{k}": str(Path(save_dir) / v) for k, v in diag["files"].items()})
         acceptance_path = Path(save_dir) / "calibration_acceptance.json"
-        acceptance_path.write_text(json.dumps(_strict_json(out["acceptance"]), indent=2, allow_nan=False,
+        acceptance_path.write_text(json.dumps(_strict_json(acceptance_document(out["acceptance"], scn)),
+                                              indent=2, allow_nan=False,
                                               default=_json_default) + "\n")
         paths["acceptance"] = str(acceptance_path)
     out["paths"] = paths
     return out
+
+
+def _file_names(scn: Scenario, cam_prefix: str) -> Dict[int, str]:
+    """Camera names for per-camera file names and the ``camera_name`` field; empty when they
+    are just the MC-Calib folders (those files keep their established names)."""
+    from .camera_names import file_stems, is_default
+
+    names = getattr(scn, "camera_names", None) or {}
+    return {} if not names or is_default(names, cam_prefix) else file_stems(names)
+
+
+def acceptance_document(acceptance: Dict, scn: Optional[Scenario]) -> Dict:
+    """The acceptance record as written to disk: its person-facing texts name cameras by the
+    scenario's camera names, beside a ``camera_names`` map (keys stay camera numbers)."""
+    from .camera_names import label_tree, names_record
+
+    names = getattr(scn, "camera_names", None) or {}
+    frames = getattr(scn, "frame_names", None) or {}
+    if not (names or frames):
+        return acceptance
+    return {**label_tree(acceptance, names, frames), "camera_names": names_record(names)}
 
 
 def _decide(rig: RigState, scn: Scenario, *, solver, coverage, min_camera_coverage, observability,

@@ -44,6 +44,15 @@ instead of silently rounding. Map larger capture identifiers to compact indices
 before export. Third-party readers that require int32 also need compact indices.
 Diagnostic residual arrays retain frame provenance as int64 (FR-RIG-031).
 
+## Camera names in MC-Calib exports (IFC-06)
+
+A rig run writes a `camera_name` string into each `camera_<i>` of
+`calibrated_cameras_data.yml`: the user's name for the camera (FR-RIG-043). The key is
+added; no key is renamed or removed, and a reader that looks keys up by name, as OpenCV
+FileStorage does, is unaffected. `camera_<i>` keeps the number the run used. DS-MSP's readers
+load a camera by this name or by its number; a file without names, such as MC-Calib's own,
+loads by number as before.
+
 ## Internal (non-public) seams
 
 `core`, `geometry`, `detect`, and the `*_math` modules are **internal**: useful to contributors but

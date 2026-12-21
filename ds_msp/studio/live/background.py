@@ -37,7 +37,6 @@ KEEP = 2
 #: Niceness of the background process (higher: less priority than the capture).
 NICE = 10
 WORK_DIR = ".live_calib"
-_CAMERA = "Cam_001"
 
 
 @dataclass
@@ -93,7 +92,10 @@ def read_result(folder: Path) -> Tuple[Any, Dict[str, Any]]:
     from ...io.camera_file import model_from_params
     from ...io.intrinsics_record import read_intrinsics_record
 
-    rec = read_intrinsics_record(Path(folder) / "intrinsics" / f"{_CAMERA}.intrinsics.json")
+    found = sorted((Path(folder) / "intrinsics").glob("*.intrinsics.json"))
+    if len(found) != 1:
+        raise ValueError(f"expected one lens record in {folder}/intrinsics, found {len(found)}")
+    rec = read_intrinsics_record(found[0])
     return model_from_params(rec.model, rec.parameters), dict(rec.stats)
 
 

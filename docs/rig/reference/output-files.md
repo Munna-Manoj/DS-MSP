@@ -52,7 +52,7 @@ An accepted run writes the following calibration and diagnostic files. Inspect t
 
 ### `calibrated_cameras_data.yml`
 
-Per camera `camera_<i>`: `camera_matrix`, `distortion_vector`, `camera_model`, `camera_group`, `img_width`, `img_height`, `camera_pose_matrix` (camera -> reference, [Pose convention](pose-convention.md)); top-level `nb_camera`. Name set by `camera_params_file_name`.
+Per camera `camera_<i>`: `camera_name` (the user's name for the camera), `camera_matrix`, `distortion_vector`, `camera_model`, `camera_group`, `img_width`, `img_height`, `camera_pose_matrix` (camera -> reference, [Pose convention](pose-convention.md)); top-level `nb_camera`. Name set by `camera_params_file_name`.
 
 **Written when:** always. **Source:** `io.mccalib.save_mccalib_cameras`.
 

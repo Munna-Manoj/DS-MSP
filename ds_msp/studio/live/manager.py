@@ -456,7 +456,9 @@ class LiveManager:
         except ValueError as exc:
             raise LiveError(str(exc)) from None
         values = {**s.values, "root_path": str(staged), "number_camera": 1,
-                  "camera_models": [model]}
+                  "camera_models": [model],
+                  # the result is named after the camera the user picked, not the capture folder
+                  "camera_names": [str(s.camera.get("label") or s.name)]}
         job = jobs.submit(root, name, values, parent)
         doc = {"schema": "ds_msp.live_capture_source.v1", "camera_label": s.camera.get("label"),
                "camera": dict(s.camera), "capture_folder": str(s.folder),

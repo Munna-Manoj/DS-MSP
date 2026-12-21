@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import List, Sequence, Tuple
 
 from .io.camera_file import (
-    LoadedCalibration, error_text, list_cameras, load_calibration, model_from_params,
+    LoadedCalibration, error_text, file_stems, list_cameras, load_calibration, model_from_params,
 )
 from .ldc import export_ldc
 from .models.registry import _BY_NAME
@@ -150,8 +150,9 @@ def run(argv: Sequence[str] | None = None, *, prog: str = "ds-msp-ldc") -> int:
         output_dir = Path.cwd() / "ldc"
 
     source_file = args.input_path.name if args.input_path else None
-    for name, loaded in cameras:
-        stem = name if not args.stem else (args.stem if len(cameras) == 1 else f"{args.stem}_{name}")
+    safe = file_stems([name for name, _ in cameras])     # a camera's name may hold any character
+    for (name, loaded), own in zip(cameras, safe):
+        stem = own if not args.stem else (args.stem if len(cameras) == 1 else f"{args.stem}_{own}")
         try:
             done = export_ldc(
                 loaded.model, loaded.resolution, output_dir, stem,

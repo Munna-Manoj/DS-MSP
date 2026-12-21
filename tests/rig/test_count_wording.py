@@ -85,13 +85,14 @@ def test_board_not_found_message_counts_boards(n_board, words):
 
 @pytest.mark.req("FR-RIG-034")
 @pytest.mark.parametrize("left_out, words", [
-    ("1:4", "[exclude] left out 1 view or board: 1:4"),
-    ("1:4,0:2", "[exclude] left out 2 views or boards: 0:2, 1:4"),
+    ("1:4", "[exclude] left out 1 view or board: rear:#4"),
+    ("1:4,0:2", "[exclude] left out 2 views or boards: front:#2, rear:#4"),
 ])
 def test_exclude_line_counts_views(monkeypatch, capsys, left_out, words):
     obs = [SimpleNamespace(cam_id=c, frame_id=f, object_id=0) for c in (0, 1) for f in range(6)]
     cfg = SimpleNamespace(exclude_views=left_out.split(","), number_board=1, boards=[None],
-                          verbose=True, number_camera=2, cam_prefix="Cam_", save_path="")
+                          verbose=True, number_camera=2, cam_prefix="Cam_", save_path="",
+                          display_names=["front", "rear"])
     monkeypatch.setattr(calib_param, "load_config", lambda *a, **k: cfg)
     monkeypatch.setattr(calib_param, "single_board_object", lambda _b: SimpleNamespace(object_id=0))
     monkeypatch.setattr(calib_param, "_detect_obs", lambda *a, **k: (obs, {0: (64, 48)}))

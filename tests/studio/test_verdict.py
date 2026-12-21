@@ -149,3 +149,23 @@ def test_frames_with_gross_corners_raise_check_and_are_named():
     assert any("frame 44" in t and "Camera 1" in t for t in texts)
     assert any("frame 51" in t for t in texts)
     assert v["cameras"]["0"]["level"] == "accept"
+
+
+@pytest.mark.req("FR-RIG-043")
+def test_actions_and_reasons_name_cameras_and_frames_as_the_user_does():
+    """The result page listed "Camera 0: corners more than 5 px off in frames 6, 13" although
+    the report carries the user's names; the texts now use them, the keys stay numbers."""
+    a = _acc()
+    a["lens"]["cameras"]["2"].update(ok=False, reasons=["sigma"], sigma_median_widened_px=None, frames=1)
+    a["solver"]["frame_support"] = [{"frame_id": f, "supported": True, "gross_by_cam": {"1": [3, 40]}}
+                                    for f in (6, 13)]
+    report = dict(REPORT, camera_names={"0": "front_left", "1": "rear", "2": "side unit B-7"},
+                  frame_names={"6": "shot_0412", "13": "shot_0419"})
+    v = run_verdict(report, a)
+    texts = [x["text"] for x in v["actions"]] + [r for e in v["cameras"].values() for r in e["reasons"]]
+    assert any("camera side unit B-7" in t for t in texts)
+    assert any("Camera rear: corners more than 5 px off in frames shot_0412, shot_0419." in t
+               for t in texts), texts
+    assert not any("camera 2" in t.lower() or "camera 1" in t.lower() for t in texts)
+    assert set(v["cameras"]) == {"0", "1", "2"} and v["actions"][0]["cams"] == ["2"]
+    assert run_verdict(REPORT, a)["actions"][0]["text"].count("camera 2") == 1   # no names, numbers

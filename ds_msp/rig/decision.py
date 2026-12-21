@@ -536,8 +536,10 @@ def decide(*, per_camera: Mapping[int, Mapping[str, float]],
             if worst:
                 reasons.append(_reason(
                     "link_limits_unset", "info",
-                    f"no uncertainty limits are set; the weakest link is {worst[0]} at "
-                    f"{worst[1]['rotation_sigma_deg_t']:.3f} deg / {worst[1]['centre_sigma_t']:.4g}",
+                    "no uncertainty limits are set; the weakest link is camera "
+                    + " to camera ".join(str(worst[0]).split("-"))
+                    + f" at {worst[1]['rotation_sigma_deg_t']:.3f} deg / "
+                    f"{worst[1]['centre_sigma_t']:.4g}",
                     "set max_rotation_sigma_deg and max_centre_sigma to what your application needs"))
 
     # 9b. fixed lenses: the pose sigma assumes the lens is exact

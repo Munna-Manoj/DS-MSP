@@ -173,4 +173,11 @@ def copy_detections(source: Path, target: Path) -> Path:
     dest = Path(target) / REUSED_DIR
     dest.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(result_path(Path(source), KEYPOINTS_FILE), dest / KEYPOINTS_FILE)
+    # the frame names of the earlier result, made from its photos: the corners file keeps
+    # only frame ids, so a rerun names its frames from these (rig.camera_names)
+    from ..rig.camera_names import FRAME_NAMES_FILE
+    names = _json(result_path(Path(source), "calibration_report.json")).get("frame_names")
+    if names:
+        (dest / FRAME_NAMES_FILE).write_text(json.dumps({"frame_names": names}, indent=1),
+                                             encoding="utf-8")
     return dest / KEYPOINTS_FILE

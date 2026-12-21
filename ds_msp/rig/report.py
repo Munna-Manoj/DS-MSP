@@ -25,6 +25,7 @@ import numpy as np
 
 from ..core.lie import so3_log
 from . import bundle
+from .camera_names import as_map, label_text, label_tree, names_record
 from .types import RigState
 
 # Re-export the terminal helpers for existing library callers.
@@ -521,7 +522,8 @@ def render_report(models: Dict[int, str], per_cam: Dict[int, ErrorStats], overal
     return "\n".join(lines)
 
 
-def render_audit(audit: Dict, *, color: Optional[bool] = None) -> str:
+def render_audit(audit: Dict, *, color: Optional[bool] = None,
+                 names: Optional[Dict] = None) -> str:
     """Render an observability audit (:func:`ds_msp.rig.audit.audit_rig`) as terminal text.
 
     One quiet line when the capture is well-constrained; a named, actionable finding list
@@ -550,7 +552,8 @@ def render_audit(audit: Dict, *, color: Optional[bool] = None) -> str:
         if cov["tilt_range_deg"] < 15.0:
             notes.append(f"tilt range {cov['tilt_range_deg']:.0f} deg")
         if notes and not ok:
-            weak_cov.append(f"cam{c}: " + ", ".join(notes))
+            weak_cov.append(f"camera {_camera_column({'camera_names': names})[0](c)}: "
+                            + ", ".join(notes))
     if weak_cov:
         lines.append("  coverage: " + " ; ".join(weak_cov))
     return "\n".join(lines)
@@ -702,9 +705,13 @@ def full_report_data(rig: RigState, scn, models: Dict[int, str],
         cov_meta = {"estimator": "frame-clustered M-estimator sandwich",
                     "n_clusters": covariance.get("n_clusters"),
                     "kernel": covariance.get("kernel"), "scale": covariance.get("scale")}
-    return _jsonify({
+    names = getattr(scn, "camera_names", None) or {}
+    frames = getattr(scn, "frame_names", None) or {}
+    data = _jsonify({
         "report": "DS-MSP rig calibration",
         "scenario": getattr(scn, "name", ""),
+        "camera_names": names_record(names) if names else None,
+        "frame_names": names_record(frames) if frames else None,
         "decision": decision,
         "validation": validation,
         "lens_consistency": lens_consistency,
@@ -734,6 +741,8 @@ def full_report_data(rig: RigState, scn, models: Dict[int, str],
         "detector": detector,
         "output_files": output_files or {},
     })
+    # texts are written in camera numbers; the deliverable names cameras as the user does
+    return label_tree(data, names, frames) if (names or frames) else data
 
 
 def _fmt(v: Optional[float], nd: int = 3) -> str:
@@ -781,6 +790,17 @@ def _render_certificate_lines(cert: Dict, *, color: bool) -> List[str]:
     return lines
 
 
+def _camera_column(data: Dict):
+    """``(name_of, width)``: a camera's name (its number when the report has no names) and the
+    width of a table column that fits every name."""
+    names = {str(k): str(v) for k, v in (data.get("camera_names") or {}).items()}
+
+    def name_of(c) -> str:
+        return names.get(str(c), str(c))
+
+    return name_of, max([4, *(len(v) for v in names.values())])
+
+
 def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     """Render the full calibration deliverable (:func:`full_report_data`) as text. The
     persisted ``calibration_report.txt`` uses ``color=False``; the terminal uses auto/ANSI —
@@ -788,6 +808,7 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     if color is None:
         color = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
     L: List[str] = []
+    N, w = _camera_column(data)
     title = "DS-MSP rig calibration report"
     scen = data.get("scenario") or ""
     L.append("=" * 78)
@@ -795,16 +816,16 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     L.append("=" * 78)
     if data.get("decision"):
         L.extend(render_decision(data["decision"], data.get("per_camera_errors_px") or {},
-                                 color=color))
+                                 color=color, names=data.get("camera_names")))
     cap = data["capture"]
-    L.append(f"cameras: {cap['n_cameras']} (reference cam {cap['ref_cam_id']})   "
+    L.append(f"cameras: {cap['n_cameras']} (reference camera {N(cap['ref_cam_id'])})   "
              f"objects: {cap['n_objects']}   frames: {cap['n_frames']}   "
              f"observations: {cap['n_observations']}   corners: {cap['n_corners']}")
     L.append("")
 
     # --- reprojection error distribution + verdict -------------------------------------
     L.append("-- reprojection error (px) --")
-    header = (f"{'cam':>4}  {'model':13s} {'n':>6} {'mean':>7} {'median':>7} "
+    header = (f"{'cam':>{w}}  {'model':13s} {'n':>6} {'mean':>7} {'median':>7} "
               f"{'p95':>7} {'max':>7} {'rms':>7} {'inl_rms':>8} {'inlier%':>8}")
     L.append(header)
     L.append("-" * len(header))
@@ -812,7 +833,7 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     models = data["models"]
     for c in sorted(per_cam, key=lambda k: int(k)):
         s = per_cam[c]
-        L.append(f"{c:>4}  {models.get(c, '?'):13s} {s['n']:>6d} {_fmt(s['mean']):>7} "
+        L.append(f"{N(c):>{w}}  {models.get(c, '?'):13s} {s['n']:>6d} {_fmt(s['mean']):>7} "
                  f"{_fmt(s['median']):>7} {_fmt(s['p95']):>7} {_fmt(s['max']):>7} "
                  f"{_fmt(s['rms']):>7} {_fmt(s['inlier_rms']):>8} "
                  f"{_pct(s['inlier_frac']):>7}%")
@@ -824,7 +845,7 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     gross = {c: per_cam[c]["n_gross"] for c in sorted(per_cam, key=lambda k: int(k))
              if per_cam[c]["n_gross"]}
     if gross:
-        detail = ", ".join(f"cam {c}: {n}" for c, n in gross.items())
+        detail = ", ".join(f"camera {N(c)}: {n}" for c, n in gross.items())
         gp = data.get("gross_outlier_px", GROSS_PX)
         L.append(f"note: {o['n_gross']} corner(s) reproject > {gp:.0f}px ({detail}) — possible "
                  "bad frame poses, model error, or mis-detections. These corners may be "
@@ -839,7 +860,7 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     have_sigma = any(p["sigma"] is not None for e in data["intrinsics"] for p in e["params"])
     L.append("-- calibrated intrinsics" + (" (value ± 1σ) --" if have_sigma else " --"))
     for e in data["intrinsics"]:
-        L.append(f"cam {e['cam_id']}  {e['model']}  {e['width']}x{e['height']}")
+        L.append(f"camera {N(e['cam_id'])}  {e['model']}  {e['width']}x{e['height']}")
         parts = [f"{p['name']}={_fmt_pm(p['value'], p['sigma'])}" for p in e["params"]]
         # wrap at ~4 params per line to stay readable for long fisheye parameter lists
         for i in range(0, len(parts), 4):
@@ -856,16 +877,16 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     L.append("")
 
     # --- extrinsics vs reference -------------------------------------------------------
-    L.append(f"-- extrinsics (camera pose relative to reference cam "
-             f"{cap['ref_cam_id']}; length in dataset units) --")
-    eh = (f"{'cam':>4} {'baseline':>9} {'center x':>10} {'y':>10} {'z':>10} "
+    L.append(f"-- extrinsics (camera pose relative to reference camera "
+             f"{N(cap['ref_cam_id'])}; length in dataset units) --")
+    eh = (f"{'cam':>{w}} {'baseline':>9} {'center x':>10} {'y':>10} {'z':>10} "
           f"{'rot(deg)':>9}  axis")
     L.append(eh)
     L.append("-" * len(eh))
     for e in data["extrinsics"]:
         cx, cy, cz = e["center_in_ref"]
         ax = "  [{:+.2f} {:+.2f} {:+.2f}]".format(*e["rot_axis"]) if not e["is_ref"] else "  (reference)"
-        L.append(f"{e['cam_id']:>4} {_fmt(e['baseline'], 4):>9} {_fmt(cx, 4):>10} "
+        L.append(f"{N(e['cam_id']):>{w}} {_fmt(e['baseline'], 4):>9} {_fmt(cx, 4):>10} "
                  f"{_fmt(cy, 4):>10} {_fmt(cz, 4):>10} {_fmt(e['rot_deg'], 3):>9}{ax}")
         if e["rot_sigma_deg_rss"] is not None:
             L.append(f"{'':>4} ± 1σ: rotation {e['rot_sigma_deg_rss']:.3g} deg, "
@@ -875,12 +896,17 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
     # --- trust layer -------------------------------------------------------------------
     L.append("-- checks: observability and optimality --")
     if data.get("audit"):
-        L.append(render_audit(data["audit"], color=color))
+        L.append(render_audit(data["audit"], color=color, names=data.get("camera_names")))
     else:
         L.append("observability: not run (audit_gate: off)")
-    L.extend(render_lens(data.get("lens"), data.get("crossval"), color=color))
+    # these blocks are written in camera numbers from the numeric records: name them once
+    numbered = as_map(data.get("camera_names"))
+    frames = as_map(data.get("frame_names"))
+    L.extend(label_text(x, numbered, frames)
+             for x in render_lens(data.get("lens"), data.get("crossval"), color=color))
     if data.get("certificate"):
-        L.extend(_render_certificate_lines(data["certificate"], color=color))
+        L.extend(label_text(x, numbered, frames)
+                 for x in _render_certificate_lines(data["certificate"], color=color))
     else:
         L.append("certificate: not run (enable with certify: true — proves the rotation "
                  "backbone is the global optimum of its measurement graph)")
@@ -975,7 +1001,8 @@ _DECISION_TEXT = {"PROCEED": "PROCEED", "PROCEED_WITH_CAUTION": "PROCEED WITH CA
                   "DO_NOT_USE": "DO NOT USE"}
 
 
-def render_decision(decision: Dict, per_cam: Dict, *, color: bool = False) -> List[str]:
+def render_decision(decision: Dict, per_cam: Dict, *, color: bool = False,
+                    names: Optional[Dict] = None) -> List[str]:
     """The decision block that opens the report: one verdict line, the numbered list of what to
     fix (blocking first), and a compact per-camera status table."""
     d = decision["decision"]
@@ -998,10 +1025,11 @@ def render_decision(decision: Dict, per_cam: Dict, *, color: bool = False) -> Li
         L.append("")
     cams = decision.get("cameras") or {}
     if cams:
-        L.append(f"{'cam':>4} {'status':8} {'median px':>9} {'p95 px':>7} {'>5px':>6}")
+        N, w = _camera_column({"camera_names": names})
+        L.append(f"{'cam':>{w}} {'status':8} {'median px':>9} {'p95 px':>7} {'>5px':>6}")
         for c in sorted(cams, key=int):
             s = per_cam.get(c) or per_cam.get(int(c)) or {}
-            L.append(f"{c:>4} {cams[c]:8} {_fmt(s.get('median')):>9} {_fmt(s.get('p95')):>7} "
+            L.append(f"{N(c):>{w}} {cams[c]:8} {_fmt(s.get('median')):>9} {_fmt(s.get('p95')):>7} "
                      f"{s.get('n_gross', 0):>6}")
         L.append("")
     return L
@@ -1111,8 +1139,9 @@ def build_report_data(rig: RigState, scn, models: Dict[int, str],
         "scenario": getattr(scn, "name", ""),
         "generated_utc": None,           # stamped by the caller if desired (no wall-clock here)
         "ref_cam_id": rig.ref_cam_id,
-        "cameras": [_camera_payload(rig, c, per_cam[c]) for c in sorted(rig.cameras)
-                   if c in per_cam],
+        "cameras": [{**_camera_payload(rig, c, per_cam[c]),
+                     "name": (getattr(scn, "camera_names", None) or {}).get(c, str(c))}
+                    for c in sorted(rig.cameras) if c in per_cam],
         "overall": overall.to_dict(),
         "fit": {"level": level, "message": message,
                 "basis": "training reprojection error distribution"},
@@ -1328,7 +1357,7 @@ function drawFrustum(view, cam) {
   const label = project(addv(pos, ax.z, size * 1.4), view);
   if (label) {
     ctx.fillStyle = '#bfe6ff'; ctx.font = `${12 * devicePixelRatio}px monospace`;
-    ctx.fillText(`cam ${cam.id} (${cam.model})`, label[0] + 6, label[1]);
+    ctx.fillText(`${cam.name} (${cam.model})`, label[0] + 6, label[1]);
   }
 }
 
@@ -1380,7 +1409,7 @@ function sig(v) { return (v === null || v === undefined || Number.isNaN(v)) ? '-
   const ct = document.getElementById('camtable');
   ct.innerHTML = '<tr><th>cam</th><th>model</th><th>n</th><th>mean</th><th>median</th>' +
     '<th>p95</th><th>max</th><th>rms</th></tr>' + DATA.cameras.map(c =>
-    `<tr><td>${esc(c.id)}</td><td>${esc(c.model)}</td><td>${esc(c.stats.n)}</td><td>${fmt(c.stats.mean)}</td>` +
+    `<tr><td>${esc(c.name)}</td><td>${esc(c.model)}</td><td>${esc(c.stats.n)}</td><td>${fmt(c.stats.mean)}</td>` +
     `<td>${fmt(c.stats.median)}</td><td>${fmt(c.stats.p95)}</td><td>${fmt(c.stats.max)}</td>` +
     `<td>${fmt(c.stats.rms)}</td></tr>`).join('');
   const ot = document.getElementById('overalltable');

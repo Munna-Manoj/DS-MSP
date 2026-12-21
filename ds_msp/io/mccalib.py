@@ -23,7 +23,7 @@ import threading
 import warnings
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 import cv2
@@ -115,6 +115,8 @@ class Scenario:
     gt: Dict[int, CameraGT]
     mccalib: Dict[int, CameraGT]
     mccalib_rms: Dict[int, float]
+    camera_names: Dict[int, str] = field(default_factory=dict)  # shown to people; see rig.camera_names
+    frame_names: Dict[int, str] = field(default_factory=dict)   # how a person finds a frame's photos
 
 
 def _load_object(path: str) -> Object3D:
@@ -355,8 +357,32 @@ def _T_to_rodrigues(T: np.ndarray):
     return rvec, np.asarray(T[:3, 3], float).ravel()
 
 
+def camera_names_in(path: str) -> Dict[int, str]:
+    """The ``camera_name`` of each ``camera_<i>`` in a ``calibrated_cameras_data.yml``
+    (empty for files written without names, such as MC-Calib's own, or not OpenCV YAML)."""
+    out: Dict[int, str] = {}
+    try:
+        fs = cv2.FileStorage(str(path), cv2.FILE_STORAGE_READ)
+    except cv2.error:
+        return out
+    try:
+        if not fs.isOpened():
+            return out
+        root = fs.root()
+        for key in root.keys():
+            if not key.startswith("camera_") or not key[len("camera_"):].isdigit():
+                continue
+            node = root.getNode(key).getNode("camera_name")
+            if node is not None and not node.empty() and node.isString():
+                out[int(key[len("camera_"):])] = node.string()
+    finally:
+        fs.release()
+    return out
+
+
 def save_mccalib_cameras(rig, path: str, *, cam_groups: Optional[Dict[int, int]] = None,
-                         cam_order=None, nb_camera: Optional[int] = None) -> None:
+                         cam_order=None, nb_camera: Optional[int] = None,
+                         camera_names: Optional[Dict[int, str]] = None) -> None:
     """Write ``calibrated_cameras_data.yml`` in MC-Calib's exact OpenCV-YAML schema.
 
     Per ``Calibration::saveCamerasParams`` (McCalib.cpp:386): a top-level ``nb_camera`` and,
@@ -368,6 +394,8 @@ def save_mccalib_cameras(rig, path: str, *, cam_groups: Optional[Dict[int, int]]
     ``nb_camera`` is the rig's camera count when it differs from the cameras written (a file
     of starting lenses that leaves some cameras out); by default it is the number written.
     Readers iterate ``camera_0 .. camera_<nb_camera-1>``, so it must exceed every index.
+    ``camera_names`` adds a ``camera_name`` string to each camera (the user's name for it;
+    MC-Calib and older readers ignore it).
     """
     from ..models.registry import mccalib_name
     order = list(cam_order) if cam_order is not None else sorted(rig.cameras)
@@ -395,6 +423,8 @@ def save_mccalib_cameras(rig, path: str, *, cam_groups: Optional[Dict[int, int]]
         fs.write("img_width", int(w))
         fs.write("img_height", int(h))
         fs.write("camera_pose_matrix", cam2world)
+        if camera_names and c in camera_names:
+            fs.write("camera_name", str(camera_names[c]))
         fs.endWriteStruct()
     fs.release()
 
@@ -758,7 +788,8 @@ def save_detection_images(object_obs, image_root: str, save_dir: str, *,
 def save_mccalib_results(rig, save_dir: str, *, object3d: Optional[Object3D] = None,
                          object_obs=None, cam_groups: Optional[Dict[int, int]] = None,
                          camera_params_file_name: str = "", image_root: Optional[str] = None,
-                         cam_prefix: str = "Cam_") -> Dict[str, str]:
+                         cam_prefix: str = "Cam_",
+                         camera_names: Optional[Dict[int, str]] = None) -> Dict[str, str]:
     """Write the full MC-Calib result set into ``save_dir`` and return the paths written.
 
     Always writes ``calibrated_cameras_data.yml`` (or ``camera_params_file_name`` if given)
@@ -769,7 +800,7 @@ def save_mccalib_results(rig, save_dir: str, *, object3d: Optional[Object3D] = N
     cam_name = camera_params_file_name or "calibrated_cameras_data.yml"
     paths = {"cameras": os.path.join(save_dir, cam_name),
              "object_poses": os.path.join(save_dir, "calibrated_objects_pose_data.yml")}
-    save_mccalib_cameras(rig, paths["cameras"], cam_groups=cam_groups)
+    save_mccalib_cameras(rig, paths["cameras"], cam_groups=cam_groups, camera_names=camera_names)
     save_mccalib_object_poses(rig, paths["object_poses"])
     obj = object3d if object3d is not None else next(iter(getattr(rig, "objects", {}).values()), None)
     if obj is not None:

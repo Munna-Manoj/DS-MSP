@@ -369,14 +369,27 @@ def _size_field(ov: Dict, fs, name: str) -> List[int]:
 def _exclude_field(ov: Dict, fs) -> List[str]:
     """``exclude_views`` as a checked, sorted list: from ``--set exclude_views=0:3,1:4`` (or a
     list) or the file's sequence. A malformed entry is an error here, before anything runs."""
-    from .exclude import describe, parse_exclusions
-
     raw = ov.get("exclude_views")
     if raw is None:
         raw = _str_seq(fs, "exclude_views")
     elif isinstance(raw, str):
         raw = [s for s in (p.strip() for p in raw.replace(";", ",").split(",")) if s]
-    return describe(parse_exclusions(raw))
+    return [str(s).strip() for s in raw or [] if str(s).strip()]   # checked with the names
+
+
+def _camera_names_field(ov: Dict, fs, cfg: "RigConfig") -> List[str]:
+    """One name per camera (:mod:`ds_msp.rig.camera_names`): ``camera_names`` from the
+    overrides (a list, or ``a,b,c`` from ``--set``) or the file, else the folders the camera
+    lineup links, else the camera folder names."""
+    from .camera_names import resolve_names
+
+    raw = ov.get("camera_names")
+    if isinstance(raw, str):
+        raw = [s.strip() for s in raw.split(",") if s.strip()]
+    if raw is None:
+        raw = _str_seq(fs, "camera_names")
+    return resolve_names(cfg.number_camera, explicit=raw or None, root_path=cfg.root_path,
+                         cam_prefix=cfg.cam_prefix)
 
 
 def _str_seq(fs, name) -> List[str]:
@@ -440,6 +453,8 @@ class RigConfig:
     ldc_balance: float = 0.5                    # 0 widest view .. 1 tightest crop
     export_isaac_lut: bool = False              # write an Isaac Sim LUT per camera
     isaac_lut_texture_size: List[int] = field(default_factory=list)  # [w, h]; empty = camera size
+    camera_names: List[str] = field(default_factory=list)  # as configured (empty: folder names)
+    display_names: List[str] = field(default_factory=list)  # resolved: one per camera, on every result
     config_warnings: List[str] = field(default_factory=list)
     raw: Dict = field(default_factory=dict)
 
@@ -522,6 +537,7 @@ _KNOWN_KEYS = {
     "lens_gate", "crossval_gate", "max_lens_sigma_px", "exclude_views", "validate_config",
     "export_ldc", "ldc_output_size", "ldc_downsample_factor", "ldc_balance",
     "export_isaac_lut", "isaac_lut_texture_size", "charuco_detector", "charuco_legacy",
+    "camera_names",
 }
 #: MC-Calib keys DS-MSP accepts but does not act on, with what happens instead.
 _IGNORED_MCCALIB_KEYS = {
@@ -652,6 +668,11 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig
     if cfg.profile not in ("default", "production"):
         raise ValueError(f"profile must be default or production, got {cfg.profile!r}")
     cfg.config_warnings = _config_key_warnings(fs, cfg.profile, ov)
+    cfg.display_names = _camera_names_field(ov, fs, cfg)
+    from .exclude import describe, parse_exclusions        # cameras may be given by name
+    cfg.exclude_views = describe(parse_exclusions(cfg.exclude_views, cfg.display_names))
+    if ov.get("camera_names") or _str_seq(fs, "camera_names"):    # named explicitly
+        cfg.camera_names = list(cfg.display_names)
     if cfg.profile == "production":
         for name, value in _PRODUCTION.items():
             if not _explicit(ov, fs, name):
@@ -952,9 +973,13 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
     from .progress import NullProgress, ProgressLog
     animator = ProgressLog(progress_path) if progress_path else NullProgress()
 
-    from .exclude import describe, drop_object_obs, parse_exclusions
+    from .camera_names import frame_labels, recorded_frame_names
+    from .exclude import (describe, describe_named, drop_object_obs, name_recorded_frames,
+                          parse_exclusions)
 
-    exclude = parse_exclusions(cfg.exclude_views)   # views the user asked to leave out
+    exclude = parse_exclusions(cfg.exclude_views,                       # views left out
+                               getattr(cfg, "display_names", None))
+    exclude = name_recorded_frames(exclude, recorded_frame_names(getattr(cfg, "keypoints_path", None)))
     unmatched = set(exclude)
     if cfg.number_board == 1:
         obj = single_board_object(cfg.boards[0])
@@ -978,20 +1003,23 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
     if unmatched:                                   # paths that built their observations whole
         object_obs, used = drop_object_obs(object_obs, {o.object_id: o for o in objects}, unmatched)
         unmatched -= used
-    for key in describe(unmatched):
+    names = list(getattr(cfg, "display_names", None) or [])
+    for key in describe_named(unmatched, names):
         _warn(f"exclude_views entry {key} matches no view of the target; nothing was left out for it")
     if exclude:
         if not object_obs:
             raise ValueError("exclude_views leaves no view of the target to calibrate from")
-        if cfg.verbose:
-            n_left = len(exclude) - len(unmatched)
+        n_left = len(exclude) - len(unmatched)
+        if cfg.verbose and n_left:                  # none matched: the warnings above say so
             words = "view or board" if n_left == 1 else "views or boards"
+            frames = (frame_labels(object_obs, getattr(cfg, "root_path", None))
+                      or recorded_frame_names(getattr(cfg, "keypoints_path", None)))
             print(f"[exclude] left out {n_left} {words}: "
-                  f"{', '.join(describe(exclude - unmatched))}")
+                  f"{', '.join(describe_named(exclude - unmatched, names, frames))}")
     seen = {o.cam_id for o in object_obs}
     for c in range(cfg.number_camera):
         if c not in seen:
-            _warn(f"camera {c} ({cfg.cam_prefix}{c + 1:03d}): the board was not found in any of "
+            _warn(f"camera {cfg.display_names[c]} ({cfg.cam_prefix}{c + 1:03d}): the board was not found in any of "
                   f"its images; this camera is left out of the result")
     animator.bind_scene(obj, object_obs)
 
@@ -1012,7 +1040,10 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
                         if cfg.accuracy_profile_path else None)
     scn = Scenario(name=os.path.basename(os.path.dirname(config_path)) or "rig", object=obj,
                    object_obs=object_obs, cam_ids=cam_ids, img_size=img_size,
-                   gt=gt, mccalib=mccalib, mccalib_rms={})
+                   gt=gt, mccalib=mccalib, mccalib_rms={},
+                   camera_names=dict(enumerate(cfg.display_names)),
+                   frame_names=(frame_labels(object_obs, cfg.root_path)
+                                or recorded_frame_names(cfg.keypoints_path)))
     image_root = cfg.root_path if (cfg.save_reprojection and cfg.root_path) else None
     from .pipeline import CalibrationRefused
     try:
@@ -1049,6 +1080,7 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
     # robust picture, honouring the "down-weight, don't drop" philosophy. The hard-drop path
     # (``calibrate_rig(reproj_gate_px=cfg.ransac_threshold)``) remains available for callers
     # wanting MC-Calib's ``ransac_threshold`` rejection semantics explicitly.
+    res["scenario"] = scn                           # its camera names label every result file
     animator.finish(res["rig"], rms=res["metrics"]["max_rms_px"])
     if (cfg.export_ldc or cfg.export_isaac_lut) and not res.get("refused"):
         res.setdefault("paths", {}).update(write_exports(res["rig"], cfg))
@@ -1121,8 +1153,10 @@ def _rewrite_acceptance(res: Dict) -> None:
     path = (res.get("paths") or {}).get("acceptance")
     if path:
         from .pipeline import _json_default, _strict_json
+        from .pipeline import acceptance_document
         with open(path, "w") as f:
-            f.write(_json.dumps(_strict_json(acc), indent=2, allow_nan=False,
+            f.write(_json.dumps(_strict_json(acceptance_document(acc, res.get("scenario"))),
+                                indent=2, allow_nan=False,
                                 default=_json_default) + "\n")
 
 
@@ -1164,10 +1198,19 @@ def _camera_quality(cam: int, lens: Optional[Dict], crossval: Optional[Dict]) ->
     return out
 
 
+def _named_files(cfg: RigConfig) -> Dict[int, str]:
+    """Per-camera file name stems from the user's camera names; empty when the cameras are
+    just the MC-Calib folders ``Cam_001``..., whose files keep their established names."""
+    from .camera_names import file_stems, is_default
+
+    names = dict(enumerate(cfg.display_names))
+    return {} if is_default(names, cfg.cam_prefix) else file_stems(names)
+
+
 def write_intrinsics_records(rig, object_obs, cfg: RigConfig, *, lens: Optional[Dict] = None,
                              crossval: Optional[Dict] = None) -> Dict[str, str]:
     """One ``intrinsics.json`` (``ds_msp.intrinsics.v1``, FR-CALIB-011) per calibrated camera
-    in ``<save_path>/intrinsics/<cam_prefix><i+1:03d>.intrinsics.json``: the lens, that
+    in ``<save_path>/intrinsics/<camera name>.intrinsics.json``: the lens, that
     camera's reprojection statistics, the lens checks (``heldout``), the board and detector
     settings, and the SHA-256 of that camera's images. Returns ``{"intrinsics_camera_<i>":
     path}``."""
@@ -1184,6 +1227,7 @@ def write_intrinsics_records(rig, object_obs, cfg: RigConfig, *, lens: Optional[
     detector = {"charuco_detector": cfg.charuco_detector, "legacy": bool(cfg.charuco_legacy)}
     commit = source_commit()
     out_dir = os.path.join(cfg.save_path, "intrinsics")
+    stems = _named_files(cfg)
     paths: Dict[str, str] = {}
     for c in sorted(rig.cameras):
         st = per_cam.get(c)
@@ -1196,21 +1240,22 @@ def write_intrinsics_records(rig, object_obs, cfg: RigConfig, *, lens: Optional[
             rig.cameras[c], w, h, stats=stats, board=board, detector=detector,
             heldout=_camera_quality(c, lens, crossval),
             images=_camera_images(cfg, c, object_obs), source_commit=commit)
-        path = os.path.join(out_dir, f"{cfg.cam_prefix}{c + 1:03d}.intrinsics.json")
+        path = os.path.join(out_dir, f"{stems.get(c, cfg.cam_prefix + format(c + 1, '03d'))}.intrinsics.json")
         paths[f"intrinsics_camera_{c}"] = str(write_intrinsics_record(record, path))
     return paths
 
 
 def write_exports(rig, cfg: RigConfig) -> Dict[str, str]:
     """Write the LDC meshes and Isaac Sim LUTs a config asks for, one per calibrated camera,
-    named ``camera_<i>``, into ``save_path`` (:func:`ds_msp.exports.write_exports`). A camera
+    named after the camera (:mod:`ds_msp.rig.camera_names`), into ``save_path`` (:func:`ds_msp.exports.write_exports`). A camera
     whose export fails is reported and skipped; the calibration itself stands."""
     from ..exports import ExportCamera, LdcSettings, LutSettings
     from ..exports import write_exports as _write
 
     source_file = cfg.camera_params_file_name or "calibrated_cameras_data.yml"
+    stems = _named_files(cfg)
     cameras = [
-        ExportCamera(f"camera_{c}", rig.cameras[c], tuple(int(v) for v in rig.img_size[c]),
+        ExportCamera(stems.get(c, f"camera_{c}"), rig.cameras[c], tuple(int(v) for v in rig.img_size[c]),
                      {"file": source_file, "format": "mccalib", "camera": f"camera_{c}"})
         for c in sorted(rig.cameras)
     ]

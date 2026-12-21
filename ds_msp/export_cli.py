@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import List, Sequence
+from typing import List, Mapping, Sequence
 
 from .exports import SUMMARY_FILE, ExportCamera, LdcSettings, LutSettings, write_exports
 from .io.camera_file import (
@@ -60,8 +60,21 @@ def build_parser(prog: str = "ds-msp export") -> argparse.ArgumentParser:
     return parser
 
 
-def _stem(name: str) -> str:
+def _stem(name: str, names: Mapping[str, str] | None = None) -> str:
+    """The file name of an exported camera: its user name when the result file records one."""
+    if names and name in names:
+        return names[name]
     return f"camera_{name}" if name.isdigit() else name
+
+
+def _recorded_names(path: Path) -> dict[str, str]:
+    """``{camera key: file-safe user name}`` of an MC-Calib result file (empty otherwise)."""
+    from .io.mccalib import camera_names_in
+    from .rig.camera_names import file_stems
+
+    names = camera_names_in(str(path)) if path.is_file() else {}
+    stems = file_stems(names)
+    return {**{f"camera_{c}": s for c, s in stems.items()}, **{names[c]: s for c, s in stems.items()}}
 
 
 def _cameras(args, parser) -> List[ExportCamera]:
@@ -100,8 +113,9 @@ def _cameras(args, parser) -> List[ExportCamera]:
         w, h = args.resolution
         loaded = [(name, LoadedCalibration(model, (int(w), int(h)), "typed", name))]
         source_file = None
+    names = _recorded_names(args.input_path) if args.input_path else {}
     return [
-        ExportCamera(_stem(name), cal.model, cal.resolution,
+        ExportCamera(_stem(name, names), cal.model, cal.resolution,
                      {"file": source_file, "format": cal.source_format, "camera": cal.camera})
         for name, cal in loaded
     ]

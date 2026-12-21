@@ -70,6 +70,22 @@ class _Collector:
                                  "evidence": evidence, "check": check})
 
 
+def _name_cameras(col: _Collector, report: Dict[str, Any]) -> None:
+    """Every text in the user's camera and frame names (``camera_names``, ``frame_names`` of the
+    report, FR-RIG-043); the texts are written in numbers and translated once, here. The
+    ``cams`` lists and the keys stay camera numbers."""
+    from ..rig.camera_names import as_map, label_text
+    names, frames = as_map(report.get("camera_names")), as_map(report.get("frame_names"))
+    if not (names or frames):
+        return
+    for e in col.cams.values():
+        e["reasons"] = [label_text(r, names, frames) for r in e["reasons"]]
+    for r in col.rig:
+        r["reason"] = label_text(r["reason"], names, frames)
+    for a in col.actions:
+        a["text"] = label_text(a["text"], names, frames)
+
+
 def run_verdict(report: Dict[str, Any], acceptance: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """``{"level", "headline", "cameras": {cam: {level, reasons}}, "rig_reasons", "actions",
     "n_actions"}`` for one result. ``actions`` holds every action, worst first; Studio shows
@@ -195,6 +211,7 @@ def run_verdict(report: Dict[str, Any], acceptance: Optional[Dict[str, Any]]) ->
                    if bad else "Usable, but the actions below should help",
         "reject": "Not ready: part of the rig is not determined by the photos",
     }[level]
+    _name_cameras(col, report)
     return {"level": level, "headline": headline, "cameras": col.cams, "rig_reasons": col.rig,
             "actions": col.actions, "n_actions": len(col.actions), "max_shown": MAX_ACTIONS,
             "outlier_check_frac": OUTLIER_CHECK_FRAC}

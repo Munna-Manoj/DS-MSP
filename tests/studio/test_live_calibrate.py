@@ -65,7 +65,7 @@ def test_a_captured_session_calibrates_as_a_one_camera_rig_job(tmp_path, monkeyp
     lineup = json.loads((result / "camera_lineup.json").read_text())
     assert lineup["root"] == str((root / "Intrinsics" / "lens-a").resolve())
     assert lineup["cameras"] == [{"camera": "Cam_001", "folder": "frames"}]
-    record = json.loads((result / "intrinsics" / "Cam_001.intrinsics.json").read_text())
+    record = json.loads((result / "intrinsics" / "cam-A.intrinsics.json").read_text())
     assert record["schema"] == "ds_msp.intrinsics.v1" and record["model"] == "kb"
     report = json.loads((result / "calibration_report.json").read_text())
     assert "refined" in json.dumps(report["detector"])

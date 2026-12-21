@@ -97,6 +97,9 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
                            "0 = radtan, 1 = kb.", level="expert", enum=[0, 1]),
     "distortion_per_camera": _p("array", [], "cameras", "MC-Calib lens model per camera "
                                 "(0 or 1).", level="expert", items={"type": _INT, "enum": [0, 1]}),
+    "camera_names": _p("array", [], "cameras", "Your name for each camera, in camera order; "
+                       "every result, report and per-camera file uses it. Empty: the camera "
+                       "folders' names.", items={"type": _STR}),
     "cam_params_path": _p(_OPT_STR, None, "cameras", "Initial intrinsics file; empty to "
                           "estimate the lenses from the images."),
     "fix_intrinsic": _p(_BOOL, False, "cameras", "Hold the intrinsics from cam_params_path "
@@ -109,8 +112,9 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
     "keypoints_path": _p(_OPT_STR, None, "images", "Pre-detected keypoints file; empty to "
                          "detect the boards in the images.", level="expert"),
     "exclude_views": _p("array", [], "images", "Views to leave out, as cam:frame or "
-                        "cam:frame:board (camera counted from 0; frame and board numbers as in "
-                        "the result files).", level="expert", items={"type": _STR}),
+                        "cam:frame:board: the camera by name or number from 0, the frame by its "
+                        "number as in the result files (12 or #12) or by the name results show "
+                        "for it.", level="expert", items={"type": _STR}),
     "frame_pattern": _p(_OPT_STR, None, "images", "Regex whose group 'frame' is the frame "
                         "number in a file name.", level="expert"),
     "keypoints_pixel_convention": _p(_OPT_STR, None, "images", "Pixel convention of a "

@@ -4,7 +4,7 @@ import { api, type ExportSummary, type RunDoc } from "./api";
 import { ExportsPanel } from "./ExportsPanel";
 import { RunLensPrints } from "./LensPrints";
 import { CameraDetail } from "./CameraDetail";
-import { int, kindOf, typicalError, when } from "./format";
+import { int, kindOf, showCameraNames, typicalError, when } from "./format";
 import { LinksTable } from "./LinksTable";
 import { PrecisionCard } from "./PrecisionCard";
 import { cameraStatus, camIds, STATE_TONE, type CamStatus } from "./status";
@@ -31,6 +31,10 @@ export function RunPage({ id, cam }: { id: string; cam?: string }) {
   useEffect(() => {
     if (doc) showRecordedUnit(recordedUnit(doc));
   }, [doc]);
+
+  // camera labels read the user's names while this result is open, and the numbers elsewhere
+  showCameraNames(doc?.report.camera_names);
+  useEffect(() => () => showCameraNames(null), []);
 
   const statuses = useMemo(() => (doc ? camIds(doc).map((c) => cameraStatus(doc, c)) : []), [doc]);
 

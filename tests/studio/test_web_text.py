@@ -241,3 +241,18 @@ def test_the_3d_caption_names_a_moment_on_a_rig_and_a_photo_for_one_camera():
     stage = page("stage/RigStage.tsx")
     assert "boardCaption(rig, !!board)" in stage and "in the selected photo" not in stage
     assert "rig={!single}" in page("stage/Stage.tsx")
+
+
+@pytest.mark.req("FR-RIG-043")
+def test_the_result_page_names_cameras_as_the_user_does():
+    """The result page labelled every camera cam00, cam01... although the report carries the
+    user's names (report.camera_names): while a result is open its labels read those names, a
+    camera with no name keeps its number, and after the page closes the numbers come back."""
+    got = ts("studio/format.ts", "[m.camName('0'), (m.showCameraNames({'0': 'front_left', '2': 'rear'}),"
+             " [m.camName('0'), m.camName(1), m.camName('2'), m.checkLine('warn', ['0', '2'])]),"
+             " (m.showCameraNames(null), m.camName('0'))]")
+    assert got == ["cam00", ["front_left", "cam01", "rear", "failed for front_left, rear (warned)"],
+                   "cam00"]
+    run = page("RunPage.tsx")
+    assert "showCameraNames(doc?.report.camera_names)" in run
+    assert "useEffect(() => () => showCameraNames(null), [])" in run
