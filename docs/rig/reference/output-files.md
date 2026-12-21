@@ -292,3 +292,18 @@ Byte-identical output across machines needs the same Python, NumPy, SciPy, OpenC
 - `requirements-production.txt` pins the reference environment.
 - The manifest reports `environment.reference.matches`.
 - Do not install `opencv-python-headless` next to `opencv-python`; the manifest records that conflict.
+
+## Stored detections (outside the result folder) {#detection-store}
+
+DS-MSP keeps each photo's board detection, so that Studio's board check, its lens advice, the calibration and any rerun detect a photo only once. The store is a cache: the results are the same with it or without it.
+
+| Question | Answer |
+|---|---|
+| Where | `ds-msp/detections` in the user's cache folder: `$XDG_CACHE_HOME`, else `%LOCALAPPDATA%` on Windows, else `~/.cache`. Never in a photo or result folder. |
+| What | For each photo, its image size and, for each board found, the corner ids and positions, filed under a hash of the photo's bytes and the detection settings. No image is stored. |
+| When it is used | Only for the same photo bytes, board layout, detector settings, OpenCV build and detection code. Any change detects the photo again. |
+| Size | A few kilobytes per photo. Nothing removes old entries; deleting the folder is safe. |
+| Move it | Set `DS_MSP_DETECTION_CACHE` to another folder. |
+| Turn it off | Set `DS_MSP_DETECTION_CACHE=off`. |
+
+Runs from a keypoints file (`keypoints_path`) do not detect, so they neither read nor write the store.
