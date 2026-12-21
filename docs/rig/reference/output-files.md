@@ -255,7 +255,8 @@ print(np.sqrt(np.mean(r["dx"][cam0] ** 2 + r["dy"][cam0] ** 2)))   # camera 0 RM
 - The configuration and its SHA-256, the CLI overrides and the replay command.
 - The Git commit and tracked dirty state.
 - Python and package versions, and thread settings.
-- Size and SHA-256 of every source file.
+- Size and SHA-256 of every source file, including each photo the run read.
+- The other files of the camera folders, with their size and the reason they were left out.
 - The count and digest of the decoded observations and of the target geometry.
 - Size and SHA-256 of each output.
 

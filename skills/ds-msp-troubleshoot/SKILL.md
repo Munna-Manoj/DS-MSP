@@ -61,6 +61,9 @@ Gates: a gate set to `warn` gives `caution`, `refuse` gives `block`, `off` skips
 | Message | Cause and fix |
 |---|---|
 | `ERROR: the calibration board was not found in any image under ...` (exit 1) | wrong `number_x_square` / `number_y_square` (squares, not corners), wrong `root_path`, photos not in `Cam_001/`. The message prints the board it expected |
+| `[ds-msp] <folder>: N files left out ...` | not an error: these files are not photos the detector can read (notes, `.npy`, `.blend`, raw or depth TIFF, cut-off photos). Check that the number is what the user expects; no cleanup is needed |
+| `photos cannot be matched across cameras: ...` (exit 1) | the file names do not show which photos belong together. Do not guess: rename the files, keep one kind of photo per folder, or set `frame_pattern` |
+| `<folder>: none of its N files can be read as a photo` (exit 1) | the folder holds only raw or other files; export ordinary 8- or 16-bit photos |
 | `KeyError: unknown camera model 'foo'` | use `kb ds eucm ucm radtan` |
 | `unrecognized arguments: --evaluate` or `unknown config key 'length_unit' is ignored` | the installed release is older than 0.30.0; run `pip install -U "ds-msp[ui]"` |
 | `AprilGrid detection needs the 'aprilgrid' package` | `pip install "ds-msp[calib]"` |

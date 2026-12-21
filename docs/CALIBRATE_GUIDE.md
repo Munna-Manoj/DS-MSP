@@ -194,6 +194,7 @@ Single-camera calibration needs **one flat folder of images**, with any file nam
 
 - Unlike the rig command’s `Cam_001/00000.png` multi-camera folder convention, there is no naming scheme to follow.
 - You can mix resolutions across separate runs, not within one run: intrinsics are for one physical camera and lens.
+- Other files can stay in the folder. Notes, raw or depth data and cut-off photos are left out, and one line names them with the reason. No file is moved or changed.
 
 ```
 my_capture/

@@ -3,7 +3,7 @@ ARC-CORE,core,ds_msp/core,Dependency-free foundation: CameraModel contract, Lie 
 ARC-DATA,data,ds_msp/data,Neutral observation/correspondence containers and CalibDataset,ARC-CORE
 ARC-GEOMETRY,geometry,ds_msp/geometry,Shared geometry primitives: one resection/PnP, pose averaging, covisibility graph, single-camera BA driver,ARC-CORE;ARC-DATA
 ARC-MODELS,models,ds_msp/models,Eight camera models + pure-NumPy math + registry implementing the CameraModel contract,ARC-CORE
-ARC-DETECT,detect,ds_msp/detect,OpenCV detection adapters (ChArUco / AprilGrid) producing data records,ARC-CORE;ARC-DATA
+ARC-DETECT,detect,ds_msp/detect,OpenCV detection adapters (ChArUco / AprilGrid) producing data records,ARC-CORE;ARC-DATA;ARC-IO
 ARC-IO,io,ds_msp/io,Interop read/write (Kalibr / COLMAP / nerfstudio / MC-Calib),ARC-CORE;ARC-DATA;ARC-MODELS
 ARC-OPS,ops,ds_msp/ops,Model-agnostic services: undistort, multi-chart reproject, PnP,ARC-CORE;ARC-MODELS
 ARC-ADAPT,adapt,ds_msp/adapt,Model conversion and automatic model selection,ARC-CORE;ARC-MODELS

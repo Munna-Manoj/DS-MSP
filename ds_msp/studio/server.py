@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from ..detect.photo_set import count_photos
 from ..rig.config_schema import config_schema
 from . import configio
 from .jobs import ACTIVE, JobError, JobManager
@@ -31,7 +32,6 @@ API_VERSION = 1
 TOKEN_COOKIE = "dsmsp_token"
 TOKEN_HEADER = "x-dsmsp-token"
 WRITE_HEADER = "x-dsmsp-studio"
-_IMAGE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
 _LISTED_FILES = (".yml", ".yaml", ".json")
 _MAX_LISTED = 400
 
@@ -424,8 +424,7 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
 
         def n_images(d: Path) -> int:
             try:
-                return sum(1 for e in os.scandir(d)
-                           if e.is_file() and e.name.lower().endswith(_IMAGE_EXT))
+                return count_photos(os.fspath(d))
             except OSError:
                 return 0
 

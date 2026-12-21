@@ -17,7 +17,7 @@
 | IFC-08 | TI Jacinto LDC export | File I/O + CLI | distortion-correction mesh for hardware rectification, from any `CameraModel`; mesh file and JSON record; `ds-msp ldc`, `ds-msp-ldc`, `ds-msp export` | `ds_msp/ldc.py`, `ds_msp/ldc_cli.py`, `ds_msp/exports.py`, `ds_msp/export_cli.py` | FR-INTEROP-002, FR-INTEROP-004, FR-INTEROP-005 |
 | IFC-09 | Model-agnostic pose operations | Python API | `solve_pnp`, recommended `solve_pnp_robust`, compatibility `solve_pnp_ransac` over any central `CameraModel` | `ds_msp/ops/pose.py`, `ds_msp/model.py` | FR-OPS-003 |
 | IFC-10 | Isaac Sim camera LUT export | File I/O + CLI | `OmniLensDistortionLutAPI` EXRs, manifest, Camera USDA | `ds_msp/isaac_sim`, `ds-msp lut`, `ds-msp export` | FR-INTEROP-003, FR-INTEROP-005 |
-| IFC-11 | Rig run manifest | File I/O + CLI | strict-JSON `calibration_manifest.json`; immutable-input verification and replay into a new output directory | `ds_msp/rig/provenance.py`, `tools/replay_rig_manifest.py` | NFR-REPRO-002 |
+| IFC-11 | Rig run manifest | File I/O + CLI | strict-JSON `calibration_manifest.json`: hashes of the photos the run read, and the other files of the camera folders with the reason each was left out (`inputs.left_out`); immutable-input verification and replay into a new output directory | `ds_msp/rig/provenance.py`, `tools/replay_rig_manifest.py` | NFR-REPRO-002 |
 | IFC-12 | Rig accuracy profile and report | File I/O + Python API + CLI | strict versioned profile JSON; schema-versioned all-pair SE(3), exact ROI displacement, and explicit evaluation status in `calibration_report.json` | `ds_msp/rig/accuracy.py`, `ds_msp/rig/report.py`, `ds-msp-calibrate-rig --init-accuracy-profile` | FR-RIG-024 |
 | IFC-13 | DS-MSP Studio | CLI + HTTP JSON API | `ds-msp studio --root DIR` / `--open DIR`, `ds-msp-calibrate-rig --studio`; `GET /api/runs`, `/api/run?id=`, `/api/run/diagnostics?id=&cam=`, `/api/run/file?id=&name=`, `/api/schema/rig-config`; run document schema `ds-msp-studio-run` v1 | `ds_msp/studio`, `ds_msp/rig/config_schema.py`, `ds_msp/rig/cli.py`, `web/` | FR-UI-001..006, FR-UI-029..032 |
 
@@ -74,9 +74,11 @@ by default and under production) with
 each BA stage's solver termination status, front-end fallbacks, hand-eye links, the rejection
 ledger, config warnings, the observability audit's findings (`observability`), each camera's lens
 1σ in pixels with the parameters left at an optimizer bound (`lens`), and the block-split
-frame cross-validation of each lens (`crossval`), plus `diagnostics`: per-camera outlier shares (`outliers`), per-board flatness in target units (`board_flatness`) and the paths of `diagnostics/residuals.npz` (signed residual per observed corner) and `diagnostics/lens_sigma.npz` (each camera's 24x18 lens 1σ grid; FR-RIG-031). A numerical failure in any BA stage always refuses export. Filename-based rig ingestion uses the trailing frame
-number (or `frame_pattern`), rejects timestamp-like and trailing-camera-id names, collisions
-within a camera, and cameras that share no frame index.
+frame cross-validation of each lens (`crossval`), plus `diagnostics`: per-camera outlier shares (`outliers`), per-board flatness in target units (`board_flatness`) and the paths of `diagnostics/residuals.npz` (signed residual per observed corner) and `diagnostics/lens_sigma.npz` (each camera's 24x18 lens 1σ grid; FR-RIG-031). A numerical failure in any BA stage always refuses export. Filename-based rig ingestion first leaves out files the
+detector cannot decode, judged by content (notes, cut-off photos, 32-bit raw or depth images), and states them on stderr. Photos get their frame
+number from `frame_pattern`, else from the trailing frame number, else from a part of the names the
+cameras share exactly, such as a shot number. It rejects two usable photos of one moment in a
+camera, names that do not settle the pairing, and a camera that shares no moment with the others.
 
 
 ## Rig initialization and support diagnostics (IFC-03)
@@ -288,7 +290,8 @@ Setting up and running a calibration (FR-UI-007, FR-UI-008; absent under `--read
   its results are listed and new results can be saved in it. Returns `index` and `path`.
 - `POST /api/photos/scan` `{root_path, cam_prefix?, frame_pattern?}`: the cameras found in the
   layout the calibration reads, image sizes, shared frame count, `problems`, and `found`: the
-  settings, lens and corner files directly in that folder (`name`, `path`, `kind`).
+  settings, lens and corner files directly in that folder (`name`, `path`, `kind`). `images` counts
+  the photos the calibration would use; `notes` names the files left out and why.
 - `POST /api/photos/find-board` `{values}`: reads the board size from the ArUco markers in about
   48 photos: `ok`, `number_x_square`, `number_y_square`, `boards_seen`, `markers`, `photos`,
   `message`. `ok` is false when no whole board is seen at least twice; the size is not guessed.

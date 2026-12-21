@@ -20,30 +20,35 @@ Examples
 from __future__ import annotations
 
 import argparse
-import glob
 import importlib.resources
 import os
 import shutil
+import sys
 
 from . import report as rpt
 from .config import BoardConfig, CalibConfig, IsaacLutConfig, LdcConfig, build_board, load_config
 from .single_camera import calibrate_camera
 
-_IMG_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
-
-
 def _find_images(images_path, pattern):
-    return sorted(f for f in glob.glob(os.path.join(images_path, pattern))
-                 if f.lower().endswith(_IMG_EXT))
+    """``(photos, notes)``: the photos of ``images_path`` that match ``pattern``, chosen as Studio
+    and the rig run choose them (:func:`ds_msp.detect.photo_set.split_folder`), and one sentence
+    on the files left out, if any."""
+    from ..detect.photo_set import left_out_note, split_folder
+
+    photos, left_out = split_folder(images_path, pattern)
+    return photos, left_out_note(os.path.basename(os.path.normpath(images_path)), left_out)
 
 
-def _image_size(path):
+def _image_size(files):
+    """The size of the first of ``files`` that decodes (a photo damaged inside passes the check
+    of :func:`_find_images` and does not)."""
     import cv2
-    img = cv2.imread(path)
-    if img is None:
-        raise FileNotFoundError(f"could not read image: {path}")
-    h, w = img.shape[:2]
-    return w, h
+    for path in files:
+        img = cv2.imread(path)
+        if img is not None:
+            h, w = img.shape[:2]
+            return w, h
+    raise SystemExit(f"none of the {len(files)} images can be decoded")
 
 
 def _write_record(cfg: CalibConfig, result, files, w: int, h: int) -> str:
@@ -100,10 +105,12 @@ def _run(cfg: CalibConfig, *, pass_px: float, warn_px: float) -> int:
     if not cfg.images_path:
         raise SystemExit("no images directory given (config's images_path, or the CLI's "
                          "positional argument)")
-    files = _find_images(cfg.images_path, cfg.pattern)
+    files, notes = _find_images(cfg.images_path, cfg.pattern)
+    for note in notes:
+        print(f"[ds-msp] {note}", file=sys.stderr)
     if not files:
         raise SystemExit(f"no images found under {cfg.images_path} matching {cfg.pattern!r}")
-    w, h = _image_size(files[0])
+    w, h = _image_size(files)
     board = build_board(cfg)
 
     print("DS-MSP | Camera calibration")

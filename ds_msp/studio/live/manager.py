@@ -250,7 +250,7 @@ class LiveManager:
                 raise LiveError(f"There is no folder {folder}.", 404)
             n = len(S.folder_images(folder))
             if n == 0:
-                raise LiveError(f"{folder.name} holds no images (.png, .jpg, .bmp or .tif).")
+                raise LiveError(f"{folder.name} holds no photos that can be read.")
             hold = float(body.get("hold_s", 1.5))
             src = S.ReplaySource(folder, fps=float(body.get("fps", 10.0)),
                                  hold_s=min(max(hold, 0.2), 10.0), color=color)
@@ -370,6 +370,8 @@ class LiveManager:
                 session.source_info["mode"] = asdict(src.mode)
             elif isinstance(src, (S.ReplaySource, S.IndexSource)):
                 session.source_info["mode"] = asdict(src.mode)
+                if isinstance(src, S.ReplaySource):
+                    session.source_info["left_out"] = src.notes
                 if isinstance(src, S.IndexSource):
                     session.source_info["backend"] = src.backend
             session._write_manifest()

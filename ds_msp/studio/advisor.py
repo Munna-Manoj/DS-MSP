@@ -218,11 +218,11 @@ def sample_views(root_path: str, cam: int, values: Dict[str, Any], *, per_camera
     import cv2
 
     from ..detect.charuco import board_object_points, detect_image
-    from .photos import _images, board_detectors, board_specs, guess_prefix, spread_order
+    from .photos import board_detectors, board_specs, guess_prefix, run_photos, spread_order
 
     root = Path(root_path)
     prefix = values.get("cam_prefix") or guess_prefix(root) or "Cam_"
-    files = _images(root / f"{prefix}{cam + 1:03d}")
+    files = run_photos(root, prefix, values).get(cam, [])
     specs = board_specs(values)
     detectors = board_detectors(values, specs)
     boards = [np.asarray(board_object_points(s), float) for s in specs]
@@ -233,10 +233,10 @@ def sample_views(root_path: str, cam: int, values: Dict[str, Any], *, per_camera
     for k in spread_order(len(files), per_camera):
         if seen >= per_camera or tried >= max_photos:
             break
-        tried += 1
-        gray = cv2.imread(os.fspath(files[k]), cv2.IMREAD_GRAYSCALE)
-        if gray is None:
+        gray = cv2.imread(files[k], cv2.IMREAD_GRAYSCALE)
+        if gray is None:                                  # damaged: the next photo takes its place
             continue
+        tried += 1
         size = (int(gray.shape[1]), int(gray.shape[0]))
         hits = detect_image(detectors, gray, min_corners=8)
         seen += bool(hits)

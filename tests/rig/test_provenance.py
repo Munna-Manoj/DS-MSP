@@ -49,6 +49,38 @@ def test_manifest_records_effective_inputs_environment_and_source_hash(tmp_path)
     assert manifest["invocation"]["seed"] == 7
 
 
+@pytest.mark.req("NFR-REPRO-002", "FR-RIG-025")
+def test_manifest_records_the_photos_a_run_reads_and_names_the_files_it_left_out(tmp_path):
+    """Only photos the run chooses are inputs (hashed); a depth file, a note and a cut-off photo
+    in a camera folder are named with the reason, and a folder that is no camera is not read."""
+    import cv2
+
+    for cam in ("Cam_001", "Cam_002"):
+        (tmp_path / cam).mkdir()
+        for k in range(2):
+            cv2.imwrite(str(tmp_path / cam / f"{k:04d}.png"), np.full((40, 60), 90 + k, np.uint8))
+    cv2.imwrite(str(tmp_path / "Cam_001" / "0001_depth.tiff"), np.ones((40, 60), np.float32))
+    (tmp_path / "Cam_002" / "notes.txt").write_text("lab notes\n", encoding="utf-8")
+    (tmp_path / "Cam_002" / "0002.png").write_bytes((tmp_path / "Cam_002" / "0000.png").read_bytes()[:40])
+    (tmp_path / "extras").mkdir()
+    cv2.imwrite(str(tmp_path / "extras" / "0000.png"), np.zeros((40, 60), np.uint8))
+
+    photos, left_out = prov.capture_inputs(tmp_path, "Cam_", 2)
+    assert photos == [str(tmp_path / c / f"{k:04d}.png") for c in ("Cam_001", "Cam_002") for k in range(2)]
+    assert [(Path(r["path"]).relative_to(tmp_path).as_posix(), r["reason"]) for r in left_out] == [
+        ("Cam_001/0001_depth.tiff", "not readable as a photo, such as raw or depth data"),
+        ("Cam_002/0002.png", "cut off before its end"),
+        ("Cam_002/notes.txt", "not an image")]
+    assert all(r["size_bytes"] == os.path.getsize(r["path"]) for r in left_out)
+    assert prov.capture_inputs(None, "Cam_", 2) == ([], [])
+
+    scn, obj, _source = _scenario(tmp_path)
+    manifest = prov.build_manifest(scn, source_paths=photos, input_objects=obj, left_out=left_out)
+    assert [f["path"] for f in manifest["inputs"]["files"]] == photos
+    assert all(f["sha256"] for f in manifest["inputs"]["files"])
+    assert manifest["inputs"]["left_out"] == left_out
+
+
 def test_effective_input_digest_changes_for_one_pixel_or_target_coordinate(tmp_path):
     scn, obj, _source = _scenario(tmp_path)
     obs_before = prov.observation_digest(scn)["sha256"]

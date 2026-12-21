@@ -137,11 +137,13 @@ The folder numbering is the MC-Calib convention (`reconstruct.detect_board_obs_i
 
 | Rule | Detail |
 |---|---|
-| Image formats | `.png`, `.jpg`, `.jpeg`, `.bmp`, `.tif`, `.tiff` (`reconstruct._IMG_EXT`). |
+| Image files | Every file is judged by its content. PNG, JPEG, BMP and TIFF photos in 8 or 16 bits are used. Notes, cut-off photos and raw or depth data in 32 bits are left out and stated at the start of the run (`detect.photo_set.unreadable`). Files are never moved or changed. |
 | Frame number | The digits at the end of the file name: `cam1_frame000007.png` and `cam2_frame000007.png` are both frame 7. Photos of one moment must carry the same number in every camera folder; numbers need not be contiguous. |
 | `frame_pattern` | Regex searched in the file name without extension; its group `frame` is the number. `frame_pattern: "img_(?P<frame>\\d+)_cam"` reads 7 from `img_7_cam1.png`. |
-| Rejected names | No trailing number, a timestamp such as `1697551234.123456.png`, a name ending in a camera id (`img_7_cam1.png` without `frame_pattern`), or two files with one frame number in a camera. Each stops the run before detection (`detect.charuco._frame_id_from_name`). |
-| Shared frames | If no two cameras share a frame number the run stops (`_validate_frame_association`). A camera need not see every frame, but cameras that never see the board together cannot be linked. |
+| Names without a number | Photos are matched by a part of the names that is exactly the same in every camera, such as a shot number: `shot_4100_aa01.png` goes with `shot_4100_aa01_rgb.png` (`io.frame_keys`). Photos are never matched by their order in the folder, their extension or the nearest time. |
+| Two kinds of images of the same moments | For a colour and a depth image in one folder, the kind that shows the board is used if only one does. Otherwise the run stops and names both. |
+| Rejected names | Names that do not settle the matching, two photos of one moment in a camera, or a camera that shares no moment with the others. Each stops the run before detection. |
+| Shared frames | If no two cameras share a frame number the run stops (`detect.charuco._validate_frame_association`). A camera need not see every frame, but cameras that never see the board together cannot be linked. |
 | Image size | One size per camera; sizes may differ between cameras. Mixed sizes inside one camera stop the run. |
 
 The names fix the frame association only; they do not make the exposures simultaneous.

@@ -26,7 +26,6 @@ MANIFEST_FILE = "calibration_manifest.json"
 REPORT_FILE = "calibration_report.json"
 KEYPOINTS_FILE = "detected_keypoints_data.yml"
 REUSED_DIR = "reused_detections"
-_IMAGE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
 
 
 def _json(path: Path) -> Dict[str, Any]:
@@ -64,27 +63,46 @@ def key_from_values(values: Dict[str, Any]) -> Tuple:
             values.get("frame_pattern") or None)
 
 
+def _in_folder(path: str) -> str:
+    """``path`` with its folder resolved and its name kept: a photo named through a linked camera
+    folder and through the folder itself is the same, a photo that is itself a link is not
+    replaced by its target."""
+    return os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+
+
 def _photos_unchanged(root: Path, manifest: Dict[str, Any]) -> Tuple[bool, str]:
-    """Quick check that the photos are the ones a run used: the same files, each the same size
-    and not modified after the run. (A run's exact checksums are checked by "Repeat exactly".)"""
+    """Quick check that the photos are the ones a run used: the photos chosen from the camera
+    folders now, as a run chooses them (:func:`ds_msp.detect.photo_set.read_capture`), are the
+    files it read, each the same size and not modified after the run. Files a run cannot read
+    do not count, so a note or a depth file added beside the photos changes nothing. (A run's
+    exact checksums are checked by "Repeat exactly".)"""
+    from ..detect.photo_set import OTHER_KIND, capture_folders, read_capture
+
     made = manifest.get("created_utc")
     try:
         made_ts = datetime.fromisoformat(str(made)).timestamp()
     except (TypeError, ValueError):
         return False, "the earlier run has no date"
+    resolved = (manifest.get("configuration") or {}).get("resolved") or {}
+    folders = capture_folders(os.fspath(root), resolved.get("cam_prefix") or "Cam_",
+                              int(resolved.get("number_camera") or 0))
+    cam_dirs = {os.path.realpath(d) for d in folders.values()}
     recorded = {}
     for rec in (manifest.get("inputs") or {}).get("files") or []:
-        path = str(rec.get("path") or "")
-        if path.lower().endswith(_IMAGE_EXT) and _same_folder(os.path.dirname(os.path.dirname(path)), root):
+        path = _in_folder(str(rec.get("path") or ""))
+        if os.path.dirname(path) in cam_dirs:
             recorded[path] = rec.get("size_bytes")
     if not recorded:
         return False, "the earlier run did not record its photos"
-    now = {}
-    for folder in root.iterdir():
-        if folder.is_dir():
-            for f in folder.iterdir():
-                if f.is_file() and f.name.lower().endswith(_IMAGE_EXT):
-                    now[str(f)] = f.stat()
+    got = read_capture(folders, resolved.get("frame_pattern") or None)
+    if got.problem:
+        return False, f"the photos cannot be read as that run read them: {got.problem}"
+    now = {_in_folder(p): os.stat(p) for files in got.files.values() for p in files}
+    # A run made before files were judged by content recorded the ones it could not read too;
+    # they gave it no corners, so they are no part of what it used.
+    for path, why in got.left_out.items():
+        if why != OTHER_KIND:
+            recorded.pop(_in_folder(path), None)
     if set(now) != set(recorded):
         added, gone = len(set(now) - set(recorded)), len(set(recorded) - set(now))
         return False, f"the photos changed since ({added} added, {gone} removed)"

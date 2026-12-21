@@ -475,6 +475,9 @@ function Session({ first, onClosed }: { first: LiveStatus; onClosed: () => void 
             <span className="text-s-muted">Detector</span><span>{st.detector}</span>
             {order?.order && <><span className="text-s-muted">Pixel order</span><span>{order.order} <span className="text-s-muted">({order.pending ? "checking…" : order.how}{order.confidence ? `, margin ${num(order.confidence, 1)}` : ""})</span></span></>}
           </div>
+          {Array.isArray(st.source.left_out) && st.source.left_out.length > 0 && (
+            <Explain>{(st.source.left_out as string[]).join(" ")}</Explain>
+          )}
           {st.pixel_check?.suspect && <Callout tone="warn" title="The picture looks like the wrong pixel order">Its columns alternate the way colour bytes read as brightness do. Stop, and start again with the other pixel order.</Callout>}
           {order && live && <Button kind="quiet" className="justify-self-start !px-0" busy={busy === "recheck"} onClick={() => act("recheck", api.liveRecheck(st.id))}>Detect the pixel order again</Button>}
           {live && (

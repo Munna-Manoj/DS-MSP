@@ -201,7 +201,7 @@ or without it.
 |---|---|
 | `config has neither keypoints_path nor root_path` | Both are `"None"`; set one. |
 | A camera is missing from the output | Its folder `<cam_prefix><camera + 1, 3 digits>` was not found, or it has no images. |
-| `no frame index is shared between any two cameras` | File names do not carry a common frame number; rename or set `frame_pattern` ([Config keys](config-keys.md#image-folders-and-file-names)). |
+| `photos cannot be matched across cameras` | The file names do not show which photos belong together; the message names the files. Rename them, keep one kind of photo per folder, or set `frame_pattern` ([Config keys](config-keys.md#image-folders-and-file-names)). |
 | `fix_intrinsic=true` with a missing or different model | [Initial intrinsics](config-keys.md#initial-intrinsics). |
 | Large reprojection error on a wide lens | Read the per-camera table in the report, then try another `camera_models` entry for that camera on the same detections ([Reusing detections](config-keys.md#reusing-detections)). |
 | No overlay images | Set `save_detection` / `save_reprojection` and keep `root_path` on the images. |

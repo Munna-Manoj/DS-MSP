@@ -72,7 +72,6 @@ PACKED = ("YUYV", "UYVY")
 PIXEL_ORDERS = ("auto", *PACKED)
 PROFILE_SCHEMA = "ds_msp.capture_profiles.v1"
 PROFILE_ENV = "DSMSP_CAPTURE_PROFILES"
-_IMAGE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
 _SYSFS = Path("/sys/class/video4linux")
 
 
@@ -885,11 +884,19 @@ def scan_indices(n: int = MAX_INDEX, *, skip: Sequence[int] = (),
 
 # -- replay -------------------------------------------------------------------------------
 def folder_images(folder: Path) -> List[Path]:
+    """The photos of ``folder`` in name order, chosen as a calibration chooses them
+    (:func:`ds_msp.detect.photo_set.split_folder`): files that cannot be read as photos, such
+    as notes or depth data, are not among them."""
+    return [Path(p) for p in _split(folder)[0]]
+
+
+def _split(folder: Path) -> Tuple[List[str], Dict[str, List[str]]]:
+    from ...detect.photo_set import split_folder
+
     try:
-        return sorted(p for p in Path(folder).iterdir()
-                      if p.is_file() and p.name.lower().endswith(_IMAGE_EXT))
+        return split_folder(os.fspath(folder))
     except OSError:
-        return []
+        return [], {}
 
 
 @dataclass
@@ -911,6 +918,8 @@ class ReplaySource:
     _next_t: float = 0.0
     _cache: Dict[int, Any] = field(default_factory=dict, repr=False)
     _open: bool = False
+    #: What was left out of the replay and why, one sentence each, for the user.
+    notes: List[str] = field(default_factory=list, repr=False)
 
     @property
     def mode(self) -> Mode:
@@ -921,13 +930,20 @@ class ReplaySource:
     def open(self) -> None:
         import cv2
 
+        from ...detect.photo_set import left_out_note
+
         self.folder = Path(self.folder)
-        self._files = folder_images(self.folder)
-        if not self._files:
-            raise SourceError("The replay folder holds no images.")
-        first = cv2.imread(os.fspath(self._files[0]), cv2.IMREAD_GRAYSCALE)
+        photos, left_out = _split(self.folder)
+        self._files = [Path(p) for p in photos]
+        self.notes[:] = left_out_note(self.folder.name, left_out)
+        first = None
+        while self._files and first is None:
+            first = cv2.imread(os.fspath(self._files[0]), cv2.IMREAD_GRAYSCALE)
+            if first is None:
+                self._skip(0)
         if first is None:
-            raise SourceError(f"{self._files[0].name} cannot be read as an image.")
+            raise SourceError("The replay folder holds no photos that can be read."
+                              + (f" {self.notes[0]}" if self.notes else ""))
         self._mode = Mode("FILE", int(first.shape[1]), int(first.shape[0]), float(self.fps))
         self._count, self._next_t, self._open = 0, time.monotonic(), True
 
@@ -955,10 +971,17 @@ class ReplaySource:
             if wait > 0:
                 time.sleep(wait)
             self._next_t = max(self._next_t + 1.0 / self.fps, time.monotonic() - 1.0)
-        if k not in self._cache:
+        while k not in self._cache:
             img = cv2.imread(os.fspath(self._files[k]), cv2.IMREAD_UNCHANGED)
-            if img is None:
-                raise SourceError(f"{self._files[k].name} cannot be read as an image.")
+            if img is None:                    # a photo damaged inside: the next one is shown
+                self._skip(k)
+                if not self._files:
+                    raise SourceError("None of the photos in the replay folder can be read.")
+                if k >= len(self._files):
+                    if not self.loop:
+                        return None
+                    k %= len(self._files)
+                continue
             if img.dtype != np.uint8:
                 img = cv2.convertScaleAbs(img, alpha=255.0 / max(float(img.max()), 1.0))
             gray = img if img.ndim == 2 else cv2.cvtColor(img[..., :3], cv2.COLOR_BGR2GRAY)
@@ -969,6 +992,12 @@ class ReplaySource:
             bgr = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
         return Frame(gray=gray, t=time.monotonic(), index=self._count,
                      color=bgr if self.color else None)
+
+    def _skip(self, k: int) -> None:
+        """Leave out the photo at ``k``, which did not decode, and say so."""
+        name = self._files.pop(k).name
+        self._cache = {}
+        self.notes.append(f"{name} left out, damaged: it could not be decoded.")
 
     def close(self) -> None:
         self._open = False

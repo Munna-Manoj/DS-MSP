@@ -163,6 +163,33 @@ def test_replay_holds_each_image_then_moves_on(tmp_path):
     assert src.read() is None
 
 
+@pytest.mark.req("FR-UI-029", "FR-RIG-025")
+def test_replay_leaves_out_what_cannot_be_read_and_says_so(tmp_path):
+    """Files are chosen as a calibration chooses them; a photo damaged inside, here the first and
+    the last, is skipped when it does not decode instead of stopping the replay."""
+    n = syn.render_frames(tmp_path, poses=syn.POSES[:4])
+    cv2.imwrite(str(tmp_path / "0001_depth.tiff"), np.ones((480, 640), np.float32))
+    (tmp_path / "notes.txt").write_text("lab notes\n")
+    for name in ("0000.png", "0003.png"):
+        data = bytearray((tmp_path / name).read_bytes())
+        data[45:-16] = bytes(len(data) - 61)
+        (tmp_path / name).write_bytes(bytes(data))
+    assert [p.name for p in S.folder_images(tmp_path)] == [f"{k:04d}.png" for k in range(n)]
+
+    src = S.ReplaySource(tmp_path, fps=10.0, hold_s=0.1, loop=False, realtime=False)
+    src.open()
+    frames = []
+    while (f := src.read()) is not None:
+        frames.append(f)
+    src.close()
+    want = [cv2.imread(str(tmp_path / f"{k:04d}.png"), cv2.IMREAD_GRAYSCALE) for k in (1, 2)]
+    assert len(frames) == 2 and all(np.array_equal(f.gray, w) for f, w in zip(frames, want))
+    assert src.notes == ["{0}: 2 files left out: 1 not an image (e.g. notes.txt); 1 not readable as a "
+                         "photo, such as raw or depth data (e.g. 0001_depth.tiff).".format(tmp_path.name),
+                         "0000.png left out, damaged: it could not be decoded.",
+                         "0003.png left out, damaged: it could not be decoded."]
+
+
 def test_replay_of_an_empty_folder_fails_clearly(tmp_path):
     with pytest.raises(S.SourceError):
         S.ReplaySource(tmp_path).open()

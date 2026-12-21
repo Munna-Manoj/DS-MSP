@@ -56,7 +56,7 @@ def stage(root: Path, folders: Sequence[str], under: Path) -> Path:
         if Path(name).name != name or name in (".", ".."):
             raise ValueError(f"{name!r} is not a folder directly inside this one")
         if not _images(root / name):
-            raise ValueError(f"{name} holds no photos")
+            raise ValueError(f"{name} holds no file that can be read as a photo")
     dest = Path(under) / WORK_DIR / _digest([str(root), list(folders)])
     dest.mkdir(parents=True, exist_ok=True)
     cameras = []

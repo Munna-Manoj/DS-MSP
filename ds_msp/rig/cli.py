@@ -162,7 +162,9 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
                                 else None)
     source_paths = [os.path.abspath(config_path), cfg.keypoints_path, cfg.cam_params_path,
                     cfg.object_path, cfg.accuracy_profile_path]
-    source_paths.extend(prov.image_files_under(cfg.root_path, exclude=cfg.save_path))
+    photos, left_out = prov.capture_inputs(cfg.root_path, cfg.cam_prefix, cfg.number_camera,
+                                           cfg.frame_pattern)
+    source_paths.extend(photos)
     source_paths.extend(o.image_path for o in res["scenario"].object_obs
                         if getattr(o, "image_path", None))
     replay_argv = ["--config", os.path.abspath(config_path)]
@@ -178,7 +180,8 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
                      "overrides": list(sets or []), "resolved": dataclasses.asdict(cfg)}
     manifest = prov.build_manifest(
         res["scenario"], configuration=configuration, source_paths=source_paths,
-        replay_argv=replay_argv, input_objects=res.get("input_objects", res["scenario"].object))
+        replay_argv=replay_argv, input_objects=res.get("input_objects", res["scenario"].object),
+        left_out=left_out)
     code = _report_and_exit_code(res["rig"], res["scenario"], res["models"], cfg.save_path,
                                  pass_px=pass_px, warn_px=warn_px, html_path=html_path,
                                  audit=res.get("audit"), certificate=res.get("certificate"),
