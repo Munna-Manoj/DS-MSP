@@ -352,9 +352,10 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
             if folder.is_dir() or index < int(values.get("number_camera") or 0):
                 rows.append({"index": index, "folder": folder.name, "tried": 0, "found": 0,
                              "corners_max": 0, "corners_of": most, "sample": None,
-                             "shown": None})
+                             "shown": None, "boards_seen": [], "boards_of": len(specs)})
             continue
         found = best = tried = 0
+        seen: Set[int] = set()
         first: Optional[int] = None
         sample: Optional[Dict[str, Any]] = None
         place = {os.fspath(f): k for k, f in enumerate(files)}     # as the thumbnails count
@@ -370,6 +371,7 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
             first = k if first is None else first
             if hits:
                 found += 1
+                seen.update(int(b) for b, _ids, _p in hits)
                 n = sum(len(ids) for _b, ids, _p in hits)
                 if sample is None or n > len(sample["corners"]):
                     # the photo that shows the most corners, with where they were found
@@ -381,20 +383,102 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
                 best = max(best, max(len(ids) for _b, ids, _p in hits))
         rows.append({"index": index, "folder": folder.name, "tried": tried, "found": found,
                      "corners_max": best, "corners_of": most, "sample": sample,
-                     "shown": sample["photo"] if sample else first})
+                     "shown": sample["photo"] if sample else first,
+                     "boards_seen": sorted(seen), "boards_of": len(specs)})
         total_found += found
         total_tried += tried
+    hint: Optional[str] = None
     if total_tried == 0:
         message = "No photos to try."
     elif total_found == 0:
         message = ("The board was not found in any sample photo. Check the number of squares "
                    "across and down, and that the target is a ChArUco board with 6x6 markers.")
+        tried_paths = [p for index in range(min(n_cam, max_cameras))
+                       for p in [photos.get(index, [])[i] for i in
+                                 spread_order(len(photos.get(index, [])), 2)[:2]]]
+        hint = board_hint(tried_paths[:BOARD_HINT_PHOTOS], values, specs)
+        if hint:
+            message = "The board was not found in any sample photo. " + hint
     elif total_found < total_tried:
         message = (f"The board was found in {total_found} of {total_tried} sample photos. Some "
                    f"photos without the board are normal.")
     else:
         message = f"The board was found in all {total_tried} sample photos."
-    return {"cameras": rows, "found": total_found, "tried": total_tried, "message": message}
+    result = {"cameras": rows, "found": total_found, "tried": total_tried, "message": message}
+    if hint:
+        result["hint"] = hint
+    return result
+
+
+#: Photos a failed board check reads again to say why: enough to see one board, few enough
+#: to answer in about a second.
+BOARD_HINT_PHOTOS = 6
+
+
+def _legacy(values: Dict[str, Any]) -> bool:
+    legacy = values.get("charuco_legacy")
+    return True if legacy in (None, "") else str(legacy).strip().lower() not in ("false", "0", "no")
+
+
+def board_hint(paths: List[str], values: Dict[str, Any], specs) -> Optional[str]:
+    """Why these ChArUco settings find no board in photos that show 6x6 markers, when the
+    photos say so: the markers carry other numbers than the settings expect (a board from
+    later in a printed set), the board was drawn with the other ChArUco layout, or it has
+    fewer markers than the settings describe (fewer squares). ``None``
+    when the photos show no markers of the dictionary, or no single change explains it."""
+    import cv2
+
+    from ..detect.store import detect_photo
+
+    if not paths:
+        return None
+    aruco = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(_DICT),
+                                    cv2.aruco.DetectorParameters())
+    ids: List[int] = []
+    for path in paths:
+        img = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+        if img is None:
+            continue
+        _c, found, _r = aruco.detectMarkers(img)
+        if found is not None:
+            ids += [int(i) for i in found.ravel()]
+    if len(ids) < 4:
+        return None
+    expect: List[int] = []
+    for spec in specs:          # a board without a first ID follows the one before it
+        start = spec.id_offset if spec.id_offset is not None else len(expect) and expect[-1] + 1
+        expect += range(start, start + spec.n_markers)
+    expect.sort()
+    lo, hi = min(ids), max(ids)
+    inside = sum(1 for i in ids if expect[0] <= i <= expect[-1])
+    if inside < len(ids) / 2:
+        per_board = specs[0].n_markers
+        text = (f"The photos show markers numbered {lo} to {hi}; these settings expect "
+                f"{expect[0]} to {expect[-1]}.")
+        if per_board and lo // per_board == hi // per_board:
+            text += (f" If that is the board numbered {lo // per_board} of its printed set, "
+                     f"turn on \"My board was not printed with the usual settings\" and set "
+                     f"its number to {lo // per_board}.")
+        return text
+    flipped = not _legacy(values)
+    other = dict(values, charuco_legacy=flipped)
+    detectors = board_detectors(other, specs)
+    key = board_store_key(other, specs)
+    for path in paths:
+        _size, hits, _ = detect_photo(path, detectors, key)
+        if hits:
+            name = "the legacy layout" if flipped else "the OpenCV 4.6+ layout"
+            return (f"The markers are there, but the board was drawn with {name}. "
+                    f"{'Turn on' if flipped else 'Turn off'} \"Board made with OpenCV before "
+                    "4.7\" under Corner detection.")
+    first = specs[0]
+    start = expect[0]
+    if hi - start + 1 < first.n_markers:
+        return (f"The photos show markers numbered {lo} to {hi} only, but a board of "
+                f"{first.n_x} × {first.n_y} squares has {first.n_markers} markers ({start} to "
+                f"{start + first.n_markers - 1}). Check the number of squares across and down: "
+                "the board in the photos may be smaller.")
+    return None
 
 
 def thumbnail(root_path: str, cam: int, photo: int = 0, cam_prefix: Optional[str] = None,

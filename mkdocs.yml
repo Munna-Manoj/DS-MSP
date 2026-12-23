@@ -128,6 +128,7 @@ extra_css:
 
 extra_javascript:
   - javascripts/optics.js
+  - javascripts/board-print.js
   - path: javascripts/field.js
     type: module
   - path: javascripts/stereo-space.js
@@ -146,8 +147,10 @@ nav:
   - Available now and planned: ROADMAP.md
 - Calibrate cameras:
   - Choose a workflow: how-to/README.md
+  - Make and measure a calibration board: how-to/prepare_calibration_board.md
   - Use Studio in your browser:
     - Start Studio: studio-tutorial/index.md
+    - Design and check a board: studio-tutorial/00-board.md
     - Take calibration photos: studio-tutorial/01-live.md
     - Calibrate one camera: studio-tutorial/02-one-camera.md
     - Calibrate a stereo pair: studio-tutorial/03-stereo.md

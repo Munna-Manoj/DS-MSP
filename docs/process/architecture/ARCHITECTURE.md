@@ -38,10 +38,10 @@ deliberately tensor-library-like shape: single-purpose *capabilities* compose in
                          │   rig (→calib, geometry)     vo (→mvg)       │   compose capabilities
                          └──────────────────────────────────────────────┘
         ┌──────────────────────── capabilities (mutually independent) ───────────────────────┐
-        │   ops      adapt      calib      mvg      stereo                                     │
+        │   ops      adapt      calib      mvg      stereo      boards                         │
         └──────────────────────────────────────────────────────────────────────────────────┘
                  ┌──────────── adapters ────────────┐
-                 │   detect (OpenCV)     io           │
+                 │   detect    markers    io           │
                  └────────────────────────────────────┘
         ┌──────────────────────── math foundation (cv2/scipy-free) ──────────────────────────┐
         │   models (5 models + *_math, registry)                                              │
@@ -55,7 +55,7 @@ deliberately tensor-library-like shape: single-purpose *capabilities* compose in
 - **core** depends on nothing in `ds_msp` and on NumPy + stdlib only.
 - **data** imports core only; **geometry** imports core + data only.
 - **models/`*_math`** modules are pure NumPy and import nothing from `ds_msp`.
-- **capabilities** (`ops`, `adapt`, `calib`, `mvg`, `stereo`) are mutually independent.
+- **capabilities** (`boards`, `ops`, `adapt`, `calib`, `mvg`, `stereo`) are mutually independent.
 - **pipelines** (`rig`, `vo`) may import capabilities downward (`rig → calib`, `vo → mvg`) but never
   each other; capabilities never import a pipeline (no upward edge ⇒ no cycle).
 
@@ -82,7 +82,9 @@ Canonical list with dependencies in [`components.csv`](components.csv). Summary:
 | ARC-RIG | rig | `ds_msp/rig` | Multi-camera rig calibration pipeline (composes calib + geometry) |
 | ARC-VO | vo | `ds_msp/vo` | Monocular visual odometry pipeline (composes mvg) |
 | ARC-INTEROP | interop | `ds_msp/cv.py`, `ds_msp/ldc.py`, `ds_msp/isaac_sim` | OpenCV-compatible API and TI Jacinto / Isaac Sim LUT export |
-| ARC-UI | ui | `ds_msp/studio`, `web/` | DS-MSP Studio: read-only results API and the bundled browser interface; nothing in the library imports it |
+| ARC-BOARDS | boards | `ds_msp/boards` | Metric PDF and SVG generation and board settings. Shares target geometry and marker definitions with detection ([ADR-0051](decisions/ADR-0051-printable-boards.md)). |
+| ARC-MARKERS | markers | `ds_msp/markers.py` | OpenCV ChArUco dictionary and board construction, shared by detection and printing |
+| ARC-UI | ui | `ds_msp/studio`, `web/` | DS-MSP Studio: local setup, target designer, results API and the bundled browser interface; nothing in the library imports it |
 | ARC-AGENT | agent | `ds_msp/agent` | Assistant interface: MCP server on stdio, Agent Skills in the wheel, generated installs for Claude Code / Codex / Gemini CLI; nothing in the library or Studio imports it |
 
 ## 4. The contract seam
@@ -97,10 +99,11 @@ platform composable without autodiff.
 
 The layering is verified on every PR, two independent ways:
 
-- **import-linter** — seven contracts in [`pyproject.toml`](../../../pyproject.toml) (`[tool.importlinter]`):
+- **import-linter** — ten contracts in [`pyproject.toml`](../../../pyproject.toml) (`[tool.importlinter]`):
   core is dependency-free; data depends only on core; geometry only on core+data; capabilities are
   mutually independent; capabilities never import a pipeline; pipelines stay independent of each other;
-  nothing in the library imports the Studio interface (`ds_msp.studio`).
+  nothing in the library imports the Studio interface (`ds_msp.studio`); nothing in the library or Studio
+  imports the assistant interface (`ds_msp.agent`); generation (`ds_msp.boards`) and detection (`ds_msp.detect`) stay independent of one another and share the lower-level marker adapter (`ds_msp.markers`).
   Run by the `lint + types + layering` CI job (`lint-imports`).
 - **`tests/contract/test_independence.py`** — a pure-pytest AST gate mirroring those contracts, plus
   `test_math_foundation_is_cv2_and_scipy_free` (core/data/geometry/models import no `cv2`/`scipy`) and

@@ -1,0 +1,13 @@
+%YAML:1.0
+# Board settings for Studio. Add photos and camera settings before running.
+
+# boards
+number_x_square: 5
+number_y_square: 7
+length_square: 0.03
+length_marker: 0.0225
+number_board: 2
+boards_index: [ 0, 1 ]
+square_size: 0.03
+length_unit: "m"
+charuco_legacy: "true"

@@ -43,11 +43,12 @@ Issues = "https://github.com/Munna-Manoj/DS-MSP/issues"
 # `pip install ds-msp[webviewer]` commands still work, and will be dropped later.
 [project.optional-dependencies]
 calib = ["aprilgrid"]
+boards = ["reportlab>=5.1,<5.2"]
 webviewer = []
 # DS-MSP Studio (`ds-msp studio`): the browser interface over calibration results. The
 # server needs FastAPI and Uvicorn; the interface itself is prebuilt and shipped in the wheel
 # (ds_msp/studio/static), so users need no Node.js.
-ui = ["fastapi>=0.162,<0.166", "uvicorn>=0.54,<0.55"]
+ui = ["reportlab>=5.1,<5.2", "fastapi>=0.162,<0.166", "uvicorn>=0.54,<0.55"]
 # Building the published MkDocs Material site (mkdocs.yml) -- not needed to use the library,
 # only to build/preview the docs locally (`pip install -e ".[docs]"`, then `mkdocs serve`).
 # pymdown-extensions 12 breaks mkdocstrings' code highlighting (docs/COMPATIBILITY.md)
@@ -131,8 +132,8 @@ name = "core is the dependency-free foundation"
 type = "forbidden"
 source_modules = ["ds_msp.core"]
 forbidden_modules = [
-    "ds_msp.data", "ds_msp.geometry", "ds_msp.models", "ds_msp.detect",
-    "ds_msp.ops", "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg",
+    "ds_msp.data", "ds_msp.geometry", "ds_msp.models", "ds_msp.detect", "ds_msp.markers",
+    "ds_msp.boards", "ds_msp.ops", "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg",
     "ds_msp.stereo", "ds_msp.rig", "ds_msp.vo",
     "ds_msp.io", "ds_msp.cv", "ds_msp.ldc", "ds_msp.isaac_sim",
 ]
@@ -142,7 +143,7 @@ name = "data layer depends only on core"
 type = "forbidden"
 source_modules = ["ds_msp.data"]
 forbidden_modules = [
-    "ds_msp.geometry", "ds_msp.models", "ds_msp.detect", "ds_msp.ops",
+    "ds_msp.geometry", "ds_msp.models", "ds_msp.detect", "ds_msp.markers", "ds_msp.boards", "ds_msp.ops",
     "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo",
     "ds_msp.rig", "ds_msp.vo", "ds_msp.io", "ds_msp.cv", "ds_msp.ldc", "ds_msp.isaac_sim",
 ]
@@ -152,7 +153,7 @@ name = "geometry layer depends only on core and data"
 type = "forbidden"
 source_modules = ["ds_msp.geometry"]
 forbidden_modules = [
-    "ds_msp.models", "ds_msp.detect", "ds_msp.ops", "ds_msp.adapt",
+    "ds_msp.models", "ds_msp.detect", "ds_msp.markers", "ds_msp.boards", "ds_msp.ops", "ds_msp.adapt",
     "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo", "ds_msp.rig",
     "ds_msp.vo", "ds_msp.io", "ds_msp.cv", "ds_msp.ldc", "ds_msp.isaac_sim",
 ]
@@ -160,20 +161,20 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "capability services are mutually independent"
 type = "independence"
-modules = ["ds_msp.ops", "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo"]
+modules = ["ds_msp.boards", "ds_msp.ops", "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo"]
 
 [[tool.importlinter.contracts]]
 name = "capabilities never import a pipeline (acyclic)"
 type = "forbidden"
-source_modules = ["ds_msp.ops", "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo"]
+source_modules = ["ds_msp.boards", "ds_msp.ops", "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo"]
 forbidden_modules = ["ds_msp.rig", "ds_msp.vo"]
 
 [[tool.importlinter.contracts]]
 name = "nothing in the library imports the Studio interface"
 type = "forbidden"
 source_modules = [
-    "ds_msp.core", "ds_msp.data", "ds_msp.geometry", "ds_msp.models", "ds_msp.detect",
-    "ds_msp.ops", "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo",
+    "ds_msp.core", "ds_msp.data", "ds_msp.geometry", "ds_msp.models", "ds_msp.detect", "ds_msp.markers",
+    "ds_msp.boards", "ds_msp.ops", "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo",
     "ds_msp.rig", "ds_msp.vo", "ds_msp.io", "ds_msp.isaac_sim",
 ]
 forbidden_modules = ["ds_msp.studio"]
@@ -192,3 +193,14 @@ forbidden_modules = ["ds_msp.agent"]
 name = "pipelines compose capabilities but stay independent of each other"
 type = "independence"
 modules = ["ds_msp.rig", "ds_msp.vo"]
+
+[[tool.importlinter.contracts]]
+name = "generation and detection share definitions without importing each other"
+type = "independence"
+modules = ["ds_msp.boards", "ds_msp.detect"]
+
+[[tool.importlinter.contracts]]
+name = "marker definitions stay below generation and detection"
+type = "forbidden"
+source_modules = ["ds_msp.markers"]
+forbidden_modules = ["ds_msp.boards", "ds_msp.detect", "ds_msp.calib", "ds_msp.rig", "ds_msp.vo"]

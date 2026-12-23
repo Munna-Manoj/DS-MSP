@@ -8,7 +8,7 @@ not merely intended. The layers (low → high):
   - data/        : neutral containers; imports core only
   - geometry/    : shared geometry primitives (one PnP/BA/averaging); imports core + data
   - models/*_math: numpy only; never imports anything from ds_msp
-  - capability services {ops, adapt, calib, mvg, stereo}: mutually independent
+  - capability services {boards, ops, adapt, calib, mvg, stereo}: mutually independent
   - pipeline services {rig, vo}: COMPOSE capabilities (rig->calib, vo->mvg) but stay
     independent of each other; capabilities never import a pipeline (acyclic)
   - the math foundation {core, data, geometry, models} is cv2/scipy-free
@@ -97,7 +97,7 @@ def _files(glob):
 #:  * PIPELINES — higher-level orchestrators that COMPOSE capabilities (rig builds on
 #:    calib; vo builds on mvg). Pipelines may import capabilities (downward), never each
 #:    other; capabilities never import a pipeline (no upward edge → no cycles).
-CAPABILITIES = ["ops", "adapt", "calib", "mvg", "stereo"]
+CAPABILITIES = ["boards", "ops", "adapt", "calib", "mvg", "stereo"]
 PIPELINES = ["rig", "vo"]
 
 
@@ -106,7 +106,7 @@ def test_core_is_dependency_free():
         internal, external = _internal_imports(f)
         forbidden = {m for m in internal
                      if any(m.startswith(f"ds_msp.{layer}")
-                            for layer in ("models", "data", "geometry", "detect", "ops",
+                            for layer in ("models", "data", "geometry", "detect", "boards", "markers", "ops",
                                           "adapt", "io", "calib", "mvg", "stereo", "rig",
                                           "vo", "cv", "ldc", "isaac_sim"))}
         assert not forbidden, f"{f.name} (core) must not import {forbidden}"
@@ -233,3 +233,13 @@ def test_library_never_imports_the_studio_interface():
         if any(m == "ds_msp.studio" or m.startswith("ds_msp.studio.") for m in internal):
             offenders.append(rel.as_posix())
     assert not offenders, offenders
+
+
+@pytest.mark.req("NFR-ARCH-001")
+def test_marker_and_print_boundaries():
+    for scope, forbidden in [("detect/*.py", ["boards"]), ("boards/*.py", ["detect"]),
+                             ("markers.py", [*CAPABILITIES, *PIPELINES, "detect"])]:
+        for f in _files(scope):
+            internal, _ = _resolved_internal_imports(f)
+            for other in forbidden:
+                assert not _imports_service(internal, other), f"{f.name} imports {other}"

@@ -25,6 +25,8 @@ Press Ctrl+C to stop.
 
 Keep the terminal running while you work. If Studio starts on another computer, use the [SSH connection instructions](reference.md#remote-access) to open it in your local browser.
 
+Before taking photos, [design and check a board](00-board.md). The tutorial includes two printable sheets, matching Studio settings and a practice image. Use them to check the detector before printing.
+
 <details class="field-guide" markdown="1">
 <summary>What will Studio fit?</summary>
 

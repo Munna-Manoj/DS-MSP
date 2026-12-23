@@ -348,14 +348,15 @@ export function BoardStep({ values, set, defaults, photos, payload, check, onChe
             <Button onClick={() => onCheck()} busy={checkBusy}>{check ? "Look again" : "Look for this board"}</Button>
           </div>
           {checkError && <Callout tone="bad" title="Could not check the board">{checkError}</Callout>}
-          {check && <Callout tone={check.found === 0 ? "bad" : "ok"} title={check.message}>{check.found === 0 ? "If this is not the first board of its printed set, turn on \"My board was not printed with the usual settings\" below and set its number." : undefined}</Callout>}
+          {check && <Callout tone={check.found === 0 ? "bad" : "ok"} title={check.message}>{check.found === 0 && !check.hint ? "If this is not the first board of its printed set, turn on \"My board was not printed with the usual settings\" below and set its number." : undefined}</Callout>}
           {check && check.found > 0 && (
             <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
               {check.cameras.map((c) => (
                 <PhotoThumb key={c.index} src={api.thumbUrl(photos.root, c.index, c.sample?.photo ?? c.shown ?? 0, photos.prefix)}
                   width={c.sample?.width} height={c.sample?.height} corners={c.sample?.corners} boards={c.sample?.boards} tone={c.found > 0 ? "ok" : "bad"}
                   caption={<><b className="font-semibold">{c.folder}</b><span className={`block ${c.found > 0 ? "text-s-ok" : "text-s-bad"} font-medium`}>
-                    {c.found > 0 ? `${c.corners_max} of ${c.corners_of} corners found` : `not found in ${c.tried} photos`}</span>
+                    {c.found > 0 ? `${c.corners_max} of ${c.corners_of} corners found` : `not found in ${c.tried} photos`}
+                    {c.found > 0 && (c.boards_of ?? 1) > 1 ? ` · ${c.boards_seen?.length ?? 0} of ${c.boards_of} boards seen` : ""}</span>
                     {c.sample?.boards && <span className="block text-s-muted">{[...new Set(c.sample.boards)].sort((x, y) => x - y).map(boardName).join(", ")}</span>}</>} />
               ))}
             </div>

@@ -13,6 +13,10 @@ def run(argv: Sequence[str] | None = None) -> int:
     #   ds-msp --lut ...  ==  ds-msp lut ...
     if args[:1] == ["--lut"]:
         args[0] = "lut"
+    if args[:1] == ["board"]:
+        from .boards.cli import run as run_board
+
+        return run_board(args[1:])
     if args[:1] == ["lut"]:
         from .isaac_sim.cli import run as run_lut
 
@@ -47,6 +51,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         description="Calibrate cameras, convert lens models, and export projections.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""Commands
+  board     Print a calibration target and save its geometry
   studio    Explore calibration results in the browser
   convert   Convert a lens fingerprint to another camera model
   export    Export a saved calibration to LDC or Isaac Sim
@@ -61,7 +66,7 @@ Calibration
 
 Run COMMAND --help for inputs, options, and examples.""",
     )
-    parser.add_argument("command", nargs="?", choices=["convert", "export", "ldc", "lut", "studio", "agent", "mcp"])
+    parser.add_argument("command", nargs="?", choices=["board", "convert", "export", "ldc", "lut", "studio", "agent", "mcp"])
     parser.print_help()
     return 0 if not args or args in (["--help"], ["-h"]) else 2
 

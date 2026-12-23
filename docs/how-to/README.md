@@ -6,6 +6,8 @@ description: Choose a browser or terminal calibration workflow, prepare your ima
 
 A calibration tells you which direction each image pixel represents. With several cameras you also need their positions and orientations relative to one another.
 
+Starting without photos? [Make and measure a calibration board](prepare_calibration_board.md) before you capture the first view.
+
 ## Choose a workflow
 
 Choose Studio for a guided browser workflow with no programming. Choose the terminal if you want to save settings and repeat a run. Both produce results you can inspect and export.

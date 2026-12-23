@@ -144,10 +144,11 @@ def _scalar(value: Any) -> str:
     return f'"{text}"'
 
 
-def render_config(values: Dict[str, Any]) -> str:
+def render_config(values: Dict[str, Any], *, board_only: bool = False) -> str:
     """The text of a ``calib_param.yml`` that sets exactly ``values`` (already checked), keys in
     the schema's order."""
-    lines = [_HEADER]
+    lines = [("%YAML:1.0\n# Board settings for Studio. Add photos and camera settings before running.\n"
+              if board_only else _HEADER)]
     group = None
     for key, prop in PROPERTIES.items():
         if key not in values or values[key] is None:

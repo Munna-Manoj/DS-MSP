@@ -564,6 +564,20 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             raise HTTPException(404, "no such photo")
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=600"})
 
+    @app.post("/api/boards/generate")
+    def generate_board(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        from .printing import generate
+
+        _manager()
+        try:
+            return generate(body)
+        except (KeyError, TypeError, OverflowError):
+            raise HTTPException(400, "Check the dimensions and marker settings") from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        except ImportError as exc:
+            raise HTTPException(503, str(exc)) from None
+
     @app.post("/api/photos/check-board")
     def photos_check_board(body: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
         from .photos import check_board, warm_detections
