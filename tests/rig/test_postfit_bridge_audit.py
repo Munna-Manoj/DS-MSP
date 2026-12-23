@@ -70,9 +70,9 @@ def test_strict_seed_cannot_be_final_bridge_certificate(tmp_path, control):
     assert len(raw_frames[0] & raw_frames[1]) == 10 and not (raw_frames[0] & raw_frames[2])
     assert len(raw_frames[1] & raw_frames[2]) == (20 if control else 10)
     if not control:
-        # Pre-existing files must not be overwritten and no new export may appear.
-        sentinel = tmp_path / "calibrated_cameras_data.yml"
-        sentinel.write_text("pre-existing")
+        # The refusal writes nothing: no export may appear. (A folder that already holds a
+        # result is refused before any work, see tests/io/test_results_ledger.py.)
+        out = tmp_path / "out"
         with pytest.raises(RuntimeError, match="strict retained-factor topology refused"):
             calibrate_scenario(
                 sc,
@@ -85,9 +85,9 @@ def test_strict_seed_cannot_be_final_bridge_certificate(tmp_path, control):
                 reproj_gate_px=0.08,
                 audit_gate="off",
                 uncertainty_gate="off",
-                save_dir=str(tmp_path),
+                save_dir=str(out),
             )
-        assert sorted(tmp_path.iterdir()) == [sentinel] and sentinel.read_text() == "pre-existing"
+        assert not out.exists() or not any(out.iterdir())
         return
     result = calibrate_scenario(
         sc,

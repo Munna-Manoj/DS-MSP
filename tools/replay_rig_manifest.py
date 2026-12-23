@@ -25,6 +25,10 @@ sys.path.insert(0, str(ROOT))
 
 from ds_msp.rig.provenance import MANIFEST_NAME, sha256_file  # noqa: E402
 
+#: Exit codes of a finished calibration: its decision (PROCEED, PROCEED WITH CAUTION,
+#: DO NOT USE). Each is compared; any other code means the calibration did not finish.
+DECISION_EXIT_CODES = (0, 2, 3)
+
 _DYNAMIC_OUTPUT_KEYS = {
     "calibration_manifest_json", "calibration_report_json", "calibration_report_txt",
     "report_json", "report_txt", "evaluation_txt", "interactive_html", "mccalib_output_dir",
@@ -81,6 +85,8 @@ def replay_args(recorded: list[str], output: str) -> list[str]:
     args.extend(["--report", os.path.join(output, "report.html")])
     if "--quiet" not in args:
         args.append("--quiet")
+    if is_config and "--again" not in args:
+        args.append("--again")            # the original run is in the ledger: calibrate anyway
     return args
 
 
@@ -182,8 +188,10 @@ def main() -> int:
     cmd = [sys.executable, "-m", "ds_msp.rig.cli", *replay_args(recorded, output)]
     print(f"replaying: {shlex.join(cmd)}")
     completed = subprocess.run(cmd, cwd=ROOT, check=False)
-    if completed.returncode:
-        return completed.returncode
+    if completed.returncode not in DECISION_EXIT_CODES:
+        print(f"REPLAY ERROR: the calibration did not finish (exit {completed.returncode})",
+              file=sys.stderr)
+        return 2
     new_path = Path(output) / MANIFEST_NAME
     if not new_path.is_file():
         print(f"REPLAY ERROR: reproduced manifest missing: {new_path}", file=sys.stderr)

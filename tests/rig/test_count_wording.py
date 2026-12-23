@@ -28,6 +28,7 @@ def test_config_run_header_counts(monkeypatch, capsys, n_cam, n_board):
         config=SimpleNamespace(number_camera=n_cam, number_board=n_board),
         rig=SimpleNamespace(cameras=dict.fromkeys(range(n_cam))))
     monkeypatch.setattr(calib_param, "calibrate_from_config", lambda *a, **k: res)
+    monkeypatch.setattr(cli, "_before_run", lambda *a, **k: (None, None))  # no config file here
     with pytest.raises(_Stop):
         cli._run_config("calib_param.yml", [], pass_px=1.0, warn_px=2.0, report_path="")
     out = capsys.readouterr().out
