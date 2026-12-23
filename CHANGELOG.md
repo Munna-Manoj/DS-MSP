@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.34.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.33.0...v0.34.0) (2026-12-23)
+
+
+### Features
+
+* **agent:** let coding assistants calibrate through DS-MSP, with cameras named as the user names them ([#154](https://github.com/Munna-Manoj/DS-MSP/issues/154)) ([59ed879](https://github.com/Munna-Manoj/DS-MSP/commit/59ed879208fc7cd237ade66fbc1e63706645cf39))
+
 ## [0.33.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.32.3...v0.33.0) (2026-12-21)
 
 
