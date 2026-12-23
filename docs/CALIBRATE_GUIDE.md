@@ -294,7 +294,7 @@ Override any value on the CLI without editing the file:
 <div class="termy">
 
 ```console
-$ ds-msp-calibrate --config calib_config.yml --set board.rows=7 --set camera_model=eucm
+$ ds-msp-calibrate --config calib_config.yml --set board.rows=7 --set camera_model=eucm --set save_path=results_eucm
 ```
 
 </div>
@@ -332,16 +332,17 @@ $ ds-msp-calibrate photos --board charuco --rows 6 --cols 6 --square-size 0.1 --
 | `--no-lensinfo` | do not write `lensinfo.dsl` and `lens.png` |
 | `--quiet` | silence the live detection progress, for CI logs |
 | `--pass-px`, `--warn-px` | median-px verdict thresholds, defaults 1.0 and 3.0 |
+| `--again` | calibrate even when these photos were [already calibrated](rig/reference/output-files.md#already-calibrated-photos) with these settings; the output folder must still hold no result |
 
-With `--ldc --isaac-lut` on the config above, the run also prints:
+With `--ldc --isaac-lut` on the config above, in a new folder, the run also prints the lines below. The folder `results` already holds the first run's result, which is [never replaced](rig/reference/output-files.md#a-folder-that-holds-a-result):
 
 <div class="termy">
 
 ```console
-$ ds-msp-calibrate --config calib_config.yml --quiet --ldc --isaac-lut
+$ ds-msp-calibrate --config calib_config.yml --quiet --ldc --isaac-lut --save-dir results_export
 ...
-wrote Isaac LUT manifest results/isaac_lut/kb_2592x1800_1f973521c7ca_isaac_lut.json
-wrote LDC mesh results/ldc/cam0_ldc.json (worst mesh error 0.131 px)
+wrote Isaac LUT manifest results_export/isaac_lut/kb_2592x1800_3311ec1c79a7_isaac_lut.json
+wrote LDC mesh results_export/ldc/cam0_ldc.json (worst mesh error 0.131 px)
 ```
 
 </div>

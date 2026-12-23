@@ -517,11 +517,23 @@ export interface InputCheck {
 }
 
 /** An error from the API; `problems` names the settings at fault when the server listed them. */
+/** An earlier result of the same photos with the same settings and release (ledger). */
+export interface AlreadyCalibrated {
+  folder: string;
+  decision: string;
+  exit_code: number;
+  created_utc: string;
+  /** Its Studio id, or null when it is outside the folders Studio was started with. */
+  id: string | null;
+}
+
 export class ApiError extends Error {
   problems: Problem[];
-  constructor(message: string, problems: Problem[] = []) {
+  already: AlreadyCalibrated | null;
+  constructor(message: string, problems: Problem[] = [], already: AlreadyCalibrated | null = null) {
     super(message);
     this.problems = problems;
+    this.already = already;
   }
 }
 
@@ -647,14 +659,16 @@ async function parse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = res.statusText;
     let problems: Problem[] = [];
+    let already: AlreadyCalibrated | null = null;
     try {
       const body = await res.json();
       detail = body.detail ?? detail;
       problems = body.problems ?? [];
+      already = body.already ?? null;
     } catch {
       /* not JSON */
     }
-    throw new ApiError(typeof detail === "string" ? detail : `${res.status}`, problems);
+    throw new ApiError(typeof detail === "string" ? detail : `${res.status}`, problems, already);
   }
   return (await res.json()) as T;
 }
@@ -734,8 +748,10 @@ export const api = {
   repeatJob: (id: string, root: number, name: string) => postJSON<JobDoc>("api/jobs/repeat", { id, root, name }),
   jobs: () => getJSON<JobBrief[]>("api/jobs"),
   job: (id: string) => getJSON<JobDoc>(`api/job?id=${encodeURIComponent(id)}`),
-  startJob: (root: number, name: string, values: Values, reuse?: string | null) =>
-    postJSON<JobDoc>("api/jobs", { root, name, values, reuse: reuse ?? undefined }),
+  /** Rejects with an ApiError whose `already` is set when these photos were already
+   * calibrated with these settings; `again` calibrates anyway. */
+  startJob: (root: number, name: string, values: Values, reuse?: string | null, again = false) =>
+    postJSON<JobDoc>("api/jobs", { root, name, values, reuse: reuse ?? undefined, again: again || undefined }),
   lensAdvice: (values: Values, cam: number, choose = false) => postJSON<LensAdvice>("api/photos/lens-advice", { values, cam, choose }),
   lensHealth: (values: Values, cam: number) => postJSON<LensHealth>("api/photos/lens-health", { values, cam }),
   captureHistory: (values: Values) => postJSON<CaptureHistory>("api/capture/history", { values }),

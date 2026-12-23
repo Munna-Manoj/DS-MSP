@@ -65,7 +65,7 @@ usage: ds-msp-calibrate-rig [-h] [--config CONFIG] [--init-config PATH]
                             [--accuracy-profile PATH] [--quiet]
                             [--no-webviewer] [--progress-file PATH] [--studio]
                             [--studio-port PORT] [--report PATH]
-                            [--pass-px PASS_PX] [--warn-px WARN_PX]
+                            [--pass-px PASS_PX] [--warn-px WARN_PX] [--again]
                             [--evaluate DIR] [--length-unit {m,cm,mm}]
                             [--bridge-graph {legacy,strict}]
                             [scenario]
@@ -121,6 +121,10 @@ options:
   --pass-px PASS_PX     median-px bar for a PASS verdict (default 1.0)
   --warn-px WARN_PX     median-px bar for a WARN (above this is FAIL) (default
                         3.0)
+  --again               calibrate even when these photos were already
+                        calibrated with these settings (the earlier result is
+                        shown and nothing runs otherwise); save_path must
+                        still be a folder without a result
   --evaluate DIR        print the one-page evaluation of a saved result folder
                         and exit with its decision's exit code (no calibration
                         is run)
@@ -151,9 +155,11 @@ run was refused and wrote no results.
 | 0 | `PROCEED`: enabled checks passed (information-level notes allowed) | `decision.EXIT_CODE` |
 | 2 | `PROCEED_WITH_CAUTION`: review the named weakness before use | `decision.EXIT_CODE` |
 | 3 | `DO_NOT_USE`: at least one blocking reason | `decision.EXIT_CODE` |
-| 1 | Error: command-line usage error, uncaught exception (bad config value, missing file, no board found, non-finite solve), or a strict-bridge refusal | `cli._Parser`, `cli.main` |
+| 1 | Error: command-line usage error, uncaught exception (bad config value, missing file, no board found, non-finite solve), a strict-bridge refusal, or an output folder that [already holds a result](output-files.md#a-folder-that-holds-a-result) | `cli._Parser`, `cli.main` |
 
 An invocation without arguments prints a usage error and exits with code 1. This preserves code 2 for completed runs with a caution decision.
+
+When the photos were [already calibrated](output-files.md#already-calibrated-photos) with the same settings and release, nothing runs and the exit code is the earlier result's decision.
 
 <span id="other-behaviour"></span>
 
@@ -170,6 +176,7 @@ An invocation without arguments prints a usage error and exits with code 1. This
 | `--pass-px`, `--warn-px` | Median reprojection bars (defaults 1.0 and 3.0 px). `camera_fit_weak` fires above `--pass-px`, `camera_fit_bad` above `--warn-px`. | `report.DEFAULT_PASS_PX`, `decision.decide` |
 | `--evaluate DIR` | Prints the [one-page evaluation](output-files.md#the-one-page-evaluation) of a saved results folder and exits with that result's [decision](decision.md) exit code (0, 2 or 3). Runs no calibration; reads `calibration_report.json` in `DIR`. | `cli._main`, `evaluation.evaluate_result_dir` |
 | `--length-unit {m,cm,mm}` | The unit `square_size` is written in, so the evaluation shows millimetres. Same as the config key [`length_unit`](config-keys.md#boards); with `--evaluate` it overrides the unit stored in the result. | `cli._main`, `evaluation.render_evaluation` |
+| `--again` | Config mode: calibrates even when the photos were [already calibrated](output-files.md#already-calibrated-photos) with these settings. `save_path` must still hold no result. | `cli._run_config` |
 | `--bridge-graph strict` | Refuses unsupported or weak camera-group bridges; needs a new output folder (`ap.error` otherwise). | `cli._main` |
 | `--studio` | After the run, serves the result in Studio until Ctrl+C; skipped for a refused scenario run. | `cli._open_studio` |
 

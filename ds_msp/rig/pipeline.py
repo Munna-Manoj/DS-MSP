@@ -267,8 +267,10 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     ``"decision"`` in the result and the acceptance file: ``PROCEED``, ``PROCEED_WITH_CAUTION``
     or ``DO_NOT_USE``, with reasons naming the cameras/links and the capture that fixes each.
     A gate set to ``refuse`` that fires makes the decision ``DO_NOT_USE``; the calibration
-    outputs are then not written (an accepted result already in ``save_dir`` stays), only
-    ``calibration_refused.json``, and :class:`CalibrationRefused` (a ``RuntimeError``) is raised.
+    outputs are then not written, only ``calibration_refused.json``, and
+    :class:`CalibrationRefused` (a ``RuntimeError``) is raised. A ``save_dir`` that already holds
+    a result raises :class:`ds_msp.io.results_ledger.ResultExists` before any work: a result is
+    never replaced.
 
     With fixed intrinsics and ``lens_consistency_check`` (default), the rig is re-solved once
     with every lens free and each camera's pose shift is compared with its 1-sigma
@@ -279,6 +281,8 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     Returns ``{rig, models, paths, metrics, decision}`` (``+ "covariance"``/``"audit"``/
     ``"certificate"``/``"uncertainty"``/``"lens"``/``"crossval"``/``"validation"`` when enabled).
     """
+    from ..io.results_ledger import check_free
+    check_free(save_dir, "rig")
     if bridge_graph not in ("legacy", "strict"):
         raise ValueError("bridge_graph must be legacy or strict")
     for name, gate in (("lens_gate", lens_gate), ("crossval_gate", crossval_gate)):
@@ -518,9 +522,8 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     out["acceptance"]["decision"] = out["decision"]
     paths = {}
     if refusals:
-        # A refused calibration never creates or overwrites calibration outputs (a previously
-        # accepted result in save_dir stays intact). Only the decision record is written, so the
-        # reason and the fix are on disk.
+        # A refused calibration writes no calibration outputs. Only the decision record is
+        # written, so the reason and the fix are on disk.
         if save_dir is not None:
             Path(save_dir).mkdir(parents=True, exist_ok=True)
             refused_path = Path(save_dir) / REFUSED_FILE
@@ -531,9 +534,6 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
         out["paths"] = paths
         raise CalibrationRefused(refusals, out)
     if save_dir is not None:
-        stale = Path(save_dir) / REFUSED_FILE        # an earlier refusal no longer applies
-        if stale.exists():
-            stale.unlink()
         if on_iter is not None and hasattr(on_iter, "set_stage"):
             on_iter.set_stage("(save) writing MC-Calib output")
         paths = save_mccalib_results(rig, save_dir, object3d=refined_object,

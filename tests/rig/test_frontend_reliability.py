@@ -9,6 +9,7 @@ from ds_msp.core.covariance import pixel_whiteners
 from ds_msp.core.lie import se3_exp
 from ds_msp.data.observations import BoardObs, ObjectObs, RigState
 from ds_msp.io.mccalib import CameraGT, Scenario
+from ds_msp.io.results_ledger import ResultExists
 from ds_msp.models.radtan import RadTanModel
 from ds_msp.rig import bundle, pipeline
 from ds_msp.rig.accuracy import accuracy_profile_from_dict
@@ -119,31 +120,40 @@ def test_observability_refusal_does_not_create_or_overwrite_output(tmp_path, mon
     monkeypatch.setattr(audit, "audit_rig", lambda *a, **kw: {"n_weak":1, "gauge_ok":True, "findings":[]})
     sentinel = tmp_path / "calibrated_cameras_data.yml"
     sentinel.write_text("previous accepted parameters")
-    with pytest.raises(RuntimeError, match="observability audit refused"):
+    # a folder that holds a result is refused before any work, and left as it was
+    with pytest.raises(ResultExists, match="never replaced"):
         pipeline.calibrate_scenario(scenario(rig, obs), "radtan", audit_gate="refuse", save_dir=str(tmp_path))
     assert sentinel.read_text() == "previous accepted parameters"
+    assert [p.name for p in tmp_path.iterdir()] == ["calibrated_cameras_data.yml"]
     # a refusal writes only its decision record, never calibration outputs
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["calibrated_cameras_data.yml",
-                                                          "calibration_refused.json"]
+    fresh = tmp_path / "fresh"
+    with pytest.raises(RuntimeError, match="observability audit refused"):
+        pipeline.calibrate_scenario(scenario(rig, obs), "radtan", audit_gate="refuse", save_dir=str(fresh))
+    assert [p.name for p in fresh.iterdir()] == ["calibration_refused.json"]
 
 
 def test_accuracy_gate_requires_independent_truth_and_passing_limits(tmp_path, monkeypatch):
     rig, obs = fixture()
     monkeypatch.setattr(pipeline, "calibrate_rig", lambda *a, **kw: rig)
+    refused, good, bad_dir = tmp_path / "refused", tmp_path / "good", tmp_path / "bad"
     with pytest.raises(RuntimeError, match="accuracy gate refused"):
         pipeline.calibrate_scenario(scenario(rig, obs), "radtan", audit_gate="off", accuracy_gate="refuse",
-                                    accuracy_profile=profile(), save_dir=str(tmp_path))
-    assert [p.name for p in tmp_path.iterdir()] == ["calibration_refused.json"]
+                                    accuracy_profile=profile(), save_dir=str(refused))
+    assert [p.name for p in refused.iterdir()] == ["calibration_refused.json"]
     scn = scenario(rig, obs, truth=True)
     result = pipeline.calibrate_scenario(scn, "radtan", audit_gate="off", accuracy_gate="refuse",
-                                         accuracy_profile=profile(), save_dir=str(tmp_path))
+                                         accuracy_profile=profile(), save_dir=str(good))
     assert result["acceptance"]["accuracy_status"] == "PASS"
-    assert (tmp_path / "calibrated_cameras_data.yml").exists()
+    assert (good / "calibrated_cameras_data.yml").exists()
     bad = copy.deepcopy(rig)
     bad.T_c_g[1][0, 3] += .01
     monkeypatch.setattr(pipeline, "calibrate_rig", lambda *a, **kw: bad)
-    before = (tmp_path / "calibrated_cameras_data.yml").read_bytes()
+    before = (good / "calibrated_cameras_data.yml").read_bytes()
+    with pytest.raises(ResultExists):                    # the accepted result is never replaced
+        pipeline.calibrate_scenario(scn, "radtan", audit_gate="off", accuracy_gate="refuse",
+                                    accuracy_profile=profile(), save_dir=str(good))
+    assert (good / "calibrated_cameras_data.yml").read_bytes() == before
     with pytest.raises(RuntimeError, match="accuracy gate refused"):
         pipeline.calibrate_scenario(scn, "radtan", audit_gate="off", accuracy_gate="refuse",
-                                    accuracy_profile=profile(), save_dir=str(tmp_path))
-    assert (tmp_path / "calibrated_cameras_data.yml").read_bytes() == before
+                                    accuracy_profile=profile(), save_dir=str(bad_dir))
+    assert [p.name for p in bad_dir.iterdir()] == ["calibration_refused.json"]

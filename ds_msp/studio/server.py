@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from ..detect.photo_set import count_photos
 from ..rig.config_schema import config_schema
 from . import configio
-from .jobs import ACTIVE, JobError, JobManager
+from .jobs import ACTIVE, AlreadyCalibrated, JobError, JobManager
 from .sources import settings_of
 from .paths import result_path
 from .runs import KNOWN_FILES, RunError, iter_run_dirs, load_diagnostics, load_run, summarize_run
@@ -915,7 +915,11 @@ def create_app(roots: Sequence[str], *, token: Optional[str] = None, max_depth: 
             job = _manager().submit(int(body.get("root", 0)), str(body.get("name") or ""),
                                     dict(body.get("values") or {}),
                                     parent=str(body.get("parent") or ""),
-                                    reuse=str(body["reuse"]) if body.get("reuse") else None)
+                                    reuse=str(body["reuse"]) if body.get("reuse") else None,
+                                    again=bool(body.get("again")))
+        except AlreadyCalibrated as exc:
+            return JSONResponse({"detail": str(exc), "problems": [], "already": exc.already},
+                                status_code=409)
         except JobError as exc:
             return JSONResponse({"detail": str(exc), "problems": exc.problems}, status_code=400)
         except (TypeError, ValueError):

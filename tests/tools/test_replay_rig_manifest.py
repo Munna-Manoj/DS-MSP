@@ -108,3 +108,31 @@ def test_missing_manifest_has_actionable_error_without_traceback(tmp_path, monke
     assert f"REPLAY REFUSED: manifest not found: {missing}" in stderr
     assert "Pass the actual calibration_manifest.json" in stderr
     assert "Traceback" not in stderr
+
+
+@pytest.mark.req("NFR-REPRO-002", "FR-RIG-044")
+def test_a_config_replay_calibrates_again_and_the_save_dir_form_is_unchanged(tmp_path):
+    """The original run is in the ledger of the machine that made it: a replay there would show
+    it and run nothing, so a config replay passes --again."""
+    module = _module()
+    assert module.replay_args(["--config", "/data/calib.yml"], str(tmp_path))[-1] == "--again"
+    assert "--again" not in module.replay_args(["scenario", "--save-dir", "/old"], str(tmp_path))
+    assert module.replay_args(["--config", "/c.yml", "--again"], str(tmp_path)).count("--again") == 1
+
+
+@pytest.mark.req("NFR-REPRO-002")
+@pytest.mark.parametrize("code, says", [(1, "did not finish (exit 1)"), (4, "did not finish (exit 4)"),
+                                        (2, "reproduced manifest missing"),
+                                        (3, "reproduced manifest missing")])
+def test_every_decision_is_compared_and_a_run_that_did_not_finish_is_named(tmp_path, monkeypatch,
+                                                                           capsys, code, says):
+    module = _module()
+    manifest = tmp_path / "calibration_manifest.json"
+    manifest.write_text(json.dumps({"inputs": {"files": []},
+                                    "invocation": {"replay_argv": ["--config", "/c.yml"]}}))
+    monkeypatch.setattr(module.subprocess, "run",
+                        lambda *a, **kw: type("Done", (), {"returncode": code})())
+    monkeypatch.setattr(sys, "argv", ["replay_rig_manifest.py", str(manifest),
+                                      "--output", str(tmp_path / "new")])
+    assert module.main() == 2
+    assert says in capsys.readouterr().err

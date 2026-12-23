@@ -98,18 +98,41 @@ def _write_lensinfo(cfg: CalibConfig, result, w: int, h: int) -> None:
         print(f"  Lens picture\n    {png}")
 
 
-def _run(cfg: CalibConfig, *, pass_px: float, warn_px: float) -> int:
+#: Settings that change neither the result nor what is written into it.
+_KEY_DROP = ("images_path", "save_path", "verbose", "output_dir")
+AGAIN_HINT = "To calibrate them again, run with --again and a new save_path."
+
+
+def _run(cfg: CalibConfig, *, pass_px: float, warn_px: float, again: bool = False) -> int:
     """Shared tail for both entry points: find images, detect + calibrate (live progress,
     one enclosing Stage banner), report, save. Returns the process exit code (0 PASS/WARN,
-    1 FAIL) so a CI/cron caller can tell success from failure without parsing text."""
+    1 FAIL) so a CI/cron caller can tell success from failure without parsing text.
+
+    Before any work ``save_path`` must hold no result (a result is never replaced), and when
+    these photos were already calibrated with these settings and this release
+    (:mod:`ds_msp.io.results_ledger`), the earlier result is shown, nothing runs, and its exit
+    code is returned; ``again`` runs anyway. A saved result is recorded in the ledger."""
+    from ..io import results_ledger as ledger
     if not cfg.images_path:
         raise SystemExit("no images directory given (config's images_path, or the CLI's "
                          "positional argument)")
+    try:
+        ledger.check_free(cfg.save_path, "camera")
+    except ledger.ResultExists as exc:
+        raise SystemExit(f"ERROR: {exc}") from None
     files, notes = _find_images(cfg.images_path, cfg.pattern)
     for note in notes:
         print(f"[ds-msp] {note}", file=sys.stderr)
     if not files:
         raise SystemExit(f"no images found under {cfg.images_path} matching {cfg.pattern!r}")
+    key = None
+    if ledger.ledger_dir() is not None:
+        key = _key(cfg, files, pass_px, warn_px)
+        earlier = None if again else ledger.lookup(key)
+        if earlier is not None:
+            print("DS-MSP | Camera calibration")
+            print(ledger.already_text(earlier, AGAIN_HINT))
+            return int(earlier["exit_code"])
     w, h = _image_size(files)
     board = build_board(cfg)
 
@@ -191,7 +214,10 @@ def _run(cfg: CalibConfig, *, pass_px: float, warn_px: float) -> int:
         print(f"wrote LDC mesh {done.files.record} (worst mesh error {worst} px)")
         for note in done.notes:
             print(f"  note: {note}")
-    return 0 if level in ("PASS", "WARN") else 1
+    code = 0 if level in ("PASS", "WARN") else 1
+    if key is not None and cfg.save_path and os.path.isdir(cfg.save_path):
+        ledger.record(key, cfg.save_path, "camera", code, level)
+    return code
 
 
 def main() -> None:
@@ -212,6 +238,22 @@ def main() -> None:
         unreadable first image, or with the run's own exit code once calibration
         completes.
     """
+    ap = _parser()
+    args = ap.parse_args()
+
+    if args.init_config:
+        cfgdir = importlib.resources.files("ds_msp.calib") / "configs"
+        with importlib.resources.as_file(cfgdir / "calib_config.template.yml") as src:
+            shutil.copyfile(src, args.init_config)
+        print(f"wrote base calib_config template to: {args.init_config}")
+        return
+
+    cfg = _config_of(args, ap)
+    raise SystemExit(_run(cfg, pass_px=args.pass_px, warn_px=args.warn_px, again=args.again))
+
+
+def _parser() -> argparse.ArgumentParser:
+    """The command line of ``ds-msp-calibrate``."""
     ap = argparse.ArgumentParser(description="Calibrate one camera from photos of a calibration board.",
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("images_dir", nargs="?", help="folder of calibration images")
@@ -252,19 +294,20 @@ def main() -> None:
                     help="replace an existing content-matched Isaac LUT bundle")
     ap.add_argument("--no-lensinfo", action="store_true", dest="no_lensinfo",
                     help="do not write lensinfo.dsl / lens.png (the conversion-ready export)")
+    ap.add_argument("--again", action="store_true",
+                    help="calibrate even when these photos were already calibrated with these "
+                         "settings (the earlier result is shown and nothing runs otherwise); "
+                         "the output folder must still hold no result")
     ap.add_argument("--ldc", action="store_true",
                     help="also export a TI LDC mesh (default folder: <save-dir>/ldc)")
     ap.add_argument("--ldc-output-dir", dest="ldc_output_dir",
                     help="LDC mesh directory (default: <save-dir>/ldc)")
-    args = ap.parse_args()
+    return ap
 
-    if args.init_config:
-        cfgdir = importlib.resources.files("ds_msp.calib") / "configs"
-        with importlib.resources.as_file(cfgdir / "calib_config.template.yml") as src:
-            shutil.copyfile(src, args.init_config)
-        print(f"wrote base calib_config template to: {args.init_config}")
-        return
 
+def _config_of(args, ap) -> CalibConfig:
+    """The run's settings from the parsed command line: a config file with its ``--set`` items
+    and flags, or the flags alone."""
     if args.config:
         sets = {}
         for kv in args.set or []:
@@ -289,7 +332,7 @@ def main() -> None:
             cfg.ldc.output_dir = args.ldc_output_dir
         if args.no_lensinfo:
             cfg.lensinfo = False
-        raise SystemExit(_run(cfg, pass_px=args.pass_px, warn_px=args.warn_px))
+        return cfg
 
     if not args.images_dir:
         ap.error("provide an images directory or --config calib_config.yml")
@@ -307,7 +350,31 @@ def main() -> None:
                       ),
                       ldc=LdcConfig(enabled=args.ldc, output_dir=args.ldc_output_dir),
                       lensinfo=not args.no_lensinfo)
-    raise SystemExit(_run(cfg, pass_px=args.pass_px, warn_px=args.warn_px))
+    return cfg
+
+
+
+def _key(cfg: CalibConfig, files, pass_px: float, warn_px: float) -> str:
+    from dataclasses import asdict
+
+    from ..io import results_ledger as ledger
+    return ledger.capture_key("camera", {"0": [os.path.abspath(f) for f in files]},
+                              {"config": asdict(cfg), "pass_px": pass_px, "warn_px": warn_px},
+                              drop=_KEY_DROP)
+
+
+def earlier_result(argv):
+    """The ledger entry of an earlier run of exactly what ``ds-msp-calibrate`` with the
+    arguments ``argv`` would calibrate, or ``None``. The assistant tools ask this before they
+    start a run."""
+    from ..io import results_ledger as ledger
+    ap = _parser()
+    args = ap.parse_args(list(argv))
+    cfg = _config_of(args, ap)
+    if ledger.ledger_dir() is None or not cfg.images_path:
+        return None
+    files, _notes = _find_images(cfg.images_path, cfg.pattern)
+    return ledger.lookup(_key(cfg, files, args.pass_px, args.warn_px)) if files else None
 
 
 if __name__ == "__main__":

@@ -270,3 +270,35 @@ def test_the_unit_chosen_at_setup_is_recorded_in_the_result(keypoints):
     run = c.get("/api/run", params={"id": "0:in_metres"}).json()
     assert run["report"]["length_unit"] == "m"
     assert run["manifest"]["configuration"]["resolved"]["length_unit"] == "m"
+
+
+@pytest.mark.req("FR-UI-008", "FR-RIG-044")
+def test_photos_already_calibrated_show_that_result_and_start_only_when_asked(keypoints, tmp_path,
+                                                                            monkeypatch):
+    """Start on a capture that was calibrated with these settings answers 409 with the earlier
+    result and creates no folder; ``again`` and a repeat of the result do calibrate."""
+    from ds_msp.io import results_ledger
+
+    monkeypatch.setenv(results_ledger.ENV, str(tmp_path / "ledger"))
+    root, values = keypoints
+    c = TestClient(create_app([str(root)]))
+    first = c.post("/api/jobs", headers=SEND, json={"root": 0, "name": "known", "values": values}).json()
+    done = _wait(lambda: c.get("/api/job", params={"id": first["id"]}).json(),
+                 lambda d: d["state"] not in ("queued", "running"))
+    assert done["state"] == "done", done["log"][-5:]
+    r = c.post("/api/jobs", headers=SEND, json={"root": 0, "name": "known twice", "values": values})
+    assert r.status_code == 409, r.text
+    already = r.json()["already"]
+    assert already["id"] == "0:known" and already["exit_code"] == done["exit_code"]
+    assert already["folder"] == str(root / "known") and not (root / "known_twice").exists()
+    other = c.post("/api/jobs", headers=SEND, json={"root": 0, "name": "known twice",
+                                                    "values": {**values, "camera_models": ["kb"]}})
+    assert other.status_code == 200, other.text
+    c.post("/api/job/cancel", headers=SEND, json={"id": other.json()["id"]})
+    forced = c.post("/api/jobs", headers=SEND, json={"root": 0, "name": "known again",
+                                                     "values": values, "again": True})
+    assert forced.status_code == 200 and forced.json()["command"].endswith(" --again")
+    c.post("/api/job/cancel", headers=SEND, json={"id": forced.json()["id"]})
+    repeat = c.post("/api/jobs/repeat", headers=SEND, json={"id": "0:known", "root": 0, "name": "rep"})
+    assert repeat.status_code == 200 and repeat.json()["command"].endswith(" --again")
+    c.post("/api/job/cancel", headers=SEND, json={"id": repeat.json()["id"]})

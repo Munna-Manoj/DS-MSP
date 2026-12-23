@@ -136,20 +136,72 @@ def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_
     return 0 if level in ("PASS", "WARN") else 1
 
 
-def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_path=None,
-                bridge_graph="legacy"):
-    """MC-Calib-compatible single-file entry: parse calib_param.yml and run. ``progress_path``
-    also writes the machine-readable progress log (:mod:`ds_msp.rig.progress`); it does not
-    enter the run manifest, since it changes nothing about the result."""
-    from .calib_param import calibrate_from_config
+AGAIN_HINT = "To calibrate them again, run with --again and a new save_path."
+
+
+def _overrides(sets):
+    """``--set KEY=VALUE`` items as the config loader takes them."""
     overrides = {}
     for kv in sets or []:
         k, _, v = kv.partition("=")
         overrides[k.strip()] = [s.strip() for s in v.split(",")] if k.strip() == "camera_models" \
             else v.strip()
+    return overrides
+
+
+def earlier_result(config_path, sets=None, *, pass_px=rpt.DEFAULT_PASS_PX,
+                   warn_px=rpt.DEFAULT_WARN_PX, bridge_graph="legacy"):
+    """The ledger entry of an earlier run of exactly what ``ds-msp-calibrate-rig --config
+    config_path`` with these ``--set`` items and options would calibrate, or ``None``. Studio
+    and the assistant tools ask this before they start a run. Raises ``ResultExists`` when the
+    config's ``save_path`` already holds a result."""
+    return _before_run(config_path, _overrides(sets),
+                       {"pass_px": pass_px, "warn_px": warn_px, "bridge_graph": bridge_graph},
+                       again=False)[1]
+
+
+def _before_run(config_path, overrides, extra, *, again):
+    """What is checked before any work: the output folder holds no result
+    (:func:`ds_msp.io.results_ledger.check_free`, raises ``ResultExists``), and whether these
+    photos were already calibrated with these settings. Returns ``(key, earlier entry)``."""
+    from ..io import results_ledger as ledger
+    from .calib_param import load_config
+    from .results_key import rig_key
+    with warnings.catch_warnings():                 # the run itself shows the config warnings
+        warnings.simplefilter("ignore")
+        cfg = load_config(config_path, overrides or None)
+    ledger.check_free(cfg.save_path, "rig")
+    if ledger.ledger_dir() is None:
+        return None, None
+    key = rig_key(cfg, extra)
+    return key, (None if again else ledger.lookup(key))
+
+
+def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_path=None,
+                bridge_graph="legacy", again=False):
+    """MC-Calib-compatible single-file entry: parse calib_param.yml and run. ``progress_path``
+    also writes the machine-readable progress log (:mod:`ds_msp.rig.progress`); it does not
+    enter the run manifest, since it changes nothing about the result.
+
+    Before any work the output folder must hold no result (``ResultExists`` otherwise). When
+    these photos were already calibrated with these settings and this release (the ledger,
+    :mod:`ds_msp.io.results_ledger`), the earlier result is shown and nothing runs:
+    ``res["already"]`` is its entry and ``res["exit_code"]`` its exit code. ``again`` runs
+    anyway. A finished run with a result folder is recorded in the ledger."""
+    from ..io import results_ledger as ledger
+    from .calib_param import calibrate_from_config
+    overrides = _overrides(sets)
     bridge_opt = {"bridge_graph": bridge_graph} if bridge_graph != "legacy" else {}
     print("DS-MSP | Rig calibration")
     print(f"  Configuration: {config_path}", flush=True)
+    key, earlier = _before_run(config_path, overrides,
+                               {"pass_px": pass_px, "warn_px": warn_px,
+                                "bridge_graph": bridge_graph}, again=again)
+    if earlier is not None:
+        print(ledger.already_text(earlier, AGAIN_HINT))
+        print(f"  Read it: ds-msp-calibrate-rig --evaluate \"{earlier['folder']}\"")
+        return {"already": earlier, "exit_code": int(earlier["exit_code"]),
+                "config": None}
     res = calibrate_from_config(config_path, overrides or None, progress_path=progress_path,
                                 **bridge_opt)
     cfg = res["config"]
@@ -198,6 +250,8 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
                                  acceptance=res.get("acceptance"),
                                  length_unit=cfg.length_unit or None)
     res["exit_code"] = code
+    if key is not None and cfg.save_path and os.path.isdir(cfg.save_path):
+        ledger.record(key, cfg.save_path, "rig", code)
     return res
 
 
@@ -249,9 +303,13 @@ def _resolve_spec(args, cam_ids):
 
 def main():
     """CLI boundary: a calibration refusal is a normal nonzero outcome."""
+    from ..io.results_ledger import ResultExists
     from .bridge_refusal import StrictBridgeRefusal
     try:
         return _main()
+    except ResultExists as exc:                     # nothing was run and nothing was written
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
     except StrictBridgeRefusal as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
@@ -338,6 +396,10 @@ def _main():
                     help=f"median-px bar for a PASS verdict (default {rpt.DEFAULT_PASS_PX})")
     ap.add_argument("--warn-px", type=float, default=rpt.DEFAULT_WARN_PX,
                     help=f"median-px bar for a WARN (above this is FAIL) (default {rpt.DEFAULT_WARN_PX})")
+    ap.add_argument("--again", action="store_true",
+                    help="calibrate even when these photos were already calibrated with these "
+                         "settings (the earlier result is shown and nothing runs otherwise); "
+                         "save_path must still be a folder without a result")
     ap.add_argument("--evaluate", metavar="DIR",
                     help="print the one-page evaluation of a saved result folder and exit with "
                          "its decision's exit code (no calibration is run)")
@@ -389,10 +451,12 @@ def _main():
             sets.append("verbose=false")
         res = _run_config(args.config, sets, pass_px=args.pass_px, warn_px=args.warn_px,
                           report_path=args.report or None, progress_path=args.progress_file,
+                          again=args.again,
                           **({"bridge_graph": args.bridge_graph}
                              if args.bridge_graph != "legacy" else {}))
         if args.studio:
-            _open_studio(res["config"].save_path, args.studio_port)
+            _open_studio(res["already"]["folder"] if res.get("already")
+                         else res["config"].save_path, args.studio_port)
         raise SystemExit(res["exit_code"])
     if not args.scenario:
         ap.error("provide a scenario directory or --config calib_param.yml")
@@ -402,6 +466,9 @@ def _main():
             args.scenario, "Results", "calibrated_cameras_data.yml")):
         ap.error("--fix-intrinsics needs Results/calibrated_cameras_data.yml "
                  "with calibrated intrinsics for every observed camera")
+
+    from ..io.results_ledger import check_free
+    check_free(args.save_dir or os.path.join(args.scenario, "Results_dsmsp"), "rig")
 
     # No progress receiver in scenario mode; terminal progress is printed separately.
     from .progress import NullProgress

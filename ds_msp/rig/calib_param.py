@@ -957,8 +957,13 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
     ``bridge_graph="strict"`` refuses a camera group whose cameras are not joined to the
     reference by validated rigid bridges (:mod:`ds_msp.rig.bridge_graph`); it needs a new
     ``save_path`` so a refusal never overwrites earlier results.
+
+    Raises :class:`ds_msp.io.results_ledger.ResultExists` before any work when ``save_path``
+    already holds a result: a result is never replaced.
     """
     cfg = load_config(config_path, overrides)
+    from ..io.results_ledger import check_free
+    check_free(cfg.save_path, "rig")                 # a result is never replaced
     if bridge_graph not in ("legacy", "strict"):
         raise ValueError("bridge_graph must be legacy or strict")
     if bridge_graph == "strict" and cfg.save_path:

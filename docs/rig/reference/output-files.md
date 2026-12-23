@@ -4,7 +4,7 @@ description: "Locate rig calibration output files and understand the result, dia
 
 # Output files
 
-Start with the report for the latest run. If a check refused calibration, the folder can still contain camera poses from an older run. Check the [refusal records](#refused-run) before loading those files.
+Start with the report of the run. A folder holds one result only: a run never writes into a folder that already holds one ([A folder that holds a result](#a-folder-that-holds-a-result)). If a check refused the calibration, the folder holds only the [refusal records](#refused-run).
 
 | Run type | Where to look |
 |---|---|
@@ -49,6 +49,12 @@ The file reference below distinguishes core outputs from optional exports and di
 ## Accepted run
 
 An accepted run writes the following calibration and diagnostic files. Inspect the acceptance report before using its exports.
+
+### `capture_key.json`
+
+The key this result is recorded under in the [ledger](#already-calibrated-photos), with its decision, exit code and time. Delete it and the result is no longer found as *already calibrated*.
+
+**Written when:** `save_path` set and the ledger on. **Source:** `io.results_ledger.record`.
 
 ### `calibrated_cameras_data.yml`
 
@@ -177,21 +183,68 @@ When a [gate](gates-profiles.md) configured to refuse a failed check stops the r
 | `calibration_refused_report.txt`, `calibration_refused_report.json` | The report, under a different name. |
 | `calibration_refused_manifest.json` | The manifest of the refused run. |
 
-Nothing else is created or modified. A previously accepted result in the same folder keeps:
-
-- `calibrated_*.yml`
-- `calibration_acceptance.json`
-- `calibration_report.*`
-- `calibration_manifest.json`
-- `report.html`
-- `lensinfo/`, `diagnostics/` and `intrinsics/`
-
-Measured (4-camera synthetic rig): after an accepted run, a second run refused by `uncertainty_gate: refuse` added exactly the four `calibration_refused*` files above and changed nothing else. The exit code was 3.
+Nothing else is created. The folder now holds a result, so the next run needs another folder.
 
 Two failures stop earlier, write nothing, and exit 1 with an error:
 
 - A non-finite cost in the solve (`pipeline._gate_solver`).
 - The refusals of `--bridge-graph strict` (`pipeline.calibrate_scenario`).
+
+## A folder that holds a result
+
+A result is never replaced. Before any work, the run checks its output folder. If the folder already holds a result, the run writes nothing and exits 1. Here the settings file of a Studio result is run as it is, so its `save_path` is that result's folder:
+
+<div class="termy">
+
+```console
+$ ds-msp-calibrate-rig --config rig_demo/calib_param.yml
+DS-MSP | Rig calibration
+  Configuration: rig_demo/calib_param.yml
+ERROR: /tmp/calibration/rig_demo already holds a result (calibrated_cameras_data.yml, calibration_report.json, calibration_manifest.json) and a result is never replaced: choose a new output folder, for example /tmp/calibration/rig_demo-2
+```
+
+</div>
+
+A folder holds a result when it contains any of `calibrated_cameras_data.yml`, `calibration_report.json`, `calibration_refused.json`, `calibration_manifest.json`, `calibration_acceptance.json` or `capture_key.json`. A folder with only inputs is still free, for example a `calib_param.yml`, linked photos or copied detections. The suggested folder is the first `<folder>-2`, `-3` and so on that holds no result.
+
+The same rule holds for `ds-msp-calibrate` (one camera: `camchain.yaml`, `intrinsics.json`, `lensinfo.dsl`), for Studio, which always makes a new folder, and for the [assistant tools](../../how-to/use_with_coding_assistants.md), which take a new or empty folder only. The Python function `calibrate_from_config` raises `ds_msp.io.results_ledger.ResultExists`.
+
+**Source:** `io.results_ledger.check_free`.
+
+## Already calibrated photos {#already-calibrated-photos}
+
+Each finished run that saved a result is recorded in a ledger. The ledger lists the photos by file name and content, the settings, and the DS-MSP release. When the same photos are calibrated again with the same settings and release, DS-MSP shows the earlier result and runs nothing. This holds when the photos were copied to another folder under the same names. Here the terminal run of the [Studio rig guide](../../studio-tutorial/04-rig.md) saved its result in `rig_cli`; the same command with another folder runs nothing:
+
+<div class="termy">
+
+```console
+$ ds-msp-calibrate-rig --config rig_demo/calib_param.yml --set save_path=/tmp/calibration/rig_cli_2/
+DS-MSP | Rig calibration
+  Configuration: rig_demo/calib_param.yml
+Already calibrated: these photos, with these settings and this release, were calibrated on 2026-12-23 04:29 UTC.
+  Result:   /tmp/calibration/rig_cli
+  Decision: PROCEED
+Nothing was run. To calibrate them again, run with --again and a new save_path.
+  Read it: ds-msp-calibrate-rig --evaluate "/tmp/calibration/rig_cli"
+```
+
+</div>
+
+The exit code is the earlier result's decision: here 0, as the run itself gives. A script reads it as it reads a run.
+
+| Question | Answer |
+|---|---|
+| What makes runs the same | Each camera's photos, matched by file name and content; every setting, with each input file (keypoints, starting lenses, accuracy profile, second-capture settings) matched by content; the verdict bars and bridge mode; the DS-MSP release. The photo folder, the output folder and printing options do not count. |
+| What does not match | A changed or renamed photo, another lens model or any other setting, another release. |
+| When it is not shown | The earlier folder was deleted or moved, or its `capture_key.json` no longer holds the key. |
+| Calibrate anyway | `--again`, with a folder that holds no result. Studio offers **Calibrate again**; the assistant tools take `again`. A replay (`tools/replay_rig_manifest.py`, Studio's **Repeat exactly**) passes it. |
+| Where | `ds-msp/ledger` in the user's data folder: `$XDG_DATA_HOME` (else `~/.local/share`), `~/Library/Application Support` on macOS, `%LOCALAPPDATA%` on Windows. One small JSON file per key, never in a photo folder. |
+| Move it | Set `DS_MSP_LEDGER` to another folder. |
+| Turn it off | Set `DS_MSP_LEDGER=off`. Runs are then neither looked up nor recorded; a folder that holds a result is still refused. |
+
+Only runs of `ds-msp-calibrate-rig --config`, `ds-msp-calibrate`, Studio and the assistant tools are recorded. Scenario-folder runs and the Python functions are not.
+
+**Source:** `io.results_ledger`, `rig.results_key.rig_key`.
 
 ## The one-page evaluation
 
@@ -282,8 +335,9 @@ The two modes:
 |---|---|---|
 | 0 | `inputs verified` / `reproduction verified` | The requested check passed. |
 | 1 | `REPLAY MISMATCH` | The rerun finished but a digest differs: compare `software.git`, `environment`, `configuration_sha256`, `inputs.observations`, `inputs.target_geometry`, `outputs`, in that order. |
-| 2 | `REPLAY REFUSED`, `REPLAY INPUT ERROR`, `REPLAY ERROR` | A precondition failed: manifest missing or unreadable, a recorded input missing or changed (paths are not remapped), the output folder not empty, no replay command recorded. |
-| other | child exit code | The calibration itself failed. |
+| 2 | `REPLAY REFUSED`, `REPLAY INPUT ERROR`, `REPLAY ERROR` | A precondition failed: manifest missing or unreadable, a recorded input missing or changed (paths are not remapped), the output folder not empty, no replay command recorded. Or the calibration did not finish (it exited 1). |
+
+A rerun that finishes is compared whatever its decision: `PROCEED`, `PROCEED_WITH_CAUTION` and `DO_NOT_USE` (exit 0, 2 and 3). The rerun is passed `--again`, because the original run is already in the [ledger](#already-calibrated-photos).
 
 Matching hashes establish that the compared files have the same contents. Review the recorded software and environment separately; file equality does not establish physical calibration accuracy.
 

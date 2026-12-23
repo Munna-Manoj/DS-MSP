@@ -5,7 +5,7 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { href } from "../router";
 import {
-  api, ApiError, type BoardCheck, type CaptureHistory, type ConfigCheck, type ConfigSchema,
+  api, ApiError, type AlreadyCalibrated, type BoardCheck, type CaptureHistory, type ConfigCheck, type ConfigSchema,
   type IntrinsicsScan, type KeypointsScan, type LensAdvice, type LensHealth, type Problem,
   type RunSummary, type ScanDoc, type Values,
 } from "./api";
@@ -119,6 +119,7 @@ export function NewRunPage({ from }: { from?: string }) {
   const [anywhere, setAnywhere] = useState(false);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [startError, setStartError] = useState<string | null>(null);
+  const [already, setAlready] = useState<AlreadyCalibrated | null>(null);
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<ConfigCheck | null>(null);
@@ -579,16 +580,22 @@ export function NewRunPage({ from }: { from?: string }) {
     );
   }
 
-  function start() {
+  function start(again = false) {
     setStarting(true);
     setStartError(null);
+    setAlready(null);
     const reused = reuse && source === "photos" ? hist?.reusable ?? null : null;
-    api.startJob(root, name, payload, reused).then(
+    api.startJob(root, name, payload, reused, again).then(
       (job) => { window.location.hash = href({ page: "job", id: job.id }); },
       (e: Error) => {
         setStarting(false);
-        setStartError(e.message);
-        setProblems(e instanceof ApiError ? e.problems : []);
+        if (e instanceof ApiError && e.already) {
+          setAlready(e.already);
+          setProblems([]);
+        } else {
+          setStartError(e.message);
+          setProblems(e instanceof ApiError ? e.problems : []);
+        }
         goTo("start");
       },
     );
@@ -1109,6 +1116,18 @@ export function NewRunPage({ from }: { from?: string }) {
               )}
             </Part>
             {startError && <Callout tone="bad" title="Not started">{startError}</Callout>}
+            {already && (
+              <Callout tone="info" title="Already calibrated">
+                <div className="grid gap-3">
+                  <p>These photos were calibrated with these settings on {when(already.created_utc)}: <b className="font-semibold">{already.decision}</b>. Nothing was started.</p>
+                  <p className="text-[14px] text-s-muted break-words">Result: <span className="font-studio-mono"><Breakable text={already.folder} /></span></p>
+                  <div className="flex flex-wrap gap-2">
+                    {already.id !== null && <a href={href({ page: "run", id: already.id })} className="inline-flex items-center rounded-lg px-4 min-h-11 text-[15px] font-semibold bg-s-accent text-white shadow-sm hover:brightness-110">Open the result</a>}
+                    <Button onClick={() => start(true)} busy={starting}>Calibrate again</Button>
+                  </div>
+                </div>
+              </Callout>
+            )}
             {problems.filter((p) => p.key !== "").length > 0 && (
               <Callout tone="bad" title="Some settings need attention">
                 <ul className="grid gap-1 mt-1">
@@ -1136,7 +1155,7 @@ export function NewRunPage({ from }: { from?: string }) {
                 </ul>
               </div>
             )}
-            <Button kind="primary" onClick={start} busy={starting} disabled={!ready} className="min-h-14 !text-lg">Start calibration</Button>
+            <Button kind="primary" onClick={() => start()} busy={starting} disabled={!ready} className="min-h-14 !text-lg">Start calibration</Button>
             <details>
               <summary className="cursor-pointer text-base font-semibold text-s-accent hover:underline">Prefer a terminal? See the settings file</summary>
               <div className="grid gap-3 mt-3">

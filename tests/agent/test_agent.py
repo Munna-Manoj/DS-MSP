@@ -417,3 +417,32 @@ def test_inspect_photos_fills_the_store_from_the_photos_themselves(tmp_path, mon
             t.join(60)
     assert gone == []                            # every photo it detects is still there
     assert len([p for p in (tmp_path / "store").rglob("*") if p.is_file()]) == 12
+
+
+@pytest.mark.req("FR-AGENT-001", "FR-RIG-044")
+def test_photos_already_calibrated_return_that_result_and_run_nothing(tmp_path, monkeypatch):
+    """The second call on the same photos and settings runs nothing, leaves no folder behind
+    and names the first result; ``again`` starts a calibration."""
+    from ds_msp.io import results_ledger
+
+    monkeypatch.setenv(results_ledger.ENV, str(tmp_path / "ledger"))
+    for c, name in enumerate(("front", "rear")):
+        for k in range(8):
+            _board_photo(tmp_path / "cap" / name / f"shot_{k:02d}.png", 10 * c + k)
+    args = dict(photos=str(tmp_path / "cap"), cameras=["front", "rear"], models=["radtan"],
+                board={"squares_x": 6, "squares_y": 5, "square_size": 0.04, "marker_size": 0.03})
+    first = tools.calibrate_rig(str(tmp_path / "one"), wait_seconds=0, **args)
+    while first["state"] == "running":
+        first = tools.job_status(str(tmp_path / "one"), wait_seconds=45)
+    assert first["state"] == "finished", first
+    st = tools.calibrate_rig(str(tmp_path / "two"), **args)
+    assert st["state"] == "already_calibrated" and st["result"] == str(tmp_path / "one")
+    assert st["exit_code"] == first["exit_code"] and not (tmp_path / "two").exists()
+    (tmp_path / "mine").mkdir()                        # a folder of the user's stays
+    assert tools.calibrate_rig(str(tmp_path / "mine"), **args)["state"] == "already_calibrated"
+    assert (tmp_path / "mine").is_dir() and not any((tmp_path / "mine").iterdir())
+    started = {}
+    monkeypatch.setattr(tools.jobs, "start", lambda cmd, out, **kw: started.update(cmd=cmd, **kw))
+    monkeypatch.setattr(tools, "_wait_or_background", lambda out, wait: {"state": "running"})
+    assert tools.calibrate_rig(str(tmp_path / "two"), again=True, **args)["state"] == "running"
+    assert "--again" in started["cmd"] and started["display"].endswith(" --again")
