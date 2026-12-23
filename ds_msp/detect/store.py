@@ -83,9 +83,14 @@ def _names(code: types.CodeType) -> set:
     return out
 
 
+#: Modules outside ``detect`` whose functions a detection runs: the marker definitions it
+#: shares with the print renderer (ADR-0051).
+_SHARED_DETECTION_MODULES = ("ds_msp.markers",)
+
+
 def _is_detection_code(value: Any, module: str) -> bool:
     if isinstance(value, types.FunctionType):
-        return value.__module__ == module
+        return value.__module__ == module or value.__module__ in _SHARED_DETECTION_MODULES
     return isinstance(value, (bool, int, float, str, tuple, list, set, frozenset))
 
 

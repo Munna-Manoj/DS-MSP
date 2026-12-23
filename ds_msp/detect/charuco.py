@@ -24,53 +24,17 @@ import sys
 import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
 
+from ..data.boards import BoardSpec as BoardSpec
 from ..data.observations import Object3D, ObjectObs
 from ..heap import release_free_heap
+from ..markers import CHARUCO_DICT as _DICT
+from ..markers import make_charuco_board as _make_board
 from .photo_set import number_frames, read_capture, split_folder
-
-_DICT = cv2.aruco.DICT_6X6_1000
-
-
-@dataclass
-class BoardSpec:
-    """The ChArUco geometry from MC-Calib's config (one entry per board)."""
-    n_x: int
-    n_y: int
-    length_square: float          # marker-generation square length (e.g. 0.04)
-    length_marker: float          # marker-generation marker length (e.g. 0.03)
-    square_size: float            # metric spacing used for the 3-D points (e.g. 0.192)
-    id_offset: Optional[int] = None  # first marker id; None = cumulative over earlier specs
-
-    @property
-    def n_corners(self) -> int:
-        """Interior chessboard corner count, ``(n_x - 1) * (n_y - 1)``."""
-        return (self.n_x - 1) * (self.n_y - 1)
-
-    @property
-    def n_markers(self) -> int:
-        """ArUco marker count on this board, ``floor(n_x * n_y / 2)`` (markers fill the
-        non-chessboard cells of the checker pattern)."""
-        # DICT markers fill the non-chessboard cells: floor(n_x*n_y / 2).
-        return (self.n_x * self.n_y) // 2
-
-
-def _make_board(spec: BoardSpec, dictionary, id_offset: int, legacy: bool):
-    ids = np.arange(spec.n_markers, dtype=np.int32) + id_offset
-    board = cv2.aruco.CharucoBoard(
-        (spec.n_x, spec.n_y), spec.length_square, spec.length_marker, dictionary, ids)
-    # Blender benchmark images were rendered with the pre-4.7 ("legacy") corner pattern;
-    # the modern constructor flips it. setLegacyPattern realigns marker/corner ids so the
-    # detected charuco ids match MC-Calib's (and the legacy renderer's).
-    if legacy and hasattr(board, "setLegacyPattern"):
-        board.setLegacyPattern(True)
-    return board
-
 
 _SUBPIX_CRITERIA = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01)
 
