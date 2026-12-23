@@ -149,9 +149,11 @@ def _load_mccalib(
             cx=float(matrix[0, 2]), cy=float(matrix[1, 2]),
         )
         model = model_class(selected)(**kwargs)
-    return LoadedCalibration(
+    from .mccalib import camera_names_in
+
+    return LoadedCalibration(       # by the name a rig run recorded for it, as list_cameras
         model, _resolution_or_override((width, height), resolution),
-        "mccalib", f"camera_{camera_id}",
+        "mccalib", camera_names_in(str(path)).get(camera_id, f"camera_{camera_id}"),
     )
 
 

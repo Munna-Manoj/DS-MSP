@@ -162,6 +162,9 @@ def test_the_camera_file_carries_the_names_and_loads_by_them(tmp_path):
     by_number = load_calibration(plain, camera="camera_1")
     np.testing.assert_array_equal(by_name.model.params, by_number.model.params)
     assert by_name.resolution == (640, 480)
+    # what ldc, lut and export print and record for the camera: its name, else its key
+    assert load_calibration(named, camera=1).camera == by_name.camera == "rear"
+    assert by_number.camera == "camera_1"
 
 
 def test_cameras_are_listed_and_exported_by_their_names(tmp_path, capsys):
@@ -190,6 +193,12 @@ def test_cameras_are_listed_and_exported_by_their_names(tmp_path, capsys):
                         "--output-size", "320", "200"]) == 0
     assert sorted(p.name for p in (tmp_path / "ldc").glob("*_ldc.json")) == [
         "front_left_ldc.json", "rear_ldc.json"]
+    import json
+    assert json.loads((tmp_path / "ldc" / "rear_ldc.json").read_text())["source"]["camera"] == "rear"
+    capsys.readouterr()
+    assert run_lut_cli(["--input", str(path), "--camera", "rear", "--output-dir",
+                        str(tmp_path / "lut"), "--texture-size", "64", "48"]) == 0
+    assert "(mccalib:rear from " in capsys.readouterr().out
     assert file_stems(["a b", "a_b", "..", "cam0"]) == ["a_b", "a_b_1", "camera_2", "cam0"]
     studio = pytest.importorskip("ds_msp.studio.exporting")
     listed = studio.list_source({"kind": "file", "path": str(path)}, lambda p: Path(p),
