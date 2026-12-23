@@ -60,6 +60,17 @@ class JobError(ValueError):
         self.problems = problems or []
 
 
+class AlreadyCalibrated(JobError):
+    """These photos were already calibrated with these settings and this release
+    (:mod:`ds_msp.io.results_ledger`); nothing was created. ``already`` is the earlier result:
+    ``folder``, ``decision``, ``exit_code``, ``created_utc`` and ``id`` (its Studio id, or
+    ``None`` when it is outside the folders Studio was started with)."""
+
+    def __init__(self, already: Dict[str, Any]):
+        super().__init__("These photos were already calibrated with these settings.")
+        self.already = already
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -296,10 +307,14 @@ class JobManager:
         return problems
 
     def submit(self, root: int, name: str, values: Dict[str, Any], parent: str = "",
-               reuse: Optional[str] = None) -> Job:
+               reuse: Optional[str] = None, again: bool = False) -> Job:
         """Create and queue a calibration. ``reuse`` names an earlier result made from the
         same photos: its corner detections are copied into the new folder and used, after
-        checking again that they still fit (:mod:`ds_msp.studio.capture`)."""
+        checking again that they still fit (:mod:`ds_msp.studio.capture`).
+
+        When these photos were already calibrated with these settings and this release, nothing
+        is created and :class:`AlreadyCalibrated` names the earlier result; ``again`` calibrates
+        anyway."""
         folder_name(name)                                # a bad name is reported first
         checked = self.prepare(values)
         sources = checked["sources"]
@@ -347,7 +362,30 @@ class JobManager:
         if not loaded["ok"]:
             shutil.rmtree(folder)
             raise JobError(loaded["error"], [{"key": "", "message": loaded["error"]}])
-        return self._enqueue(folder, ["--config", str(config)], reused_from=reuse or None)
+        if not again:
+            earlier = self._already(config)
+            if earlier is not None:
+                shutil.rmtree(folder)             # made by this call; it holds only inputs
+                raise AlreadyCalibrated(earlier)
+        return self._enqueue(folder, ["--config", str(config)] + (["--again"] if again else []),
+                             reused_from=reuse or None)
+
+    def _already(self, config: Path) -> Optional[Dict[str, Any]]:
+        """The earlier result of the run ``config`` describes, as :class:`AlreadyCalibrated`
+        gives it, or ``None`` (:func:`ds_msp.rig.cli.earlier_result`, with the command's own
+        defaults, as Studio runs it)."""
+        from ..rig.cli import earlier_result
+        try:
+            entry = earlier_result(str(config))
+        except (OSError, ValueError):
+            return None                           # the run itself reports what is wrong
+        if entry is None:
+            return None
+        try:
+            run_id: Optional[str] = self._id(Path(entry["folder"]).resolve())
+        except KeyError:
+            run_id = None
+        return {**entry, "id": run_id}
 
     def submit_export(self, root: int, name: str, spec: Dict[str, Any], inside, result_folder,
                       parent: str = "") -> Job:
@@ -410,7 +448,8 @@ class JobManager:
         except ValueError as exc:
             raise JobError(f"This result cannot be repeated: {exc}.") from None
         folder.mkdir(parents=True)
-        return self._enqueue(folder, args, repeat_of=original_id)
+        # repeating is calibrating the same photos again on purpose
+        return self._enqueue(folder, [*args, "--again"], repeat_of=original_id)
 
     def _enqueue(self, folder: Path, cli_args: List[str], repeat_of: Optional[str] = None,
                  reused_from: Optional[str] = None, kind: str = "rig") -> Job:

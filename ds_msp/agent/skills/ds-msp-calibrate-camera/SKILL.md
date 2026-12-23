@@ -23,6 +23,9 @@ If the `ds-msp` MCP tools are available, use them instead of the commands below:
 3. ChArUco: `calibrate_rig` with `photos`, `cameras: ["."]` (photos directly in the folder) or
    the camera subfolder, `board` and `models` (gives the verdict). Checkerboard or AprilGrid:
    `calibrate_camera` (rows and cols are inner corners).
+   A reply with `state: already_calibrated` means these photos were calibrated with these
+   settings before and nothing ran: report that result (`read_result` on its `result` folder);
+   pass `again: true` only when the user asks to calibrate again.
 4. `job_status` until finished, then report the decision, the reasons and the fit it returns.
 
 ## Option A: ds-msp-calibrate-rig (gives the verdict)

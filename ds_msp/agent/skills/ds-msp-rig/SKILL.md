@@ -25,6 +25,10 @@ If the `ds-msp` MCP tools are available, use them instead of the commands below:
 3. `calibrate_rig` with `output`, `photos`, `cameras`, `board`, `models` and any other key in
    `settings` (for a second capture: `validate_config`; fixed lenses: `cam_params_path` and
    `fix_intrinsic`). `lookup` with topic `config` lists the keys.
+   `output` is a new or empty folder: a result is never replaced. When the reply's `state` is
+   `already_calibrated`, these photos were calibrated with these settings before and nothing
+   ran: tell the user, and `read_result` the `result` folder it names. Calibrate again
+   (`again: true`) only when the user asks.
 4. `job_status` (wait up to 45 s per call) until finished; it returns the decision.
 5. `read_result` for the summary, and `read_result` with `camera` for one camera's evidence.
 

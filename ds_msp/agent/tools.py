@@ -8,6 +8,7 @@ within about 45 seconds, under the per-call limits of the assistants.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -356,12 +357,33 @@ def _new_output(output: str) -> Path:
     return out
 
 
+def _leave(out: Path, made: bool) -> None:
+    """Take back what this call put in ``out`` when nothing runs: the photo links of a job that
+    never started, and the folder when this call made it and that leaves it empty."""
+    jd = jobs.job_dir(out)
+    if jd.is_dir() and not jobs.claimed(out):
+        shutil.rmtree(jd, ignore_errors=True)
+    if made:
+        with contextlib.suppress(OSError):
+            out.rmdir()                                    # only an empty folder
+
+
+def _already(entry: Dict[str, Any]) -> Dict[str, Any]:
+    """The answer when the photos were already calibrated with these settings: nothing ran."""
+    return {"state": "already_calibrated", "result": entry["folder"],
+            "decision": entry.get("decision"), "exit_code": entry.get("exit_code"),
+            "calibrated_utc": entry.get("created_utc"),
+            "next": "nothing was run: read_result with result=<that folder> reads the earlier "
+                    "result; call again with again=true to calibrate anyway"}
+
+
 def calibrate_rig(output: str, photos: Optional[str] = None, cameras: Optional[List[str]] = None,
                   board: Optional[Dict[str, Any]] = None, models: Optional[List[str]] = None,
                   config: Optional[str] = None, settings: Optional[Dict[str, Any]] = None,
                   photo_glob: Optional[str] = None,
                   wait_seconds: Optional[float] = None,
-                  choose: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+                  choose: Optional[Dict[str, str]] = None,
+                  again: bool = False) -> Dict[str, Any]:
     from ..studio import configio
 
     if config:
@@ -384,6 +406,7 @@ def calibrate_rig(output: str, photos: Optional[str] = None, cameras: Optional[L
         values["camera_models"] = list(models)
     for k, v in (settings or {}).items():
         values[k] = v
+    made = not _path(output, "output", must_exist=False).exists()
     out = _new_output(output)
     jd = jobs.job_dir(out)
     jd.mkdir(parents=True, exist_ok=True)
@@ -434,9 +457,20 @@ def calibrate_rig(output: str, photos: Optional[str] = None, cameras: Optional[L
         cfg_path.unlink()                                  # the folder is free for the next call
         raise ToolError(f"the config was refused: {check['error']}")
     notes.extend(check["warnings"])
+    if not again:
+        from ..rig.cli import earlier_result
+        try:
+            earlier = earlier_result(str(cfg_path))
+        except (OSError, ValueError):
+            earlier = None                                 # the run itself reports what is wrong
+        if earlier is not None:
+            cfg_path.unlink()
+            _leave(out, made)
+            return _already(earlier)
     cmd = [sys.executable, "-m", "ds_msp.rig.cli", "--config", str(cfg_path), "--quiet",
-           "--progress-file", str(jd / "progress.jsonl")]
-    shown = f"ds-msp-calibrate-rig --config {shlex.quote(str(cfg_path))} --quiet"
+           "--progress-file", str(jd / "progress.jsonl")] + (["--again"] if again else [])
+    shown = (f"ds-msp-calibrate-rig --config {shlex.quote(str(cfg_path))} --quiet"
+             + (" --again" if again else ""))
     jobs.start(cmd, out, kind="rig", display=shown)
     st = _wait_or_background(out, wait_seconds)
     st["config"] = str(cfg_path)
@@ -448,8 +482,9 @@ def calibrate_rig(output: str, photos: Optional[str] = None, cameras: Optional[L
 # -- calibrate_camera --------------------------------------------------------------------------
 def calibrate_camera(images: str, output: str, board_type: str, rows: int, cols: int,
                      square_size: float, model: str = "kb", pattern: Optional[str] = None,
-                     wait_seconds: Optional[float] = None) -> Dict[str, Any]:
+                     wait_seconds: Optional[float] = None, again: bool = False) -> Dict[str, Any]:
     src = _path(images, "images")
+    made = not _path(output, "output", must_exist=False).exists()
     out = _new_output(output)
     if board_type not in ("checkerboard", "charuco", "aprilgrid"):
         raise ToolError("board_type is checkerboard, charuco or aprilgrid")
@@ -458,6 +493,17 @@ def calibrate_camera(images: str, output: str, board_type: str, rows: int, cols:
                 "--save-dir", str(out), "--quiet"]
     if pattern:
         cmd_args += ["--pattern", pattern]
+    if again:
+        cmd_args.append("--again")
+    else:
+        from ..calib.cli import earlier_result
+        try:
+            earlier = earlier_result(cmd_args)
+        except (OSError, ValueError, SystemExit):
+            earlier = None                                 # the run itself reports what is wrong
+        if earlier is not None:
+            _leave(out, made)
+            return _already(earlier)
     cmd = [sys.executable, "-m", "ds_msp.calib.cli", *cmd_args]
     jobs.start(cmd, out, kind="camera", display="ds-msp-calibrate " + shlex.join(cmd_args))
     return _wait_or_background(out, wait_seconds)
@@ -548,6 +594,9 @@ def lookup(topic: str, query: str = "") -> Dict[str, Any]:
 _S, _I, _N, _B = {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"type": "boolean"}
 _LIST = {"type": "array", "items": {"type": "string"}}
 _WAIT = {"type": "number", "description": "seconds to wait for the end, up to 45 (default 45)"}
+_AGAIN = {"type": "boolean", "description": "calibrate even when these photos were already "
+          "calibrated with these settings (otherwise the earlier result is returned and "
+          "nothing runs)"}
 _FRAME = {"type": "string", "description": "regex searched in each file name WITHOUT extension; "
           "group 'frame' = integer frame number shared by all cameras"}
 _GLOB = {"type": "string", "description": "optional: use only files matching this glob. Not "
@@ -602,7 +651,7 @@ def build_server() -> Server:
                       "config": {**_S, "description": "existing calib_param.yml"},
                       "settings": {"type": "object", "description": "config keys to set, e.g. "
                                    "frame_pattern, cam_params_path, fix_intrinsic, validate_config"},
-                      "photo_glob": _GLOB, "choose": _CHOOSE,
+                      "photo_glob": _GLOB, "choose": _CHOOSE, "again": _AGAIN,
                       "wait_seconds": _WAIT}, ["output"]),
              calibrate_rig, read_only=False, title="Calibrate cameras (rig)"))
     add(Tool("calibrate_camera",
@@ -616,7 +665,7 @@ def build_server() -> Server:
                       "rows": _I, "cols": _I, "square_size": _N,
                       "model": {"type": "string", "enum": ["kb", "ds", "eucm", "ucm", "radtan"]},
                       "pattern": {**_S, "description": "file glob, default *"},
-                      "wait_seconds": _WAIT},
+                      "again": _AGAIN, "wait_seconds": _WAIT},
                      ["images", "output", "board_type", "rows", "cols", "square_size"]),
              calibrate_camera, read_only=False, title="Calibrate one camera"))
     add(Tool("job_status",
