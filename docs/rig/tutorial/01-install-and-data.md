@@ -17,12 +17,12 @@ The interactive example uses a separate TUM-VI stereo recording. The same timing
 
 </details>
 
-![Four of the sample photos: the board seen by cameras 1 and 2 in one frame, and by cameras 3 and 4 in another](../../assets/guide/rig-photos.webp){ .shot }
+![Four of the sample photos: the board seen by Cam_002 and Cam_003 in one frame, and by Cam_004 and Cam_005 in another](../../assets/guide/rig-photos.webp){ .shot }
 
-The four rendered views come from two frames. The folder numbers start at 1, while report IDs start at 0.
+The four rendered views come from two frames. Reports name each camera after its folder.
 
-- Frame 00098 shows cameras 1 and 2 in folders `Cam_002` and `Cam_003`.
-- Frame 00099 shows cameras 3 and 4 in folders `Cam_004` and `Cam_005`.
+- Frame 00098 shows the board in `Cam_002` and `Cam_003`.
+- Frame 00099 shows the board in `Cam_004` and `Cam_005`.
 
 At most two neighbouring cameras see the board in each frame. Across many frames, those pairs form a chain connecting all five cameras.
 
@@ -109,6 +109,15 @@ save_path: "out"
 `length_square` and `length_marker` describe the marker-to-square proportions in the board definition. `square_size` is the physical length used to scale the reconstructed board. Keep those roles separate when adapting the example to a printed board.
 
 Lengths in the results (camera separations and positions) use the unit of `square_size`. `length_unit: "m"` declares that unit as metres, so the evaluation page can show millimetres.
+
+### How the image folders are read
+
+`root_path` holds one folder per camera. Leave the photos as they came from the cameras:
+
+- **Other files are left out and named.** A file that is not an image, such as `notes.txt`, is skipped, and the run prints one line for it: `[ds-msp] Cam_001: 1 file left out, not an image (e.g. notes.txt).`
+- **Photos are paired across cameras by name.** Photos of one moment must share a frame number or another exact part of their names; they are never paired by order or by time. [Frame matching](../reference/config-keys.md) lists the rules and the `frame_pattern` key for unusual names.
+- **Each photo is detected once.** A later run on the same photos, for one camera, a pair or the full rig, reuses the corners already found.
+- **Your files are not moved or renamed.** Results name the cameras by their folder names.
 
 The configuration is ready for the first calibration. To inspect settings omitted from the example, use either of these resources.
 

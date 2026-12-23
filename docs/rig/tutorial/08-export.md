@@ -6,7 +6,7 @@ description: "Load a calibrated camera in Python and export TI LDC meshes or Isa
 
 # 8. Use and export the calibrated cameras
 
-Load the lens fitted to camera 0 and project two points to check the result. Then export an image correction mesh for TI hardware and a lens lookup table for Isaac Sim.
+Load the lens fitted to Cam_002 and project two points to check the result. Then export an image correction mesh for TI hardware and a lens lookup table for Isaac Sim.
 
 ![The export preview in Studio: the corrected image from a TI LDC mesh](../../assets/studio/guide/export/08-preview-ldc.webp){ .shot }
 
@@ -37,7 +37,7 @@ The recorded sample folder also contains `report.html`, which opens in a browser
 
 ## Step 2: load a camera in Python
 
-`rig.load_camera` reads one camera from the YAML and returns a camera model that can project points. The index counts from 0, like the report. Save this as `load_camera.py`:
+`rig.load_camera` reads one camera from the YAML and returns a camera model that can project points. It takes the camera's number, counted from 0 in folder order: `1` is `Cam_002`. Save this as `load_camera.py`:
 
 {* docs_src/rig/export/load_camera.py *}
 
@@ -83,6 +83,8 @@ What the export wrote:
 
 - `out_export/isaac_lut/` holds, per camera, `camera_N_isaac_lut.json`, `camera_N_camera.usda` and two `.exr` ray tables.
 - `out_export/exports.json` summarises both exports.
+
+Folders named in the MC-Calib pattern, `Cam_001` to `Cam_005` here, keep the numbered file names `camera_0` to `camera_4`. When the folders have other names, or `camera_names` is set, each file is named after its camera, such as `front_left_ldc.json`.
 
 To use them, see [Export an LDC mesh](../../how-to/export_ldc_mesh.md) and [Export an Isaac Sim camera LUT](../../how-to/export_isaac_sim_lut.md).
 

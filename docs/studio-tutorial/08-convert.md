@@ -31,7 +31,7 @@ Studio says **Drop a lens here**. Drop a file on the circle, or click it and cho
 
 The converter accepts these input types:
 
-- `Cam_000.dsl`
+- a camera's lens file in the result's `lensinfo` folder, named after the camera, such as `one_camera.dsl`
 - `lens.png`
 - a screenshot or resized copy of a picture written with `--qr`
 
@@ -65,7 +65,7 @@ The following recorded test converted the same lens to RadTan through different 
 
 | File | Opens | Result |
 |---|---|---|
-| `Cam_000.dsl` | yes | 0.964 px RMS, median 0.795, 95% under 1.634 px |
+| `one_camera.dsl` | yes | 0.964 px RMS, median 0.795, 95% under 1.634 px |
 | `lens.png` | yes | 0.964 px RMS, median 0.795, 95% under 1.634 px |
 | `lens_share_small.jpg` (QR picture resized 60%, JPEG) | yes | 0.964 px RMS, median 0.795, 95% under 1.634 px |
 | `lens_share_screenshot.png` (QR picture padded and shrunk to 50%) | yes | 0.964 px RMS, median 0.795, 95% under 1.634 px |
@@ -95,7 +95,7 @@ From the lens file:
 <div class="termy">
 
 ```console
-$ ds-msp convert --lensinfo one_camera/lensinfo/Cam_000.dsl --to radtan --output cam_radtan.json
+$ ds-msp convert --lensinfo one_camera/lensinfo/one_camera.dsl --to radtan --output cam_radtan.json
 kb -> radtan  (2592x1800, 58 views, 1954 corners, 0.13 s)
 fit: 0.964 px RMS, median 0.795, 95% under 1.634 px; up to 67.0 deg off axis
 params: 1003.81, 1003.72, 1275.74, 874.867, -0.144045, 0.0154911, 1.7222e-05, 6.21285e-05, -0.000640838

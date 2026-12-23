@@ -76,6 +76,75 @@ Each reply names the terminal command that was run, so you can repeat it without
   or depth images that cannot be used. When two usable kinds of photo pair equally well (for
   example PNG and JPEG copies), the assistant asks you which kind to use.
 
+## Example: calibrate a six-camera rig
+
+This recorded run shows what a session looks like. The photos are 40 moments from the public
+MC-Calib dataset (Real_Images, Seq02): six cameras in a row, each seeing one ChArUco board. The
+camera folders were renamed `bar_1` to `bar_6`, in order along the row, and a text file was left
+in `bar_1`. The assistant was Claude Code 2.1.353 with Opus 5.5, connected with
+`ds-msp agent install claude` and given no other plugins or settings.
+
+![The terminal after ds-msp agent install claude: the plugin is installed, Claude Code is started and the request is typed](../assets/how-to/assistant/01-install-and-ask.webp){ .shot }
+
+The request was:
+
+> Calibrate the cameras in captures/rig_0412. The board is ChArUco, 5 by 5 squares of 9.15 cm.
+> Can I use the result, and which camera is weakest?
+
+The assistant then took these steps:
+
+1. `inspect_photos` with the board as described: six cameras of 40 photos each, all 40
+   frames seen by every camera, the text file set aside, and the board found in none of the
+   240 photos.
+2. `inspect_photos` without a board, which reads the markers in the photos: 5 by 5 squares, but
+   the markers are those of printed board number 12, not 0.
+3. `inspect_photos` again with board number 12: the board was found in 18 of 21 sample photos.
+   It looked at one photo from `bar_1` and one from `bar_6` and chose the `radtan` lens model,
+   because straight edges stay straight in them.
+4. `calibrate_rig` with the six camera names, the board and `radtan`.
+5. `read_result` for each camera by its name, then the report.
+
+![The assistant explains that the markers start at printed board number 12, rechecks detection and starts the calibration](../assets/how-to/assistant/02-board-number.webp){ .shot }
+
+It answered after about 40 seconds:
+
+![The answer: PROCEED, bar_6 is the weakest camera, with a table of distance, pose uncertainty, median error and trusted image area per camera](../assets/how-to/assistant/03-answer.webp){ .shot }
+
+The answer began with this verdict and table (text copied from the terminal):
+
+> **Yes, you can use the result, within limits. The verdict is PROCEED, and `bar_6` is the
+> weakest camera.** The camera positions haven't been checked against a second capture, so do
+> that before relying on them for precise work.
+>
+> The median error is 0.24 px (95% of corners are under 0.65 px), and no camera shows an error
+> pattern.
+
+| Camera | Distance from `bar_1` | Position ± (1σ) | Rotation ± (1σ) | Median error | Image area trusted |
+|---|---|---|---|---|---|
+| `bar_1` | reference | – | – | 0.31 px | 42% |
+| `bar_2` | 49.7 mm | 0.19 mm | 0.03° | 0.32 px | 43% |
+| `bar_3` | 163.4 mm | 0.86 mm | 0.17° | 0.24 px | 41% |
+| `bar_4` | 213.1 mm | 0.96 mm | 0.18° | 0.23 px | 40% |
+| `bar_5` | 277.6 mm | 1.08 mm | 0.19° | 0.18 px | 41% |
+| `bar_6` | 327.2 mm | 1.18 mm | 0.20° | 0.19 px | 38% |
+
+It went on to name the settings it had chosen for the user to confirm (printed board number 12,
+the `radtan` model, centimetres in the calibration file), the image corners the board never
+reached, and a second capture to check the poses. It ended by asking what accuracy is needed and
+at what distance, so it could set pass/fail limits.
+
+Check an answer against the result folder. Here the report `calibration_report.txt`, titled
+after the result folder `rig_0412`, says `DECISION: PROCEED (exit code 0)` with 37 frames and
+3157 corners, and the result names the cameras `bar_1` to `bar_6`.
+
+Limits of this example:
+
+- The wording, the steps and the photos the assistant looks at differ between runs and between
+  assistants. The calibration numbers come from DS-MSP and do not.
+- Only the `ds-msp` tools were allowed without asking, so the session stopped twice to ask before
+  it listed folders with `ls`.
+- A run on your own photos takes longer when there are more cameras or photos.
+
 ## Remove the connection
 
 ```console

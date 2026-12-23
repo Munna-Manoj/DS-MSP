@@ -9,7 +9,7 @@ Read the calibration decision before using any saved camera poses. A reason iden
 <details class="field-guide" markdown="1">
 <summary>What separates caution from a disconnected camera?</summary>
 
-With only three shared frames, camera 4 is still connected to the rig but its uncertainty exceeds the selected limit. Removing every shared frame disconnects the camera. Compare the actions the report recommends for each case.
+With only three shared frames, `Cam_005` is still connected to the rig but its uncertainty exceeds the selected limit. Removing every shared frame disconnects the camera. Compare the actions the report recommends for each case.
 
 <div data-field="links"></div>
 

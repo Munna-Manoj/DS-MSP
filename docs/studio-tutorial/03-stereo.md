@@ -95,7 +95,7 @@ A green verdict means the enabled checks passed. The example reports **Your ster
 
 ## Step 9: Look at the pair in 3D
 
-Open the tab **The rig in 3D**. The sentence at <span class="mk">2</span> gives the distance and turn between the cameras: **cam01 is 700 mm from cam00, turned 0.01°**.
+Open the tab **The rig in 3D**. The sentence at <span class="mk">2</span> gives the distance and turn between the cameras: **Cam_002 is 700 mm from Cam_001, turned 0.01°**.
 
 The 3D view <span class="mk">1</span> shows both cameras and the board.
 
@@ -105,7 +105,7 @@ The 3D view <span class="mk">1</span> shows both cameras and the board.
 
 ## Step 10: Check the estimated uncertainty
 
-Open **All the numbers**. The table lists the one pair: **cam00 and cam01**, **at least ±0.011°** and **at least ±0.20 mm**.
+Open **All the numbers**. The table lists the one pair: **Cam_001 and Cam_002**, **at least ±0.011°** and **at least ±0.20 mm**.
 
 ![How well cameras agree table with the weakest pair marked](../assets/studio/guide/stereo/13-camera-links.webp){ .shot }
 
@@ -126,38 +126,56 @@ Run the saved settings without the browser. Here `save_path` is pointed at a sep
 
 ```console
 $ ds-msp-calibrate-rig --config stereo_demo/calib_param.yml --set save_path=/tmp/calibration/stereo_cli/
+DS-MSP | Rig calibration
+  Configuration: stereo_demo/calib_param.yml
 [front-end] calibrated 2 cameras
 [groups] 1 group(s): [[0, 1]]
   BA: rms 0.0700px iters=3 intr=fixed sparse kernel=huber
   BA: rms 0.0556px iters=5 intr=fixed sparse kernel=huber
   BA: rms 0.0554px iters=1 intr=free sparse kernel=cauchy
-=== calib_param.yml: 2 cameras, 1 board, 2 calibrated ===
-per-camera model: {0: 'radtan', 1: 'radtan'}
+
+Capture: calib_param.yml
+  Cameras: 2 calibrated / 2 configured
+  Boards:  1
+  Camera Cam_001: radtan
+  Camera Cam_002: radtan
 
 DS-MSP rig evaluation  --  stereo_demo
 
-RESULT: PROCEED   (1 camera besides the reference: 1 ok, 0 to check, 0 to fix)
-
-Where each camera is, relative to camera 0 (lengths in mm, angles in deg)
-cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
-  0  ref              0       0       0       0    0.0 |               | 0.04
-  1  ok             700      -0      -0     700    0.0 |    0.2  0.011 | 0.04
-  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
-
-Accuracy
-  fit to the images:  median 0.04 px, 95% 0.10 px over all cameras
-  precision (1-sigma): position 0.2-0.2 mm, rotation 0.011-0.011 deg (loosest: camera 1)
-  repeatability: not checked (name a second capture in validate_config)
-  against independent truth: not supplied
+RESULT: PROCEED
+  Cameras besides reference: 1 ok, 0 to check, 0 to fix
 
 What to do
   nothing: the calibration can be used as it is
 
+Accuracy
+  fit to the images:  median 0.04 px, 95% 0.10 px over all cameras
+  precision (1-sigma): position 0.2-0.2 mm, rotation 0.011-0.011 deg (loosest: camera Cam_002)
+  repeatability: not checked (name a second capture in validate_config)
+  against independent truth: not supplied
+
+Where each camera is, relative to camera Cam_001 (lengths in mm, angles in deg)
+    cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
+Cam_001  ref              0       0       0       0    0.0 |               | 0.04
+Cam_002  ok             700      -0      -0     700    0.0 |    0.2  0.011 | 0.04
+  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
+
+
 Full details: calibration_report.txt
 
-interactive report: /tmp/calibration/stereo_cli/report.html  (open in any browser, no server needed)
-report saved: /tmp/calibration/stereo_cli/calibration_report.txt  +  /tmp/calibration/stereo_cli/calibration_report.json  +  /tmp/calibration/stereo_cli/evaluation.txt
-run manifest: /tmp/calibration/stereo_cli/calibration_manifest.json
+Saved files
+  Full report
+    /tmp/calibration/stereo_cli/calibration_report.txt
+  Report data
+    /tmp/calibration/stereo_cli/calibration_report.json
+  Evaluation
+    /tmp/calibration/stereo_cli/evaluation.txt
+  Manifest
+    /tmp/calibration/stereo_cli/calibration_manifest.json
+  Browser report
+    /tmp/calibration/stereo_cli/report.html
+
+Next step
 view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/stereo_cli"
 ```
 

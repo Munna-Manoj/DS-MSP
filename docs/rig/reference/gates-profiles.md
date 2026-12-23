@@ -9,7 +9,7 @@ A gate determines how the solver responds when a diagnostic check fails. A profi
 <details class="field-guide" markdown="1">
 <summary>Which uncertainty is tested against the limit?</summary>
 
-In the [weak links exercise](../tutorial/06-weak-links.md), cameras 3 and 4 share only three frames. Their relative rotation uncertainty is 0.0424°. Camera 4’s uncertainty relative to the reference camera is 0.053°. The limit of 0.05° applies to the second quantity.
+In the [weak links exercise](../tutorial/06-weak-links.md), `Cam_004` and `Cam_005` share only three frames. Their relative rotation uncertainty is 0.0424°. The uncertainty of `Cam_005` relative to the reference camera is 0.053°. The limit of 0.05° applies to the second quantity.
 
 <div data-field="links"></div>
 

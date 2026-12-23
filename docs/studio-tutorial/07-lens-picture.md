@@ -48,7 +48,7 @@ Write the plain picture:
 <div class="termy">
 
 ```console
-$ ds-msp convert --lensinfo one_camera/lensinfo/Cam_000.dsl --png lens.png
+$ ds-msp convert --lensinfo one_camera/lensinfo/one_camera.dsl --png lens.png
 wrote lens.png
 ```
 
@@ -59,7 +59,7 @@ Add `--qr` to write the picture with QR codes:
 <div class="termy">
 
 ```console
-$ ds-msp convert --lensinfo one_camera/lensinfo/Cam_000.dsl --png lens_share.png --qr
+$ ds-msp convert --lensinfo one_camera/lensinfo/one_camera.dsl --png lens_share.png --qr
 wrote lens_share.png (with QR codes)
 ```
 
@@ -71,9 +71,9 @@ Optionally inspect the picture sizes with the Unix `wc` utility, or use your fil
 
 ```console
 $ wc -c lens.png lens_share.png
- 869934 lens.png
-2286560 lens_share.png
-3156494 total
+  869897 lens.png
+ 2286614 lens_share.png
+ 3156511 total
 ```
 
 </div>

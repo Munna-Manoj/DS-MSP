@@ -133,7 +133,9 @@ Use [a source checkout](../../learn/README.md#setup-once) and run `python -m doc
 ## Image folders and file names
 
 `root_path` holds one folder per camera, named `<cam_prefix><camera + 1, 3 digits>`: with the
-default prefix, camera 0 is `Cam_001`. Cameras are counted from 0 in every result, folders from 1.
+default prefix, camera 0 is `Cam_001`. Reports name each camera after its folder (or its entry in
+`camera_names`); where a file keys cameras by number, such as `camera_0` in
+`calibrated_cameras_data.yml`, the count starts at 0 and the folders at 1.
 The folder numbering is the MC-Calib convention (`reconstruct.detect_board_obs_images`).
 
 | Rule | Detail |

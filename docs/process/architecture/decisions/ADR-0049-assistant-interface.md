@@ -31,6 +31,8 @@ Model Context Protocol (MCP) over stdio.
 2. Calibrations run as detached background jobs (`agent_job/` in the output folder) that
    record their exit code. A tool waits at most 45 s; `job_status` waits for the rest. A
    failed tool call is a tool result with `isError`, never a server crash.
+   A tool writes only into a new or empty folder, and a folder takes one job. No tool has an
+   option to overwrite, so an assistant cannot replace a result or a file of the user.
 3. The photo folders are never changed. The tools link the chosen photos into `Cam_00k`
    folders under the output folder. A file is judged a photo by the same test as Studio and
    the rig run (ADR-0047), and frames are paired only by a name part the cameras share

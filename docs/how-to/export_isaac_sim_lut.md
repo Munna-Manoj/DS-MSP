@@ -121,6 +121,7 @@ Camera selection works like this:
 
 - Without `--camera`, every camera in the file is exported.
 - `--camera` chooses one, and can be repeated.
+- A rig result whose cameras have names lists them by name, and `--camera` accepts the name or the number. The sample above used MC-Calib folders, `Cam_001` to `Cam_005`, which keep the numbered entries.
 - For several cameras with `--stem`, each file name gets the camera name appended.
 
 A single camchain works the same way:
