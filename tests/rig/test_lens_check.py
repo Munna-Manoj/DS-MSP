@@ -182,3 +182,23 @@ def test_split_check_is_opt_in():
     fields = {f.name: f.default for f in dataclasses.fields(calib_param.RigConfig)}
     assert fields["crossval_gate"] == "off" and fields["lens_gate"] == "warn"
     assert "crossval_gate" not in calib_param._PRODUCTION
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_held_lens_is_skipped_by_the_checks_the_others_are_judged(healthy):
+    """With camera 1's lens held, the lens and split checks judge cameras 0 and 2 only; each
+    half of the split solve holds camera 1 too, so it is reported as held, not compared."""
+    scn, models, res, _w = healthy
+    held = res["rig"].cameras[1]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        out = calibrate_scenario(scn, {c: m.name for c, m in models.items()},
+                                 fix_intrinsics=[1], init_cameras={1: held},
+                                 uncertainty_gate="off", crossval_gate="warn", noise_bound=1.0)
+    np.testing.assert_array_equal(out["rig"].cameras[1].params, held.params)
+    assert set(out["lens"]["cameras"]) == {"0", "2"}
+    cv = out["crossval"]["cameras"]
+    assert cv["1"] == {"frames_halves": cv["1"]["frames_halves"], "applicable": False,
+                       "ok": True, "held": True}
+    assert cv["0"]["applicable"] and cv["2"]["applicable"]
+    assert out["acceptance"]["fixed_intrinsics"] == [1]

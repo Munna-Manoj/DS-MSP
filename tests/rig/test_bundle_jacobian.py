@@ -5,6 +5,7 @@ here is the classic source of a BA that "converges" to the wrong answer.
 """
 
 import numpy as np
+import pytest
 
 from ds_msp.rig import bundle
 from ds_msp.rig.calibrate import _front_end_opencv
@@ -42,8 +43,10 @@ def _tangent_scales(rig, fix_intrinsics, fix_extrinsics):
     if not fix_extrinsics:
         scales += [1.0] * (6 * sum(1 for c in rig.cameras if c != rig.ref_cam_id))
     scales += [1.0] * (6 * len(rig.object_poses))
-    if not fix_intrinsics:
-        for c in sorted(rig.cameras):
+    held = (set(rig.cameras) if fix_intrinsics is True else set() if not fix_intrinsics
+            else set(fix_intrinsics))
+    for c in sorted(rig.cameras):
+        if c not in held:
             scales += list(np.abs(np.asarray(rig.cameras[c].params, float)))
     return np.asarray(scales)
 
@@ -85,6 +88,19 @@ def test_jacobian_poses_only():
 
 def test_jacobian_with_intrinsics():
     _check(fix_intrinsics=False)
+
+
+@pytest.mark.req("FR-RIG-045")
+@pytest.mark.parametrize("held", [{0}, {1}])
+def test_jacobian_with_some_intrinsics_held(held):
+    """Holding one camera's lens drops exactly its intrinsic columns; the rest of the
+    Jacobian still matches finite differences."""
+    rig, obs = _build_small_rig()
+    K_free = bundle.build_problem(rig, obs, fix_intrinsics=False)[4]
+    _s, _r, _j, _t, K = bundle.build_problem(rig, obs, fix_intrinsics=held)
+    (c,) = held
+    assert K == K_free - len(rig.cameras[c].params)
+    _check(fix_intrinsics=held)
 
 
 def test_jacobian_object_poses_only():

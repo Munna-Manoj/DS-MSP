@@ -415,3 +415,34 @@ def test_many_frames_are_counted_not_all_listed():
     items = [(f, 1, 36) for f in range(MAX_FRAMES_NAMED + 3)]
     text = _frame_list(items, lambda f: f"{f[1]} of {f[2]}")
     assert text.count("frame ") == MAX_FRAMES_NAMED and text.endswith("and 3 more")
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_some_held_lenses_are_named_and_the_rest_not_blamed():
+    """With cameras 0 and 2 held and camera 1 estimated, the exact-lens note names the held
+    cameras; a free camera moved by freeing the held lenses points at those lenses; shared
+    copies are only a finding among held lenses (the caller passes those groups)."""
+    lc = {"held_cameras": [0, 2],
+          "cameras": [{"cam": 1, "status": "inconsistent", "rotation_deg": 0.2, "centre": 0.015,
+                       "z": 6.1, "focal_change_pct": None},
+                      {"cam": 2, "status": "inconsistent", "rotation_deg": 0.4, "centre": 0.03,
+                       "z": 15.8, "focal_change_pct": -1.82}]}
+    d = decide(**_base(lens_consistency=lc, fix_intrinsics=[0, 2], shared_intrinsics=[[0, 2]],
+                       uncertainty={"pairs": {}, "limits": {}}))
+    by = {}
+    for r in d["reasons"]:
+        by.setdefault(r["code"], []).append(r)
+    (note,) = by["sigma_assumes_exact_lens"]
+    assert note["cams"] == [0, 2]
+    assert note["what"].startswith("the intrinsics of cameras 0, 2 were held fixed")
+    (grouped,) = by["fixed_lens_disagrees"]                    # one line, per camera in details
+    moved = {r["cams"][0]: r for r in grouped["details"]}
+    assert "freeing the held lenses (cameras 0, 2) moves camera 1's pose" in moved[1]["what"]
+    assert "-1.82%" in moved[2]["what"] and "freeing camera 2's lens" in moved[2]["what"]
+    assert by["intrinsics_shared"][0]["cams"] == [0, 2]
+    # every camera named is the all-held text, unchanged
+    every = decide(**_base(fix_intrinsics={0, 1, 2}, uncertainty={"pairs": {}, "limits": {}}))
+    plain = decide(**_base(fix_intrinsics=True, uncertainty={"pairs": {}, "limits": {}}))
+    assert every == plain
+    # an empty set holds nothing
+    assert decide(**_base(fix_intrinsics=[])) == decide(**_base(fix_intrinsics=False))

@@ -12,7 +12,8 @@ pytest.importorskip("fastapi")
 
 from ds_msp.io.mccalib import save_mccalib_detected_keypoints  # noqa: E402
 from ds_msp.studio import configio  # noqa: E402
-from ds_msp.studio.jobs import JobError, JobManager, check_lens_sources  # noqa: E402
+from ds_msp.studio.jobs import (JobError, JobManager, check_lens_sources,  # noqa: E402
+                                held_per_camera)
 from tests.rig._synth import make_rig  # noqa: E402
 
 pytestmark = pytest.mark.req("FR-UI-028")
@@ -126,3 +127,33 @@ def test_saved_lenses_on_a_version_without_the_resolver_are_refused(keypoints, m
     with pytest.raises(JobError) as exc:
         mgr.submit(0, "old", dict(values, lens_sources=[{"camera": 0, "kind": "saved", "path": "/r/i.json"}]))
     assert exc.value.problems[0]["key"] == "lens_sources" and not (tmp_path / "old").exists()
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_held_sources_become_fix_intrinsic_per_camera(keypoints, resolver, tmp_path):
+    """A source marked "keep these values fixed" holds that camera only; the config gets
+    fix_intrinsic_per_camera and keeps fix_intrinsic as the user set it."""
+    root, values = keypoints
+    sources = [{"camera": 0, "kind": "saved", "path": "/r/intrinsics.json", "hold": True},
+               {"camera": 1, "kind": "estimate"}]
+    checked, problems = check_lens_sources(sources, values)
+    assert problems == [] and checked[0]["hold"] is True and "hold" not in checked[1]
+    assert held_per_camera(checked, values) == [1, 0]
+    assert held_per_camera(checked, dict(values, fix_intrinsic=True)) is None   # all held anyway
+    mgr = JobManager([tmp_path, root], python=_quiet_python(tmp_path))
+    mgr.submit(0, "held", dict(values, lens_sources=sources))
+    text = (tmp_path / "held" / configio.CONFIG_NAME).read_text()
+    assert "fix_intrinsic_per_camera: [ 1, 0 ]" in text and "fix_intrinsic:" not in text
+    assert resolver[0]["assignments"][0]["hold"] is True
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_an_estimated_source_cannot_be_held():
+    _s, problems = check_lens_sources([{"camera": 0, "kind": "estimate", "hold": True},
+                                       {"camera": 1, "kind": "saved", "path": "/r/a.json"}], {})
+    assert [p["key"] for p in problems] == ["lens_sources.0"]
+    assert "cannot be kept fixed" in problems[0]["message"]
+    _s, problems = check_lens_sources(
+        [{"camera": 0, "kind": "saved", "path": "/r/a.json", "hold": True}],
+        {"fix_intrinsic_per_camera": [1]})
+    assert [p["key"] for p in problems] == ["fix_intrinsic_per_camera"]

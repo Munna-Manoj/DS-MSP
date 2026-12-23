@@ -615,3 +615,84 @@ def test_a_board_found_in_no_image_is_reported_as_that(tmp_path, n_board):
         """)
     with pytest.raises(ValueError, match="board was not found in any image.*9 x 7"):
         calibrate_from_config(cfgp)
+
+
+# --- per-camera held intrinsics (fix_intrinsic_per_camera, FR-RIG-045) -------------------------
+
+@pytest.mark.req("FR-RIG-045")
+def test_fix_intrinsic_per_camera_is_parsed_from_the_file_and_from_set(tmp_path):
+    cfgp = _write_cfg(tmp_path, """
+        number_camera: 3
+        fix_intrinsic: "false"
+        fix_intrinsic_per_camera: [1, 0, 1]
+        """)
+    cfg = load_config(cfgp)
+    assert cfg.fix_intrinsic_per_camera == [1, 0, 1]
+    assert cfg.held_intrinsics == [0, 2] and cfg.holds(2) and not cfg.holds(1)
+    assert "fix_intrinsic_per_camera" not in " ".join(cfg.config_warnings)   # no longer ignored
+    cfg = load_config(cfgp, {"fix_intrinsic_per_camera": "0,1,0"})
+    assert cfg.held_intrinsics == [1]
+    cfg = load_config(cfgp, {"fix_intrinsic_per_camera": ""})              # empty: not set
+    assert cfg.fix_intrinsic_per_camera == [] and cfg.held_intrinsics is False
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_unset_fix_intrinsic_per_camera_leaves_records_unchanged(tmp_path):
+    import dataclasses
+
+    from ds_msp.rig.calib_param import config_record
+    cfg = load_config(_write_cfg(tmp_path, "number_camera: 2\n"))
+    assert cfg.held_intrinsics is False
+    doc = dataclasses.asdict(cfg)
+    doc.pop("fix_intrinsic_per_camera")
+    assert config_record(cfg) == doc
+    cfg.fix_intrinsic_per_camera = [0, 1]
+    assert config_record(cfg)["fix_intrinsic_per_camera"] == [0, 1]
+
+
+@pytest.mark.req("FR-RIG-045")
+@pytest.mark.parametrize("body, match", [
+    ("number_camera: 3\nfix_intrinsic_per_camera: [1, 0]\n", "has 2 entries but number_camera is 3"),
+    ("number_camera: 2\nfix_intrinsic_per_camera: [1, 2]\n", "must be 0 or 1"),
+    ("number_camera: 2\nfix_intrinsic: \"true\"\nfix_intrinsic_per_camera: [1, 0]\n",
+     "fix_intrinsic: true holds every lens.*Cam_002"),
+])
+def test_fix_intrinsic_per_camera_errors(tmp_path, body, match):
+    with pytest.raises(ValueError, match=match):
+        load_config(_write_cfg(tmp_path, body))
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_fix_intrinsic_true_with_an_all_ones_list_is_allowed(tmp_path):
+    cfg = load_config(_write_cfg(tmp_path, 'number_camera: 2\nfix_intrinsic: "true"\n'
+                                           'fix_intrinsic_per_camera: [1, 1]\n'))
+    assert cfg.held_intrinsics == [0, 1]
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_strict_lens_checks_apply_to_held_cameras_only(capsys):
+    from ds_msp.rig.calib_param import _resolve_init_intrinsics
+    sizes = {c: (1280, 960) for c in range(6)}
+    # camera 0 is stored as radtan; held in another model it is an error naming the camera
+    cfg = _cfg(str(_INTRINSICS_TEMPLATE), False, ["ds", "kb"])
+    cfg.fix_intrinsic_per_camera, cfg.display_names = [1, 0], ["front", "rear"]
+    with pytest.raises(ValueError, match="camera front: .*fix_intrinsic_per_camera holds"):
+        _resolve_init_intrinsics(cfg, [0, 1], {0: "ds", 1: "kb"}, sizes)
+    # released, the same camera converts with a warning
+    cfg.fix_intrinsic_per_camera = [0, 1]
+    init, _K = _resolve_init_intrinsics(cfg, [0, 1], {0: "ds", 1: "kb"}, sizes)
+    assert init[0].name == "ds" and init[1].name == "kb"
+    assert "convert()" in capsys.readouterr().err
+    # a held camera missing from the file is an error; an estimated one starts from scratch
+    cfg = _cfg(str(_INTRINSICS_TEMPLATE), False, ["radtan"] * 6)
+    cfg.fix_intrinsic_per_camera, cfg.display_names = [0] * 5 + [1], [f"c{i}" for i in range(6)]
+    with pytest.raises(ValueError, match="holds camera c5, but it has no intrinsics"):
+        _resolve_init_intrinsics(cfg, list(range(6)), {c: "radtan" for c in range(6)}, sizes)
+    cfg.fix_intrinsic_per_camera = [1] + [0] * 5
+    init, _K = _resolve_init_intrinsics(cfg, [0, 5], {0: "radtan", 5: "radtan"}, sizes)
+    assert set(init) == {0}
+    # no file at all: holding any camera is an error
+    cfg = _cfg(None, False, ["radtan", "radtan"])
+    cfg.fix_intrinsic_per_camera, cfg.display_names = [0, 1], ["a", "b"]
+    with pytest.raises(FileNotFoundError, match="holds the lenses of b"):
+        _resolve_init_intrinsics(cfg, [0, 1], {0: "radtan", 1: "radtan"}, sizes)

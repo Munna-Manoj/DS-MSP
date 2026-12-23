@@ -9,10 +9,12 @@ import { choiceCard, Explain, Part, Toggle } from "./kit";
 
 export type Sources = Record<number, LensSource>;
 
-export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBrowse, files, problem }: {
+export function LensSources({ n, names, sizes, sources, onChange, fixed, onFixed, onBrowse, files, problem }: {
   n: number;
   /** Each camera's photo size, to warn about a lens fitted at another size. */
   sizes: (readonly [number | null, number | null])[];
+  /** The camera names the rest of the page uses (the photo folders), by camera number. */
+  names?: readonly (string | null | undefined)[];
   sources: Sources; onChange: (next: Sources) => void;
   fixed: boolean; onFixed: (v: boolean) => void;
   /** Ask for a calibration file for camera ``cam``. */
@@ -25,6 +27,7 @@ export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBro
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { api.lensCatalog().then((d) => setCatalog(d.results), (e: Error) => setError(e.message)); }, []);
 
+  const label = (k: number) => names?.[k] || camName(String(k));
   const of = (k: number): LensSource => sources[k] ?? { camera: k, kind: "estimate" };
   const put = (k: number, s: LensSource) => onChange({ ...sources, [k]: s });
   const estimating = Array.from({ length: n }, (_, k) => of(k)).filter((s) => s.kind === "estimate" || !s.path).length;
@@ -51,8 +54,8 @@ export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBro
           return (
             <li key={k} className="rounded-xl border border-s-rule p-3.5 grid gap-2.5">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <b className="font-semibold w-20">{camName(String(k))}</b>
-                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`Starting lens of ${camName(String(k))}`}>
+                <b className="font-semibold w-20">{label(k)}</b>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`Starting lens of ${label(k)}`}>
                   {([["estimate", "Work it out here"], ["saved", "An earlier result"], ["file", "A calibration file"]] as const).map(([id, title]) => (
                     <button key={id} type="button" role="radio" aria-checked={mode === id}
                       onClick={() => put(k, id === "estimate" ? { camera: k, kind: "estimate" }
@@ -65,7 +68,7 @@ export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBro
                 catalog == null ? <Explain>Listing earlier results…</Explain>
                   : options.length === 0 ? <Explain>There are no earlier results in the folders Studio was started with.</Explain>
                   : (
-                    <select aria-label={`Earlier result for ${camName(String(k))}`} className={INPUT}
+                    <select aria-label={`Earlier result for ${label(k)}`} className={INPUT}
                       value={picked ? picked.key : ""}
                       onChange={(e) => {
                         const o = options.find((x) => x.key === e.target.value);
@@ -74,7 +77,7 @@ export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBro
                       <option value="">Choose a camera of an earlier result</option>
                       {options.map((o) => (
                         <option key={o.key} value={o.key}>
-                          {`${o.run.path || o.run.name} · ${camName(String(o.cam.camera))} · ${o.cam.model ?? "?"}${o.cam.size ? ` · ${o.cam.size[0]}×${o.cam.size[1]}` : ""}${o.run.median_px != null ? ` · ${num(o.run.median_px)} px` : ""} · ${when(o.run.created_utc)}`}
+                          {`${o.run.path || o.run.name} · ${o.cam.name || camName(String(o.cam.camera))} · ${o.cam.model ?? "?"}${o.cam.size ? ` · ${o.cam.size[0]}×${o.cam.size[1]}` : ""}${o.run.median_px != null ? ` · ${num(o.run.median_px)} px` : ""} · ${when(o.run.created_utc)}`}
                         </option>
                       ))}
                     </select>
@@ -92,17 +95,24 @@ export function LensSources({ n, sizes, sources, onChange, fixed, onFixed, onBro
                   <Button onClick={() => onBrowse(k)}>{s.path ? "Choose another file" : "Choose the file"}</Button>
                 </div>
               )}
+              {mode !== "estimate" && !fixed && (
+                <label className="flex items-center gap-2 text-[15px]">
+                  <input type="checkbox" checked={s.hold === true}
+                    onChange={(e) => put(k, { ...s, hold: e.target.checked || undefined })} />
+                  Keep this lens fixed; the other cameras are still worked out
+                </label>
+              )}
               {mismatch && <Callout tone="warn">That lens was calibrated at {size![0]} × {size![1]}, but these photos are {mine![0]} × {mine![1]}.</Callout>}
             </li>
           );
         })}
       </ul>
       <div className="grid gap-1.5">
-        <Toggle id="fix-given" on={fixed} onChange={(v) => onFixed(v)}>Keep the starting lenses fixed</Toggle>
+        <Toggle id="fix-given" on={fixed} onChange={(v) => onFixed(v)}>Keep every starting lens fixed</Toggle>
         {fixed && estimating > 0 && <div className="text-[15px] font-medium text-s-bad" role="alert">Keeping lenses fixed needs a starting lens for every camera. Choose one for each camera, or turn this off.</div>}
         {estimating > 0
-          ? <Explain>{anyGiven ? `Available when every camera has a starting lens: ${estimating} camera${estimating === 1 ? " is" : "s are"} still worked out here, and a lens can only be kept if it is given.` : "Available when every camera has a starting lens."} The starting lenses are improved with these photos.</Explain>
-          : <Explain>{fixed ? "Only the camera positions are worked out; the lenses stay exactly as given." : "The given lenses are a starting point and are improved with these photos."}</Explain>}
+          ? <Explain>{anyGiven ? `Available when every camera has a starting lens: ${estimating} camera${estimating === 1 ? " is" : "s are"} still worked out here, and a lens can only be kept if it is given. To keep only some lenses, tick them above.` : "Available when every camera has a starting lens."} The starting lenses are improved with these photos, except the ones kept fixed above.</Explain>
+          : <Explain>{fixed ? "Only the camera positions are worked out; the lenses stay exactly as given." : "The given lenses are a starting point and are improved with these photos, except the ones kept fixed above."}</Explain>}
         {problem && <div className="text-[15px] font-medium text-s-bad" role="alert">{problem}</div>}
       </div>
     </Part>

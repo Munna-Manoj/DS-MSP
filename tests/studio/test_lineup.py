@@ -156,6 +156,23 @@ def test_kept_lens_values_must_cover_and_match_every_camera(tmp_path):
     assert _keys({**base, "number_camera": 1, "camera_models": ["radtan"]}) == set()
 
 
+@pytest.mark.req("FR-RIG-045")
+def test_keeping_some_lens_values_checks_those_cameras_only(tmp_path):
+    lens = str(lineup.write_lens_values([_lens()], tmp_path))          # holds camera 0 only
+    some = {"square_size": 1, "number_camera": 2, "fix_intrinsic_per_camera": [1, 0]}
+    assert _keys(some) == {"cam_params_path"}
+    assert _keys({**some, "cam_params_path": lens}) == set()
+    assert _keys({**some, "cam_params_path": lens, "fix_intrinsic_per_camera": [0, 1]}) == \
+        {"cam_params_path"}                                          # camera 1 is not in the file
+    assert _keys({**some, "cam_params_path": lens, "camera_models": ["kb", "radtan"]}) == \
+        {"camera_models"}                                            # held lens in another model
+    # strict checking still needs every lens held; a list of all ones is that
+    strict = {**some, "cam_params_path": lens, "profile": "production"}
+    assert "fix_intrinsic" in _keys(strict)
+    assert "fix_intrinsic" not in _keys({**strict, "number_camera": 1,
+                                         "fix_intrinsic_per_camera": [1]})
+
+
 @pytest.mark.req("FR-UI-020")
 def test_scan_problems_and_a_wrong_camera_count_stop_a_run(tmp_path):
     root = _layout(tmp_path / "bad", "front", "rear")

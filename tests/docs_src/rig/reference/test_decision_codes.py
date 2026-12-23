@@ -19,7 +19,8 @@ def _smoke(module: str) -> str:
 DOCUMENTED = {
     "audit_{...}", "camera_coverage_low", "camera_fit_bad", "camera_fit_weak",
     "camera_gross_corners", "camera_no_data", "camera_not_linked", "config_warning",
-    "fixed_lens_disagrees", "frames_unsupported", "gate_refused", "intrinsics_shared",
+    "fixed_lens_disagrees", "frames_unsupported", "gate_refused", "held_lens_rejected",
+    "intrinsics_shared",
     "lens_at_bound", "lens_crossval", "lens_edge_uncertain", "lens_seeded", "lens_unbounded",
     "lens_uncertain", "link_limits_unset", "link_uncertain", "link_undetermined",
     "not_converged", "not_validated", "sigma_assumes_exact_lens", "solver_numerical_failure",

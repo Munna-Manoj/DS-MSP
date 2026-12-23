@@ -209,3 +209,57 @@ def test_rig_runs_from_a_saved_lens_and_an_estimated_one(tmp_path, monkeypatch):
     np.testing.assert_allclose(seen["init_cameras"][0].params, models[0].params, rtol=1e-12)
     assert sorted(res["rig"].cameras) == [0, 1]
     assert res["metrics"]["max_rms_px"] < 0.2
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_a_lens_source_can_be_held_but_not_an_estimate(tmp_path):
+    saved = _saved(tmp_path, KB)
+    entries = [{"camera": 0, "kind": "saved", "path": saved, "hold": True},
+               {"camera": 1, "kind": "estimate"},
+               {"camera": 2, "kind": "saved", "path": saved}]
+    norm = ls.normalize_assignments(entries, count=3)
+    assert norm[0]["hold"] is True and "hold" not in norm[1] and "hold" not in norm[2]
+    assert ls.held_cameras(entries, count=3) == [0]
+    assert ls.fix_per_camera(entries, count=3) == [1, 0, 0]
+    assert ls.fix_per_camera(entries[1:], count=3) == []
+    with pytest.raises(ValueError, match="an estimated lens cannot be held"):
+        ls.normalize_assignments([{"camera": 0, "kind": "estimate", "hold": True}], count=1)
+    with pytest.raises(ValueError, match="hold must be true or false"):
+        ls.normalize_assignments([{"camera": 0, "kind": "saved", "path": saved, "hold": "y"}],
+                                 count=1)
+    # holding some lenses is allowed with estimated cameras; fix_intrinsic (all) is not
+    ls.check_fix_allowed(entries, count=3, fix_intrinsic=False)
+    with pytest.raises(ValueError, match="fix_intrinsic"):
+        ls.check_fix_allowed(entries, count=3, fix_intrinsic=True)
+    out = tmp_path / "o"
+    ls.resolve_lens_sources(entries, count=3, out_dir=out)
+    rows = {r["camera"]: r for r in json.loads((out / ls.SOURCES_FILE).read_text())["cameras"]}
+    assert rows[0]["hold"] is True and "hold" not in rows[2]
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_rig_holds_one_saved_lens_and_refines_the_other_from_a_config(tmp_path):
+    """fix_intrinsic_per_camera from a config: the held camera keeps its saved lens exactly,
+    the other starts from its saved lens and is refined."""
+    kp, img_size, models = _synthetic_capture(tmp_path)
+    off = DoubleSphereModel.from_params(models[1].params * np.r_[1.01, 1.01, 1, 1, 1, 1])
+    entries = [{"camera": 0, "kind": "saved", "hold": True,
+                "path": _saved(tmp_path, models[0], size=img_size[0], name="c0.json")},
+               {"camera": 1, "kind": "saved",
+                "path": _saved(tmp_path, off, size=img_size[1], name="c1.json")}]
+    cam_params = ls.resolve_lens_sources(entries, count=2, sizes=img_size,
+                                         out_dir=tmp_path / "lenses")
+    cfg = tmp_path / "calib_param.yml"
+    per = ",".join(map(str, ls.fix_per_camera(entries, count=2)))
+    cfg.write_text(f'%YAML:1.0\nnumber_camera: 2\nnumber_board: 1\nnumber_x_square: 5\n'
+                   f'number_y_square: 5\nsquare_size: 0.1\nkeypoints_path: "{kp}"\n'
+                   f'camera_models: [ "ds", "ds" ]\ncam_params_path: "{cam_params}"\n'
+                   f'fix_intrinsic: "false"\nfix_intrinsic_per_camera: [ {per} ]\n'
+                   f'verbose: "false"\nwebviewer: "false"\n')
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res = calibrate_from_config(str(cfg), {"save_path": str(tmp_path / "out") + os.sep})
+    np.testing.assert_allclose(res["rig"].cameras[0].params, models[0].params, rtol=1e-12)
+    assert not np.allclose(res["rig"].cameras[1].params, off.params, rtol=1e-6)   # refined
+    assert res["acceptance"]["fixed_intrinsics"] == [0]
+    assert res["metrics"]["max_rms_px"] < 0.2

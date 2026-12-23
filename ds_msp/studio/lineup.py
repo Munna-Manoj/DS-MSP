@@ -190,7 +190,9 @@ def run_problems(values: Mapping[str, Any]) -> List[Dict[str, str]]:
     if values.get("square_size") is None:
         out.append({"key": "square_size", "message": "needs the size of one square"})
     strict = values.get("profile") == "production"
-    fixed = values.get("fix_intrinsic") is True
+    per = [int(v) for v in values.get("fix_intrinsic_per_camera") or []]
+    fixed = values.get("fix_intrinsic") is True or (bool(per) and all(per))
+    some = not fixed and any(per)                       # some lenses held, the rest estimated
     lens = values.get("cam_params_path")
     if strict and not fixed:
         out.append({"key": "fix_intrinsic", "message": "strict checking keeps the lens values as "
@@ -199,6 +201,10 @@ def run_problems(values: Mapping[str, Any]) -> List[Dict[str, str]]:
         why = "strict checking needs" if strict else "keeping the lens values needs"
         out.append({"key": "cam_params_path",
                     "message": f"{why} lens values for every camera: choose a file or type them in"})
+    elif some and not lens:
+        out.append({"key": "cam_params_path",
+                    "message": "keeping some lens values needs them for those cameras: choose a "
+                               "file or type them in"})
     n_cam = values.get("number_camera")
     if values.get("root_path"):
         doc = scan_photos(str(values["root_path"]), values.get("cam_prefix") or None,
@@ -208,19 +214,23 @@ def run_problems(values: Mapping[str, Any]) -> List[Dict[str, str]]:
         elif n_cam and doc["number_camera"] != n_cam:
             out.append({"key": "number_camera", "message": f"is {n_cam}, but the photo folder "
                         f"holds {doc['number_camera']} cameras"})
-    if fixed and lens and n_cam and Path(str(lens)).is_file():
+    if (fixed or some) and lens and n_cam and Path(str(lens)).is_file():
         try:
             listed = {c["index"]: c for c in scan_intrinsics(Path(str(lens)))["cameras"]}
         except ValueError as exc:
             return [*out, {"key": "cam_params_path", "message": str(exc)}]
-        absent = [k for k in range(int(n_cam)) if k not in listed]
-        if absent:
+        held = [k for k in range(int(n_cam)) if fixed or (k < len(per) and per[k])]
+        absent = [k for k in held if k not in listed]
+        if absent and fixed:
             out.append({"key": "cam_params_path", "message": "keeping the lens values needs every "
                         f"camera in the file; missing: {', '.join(map(str, absent))}"})
+        elif absent:
+            out.append({"key": "cam_params_path", "message": "keeping a camera's lens values "
+                        f"needs it in the file; missing: {', '.join(map(str, absent))}"})
         chosen = values.get("camera_models") or []
         for k, cam in listed.items():
             want = chosen[0] if len(chosen) == 1 else chosen[k] if k < len(chosen) else None
-            if k < int(n_cam) and want and cam["model"] and want != cam["model"]:
+            if k in held and want and cam["model"] and want != cam["model"]:
                 out.append({"key": "camera_models", "message": f"camera {k} is set to {want}, but "
                             f"its lens values are for {cam['model']}"})
     return out

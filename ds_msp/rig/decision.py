@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence
+from typing import Collection, Dict, Iterable, List, Mapping, Optional, Sequence, Union
 
 import numpy as np
 
@@ -62,6 +62,11 @@ def decide_level(levels: Iterable[str]) -> str:
 def _gate_level(gate: str) -> Optional[str]:
     """Severity of a configurable gate's failure: refuse -> block, warn -> caution, off -> None."""
     return {"refuse": "block", "warn": "caution"}.get(gate)
+
+
+def _num(v) -> str:
+    """A measured value for a message: three significant digits, or ``?`` when unknown."""
+    return "?" if v is None else f"{float(v):.3g}"
 
 
 def _reason(code: str, level: str, what: str, fix: str, *, cams: Sequence[int] = (),
@@ -206,7 +211,8 @@ _GROUPED = {
 
 #: Within a level, reasons that explain others are listed first (and give the headline).
 _ROOT_CAUSE = {"solver_numerical_failure": 0, "not_converged": 1, "camera_not_linked": 1,
-               "camera_no_data": 1, "camera_fit_bad": 2, "gate_refused": 8}
+               "camera_no_data": 1, "camera_fit_bad": 2, "held_lens_rejected": 3,
+               "gate_refused": 8}
 
 _CAM_PREFIX = re.compile(r"^cam(?:era)?\s*\d+(?::|'s)\s*")
 
@@ -265,7 +271,7 @@ def decide(*, per_camera: Mapping[int, Mapping[str, float]],
            validation: Optional[Mapping] = None,
            shared_intrinsics: Sequence[Sequence[int]] = (),
            config_warnings: Sequence[str] = (),
-           fix_intrinsics: bool = False,
+           fix_intrinsics: Union[bool, Collection[int]] = False,
            components: Optional[Sequence[Sequence[int]]] = None,
            lens_consistency: Optional[Mapping] = None,
            refusals: Sequence[str] = (), gate_refusals: Sequence[str] = ()) -> Dict:
@@ -279,9 +285,19 @@ def decide(*, per_camera: Mapping[int, Mapping[str, float]],
     ``{"a-b": frames where both see the target}``. ``gates``: configured gate modes
     (``audit_gate``, ``coverage_gate``, ``lens_gate``, ``crossval_gate``, ``uncertainty_gate``,
     ``convergence_gate``). The other inputs are the pipeline's acceptance records (``None`` when
-    the check did not run)."""
+    the check did not run). ``fix_intrinsics`` is ``True`` (every lens held), ``False`` or the
+    collection of camera ids whose lenses were held."""
     reasons: List[Dict] = []
     cams = sorted(int(c) for c in per_camera)
+    # a collection naming only some cameras: those were held, the rest estimated
+    held_some: List[int] = []
+    if hasattr(fix_intrinsics, "__iter__") and not isinstance(fix_intrinsics, (str, bytes)):
+        named = sorted({int(c) for c in fix_intrinsics})
+        if cams and set(cams) <= set(named):
+            fix_intrinsics = True
+        else:
+            held_some = named
+            fix_intrinsics = bool(named)
 
     def pair_frames(a: int, b: int) -> int:
         a, b = sorted((a, b))
@@ -543,17 +559,63 @@ def decide(*, per_camera: Mapping[int, Mapping[str, float]],
                     "set max_rotation_sigma_deg and max_centre_sigma to what your application needs"))
 
     # 9b. fixed lenses: the pose sigma assumes the lens is exact
-    if fix_intrinsics and uncertainty is not None:
+    if fix_intrinsics and uncertainty is not None and held_some:
+        who = (f"camera {held_some[0]}" if len(held_some) == 1
+               else "cameras " + ", ".join(map(str, held_some)))
+        reasons.append(_reason(
+            "sigma_assumes_exact_lens", "info",
+            f"the intrinsics of {who} were held fixed (the other lenses were estimated), so the "
+            "pose 1-sigma values assume those lenses are exact "
+            "(a 1% focal error moved a camera 14-16 mm on a 20-camera test rig)",
+            "use per-unit lenses calibrated for each camera, and validate on a second capture",
+            cams=list(held_some)))
+    elif fix_intrinsics and uncertainty is not None:
         reasons.append(_reason(
             "sigma_assumes_exact_lens", "info",
             "intrinsics were held fixed, so the pose 1-sigma values assume those lenses are exact "
             "(a 1% focal error moved a camera 14-16 mm on a 20-camera test rig)",
             "use per-unit lenses calibrated for each camera, and validate on a second capture"))
     if lens_consistency is not None:
+        held_lc = lens_consistency.get("held_cameras")
+        rejected = [int(c) for c in lens_consistency.get("held_rejected") or []]
+        if rejected:
+            rows = lens_consistency.get("held_lens") or {}
+            worst = max(rejected, key=lambda c: rows.get(str(c), {}).get("d2") or 0.0)
+            w = rows.get(str(worst), {})
+            who = (f"camera {rejected[0]}" if len(rejected) == 1
+                   else "cameras " + ", ".join(map(str, rejected)))
+            focal = next((r.get("focal_change_pct") for r in lens_consistency.get("cameras", [])
+                          if int(r["cam"]) == worst), None)
+            reasons.append(_reason(
+                "held_lens_rejected", "caution",
+                f"the photos reject the held lens of {who}: freed, camera {worst}'s lens moves its "
+                f"projection by {_num(w.get('shift_px'))} px where the free solve's lens "
+                f"1-sigma is {_num(w.get('sigma_px'))} px"
+                + (f", and its focal changes by {focal:+.2f}%" if focal is not None else "")
+                + "; a wrong held lens moves every camera's pose",
+                f"check or re-calibrate the lens of {who}, or estimate it here "
+                "(fix_intrinsic_per_camera 0)", cams=rejected,
+                score=float(w.get("d2") or 0.0)))
         for row in lens_consistency.get("cameras", []):
             if row.get("status") != "inconsistent":
                 continue
             c = int(row["cam"])
+            if held_lc is not None and (c not in held_lc or (rejected and c not in rejected)):
+                # this camera's lens was estimated in both solves (or was held and the photos
+                # accept it): freeing the held lenses moved it, so one of them disagrees with
+                # the capture
+                src = rejected or held_lc
+                hl = ("camera " + str(src[0]) if len(src) == 1
+                      else "cameras " + ", ".join(map(str, src)))
+                reasons.append(_reason(
+                    "fixed_lens_disagrees", "caution",
+                    f"freeing the held lenses ({hl}) moves camera {c}'s pose by "
+                    f"{row['rotation_deg']:.3f} deg / {row['centre']:.4g} (about "
+                    f"{row['z']:.1f} sigma of the free solve): a held lens and this capture "
+                    f"disagree",
+                    f"check the held lenses of {hl} (per-unit, not copied from a sibling "
+                    f"camera) and re-run", cams=[c], score=float(row["z"])))
+                continue
             reasons.append(_reason(
                 "fixed_lens_disagrees", "caution",
                 f"freeing camera {c}'s lens moves its pose by {row['rotation_deg']:.3f} deg / "

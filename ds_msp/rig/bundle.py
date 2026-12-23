@@ -34,6 +34,7 @@ from ..core.numerics import NumericalError, psd_eigvalsh, spd_inverse
 from ..core.optimize import box_active, gnc_tls_schur_solve, gnc_tls_solve, lm_solve, schur_lm
 from ..core.robust import auto_kernel_scale, gnc_tls_weight, robust_weight
 from ..geometry.bearing import chordal_bearing_residual_jacobian
+from .params import FixIntrinsics, held_intrinsics
 from .types import ObjectObs, RigState
 
 Key = Tuple[int, int]
@@ -242,7 +243,7 @@ def _board_points(base: dict, state: dict, oid: int) -> np.ndarray:
 
 
 def build_problem(rig: RigState, object_obs: List[ObjectObs], *,
-                  fix_intrinsics: bool = True, fix_extrinsics: bool = False,
+                  fix_intrinsics: FixIntrinsics = True, fix_extrinsics: bool = False,
                   residual_mode: str = "pixel"):
     """Assemble the BA callbacks ``(state0, residual, jacobian, retract, K)`` for one
     pass, without solving. ``residual``/``jacobian``/``retract`` follow the
@@ -271,14 +272,15 @@ def build_problem(rig: RigState, object_obs: List[ObjectObs], *,
     for k in obj_keys:
         obj_col[k] = col
         col += 6
-    if not fix_intrinsics:
-        for c in sorted(rig.cameras):
+    held = held_intrinsics(fix_intrinsics, rig.cameras)
+    for c in sorted(rig.cameras):
+        if c not in held:
             intr_col[c] = col
             col += Pn[c]
     K = col
 
     angular = residual_mode == "angular"
-    if angular and not fix_intrinsics:
+    if angular and intr_col:
         raise ValueError("angular residual requires fix_intrinsics=True "
                          "(the observed bearing is intrinsics-dependent)")
 
@@ -387,8 +389,8 @@ def build_problem(rig: RigState, object_obs: List[ObjectObs], *,
                 Jt_c = Jp                                        # J_point @ I
                 blocks.append((cam_col[cam],
                                np.concatenate([Jw_c.reshape(n, 3), Jt_c.reshape(n, 3)], 1)))
-            # intrinsics
-            if not fix_intrinsics:
+            # intrinsics (free cameras only)
+            if cam in intr_col:
                 blocks.append((intr_col[cam],
                                np.where(mask, J_param, 0.0).reshape(2 * N, Pn[cam])))
             W = whiteners[id(o)]
@@ -402,7 +404,7 @@ def build_problem(rig: RigState, object_obs: List[ObjectObs], *,
         """Dense analytic Jacobian ``(total_rows, K)`` of :func:`residual` at ``state``.
 
         Column layout is ``[camera extrinsics (6 each, ref camera excluded), object
-        poses (6 each), intrinsics (P_c each, only if ``fix_intrinsics=False``)]``,
+        poses (6 each), intrinsics (P_c each, for every camera not held fixed)]``,
         matching :func:`retract`'s tangent ordering ``[δω(3), δt(3)]`` per block.
         """
         J = np.zeros((total_rows, K))
@@ -487,21 +489,19 @@ def build_problem(rig: RigState, object_obs: List[ObjectObs], *,
             o = obj_col[k]
             s["obj_R"][k] = state["obj_R"][k] @ so3_exp(d[o:o + 3])
             s["obj_t"][k] = state["obj_t"][k] + d[o + 3:o + 6]
-        if not fix_intrinsics:
-            for c in sorted(rig.cameras):
-                ic = intr_col[c]
-                lb, ub = bounds[c]
-                s["intr"][c] = np.clip(state["intr"][c] + d[ic:ic + Pn[c]], lb, ub)
+        for c in sorted(intr_col):
+            ic = intr_col[c]
+            lb, ub = bounds[c]
+            s["intr"][c] = np.clip(state["intr"][c] + d[ic:ic + Pn[c]], lb, ub)
         return s
 
     def bound_active(state, g):
         """Intrinsic coordinates the clipping retraction holds at a bound (see
         :func:`core.optimize.box_active`)."""
         act = np.zeros(K, bool)
-        if not fix_intrinsics:
-            for c in sorted(rig.cameras):
-                ic = intr_col[c]
-                act[ic:ic + Pn[c]] = box_active(state["intr"][c], *bounds[c], g[ic:ic + Pn[c]])
+        for c in sorted(intr_col):
+            ic = intr_col[c]
+            act[ic:ic + Pn[c]] = box_active(state["intr"][c], *bounds[c], g[ic:ic + Pn[c]])
         return act
 
     retract.bound_active = bound_active
@@ -521,7 +521,7 @@ def build_problem(rig: RigState, object_obs: List[ObjectObs], *,
     return state0, residual, jacobian, retract, K
 
 
-def _report_column_layout(rig: RigState, *, fix_intrinsics: bool, fix_extrinsics: bool):
+def _report_column_layout(rig: RigState, *, fix_intrinsics: FixIntrinsics, fix_extrinsics: bool):
     """The same tangent column layout :func:`build_problem` computes internally, exposed
     standalone for :func:`parameter_covariance` (which needs to label ``J``'s columns by
     camera, unlike the solver which only needs ``K``). Kept in sync with ``build_problem``'s
@@ -539,15 +539,16 @@ def _report_column_layout(rig: RigState, *, fix_intrinsics: bool, fix_extrinsics
         col += 6
     n_obj_cols = 6 * len(rig.object_poses)
     col += n_obj_cols
-    if not fix_intrinsics:
-        for c in sorted(rig.cameras):
+    held = held_intrinsics(fix_intrinsics, rig.cameras)
+    for c in sorted(rig.cameras):
+        if c not in held:
             intr_col[c] = col
             col += Pn[c]
     return cam_col, intr_col, Pn
 
 
 def parameter_covariance(rig: RigState, object_obs: List[ObjectObs], *,
-                         fix_intrinsics: bool = True, fix_extrinsics: bool = False,
+                         fix_intrinsics: FixIntrinsics = True, fix_extrinsics: bool = False,
                          kernel: str = "cauchy", scale: Optional[float] = None,
                          small_cluster_correction: bool = True,
                          tls_band: Optional[float] = None,
@@ -584,7 +585,8 @@ def parameter_covariance(rig: RigState, object_obs: List[ObjectObs], *,
     **rotation first, radians**, matching :func:`build_problem`'s state layout; intrinsic std
     order matches the camera model's ``param_names``. ``extrinsic_std`` is ``None`` for the
     reference camera (gauge-fixed, not a free parameter) and (if ``fix_extrinsics``) for all
-    cameras; ``intrinsic_std`` is ``None`` when ``fix_intrinsics``.
+    cameras; ``intrinsic_std`` is ``None`` for every camera whose lens is held
+    (``fix_intrinsics`` ``True`` or naming that camera).
 
     Not yet wired into the HTML report (``report.py``) — that is tracked as a fast-follow;
     this function is the complete, tested computation a report layer can call.
@@ -629,7 +631,7 @@ def _std_from_cov(cov: np.ndarray) -> np.ndarray:
 
 
 def _dense_parameter_covariance(rig: RigState, object_obs: List[ObjectObs], *,
-                                fix_intrinsics: bool, fix_extrinsics: bool, kernel: str,
+                                fix_intrinsics: FixIntrinsics, fix_extrinsics: bool, kernel: str,
                                 scale: Optional[float], small_cluster_correction: bool,
                                 tls_band: Optional[float] = None,
                                 tls_mu: Optional[float] = None) -> Dict:
@@ -692,7 +694,7 @@ def _dense_parameter_covariance(rig: RigState, object_obs: List[ObjectObs], *,
 
 
 def shared_covariance(rig: RigState, object_obs: List[ObjectObs], *,
-                      fix_intrinsics: bool = True, refine_boards: bool = False,
+                      fix_intrinsics: FixIntrinsics = True, refine_boards: bool = False,
                       bend_boards: bool = False, kernel: str = "cauchy",
                       scale: Optional[float] = None,
                       small_cluster_correction: bool = True,
@@ -1046,7 +1048,7 @@ class _SharedBlocks(abc.Sequence):
 
 
 def build_schur_problem(rig: RigState, object_obs: List[ObjectObs], *,
-                        fix_intrinsics: bool = True, fix_extrinsics: bool = False,
+                        fix_intrinsics: FixIntrinsics = True, fix_extrinsics: bool = False,
                         refine_boards: bool = False, bend_boards: bool = False):
     """Assemble the rig BA for :func:`core.optimize.schur_lm`, mapping the **per-frame
     object poses to the eliminated block-diagonal ``local`` blocks** and
@@ -1073,13 +1075,14 @@ def build_schur_problem(rig: RigState, object_obs: List[ObjectObs], *,
     Pn = {c: len(classes[c].param_names) for c in rig.cameras}
     bounds = {c: classes[c].param_bounds() for c in rig.cameras}
 
-    # shared layout: non-ref camera extrinsics, then (optionally) per-camera intrinsics
+    # shared layout: non-ref camera extrinsics, then the intrinsics of every camera not held
     col, cam_col, intr_col = 0, {}, {}
     for c in cam_ids:
         cam_col[c] = col
         col += 6
-    if not fix_intrinsics:
-        for c in sorted(rig.cameras):
+    held = held_intrinsics(fix_intrinsics, rig.cameras)
+    for c in sorted(rig.cameras):
+        if c not in held:
             intr_col[c] = col
             col += Pn[c]
     bases, board_col, bend_col, shared_dim = _board_layout(
@@ -1192,7 +1195,7 @@ def build_schur_problem(rig: RigState, object_obs: List[ObjectObs], *,
             r[idx[ok]] = uv[ok] - p_uv[idx[ok]]
             r[idx[u & ~valid]] = np.nan
             Jp[idx] = np.where(ok[:, None, None], J_point, 0.0)     # NaN-safe mask
-            if not fix_intrinsics:
+            if c in intr_col:
                 blocks.append((idx, intr_col[c], np.where(ok[:, None, None], J_param, 0.0)))
         M = np.einsum('nij,njk->nik', R_cam, R_obj)
         B = np.empty((N, 2, 6))
@@ -1247,11 +1250,10 @@ def build_schur_problem(rig: RigState, object_obs: List[ObjectObs], *,
             o = cam_col[c]
             s["cam_R"][c] = state["cam_R"][c] @ so3_exp(d_shared[o:o + 3])
             s["cam_t"][c] = state["cam_t"][c] + d_shared[o + 3:o + 6]
-        if not fix_intrinsics:
-            for c in sorted(rig.cameras):
-                ic = intr_col[c]
-                lb, ub = bounds[c]
-                s["intr"][c] = np.clip(state["intr"][c] + d_shared[ic:ic + Pn[c]], lb, ub)
+        for c in sorted(intr_col):
+            ic = intr_col[c]
+            lb, ub = bounds[c]
+            s["intr"][c] = np.clip(state["intr"][c] + d_shared[ic:ic + Pn[c]], lb, ub)
         for i, k in enumerate(groups):
             s["obj_R"][k] = state["obj_R"][k] @ so3_exp(d_local[i, :3])
             s["obj_t"][k] = state["obj_t"][k] + d_local[i, 3:]
@@ -1269,10 +1271,9 @@ def build_schur_problem(rig: RigState, object_obs: List[ObjectObs], *,
     def bound_active(state, g):
         """Shared intrinsic coordinates held at a bound (see :func:`core.optimize.box_active`)."""
         act = np.zeros(shared_dim, bool)
-        if not fix_intrinsics:
-            for c in sorted(rig.cameras):
-                ic = intr_col[c]
-                act[ic:ic + Pn[c]] = box_active(state["intr"][c], *bounds[c], g[ic:ic + Pn[c]])
+        for c in sorted(intr_col):
+            ic = intr_col[c]
+            act[ic:ic + Pn[c]] = box_active(state["intr"][c], *bounds[c], g[ic:ic + Pn[c]])
         return act
 
     retract.bound_active = bound_active
@@ -1329,7 +1330,7 @@ def _estimator_fields(robust_kernel: str, robust_scale, barc: Optional[float], r
 
 
 def refine(rig: RigState, object_obs: List[ObjectObs], *,
-           fix_intrinsics: bool = True, fix_extrinsics: bool = False, max_iter: int = 60,
+           fix_intrinsics: FixIntrinsics = True, fix_extrinsics: bool = False, max_iter: int = 60,
            robust_kernel: str = "huber", robust_scale="auto", gnc_iters: int = 0,
            gnc_start: float = 0.0, noise_bound: Optional[float] = None,
            verbose: bool = False, sparse: bool = True,
@@ -1339,7 +1340,9 @@ def refine(rig: RigState, object_obs: List[ObjectObs], *,
     """One BA pass. Returns a refined copy of ``rig``.
 
     ``fix_intrinsics=True`` reproduces ``refineCameraGroupAndObjects`` (poses only);
-    ``False`` reproduces ``refineCameraGroupAndObjectsAndIntrinsics`` (full joint).
+    ``False`` reproduces ``refineCameraGroupAndObjectsAndIntrinsics`` (full joint). A
+    collection of camera ids holds those cameras' lenses and refines the rest jointly
+    (:func:`ds_msp.rig.params.held_intrinsics`).
     ``fix_extrinsics=True`` (cameras held) refines only the object poses — the per-object
     intermediate stage (``estimatePoseAllObjects`` / ``computeAllObjPoseInCameraGroup``).
 
@@ -1448,8 +1451,11 @@ def refine(rig: RigState, object_obs: List[ObjectObs], *,
                                 kind + ("_schur" if sparse else ""),
                                 _estimator_fields(robust_kernel, robust_scale, barc, res)))
     if verbose:
+        held = held_intrinsics(fix_intrinsics, rig.cameras)
+        intr = ("free" if not held else "fixed" if held == set(rig.cameras)
+                else "held " + ",".join(str(c) for c in sorted(held)))
         print(f"  BA: rms {res.rms:.4f}px iters={res.iterations} "
-              f"intr={'free' if not fix_intrinsics else 'fixed'} "
+              f"intr={intr} "
               f"{'sparse' if sparse else 'dense'} kernel={robust_kernel}")
     return _rig_from_state(rig, res.state)
 

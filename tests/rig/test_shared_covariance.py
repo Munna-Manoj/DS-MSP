@@ -39,7 +39,7 @@ def _dense_reference(rig, obs, fix_intrinsics):
         cov._sym_inv = orig
 
 
-@pytest.mark.parametrize("fix_intrinsics", [True, False])
+@pytest.mark.parametrize("fix_intrinsics", [True, False, frozenset({1})])
 def test_schur_covariance_equals_dense_clustered_sandwich(fix_intrinsics):
     obj, obs, img_size, _ext, models = make_rig(n_cam=3, n_frame=10, noise_px=0.4, seed=3,
                                                 multi_board=True)
@@ -56,6 +56,9 @@ def test_schur_covariance_equals_dense_clustered_sandwich(fix_intrinsics):
             col = unc["intr_col"][c]
             n = len(entry["intrinsic_std"])
             np.testing.assert_allclose(std[col:col + n], entry["intrinsic_std"], rtol=1e-6)
+    if isinstance(fix_intrinsics, frozenset):      # camera 1 held: no intrinsic columns
+        assert set(unc["intr_col"]) == {0, 2}
+        assert dense["clustered"][1]["intrinsic_std"] is None
 
 
 def test_pair_uncertainty_is_honest_against_truth():

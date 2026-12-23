@@ -692,13 +692,15 @@ def full_report_data(rig: RigState, scn, models: Dict[int, str],
                      detector: Optional[Dict] = None,
                      decision: Optional[Dict] = None,
                      validation: Optional[Dict] = None,
-                     lens_consistency: Optional[Dict] = None) -> Dict:
+                     lens_consistency: Optional[Dict] = None,
+                     fixed_intrinsics: Optional[List[int]] = None) -> Dict:
     """Assemble the complete, JSON-safe calibration deliverable: capture summary, fit verdict,
     per-camera error distributions, calibrated intrinsics/extrinsics (with 1-sigma
     uncertainties when ``covariance`` is given), checks (audit + certificate),
     reference comparisons, the detector settings (``detector``, e.g. ``{"charuco_detector": "refined"}``),
     and the list of written output files. This dict is the single
-    source both the terminal report and the persisted ``.txt``/``.json`` render from."""
+    source both the terminal report and the persisted ``.txt``/``.json`` render from.
+    ``fixed_intrinsics`` (camera ids) is recorded only when some, not all, lenses were held."""
     obs = [o for o in getattr(scn, "object_obs", []) if o.cam_id in rig.cameras]
     cov_meta = None
     if covariance is not None:
@@ -741,6 +743,8 @@ def full_report_data(rig: RigState, scn, models: Dict[int, str],
         "detector": detector,
         "output_files": output_files or {},
     })
+    if fixed_intrinsics:
+        data["fixed_intrinsics"] = sorted(int(c) for c in fixed_intrinsics)
     # texts are written in camera numbers; the deliverable names cameras as the user does
     return label_tree(data, names, frames) if (names or frames) else data
 
@@ -865,6 +869,10 @@ def render_full_report(data: Dict, *, color: Optional[bool] = None) -> str:
         # wrap at ~4 params per line to stay readable for long fisheye parameter lists
         for i in range(0, len(parts), 4):
             L.append("    " + "   ".join(parts[i:i + 4]))
+    held = data.get("fixed_intrinsics")
+    if held:
+        L.append(f"  (held fixed at the supplied values: camera{'s' if len(held) > 1 else ''} "
+                 f"{', '.join(N(c) for c in held)}; the other lenses were estimated)")
     cov = data.get("covariance")
     if cov and have_sigma:
         L.append(f"  (uncertainty: 1σ from the {cov['estimator']} covariance, "

@@ -296,6 +296,8 @@ export interface BrowseDoc {
 export interface SavedLens {
   camera: number; model: string | null; size: [number, number] | null; fx: number | null;
   kind: "saved" | "file"; path: string; index: number; status: string | null; median_px?: number | null;
+  /** The user's name for this camera in that result, when it has one. */
+  name?: string | null;
 }
 export interface LensCatalogRun {
   id: string; name: string; path: string; created_utc: string | null; median_px: number | null;
@@ -306,6 +308,8 @@ export interface LensSource {
   camera: number; kind: "estimate" | "saved" | "file"; path?: string; index?: number;
   /** Page only: how it was chosen (an earlier result can also be read as a file). */
   via?: "result" | "file";
+  /** Keep this camera's lens exactly as given while the others are worked out. */
+  hold?: boolean;
 }
 
 export interface ScanDoc {

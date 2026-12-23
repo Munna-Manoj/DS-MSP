@@ -123,6 +123,11 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
                           "estimate the lenses from the images."),
     "fix_intrinsic": _p(_BOOL, False, "cameras", "Hold the intrinsics from cam_params_path "
                         "fixed and solve only the extrinsics."),
+    "fix_intrinsic_per_camera": _p("array", [], "cameras", "One 0 or 1 per camera, in camera "
+                                   "order: 1 holds that camera's lens at its cam_params_path "
+                                   "values, 0 estimates it with the rig. Empty: fix_intrinsic "
+                                   "decides for every camera.", level="expert",
+                                   items={"type": _INT, "enum": [0, 1]}),
     # Images
     "root_path": _p(_OPT_STR, None, "images", "Folder that holds one subfolder of images per "
                     "camera."),

@@ -111,3 +111,26 @@ def test_a_saved_intrinsics_record_is_preferred(tmp_path):
     rows = cameras_of(tmp_path)
     assert [(r["camera"], r["kind"], r["model"], r["size"]) for r in rows] == [(0, "saved", "kb", [640, 480])]
     assert rows[0]["path"].endswith("intrinsics.json") and rows[0]["status"] == "provisional"
+
+
+@pytest.mark.req("FR-UI-028")
+def test_saved_lenses_carry_the_result_camera_names(tmp_path):
+    """The lens catalog names each camera as its result does (FR-RIG-043), so the starting-lens
+    list reads "Cam_002", not a bare number, and a result without names gives ``None``."""
+    import json
+
+    from ds_msp.studio.lens_catalog import catalog
+
+    for run, names in (("named", {"0": "front_left", "1": "front_right"}), ("plain", None)):
+        folder = tmp_path / run
+        folder.mkdir()
+        for cam in (0, 1):
+            (folder / f"intrinsics_cam{cam}.json").write_text(json.dumps(
+                {"schema": "ds_msp.intrinsics.v1", "camera": cam, "model": "radtan",
+                 "image_size": [640, 480]}))
+        report = {"created_utc": "2026-01-01T00:00:00+00:00"}
+        if names:
+            report["camera_names"] = names
+        (folder / "calibration_report.json").write_text(json.dumps(report))
+    got = {r["name"]: [(c["camera"], c["name"]) for c in r["cameras"]] for r in catalog([tmp_path])}
+    assert got == {"named": [(0, "front_left"), (1, "front_right")], "plain": [(0, None), (1, None)]}

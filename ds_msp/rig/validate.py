@@ -22,7 +22,7 @@ Both return JSON-safe dicts that :func:`ds_msp.rig.decision.decide` turns into r
 from __future__ import annotations
 
 import copy
-from typing import Dict, List, Mapping, Optional
+from typing import Collection, Dict, List, Mapping, Optional
 
 import numpy as np
 
@@ -109,7 +109,8 @@ def pose_differences(T_a: Mapping[int, np.ndarray], T_b: Mapping[int, np.ndarray
 def lens_consistency(rig: RigState, object_obs: List[ObjectObs], uncertainty: Mapping, *,
                      noise_bound: Optional[float] = None, refine_boards: bool = False,
                      bend_boards: bool = False, max_iter: int = 50,
-                     threshold: Optional[float] = None) -> Dict:
+                     threshold: Optional[float] = None,
+                     held: Optional[Collection[int]] = None) -> Dict:
     """Re-solve ``rig`` (solved with fixed intrinsics) once with every lens free and test, per
     camera, whether its pose relative to the reference moved more than the free solve's own
     uncertainty allows (a Hausman-type test of nested estimators: if the fixed lens is right,
@@ -126,7 +127,15 @@ def lens_consistency(rig: RigState, object_obs: List[ObjectObs], uncertainty: Ma
     covariance also produces ``unknown``.
 
     Using ``P_free`` makes the test conservative. The fixed solve's sigma is not used: it
-    assumes the lens is exact, so every lens error would look significant against it."""
+    assumes the lens is exact, so every lens error would look significant against it.
+
+    ``held`` (default: every camera) names the cameras whose lenses the solve held. When it is
+    a strict subset, ``focal_change_pct`` is reported only for those cameras (the others were
+    estimated in both solves) and the result lists them as ``held_cameras``. Each held lens is
+    then tested on its own (:func:`ds_msp.rig.lens_check.held_lens_shift`): ``held_lens`` gives
+    its projection shift against the free solve's lens 1-sigma, and ``held_rejected`` lists the
+    held lenses the photos reject. A wrong held lens moves every camera's pose, so this names
+    the lens to fix where the pose test cannot."""
     from . import bundle
 
     free = bundle.refine(copy.deepcopy(rig), object_obs, fix_intrinsics=False,
@@ -145,29 +154,48 @@ def lens_consistency(rig: RigState, object_obs: List[ObjectObs], uncertainty: Ma
     rows = pose_differences(rig.T_c_g, free.T_c_g, rig.ref_cam_id, pairs_free)
     if threshold is None:
         threshold = pose_threshold(2 * len(rows), n_clusters)
-    for row in rows:
-        c = row["cam"]
+    partial = held is not None and not set(rig.cameras) <= {int(c) for c in held}
+    held_set = set(rig.cameras) if held is None else {int(c) for c in held} & set(rig.cameras)
+
+    def _focal_change(c: int) -> Optional[float]:
+        if c not in held_set:
+            return None
         f0 = float(getattr(rig.cameras[c], "fx", np.nan))
         f1 = float(getattr(free.cameras[c], "fx", np.nan))
-        row["focal_change_pct"] = float(100.0 * (f1 - f0) / f0) if np.isfinite(f0) and f0 else None
+        return float(100.0 * (f1 - f0) / f0) if np.isfinite(f0) and f0 else None
+
+    for row in rows:
+        c = row["cam"]
+        row["focal_change_pct"] = _focal_change(c)
         d2 = [x for x in (row["d2_rotation"], row["d2_centre"]) if x is not None]
         if len(d2) < 2 or threshold is None:
             row["status"], row["z"] = "unknown", None
             continue
         row["z"] = float(np.sqrt(max(d2) / 3.0))          # RMS sigma per axis, for display
         row["status"] = "inconsistent" if max(d2) > threshold else "ok"
-    ref = rig.ref_cam_id
-    f0 = float(getattr(rig.cameras[ref], "fx", np.nan))
-    f1 = float(getattr(free.cameras[ref], "fx", np.nan))
-    return {"method": "one joint re-solve with every lens free; Mahalanobis distance of each "
-                      "camera's pose shift under the free solve's covariance (Hausman-type, "
-                      "conservative), Hotelling T^2 with the frame count, Bonferroni over the "
-                      f"rig at {FAMILY_ALPHA}. A wrong reference lens moves every camera.",
-            "threshold": threshold,
-            "reference_focal_change_pct": (float(100.0 * (f1 - f0) / f0)
-                                           if np.isfinite(f0) and f0 else None),
-            "cameras": rows,
-            "inconsistent": [r["cam"] for r in rows if r["status"] == "inconsistent"]}
+    out = {"method": "one joint re-solve with every lens free; Mahalanobis distance of each "
+                     "camera's pose shift under the free solve's covariance (Hausman-type, "
+                     "conservative), Hotelling T^2 with the frame count, Bonferroni over the "
+                     f"rig at {FAMILY_ALPHA}. A wrong reference lens moves every camera.",
+           "threshold": threshold,
+           "reference_focal_change_pct": _focal_change(rig.ref_cam_id),
+           "cameras": rows,
+           "inconsistent": [r["cam"] for r in rows if r["status"] == "inconsistent"]}
+    if partial:
+        out["held_cameras"] = sorted(held_set)
+        # which held lens the photos reject: each held lens against the free solve's lens sigma
+        shift = {}
+        if pairs_free:
+            from .lens_check import held_lens_shift
+            try:
+                shift = held_lens_shift(rig, free, object_obs, unc_free, held_set,
+                                        alpha=FAMILY_ALPHA)
+            except (np.linalg.LinAlgError, ValueError, FloatingPointError):
+                shift = {}
+        out["held_lens"] = {str(c): shift.get(c, {"status": "unknown"}) for c in sorted(held_set)}
+        out["held_rejected"] = [c for c in sorted(held_set)
+                                if shift.get(c, {}).get("status") == "rejected"]
+    return out
 
 
 def compare_sessions(T_main: Mapping[int, np.ndarray], pairs_main: Mapping[str, Mapping],

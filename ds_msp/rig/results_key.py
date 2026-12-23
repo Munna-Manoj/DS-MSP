@@ -8,7 +8,6 @@ content hash, and with what only says where to write or what to print left out.
 """
 from __future__ import annotations
 
-import dataclasses
 import os
 from typing import Any, Dict, List, Mapping, Optional
 
@@ -32,7 +31,9 @@ def rig_key(cfg, extra: Optional[Mapping[str, Any]] = None) -> str:
     """Key of a run of the loaded config ``cfg`` (:class:`ds_msp.rig.calib_param.RigConfig`);
     ``extra`` holds the command's own settings (verdict bars, bridge mode)."""
     photos: Dict[str, List[str]] = {str(c): p for c, p in _photos(cfg).items()}
-    settings: Dict[str, Any] = {"config": dataclasses.asdict(cfg), "extra": dict(extra or {})}
+    from .calib_param import config_record
+
+    settings: Dict[str, Any] = {"config": config_record(cfg), "extra": dict(extra or {})}
     if cfg.keypoints_path:
         beside = os.path.join(os.path.dirname(cfg.keypoints_path), "calibrated_objects_data.yml")
         settings["target_beside_keypoints"] = beside if os.path.isfile(beside) else None
@@ -41,5 +42,5 @@ def rig_key(cfg, extra: Optional[Mapping[str, Any]] = None) -> str:
 
         second = load_config(cfg.validate_config)
         photos.update({f"validate:{c}": p for c, p in _photos(second).items()})
-        settings["validate"] = dataclasses.asdict(second)
+        settings["validate"] = config_record(second)
     return ledger.capture_key("rig", photos, settings, drop=DROP)

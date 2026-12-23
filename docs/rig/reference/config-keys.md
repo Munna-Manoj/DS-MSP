@@ -203,6 +203,24 @@ What happens per camera (`calib_param._resolve_init_intrinsics`):
 Fixed intrinsics keep every parameter, so the bundle adjustment changes only poses; the lens must
 already be good. See [lens information and frame-pose recovery](../../learn/rig_intrinsics_and_pose_recovery.md).
 
+### Hold some lenses, estimate the rest
+
+`fix_intrinsic_per_camera` lists one `0` or `1` per camera, in camera order. A camera marked `1`
+keeps its `cam_params_path` lens exactly; the rows marked `true` in the table above apply to it.
+A camera marked `0` follows the `false` rows and is estimated with the rig in the same solve.
+For example, `fix_intrinsic_per_camera: [1, 0, 0]` holds the first camera's lens and estimates
+the other two. `--set fix_intrinsic_per_camera=1,0,0` and `--fix-intrinsics-cams front`
+(camera names or numbers from 0) set it for one run.
+
+| Condition | Result |
+|---|---|
+| The list length differs from `number_camera` | Error. |
+| An entry other than `0` or `1` | Error. |
+| `fix_intrinsic: true` and a `0` in the list | Error. `fix_intrinsic: true` already holds every lens. |
+| Every entry `1` | The same as `fix_intrinsic: true`. |
+| Every entry `0`, or the list empty | The same as `fix_intrinsic: false`. |
+| Some lenses held | The lens and split checks judge the estimated lenses only. The lens consistency check frees the held lenses once. `calibration_acceptance.json` lists them as `fixed_intrinsics`. |
+
 ## Target structure
 
 `structure_mode` sets how far the target may differ from the printed board.
@@ -251,7 +269,6 @@ Unknown keys under `profile: default` only produce a warning, and a `config_warn
 - `board_poses_file_name`
 - `enable_rigidity_check`
 - `rigidity_threshold`
-- `fix_intrinsic_per_camera`
 - `resolution_x`, `resolution_y`
 - `resolution_x_per_board`, `resolution_y_per_board`
 

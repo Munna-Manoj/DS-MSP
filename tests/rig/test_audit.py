@@ -267,3 +267,23 @@ def test_audit_warn_mode_warns_and_records_findings(monkeypatch, tmp_path):
     acc = json.loads((tmp_path / "calibration_acceptance.json").read_text())
     assert acc["observability"]["n_weak"] == 1
     assert acc["observability"]["findings"][0]["variance_share"] == ["intr:1:fx"]
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_column_labels_follow_the_held_cameras():
+    """With some lenses held, the labels drop exactly those cameras' intrinsic columns and
+    stay in step with the Jacobian (the audit asserts the counts agree)."""
+    from ds_msp.rig import bundle
+    from ds_msp.rig.audit import _column_labels
+
+    rig, obs = _conditioned_rig()
+    for held in ({1}, {0, 2}):
+        K = bundle.build_problem(rig, obs, fix_intrinsics=held)[4]
+        labels = _column_labels(rig, fix_intrinsics=held)
+        assert len(labels) == K
+        assert {lab[1] for lab in labels if lab[0] == "intr"} == set(rig.cameras) - held
+    assert _column_labels(rig, fix_intrinsics=set(rig.cameras)) == \
+        _column_labels(rig, fix_intrinsics=True)
+    assert _column_labels(rig, fix_intrinsics=set()) == _column_labels(rig, fix_intrinsics=False)
+    out = audit_rig(rig, obs, fix_intrinsics={1})
+    assert out["gauge_ok"]

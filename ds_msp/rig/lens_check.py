@@ -30,7 +30,7 @@ else 1 px). That limit is the user's own pixel tolerance; nothing here is tuned 
 from __future__ import annotations
 
 import copy
-from typing import Dict, List, Optional
+from typing import Collection, Dict, List, Optional
 
 import numpy as np
 
@@ -282,6 +282,75 @@ def projection_diff(ma, mb, uv: np.ndarray, fit: np.ndarray) -> np.ndarray:
     return out
 
 
+def held_lens_shift(rig: RigState, free: RigState, object_obs: List[ObjectObs], unc_free: Dict,
+                    cams: Collection[int], *, alpha: float = 0.01) -> Dict[int, Dict]:
+    """Test each held lens in ``cams`` against the photos. ``rig`` held it; ``free`` is the same
+    rig re-solved with every lens free, and ``unc_free`` its :func:`bundle.shared_covariance`.
+
+    If the held lens is right, both solves estimate the same lens, so the parameter change
+    ``d = theta_free - theta_held`` has covariance bounded by the free solve's (the
+    nested-estimator argument of :func:`ds_msp.rig.validate.lens_consistency`). The test is the
+    Mahalanobis ``d^2`` under that lens block of the frame-clustered covariance, on its
+    identified directions (``k`` of them), against Hotelling's T^2 with the frame count:
+    ``k nu / (nu - k + 1) F(k, nu - k + 1)`` with ``nu = frames - 1``, Bonferroni over ``cams``
+    at ``alpha`` (chi-square(k) when the frame count is unknown). Too few frames, or no
+    covariance for the camera, give ``unknown``.
+
+    For reading, ``shift_px`` is how far the lens moves its projection when freed (median over
+    the grid cells the camera observed, best rotation removed) and ``sigma_px`` the free solve's
+    lens 1-sigma there. Returns ``{cam: {"d2", "dof", "threshold", "shift_px", "sigma_px",
+    "status"}}``."""
+    from scipy import stats
+
+    cams = sorted(int(c) for c in cams if int(c) in rig.cameras and int(c) in free.cameras)
+    cov = np.asarray(unc_free.get("cov"), float) if unc_free.get("cov") is not None else None
+    n_clusters = unc_free.get("n_clusters")
+    a = alpha / max(1, len(cams))
+    fac = bundle.bread_factor(unc_free)
+    sigma = float(unc_free.get("sigma_px", float("nan")))
+    out: Dict[int, Dict] = {}
+    for c in cams:
+        row: Dict = {"d2": None, "dof": None, "threshold": None, "shift_px": None,
+                     "sigma_px": None, "status": "unknown"}
+        out[c] = row
+        w, h = free.img_size[c]
+        uv = _grid(w, h)
+        obs = _observed_cells(free, object_obs, c, w, h)
+        dpx = projection_diff(rig.cameras[c], free.cameras[c], uv, obs)
+        ic = unc_free["intr_col"].get(c)
+        if ic is not None and fac is not None and np.isfinite(sigma):
+            g = _sigma_on_grid(free, object_obs, c, fac, ic, sigma, observed_cells=obs)
+            if g is not None:
+                dd = dpx[g["index"][g["observed"]]]
+                su = g["s_u"][g["observed"]]
+                use = np.isfinite(dd) & np.isfinite(su)
+                if use.any():
+                    row["shift_px"] = float(np.median(dd[use]))
+                    row["sigma_px"] = float(np.median(su[use]))
+        if ic is None or cov is None or not np.isfinite(cov).all():
+            continue
+        th0 = np.asarray(rig.cameras[c].params, float)
+        d = np.asarray(free.cameras[c].params, float) - th0
+        C = cov[ic:ic + d.size, ic:ic + d.size]
+        lam, V = np.linalg.eigh(0.5 * (C + C.T))
+        keep = lam > max(float(lam.max()), 0.0) * 1e-12
+        k = int(keep.sum())
+        if k == 0:
+            continue
+        z = V[:, keep].T @ d
+        d2 = float(np.sum(z * z / lam[keep]))
+        if n_clusters is None:
+            thr: Optional[float] = float(stats.chi2.ppf(1.0 - a, k))
+        else:
+            nu = int(n_clusters) - 1
+            thr = (float(k * nu / (nu - k + 1) * stats.f.ppf(1.0 - a, k, nu - k + 1))
+                   if nu - k + 1 >= 1 else None)
+        row.update(d2=d2, dof=k, threshold=thr)
+        if thr is not None:
+            row["status"] = "rejected" if d2 > thr else "ok"
+    return out
+
+
 SPLIT_BLOCKS = 8
 _SPLIT_METHOD = (f"{SPLIT_BLOCKS} contiguous blocks of frames in capture order, alternate blocks "
                  "to each half; warm-started joint BA per half; lens difference after the best "
@@ -302,7 +371,7 @@ def crossval_lens(rig: RigState, object_obs: List[ObjectObs], *, structure_mode:
                   limit_px: float, lens: Optional[Dict] = None, min_frames: int = 3,
                   initial_objects: Optional[Dict[int, Object3D]] = None,
                   structure_prior_sigma: Optional[float] = None,
-                  structure_rounds: int = 3) -> Dict:
+                  structure_rounds: int = 3, held: Collection[int] = ()) -> Dict:
     """Check 3: re-solve on two halves of the frames and compare each camera's two lenses over
     the grid cells both halves observed.
 
@@ -324,7 +393,12 @@ def crossval_lens(rig: RigState, object_obs: List[ObjectObs], *, structure_mode:
     that information and agree too well. Given ``initial_objects`` (the target before the
     shape was refined), each half instead starts from that geometry and learns the shape from
     its own frames only (bow per board, or every corner with ``structure_prior_sigma``);
-    ``structure`` in the result records which was done."""
+    ``structure`` in the result records which was done.
+
+    ``held`` names cameras whose lenses the rig solve held fixed: each half holds them too,
+    and they are reported as not applicable (``"held": true``), since both halves share them."""
+    held = frozenset(int(c) for c in held)
+    fix = held if held else False
     frames = sorted({o.frame_id for o in object_obs
                      if (o.object_id, o.frame_id) in rig.object_poses})
     halves = split_halves(frames)
@@ -357,7 +431,7 @@ def crossval_lens(rig: RigState, object_obs: List[ObjectObs], *, structure_mode:
         if relearn:
             rig_h.objects = dict(start_objects)
             bend = structure_mode == "bend"
-            rig_h = bundle.refine(rig_h, obs_h, fix_intrinsics=False, robust_kernel="cauchy",
+            rig_h = bundle.refine(rig_h, obs_h, fix_intrinsics=fix, robust_kernel="cauchy",
                                   robust_scale="auto", refine_boards=multi_board or bend,
                                   bend_boards=bend, log=log)
             if structure_mode == "free":
@@ -365,11 +439,11 @@ def crossval_lens(rig: RigState, object_obs: List[ObjectObs], *, structure_mode:
                     rig_h = bundle.refine_object_structure(
                         rig_h, obs_h, prior_sigma=structure_prior_sigma,
                         prior_points=start_objects[next(iter(start_objects))].pts_3d)
-                    rig_h = bundle.refine(rig_h, obs_h, fix_intrinsics=False,
+                    rig_h = bundle.refine(rig_h, obs_h, fix_intrinsics=fix,
                                           robust_kernel="cauchy", robust_scale="auto",
                                           max_iter=25, log=log)
         else:
-            rig_h = bundle.refine(rig_h, obs_h, fix_intrinsics=False, robust_kernel="cauchy",
+            rig_h = bundle.refine(rig_h, obs_h, fix_intrinsics=fix, robust_kernel="cauchy",
                                   robust_scale="auto", refine_boards=refine_boards,
                                   bend_boards=refine_boards and structure_mode == "bend", log=log)
         solved.append(rig_h)
@@ -378,6 +452,10 @@ def crossval_lens(rig: RigState, object_obs: List[ObjectObs], *, structure_mode:
     for c in sorted(rig.cameras):
         na, nb = counts[0].get(c, 0), counts[1].get(c, 0)
         row: Dict[str, object] = {"frames_halves": [na, nb]}
+        if c in held:
+            row.update(applicable=False, ok=True, held=True)
+            cams[str(c)] = row
+            continue
         if min(na, nb) < min_frames:
             row.update(applicable=False, ok=True)
             cams[str(c)] = row

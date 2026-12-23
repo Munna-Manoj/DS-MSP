@@ -293,6 +293,15 @@ Source: `decision.decide`, the numbered step in brackets. Three terms in the tab
 </details>
 
 <details markdown="1">
+<summary>held_lens_rejected [9b] — caution</summary>
+
+**Trigger:** some lenses held and the others estimated (`fix_intrinsic_per_camera`), then the same re-solve with every lens free: for held camera C, the Mahalanobis distance of its lens change (free minus held) under the free solve's frame-clustered lens covariance, on the identified directions (k of them), exceeds Hotelling T^2 for a covariance from G frames (`k nu / (nu - k + 1) F(k, nu - k + 1)`, `nu = G - 1`) with Bonferroni over the held lenses at a family rate of 0.01 (`validate.FAMILY_ALPHA`); chi-square(k) when G is unknown (`lens_check.held_lens_shift`). All rejected cameras form one item. The message gives the worst lens's projection shift and the free solve's lens 1-sigma in pixels (medians over the observed grid cells) and its focal change in percent. When a held lens is rejected, a `fixed_lens_disagrees` reason for any other camera points at the rejected lenses.
+
+**Action:** "check or re-calibrate the lens of cameras C, ..., or estimate it here (fix_intrinsic_per_camera 0)"
+
+</details>
+
+<details markdown="1">
 <summary>gate_refused [9c, 11] — block</summary>
 
 **Trigger:** a refusal message not modelled by another reason (`accuracy_gate: refuse`, caller-supplied); also added for a fired `refuse` gate (`gate_refusals`) when no other reason is already `block`

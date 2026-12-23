@@ -17,7 +17,9 @@ Config keys (MC-Calib's, plus the ``camera_models`` extension):
 * input — ``number_camera``, ``root_path`` + ``cam_prefix`` (raw images) or
   ``keypoints_path`` (pre-detected; ``"None"`` ⇒ detect from images);
 * intrinsics — ``fix_intrinsic`` (``true``/``false``), ``cam_params_path`` (initial
-  intrinsics);
+  intrinsics), and ``fix_intrinsic_per_camera`` (one ``0``/``1`` per camera, MC-Calib style:
+  hold the lenses marked ``1`` at their ``cam_params_path`` values and estimate the rest
+  jointly; ``fix_intrinsic: true`` with a ``0`` in the list is an error);
 * output — ``save_path``, ``camera_params_file_name``, ``save_detection``,
   ``save_reprojection`` (``true``/``false``);
 * accuracy — DS-MSP extension ``accuracy_profile_path``: strict JSON units, operating-volume
@@ -400,6 +402,47 @@ def _str_seq(fs, name) -> List[str]:
     return [n.at(i).string() for i in range(n.size())]
 
 
+def _flag(raw, name: str) -> int:
+    """One ``0``/``1`` (also ``true``/``false``, ``yes``/``no``) of a per-camera flag list."""
+    if isinstance(raw, str):
+        s = raw.split("#", 1)[0].strip().strip("\"'").lower()
+        if s in ("1", "true", "yes"):
+            return 1
+        if s in ("0", "false", "no"):
+            return 0
+    elif isinstance(raw, (int, float)) and float(raw) in (0.0, 1.0):
+        return int(raw)
+    raise ValueError(f"config field {name!r}: every entry must be 0 or 1, got {raw!r}")
+
+
+def _fix_per_camera_field(ov: Dict, fs, n_cam: int) -> List[int]:
+    """``fix_intrinsic_per_camera``: one 0/1 per camera (1 = hold that lens fixed), from the
+    file's sequence or ``--set fix_intrinsic_per_camera=1,0,1``. Empty when not set (an empty
+    override also means not set)."""
+    name = "fix_intrinsic_per_camera"
+    if name in ov:
+        raw = ov[name]
+        if isinstance(raw, str):
+            raw = [s for s in (p.strip() for p in raw.strip().strip("[]").split(",")) if s]
+        values = list(raw or [])
+    else:
+        n = fs.getNode(name)
+        if n is None or n.empty():
+            return []
+        if not n.isSeq():
+            raise ValueError(f"config field {name!r}: expected a list with one 0/1 per camera")
+        values = []
+        for i in range(n.size()):
+            item = n.at(i)
+            values.append(item.string() if item.isString() else item.real())
+    if not values:
+        return []
+    flags = [_flag(v, name) for v in values]
+    if len(flags) != n_cam:
+        raise ValueError(f"{name} has {len(flags)} entries but number_camera is {n_cam}")
+    return flags
+
+
 @dataclass
 class RigConfig:
     """Parsed MC-Calib ``calib_param.yml`` (paths already resolved to absolute)."""
@@ -453,6 +496,7 @@ class RigConfig:
     ldc_downsample_factor: int = 4              # mesh node every 2**n output pixels
     ldc_balance: float = 0.5                    # 0 widest view .. 1 tightest crop
     export_isaac_lut: bool = False              # write an Isaac Sim LUT per camera
+    fix_intrinsic_per_camera: List[int] = field(default_factory=list)  # 0/1 per camera; empty: unset
     isaac_lut_texture_size: List[int] = field(default_factory=list)  # [w, h]; empty = camera size
     camera_names: List[str] = field(default_factory=list)  # as configured (empty: folder names)
     display_names: List[str] = field(default_factory=list)  # resolved: one per camera, on every result
@@ -463,6 +507,34 @@ class RigConfig:
     def number_board(self) -> int:
         """Number of calibration boards, i.e. ``len(self.boards)``."""
         return len(self.boards)
+
+    @property
+    def held_intrinsics(self):
+        """The ``fix_intrinsics`` argument of :func:`~ds_msp.rig.pipeline.calibrate_scenario`:
+        the camera ids marked ``1`` in ``fix_intrinsic_per_camera`` when it is set, else the
+        ``fix_intrinsic`` bool."""
+        if self.fix_intrinsic_per_camera:
+            return [c for c, v in enumerate(self.fix_intrinsic_per_camera) if v]
+        return self.fix_intrinsic
+
+    def holds(self, cam: int) -> bool:
+        """Whether camera ``cam``'s lens is held fixed."""
+        if self.fix_intrinsic_per_camera:
+            return bool(cam < len(self.fix_intrinsic_per_camera)
+                        and self.fix_intrinsic_per_camera[cam])
+        return bool(self.fix_intrinsic)
+
+
+def config_record(cfg: "RigConfig") -> Dict:
+    """``dataclasses.asdict(cfg)`` for manifests and result keys, without
+    ``fix_intrinsic_per_camera`` when it is unset, so records of runs that do not use it are
+    unchanged."""
+    import dataclasses
+
+    doc = dataclasses.asdict(cfg)
+    if not doc.get("fix_intrinsic_per_camera"):
+        doc.pop("fix_intrinsic_per_camera", None)
+    return doc
 
 
 def _resolve(base_dir: str, path: Optional[str]) -> Optional[str]:
@@ -547,6 +619,7 @@ _KNOWN_KEYS = {
     "export_ldc", "ldc_output_size", "ldc_downsample_factor", "ldc_balance",
     "export_isaac_lut", "isaac_lut_texture_size", "charuco_detector", "charuco_legacy",
     "camera_names", "charuco_dictionary", "charuco_dictionary_per_board", "board_file",
+    "fix_intrinsic_per_camera",
 }
 #: MC-Calib keys DS-MSP accepts but does not act on, with what happens instead.
 _IGNORED_MCCALIB_KEYS = {
@@ -558,7 +631,6 @@ _IGNORED_MCCALIB_KEYS = {
     "board_poses_file_name": "per-board pose export is not produced",
     "enable_rigidity_check": "no rigidity check; target refinement is set by structure_mode",
     "rigidity_threshold": "no rigidity check; target refinement is set by structure_mode",
-    "fix_intrinsic_per_camera": "use fix_intrinsic",
     "resolution_x": "board image size is only used to generate printable boards",
     "resolution_y": "board image size is only used to generate printable boards",
     "resolution_x_per_board": "board image size is only used to generate printable boards",
@@ -732,7 +804,13 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig
     if cfg.profile not in ("default", "production"):
         raise ValueError(f"profile must be default or production, got {cfg.profile!r}")
     cfg.config_warnings = _config_key_warnings(fs, cfg.profile, ov)
+    cfg.fix_intrinsic_per_camera = _fix_per_camera_field(ov, fs, n_cam)
     cfg.display_names = _camera_names_field(ov, fs, cfg)
+    if cfg.fix_intrinsic and cfg.fix_intrinsic_per_camera and not all(cfg.fix_intrinsic_per_camera):
+        free = [cfg.display_names[c] for c, v in enumerate(cfg.fix_intrinsic_per_camera) if not v]
+        raise ValueError(f"fix_intrinsic: true holds every lens, but fix_intrinsic_per_camera "
+                         f"marks {', '.join(free)} as estimated; set fix_intrinsic: false to "
+                         f"hold only the cameras marked 1")
     from .exclude import describe, parse_exclusions        # cameras may be given by name
     cfg.exclude_views = describe(parse_exclusions(cfg.exclude_views, cfg.display_names))
     if ov.get("camera_names") or _str_seq(fs, "camera_names"):    # named explicitly
@@ -974,11 +1052,25 @@ def _resolve_init_intrinsics(cfg: RigConfig, cam_ids: List[int], spec: Dict[int,
         the same physical lens is carried into the chosen model via the ``convert()`` identity
         (unproject a pixel grid through the provided model, fit the chosen model to the identical
         ray↔pixel pairs) so the BA still starts from the real lens.
+
+    With ``fix_intrinsic_per_camera`` the errors above apply to the cameras it marks ``1``
+    (held) only; every other camera follows the ``fix_intrinsic=false`` rules.
     """
+    per = getattr(cfg, "fix_intrinsic_per_camera", None) or []
+    held = [c for c, v in enumerate(per) if v]
+    names = list(getattr(cfg, "display_names", None) or [])
+
+    def name(c: int) -> str:
+        return names[c] if c < len(names) else str(c)
+
     if not (cfg.cam_params_path and os.path.exists(cfg.cam_params_path)):
         if cfg.fix_intrinsic:
             raise FileNotFoundError(
                 "fix_intrinsic=true needs cam_params_path with initial intrinsics for every camera")
+        if held:
+            raise FileNotFoundError(
+                "fix_intrinsic_per_camera holds the lenses of "
+                f"{', '.join(name(c) for c in held)}: it needs cam_params_path with their intrinsics")
         return None, None
 
     cams = _load_cameras(cfg.cam_params_path)[0]
@@ -986,16 +1078,27 @@ def _resolve_init_intrinsics(cfg: RigConfig, cam_ids: List[int], spec: Dict[int,
     init_cameras: Dict[int, object] = {}
     for c in cam_ids:
         cam = cams.get(c)
+        strict = bool(cfg.fix_intrinsic) or c in held     # this camera's lens is held
         if cam is None or cam.K is None:
             if cfg.fix_intrinsic:
                 raise ValueError(
                     f"fix_intrinsic=true but camera {c} has no intrinsics in {cfg.cam_params_path}")
+            if strict:
+                raise ValueError(
+                    f"fix_intrinsic_per_camera holds camera {name(c)}, but it has no intrinsics "
+                    f"in {cfg.cam_params_path}")
             _warn(f"camera {c}: no intrinsics in {os.path.basename(cfg.cam_params_path)}; "
                   f"initializing '{spec[c]}' from scratch")
             continue
         provided = _provided_model_name(cam)
         chosen = canonical_name(spec[c])
         if provided != chosen:
+            if strict and not cfg.fix_intrinsic:
+                raise ValueError(
+                    f"camera {name(c)}: config selects '{chosen}' but provided intrinsics are "
+                    f"'{provided}'. fix_intrinsic_per_camera holds this lens, so the model must "
+                    f"match: set camera_models[{c}]='{provided}', or mark it 0 to convert+refine "
+                    f"into '{chosen}'.")
             if cfg.fix_intrinsic:
                 raise ValueError(
                     f"camera {c}: config selects '{chosen}' but provided intrinsics are '{provided}'. "
@@ -1118,7 +1221,7 @@ def calibrate_from_config(config_path: str, overrides: Optional[Dict] = None, *,
     image_root = cfg.root_path if (cfg.save_reprojection and cfg.root_path) else None
     from .pipeline import CalibrationRefused
     try:
-        res = calibrate_scenario(scn, spec, fix_intrinsics=cfg.fix_intrinsic,
+        res = calibrate_scenario(scn, spec, fix_intrinsics=cfg.held_intrinsics,
                                  init_cameras=init_cameras, init_K=init_K, save_dir=cfg.save_path,
                                  camera_params_file_name=cfg.camera_params_file_name,
                                  image_root=image_root, cam_prefix=cfg.cam_prefix,
@@ -1189,7 +1292,8 @@ def _validate_on_second_session(cfg: RigConfig, res: Dict, bridge_graph: str) ->
     lenses = os.path.join(cfg.save_path, "calibrated_cameras_data.yml")
     sub = os.path.join(cfg.save_path, "validation") + os.sep
     check = calibrate_from_config(cfg.validate_config, {
-        "cam_params_path": lenses, "fix_intrinsic": "true", "save_path": sub,
+        "cam_params_path": lenses, "fix_intrinsic": "true", "fix_intrinsic_per_camera": "",
+        "save_path": sub,
         "validate_config": "", "audit_gate": "off", "lens_gate": "off",
         "crossval_gate": "off", "uncertainty_gate": "warn", "profile": "default",
         "verbose": "true" if cfg.verbose else "false",

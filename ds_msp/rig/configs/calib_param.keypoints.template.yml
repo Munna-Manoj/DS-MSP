@@ -60,6 +60,8 @@ number_camera: 8
 # a model for every observed camera and keeps all its parameters unchanged.
 cam_params_path: "None"
 fix_intrinsic: "false"      # false => initialize+refine intrinsics  //  true => hold intrinsics fixed (needs cam_params_path)
+# fix_intrinsic_per_camera: [ 1, 0 ]   # optional, one 0/1 per camera: 1 holds that camera's lens
+#                                      # from cam_params_path, 0 estimates it (fix_intrinsic stays false)
 
 ######################################## Images Parameters ###################################################
 # REUSE MODE: keypoints_path is set, root_path is "None" -> no image detection.

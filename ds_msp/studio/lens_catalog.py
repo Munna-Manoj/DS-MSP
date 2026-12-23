@@ -89,8 +89,22 @@ def cameras_of(folder: Path) -> List[Dict[str, Any]]:
     return [listed[k] for k in sorted(listed)]
 
 
+def _camera_names(folder: Path) -> Dict[int, str]:
+    """The user's camera names of a result (its report's ``camera_names``), or none."""
+    from ..rig.camera_names import as_map
+
+    try:
+        doc = json.loads((folder / "calibration_report.json").read_text(encoding="utf-8"))
+        return as_map(doc.get("camera_names"))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
 def catalog(roots: Sequence[Path], *, max_depth: int = 6) -> List[Dict[str, Any]]:
-    """Every finished result under ``roots`` with its saved lenses, newest first."""
+    """Every finished result under ``roots`` with its saved lenses, newest first.
+
+    Each camera carries ``name``: the user's name for it in that result, or ``None``.
+    """
     out: List[Dict[str, Any]] = []
     seen = set()
     for k, root in enumerate(roots):
@@ -105,6 +119,9 @@ def catalog(roots: Sequence[Path], *, max_depth: int = 6) -> List[Dict[str, Any]
                 summary = summarize_run(folder)
             except Exception:  # noqa: BLE001 - an unreadable report still has its lenses
                 summary = {}
+            names = _camera_names(folder)
+            for cam in cameras:
+                cam["name"] = names.get(cam["camera"])
             rel = folder.relative_to(root).as_posix()
             out.append({"id": f"{k}:{'' if rel == '.' else rel}", "name": folder.name,
                         "path": "" if rel == "." else rel,

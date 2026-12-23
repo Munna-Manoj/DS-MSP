@@ -97,6 +97,29 @@ def test_fix_intrinsics_extrinsics_only(tmp_path):
     for c in scn.cam_ids:
         assert np.allclose(res["rig"].cameras[c].K, gtm[c].K, atol=1e-9)
     assert res["metrics"]["worst_baseline_pct_vs_gt"] < 1.0
+    # naming every camera is the same solve, bit for bit (FR-RIG-045)
+    scn2, _ = _scenario(seed=1)
+    named = calibrate_scenario(scn2, "radtan", fix_intrinsics=set(scn2.cam_ids),
+                               init_cameras=init, save_dir=str(tmp_path / "named"))
+    for c in scn.cam_ids:
+        np.testing.assert_array_equal(named["rig"].cameras[c].params, res["rig"].cameras[c].params)
+        np.testing.assert_array_equal(named["rig"].T_c_g[c], res["rig"].T_c_g[c])
+    assert "fixed_intrinsics" not in named["acceptance"]
+
+
+@pytest.mark.req("FR-RIG-045")
+def test_fix_some_intrinsics_estimates_the_rest(tmp_path):
+    scn, gtm = _scenario(seed=1)
+    res = calibrate_scenario(scn, "radtan", fix_intrinsics=[1], init_cameras={1: gtm[1]},
+                             save_dir=str(tmp_path))
+    np.testing.assert_array_equal(res["rig"].cameras[1].params, gtm[1].params)
+    from ds_msp.rig.pipeline import intrinsics_error
+    err = intrinsics_error(res["rig"], {c: scn.gt[c].K for c in scn.gt})
+    assert max(err[c]["focal_pct"] for c in (0, 2)) < 1.0, err
+    assert res["metrics"]["worst_baseline_pct_vs_gt"] < 1.0
+    import json
+    acc = json.loads((tmp_path / "calibration_acceptance.json").read_text())
+    assert acc["fixed_intrinsics"] == [1]
 
 
 def test_random_assignment_runs_within_1pct(tmp_path):

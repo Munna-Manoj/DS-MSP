@@ -1066,9 +1066,9 @@ export function NewRunPage({ from }: { from?: string }) {
                   fixed={keeps} onFixed={(v) => set("fix_intrinsic", v ? true : "")}
                   problem={problemOf("camera_models") ?? problemOf("cam_params_path")} lensProblem={problemOf("fix_intrinsic")} />}
             {nCam > 0 && lensMode === "auto" && !production && (
-              <LensSources n={nCam} sizes={cameras.map((c) => [c.width, c.height] as const)} sources={sources} onChange={(s) => { setSources(s); setProblems((old) => old.filter((p) => !p.key.startsWith("lens_sources") && p.key !== "fix_intrinsic")); }}
+              <LensSources n={nCam} names={cameras.map((c) => c.name)} sizes={cameras.map((c) => [c.width, c.height] as const)} sources={sources} onChange={(s) => { setSources(s); setProblems((old) => old.filter((p) => !p.key.startsWith("lens_sources") && p.key !== "fix_intrinsic")); }}
                 fixed={values.fix_intrinsic === true} onFixed={(v) => set("fix_intrinsic", v ? true : "")}
-                onBrowse={(k) => setPicker({ mode: "file", key: `@source:${k}`, title: `Choose a calibration file for camera ${k}` })}
+                onBrowse={(k) => setPicker({ mode: "file", key: `@source:${k}`, title: `Choose a calibration file for ${cameras[k]?.name ?? `camera ${k}`}` })}
                 files={sourceFiles} problem={problemOf("fix_intrinsic") ?? problems.find((p) => p.key.startsWith("lens_sources"))?.message ?? null} />
             )}
           </Step>

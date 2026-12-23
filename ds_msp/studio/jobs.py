@@ -272,6 +272,9 @@ class JobManager:
         values = dict(values)
         values.pop("kind", None)
         sources, early = check_lens_sources(values.pop("lens_sources", None), values)
+        per_camera = held_per_camera(sources, values)
+        if per_camera is not None and not early:
+            values["fix_intrinsic_per_camera"] = per_camera
         values, tuned = _rig_detector(values)
         clean, problems = configio.check_values(values)
         problems = early + tuned + problems
@@ -663,7 +666,9 @@ def _rig_detector(values: Dict[str, Any]) -> tuple:
 
 def check_lens_sources(sources: Any, values: Dict[str, Any]) -> tuple:
     """Check the per-camera lens sources of a rig (ADR-0038). Returns ``(sources, problems)``;
-    ``sources`` is ``None`` when every camera is estimated (nothing to resolve)."""
+    ``sources`` is ``None`` when every camera is estimated (nothing to resolve). An entry with
+    ``"hold": true`` keeps that camera's lens at the given values (an ``estimate`` entry cannot
+    be held); :func:`held_per_camera` turns the holds into ``fix_intrinsic_per_camera``."""
     if not sources:
         return None, []
     problems: List[Dict[str, str]] = []
@@ -688,7 +693,15 @@ def check_lens_sources(sources: Any, values: Dict[str, Any]) -> tuple:
         if kind != "estimate" and not path:
             problems.append({"key": f"lens_sources.{k}",
                              "message": f"camera {cam + 1}: choose its lens file"})
-        out.append({"camera": cam, "kind": kind, "path": path, "index": index})
+        hold = item.get("hold") in (True, "true", 1, "1")
+        if hold and kind == "estimate":
+            problems.append({"key": f"lens_sources.{k}",
+                             "message": f"camera {cam + 1}: a lens worked out from the photos "
+                                        "cannot be kept fixed; choose its lens file"})
+        entry = {"camera": cam, "kind": kind, "path": path, "index": index}
+        if hold:
+            entry["hold"] = True
+        out.append(entry)
     if any(s["kind"] != "estimate" for s in out) and values.get("cam_params_path"):
         problems.append({"key": "cam_params_path",
                          "message": "give the starting lenses per camera or as one file, not both"})
@@ -696,9 +709,28 @@ def check_lens_sources(sources: Any, values: Dict[str, Any]) -> tuple:
     if fixed and any(s["kind"] == "estimate" for s in out):
         problems.append({"key": "fix_intrinsic",
                          "message": "keeping lenses fixed needs a starting lens for every camera"})
+    if any(s.get("hold") for s in out) and values.get("fix_intrinsic_per_camera"):
+        problems.append({"key": "fix_intrinsic_per_camera",
+                         "message": "choose the lenses to keep fixed per camera or with "
+                                    "fix_intrinsic_per_camera, not both"})
     if not any(s["kind"] != "estimate" for s in out):
         return None, problems
     return out, problems
+
+
+def held_per_camera(sources: Optional[List[Dict[str, Any]]],
+                    values: Dict[str, Any]) -> Optional[List[int]]:
+    """The ``fix_intrinsic_per_camera`` list the sources' ``hold`` flags ask for (one 0/1 per
+    camera), or ``None`` when no source is held or ``fix_intrinsic`` already holds every lens."""
+    held = sorted({int(s["camera"]) for s in sources or [] if s.get("hold")})
+    if not held or values.get("fix_intrinsic") in (True, "true", "1", 1):
+        return None
+    try:
+        count = int(values.get("number_camera") or 0)
+    except (TypeError, ValueError):
+        count = 0
+    count = max(count, held[-1] + 1)
+    return [1 if c in held else 0 for c in range(count)]
 
 
 def _camera_sizes(values: Dict[str, Any]) -> List[Optional[tuple]]:

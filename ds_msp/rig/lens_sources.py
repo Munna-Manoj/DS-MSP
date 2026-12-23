@@ -8,6 +8,10 @@ Each camera's starting lens comes from one of three sources:
   picked by its position ``index`` in that list;
 * ``estimate`` -- no starting lens; the rig calibrates it from scratch.
 
+A ``saved`` or ``file`` entry may also carry ``"hold": true``: that camera's lens is then held
+at those values through the rig solve (``fix_intrinsic_per_camera``), while the other lenses
+are estimated. An ``estimate`` entry cannot be held: it has no values to hold.
+
 :func:`resolve_lens_sources` turns the assignments into the one MC-Calib camera file the solver
 already reads (``cam_params_path``), leaving ``estimate`` cameras out (a camera missing from
 that file starts from scratch), and writes ``intrinsics_sources.json`` beside it with each
@@ -39,7 +43,8 @@ def normalize_assignments(assignments: Iterable[Mapping[str, Any]], *,
                           count: int) -> Dict[int, Dict[str, Any]]:
     """Check the assignments and return one entry per camera ``0..count-1`` (a camera with
     no assignment is ``estimate``). Raises ``ValueError`` for an unknown kind, a camera out of
-    range or assigned twice, or a ``saved``/``file`` entry without a path."""
+    range or assigned twice, a ``saved``/``file`` entry without a path, or a held
+    (``"hold": true``) ``estimate`` entry. ``"hold"`` is kept in the entry only when true."""
     if count < 1:
         raise ValueError(f"a rig needs at least one camera, got count={count}")
     out: Dict[int, Dict[str, Any]] = {}
@@ -68,19 +73,41 @@ def normalize_assignments(assignments: Iterable[Mapping[str, Any]], *,
                 raise ValueError(f"camera {cam}: index must be a non-negative integer, "
                                  f"got {index!r}")
             entry["index"] = index
+        hold = a.get("hold", False)
+        if not isinstance(hold, bool):
+            raise ValueError(f"camera {cam}: hold must be true or false, got {hold!r}")
+        if hold and kind == "estimate":
+            raise ValueError(f"camera {cam}: an estimated lens cannot be held fixed; give it "
+                             f"a saved lens or a calibration file, or do not hold it")
+        if hold:
+            entry["hold"] = True
         out[cam] = entry
     for cam in range(count):
         out.setdefault(cam, {"camera": cam, "kind": "estimate"})
     return dict(sorted(out.items()))
 
 
+def held_cameras(assignments: Iterable[Mapping[str, Any]], *, count: int) -> list:
+    """Cameras whose entry holds its lens (``"hold": true``), sorted."""
+    norm = normalize_assignments(assignments, count=count)
+    return [c for c, e in norm.items() if e.get("hold")]
+
+
+def fix_per_camera(assignments: Iterable[Mapping[str, Any]], *, count: int) -> list:
+    """The ``fix_intrinsic_per_camera`` list (one 0/1 per camera) the entries ask for, or
+    ``[]`` when none is held."""
+    held = held_cameras(assignments, count=count)
+    return [1 if c in held else 0 for c in range(count)] if held else []
+
+
 def check_fix_allowed(assignments: Iterable[Mapping[str, Any]], *, count: int,
                       fix_intrinsic: bool) -> None:
     """``fix_intrinsic`` holds every lens fixed, so it is allowed only when no camera is
-    ``estimate``; raises ``ValueError`` naming those cameras otherwise."""
+    ``estimate``; raises ``ValueError`` naming those cameras otherwise. Each entry's own
+    ``hold`` is checked by :func:`normalize_assignments` (an estimated lens cannot be held)."""
+    norm = normalize_assignments(assignments, count=count)
     if not fix_intrinsic:
         return
-    norm = normalize_assignments(assignments, count=count)
     est = [c for c, e in norm.items() if e["kind"] == "estimate"]
     if est:
         raise ValueError(f"fix_intrinsic holds every lens fixed, but camera(s) "
@@ -178,4 +205,4 @@ def resolve_lens_sources(assignments: Iterable[Mapping[str, Any]], *, count: int
 
 
 __all__ = ["CAMERAS_FILE", "KINDS", "SOURCES_FILE", "SOURCES_SCHEMA", "check_fix_allowed",
-           "normalize_assignments", "resolve_lens_sources"]
+           "fix_per_camera", "held_cameras", "normalize_assignments", "resolve_lens_sources"]

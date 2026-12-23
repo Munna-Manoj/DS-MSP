@@ -37,6 +37,7 @@ from ..core.observability import (eigen_weakness, eigen_weakness_arrowhead, orie
 from ..core.robust import auto_kernel_scale, robust_weight
 from ..heap import release_free_heap
 from . import bundle
+from .params import FixIntrinsics, held_intrinsics
 from .types import ObjectObs, RigState
 
 # Parameter-name classes used by the signature matcher. Focal columns exist in every model;
@@ -49,7 +50,7 @@ _OUTER_FOV_PARAMS = ("xi", "alpha", "beta", "k3", "k4", "lambda2", "tau_x", "tau
                      "a3", "a4")
 
 
-def _column_labels(rig: RigState, *, fix_intrinsics: bool) -> List[Tuple]:
+def _column_labels(rig: RigState, *, fix_intrinsics: FixIntrinsics) -> List[Tuple]:
     """Per-column labels matching :func:`bundle.build_problem`'s tangent layout exactly:
     ``("cam_extr", cam_id, axis)``, ``("obj_pose", (object_id, frame_id), axis)``,
     ``("intr", cam_id, param_name)`` with ``axis`` in ``rx ry rz tx ty tz``."""
@@ -61,8 +62,9 @@ def _column_labels(rig: RigState, *, fix_intrinsics: bool) -> List[Tuple]:
         labels.extend(("cam_extr", c, a) for a in axes)
     for key in sorted(rig.object_poses):
         labels.extend(("obj_pose", key, a) for a in axes)
-    if not fix_intrinsics:
-        for c in sorted(rig.cameras):
+    held = held_intrinsics(fix_intrinsics, rig.cameras)
+    for c in sorted(rig.cameras):
+        if c not in held:
             labels.extend(("intr", c, p) for p in type(rig.cameras[c]).param_names)
     return labels
 
@@ -529,7 +531,7 @@ def _eigvalsh_inplace(A: np.ndarray) -> np.ndarray:
 
 
 def audit_rig(rig: RigState, object_obs: List[ObjectObs], *,
-              fix_intrinsics: bool = False,
+              fix_intrinsics: FixIntrinsics = False,
               kernel: str = "cauchy", scale: Optional[float] = None,
               tau_rel: float = 1e-6, soft_rel: float = 1e-3,
               corr_thresh: float = 0.95,

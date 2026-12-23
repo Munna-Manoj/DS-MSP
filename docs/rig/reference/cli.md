@@ -172,6 +172,7 @@ When the photos were [already calibrated](output-files.md#already-calibrated-pho
 | `--no-webviewer` | Deprecated and ignored: the live 3D view was removed. Prints a `FutureWarning`; accepted for one release so existing scripts run. | `cli._main` |
 | `--model`/`--models`/`--random` | Scenario mode only; with `--config` they are rejected (set `camera_models`). | `cli._main` |
 | `--fix-intrinsics` | Scenario mode: needs `Results/calibrated_cameras_data.yml` in the scenario folder. Config mode: set `fix_intrinsic`. | `cli._main` |
+| `--fix-intrinsics-cams CAMS` | Holds only these cameras' lenses (comma-separated camera names or numbers from 0) and estimates the rest. Scenario mode: the held lenses come from `Results/calibrated_cameras_data.yml`. Config mode: sets `fix_intrinsic_per_camera`. Cannot be combined with `--fix-intrinsics`. | `cli._main` |
 | `--save-dir` | Scenario mode output folder, default `<scenario>/Results_dsmsp`. Config mode uses `save_path`. | `cli._main` |
 | `--pass-px`, `--warn-px` | Median reprojection bars (defaults 1.0 and 3.0 px). `camera_fit_weak` fires above `--pass-px`, `camera_fit_bad` above `--warn-px`. | `report.DEFAULT_PASS_PX`, `decision.decide` |
 | `--evaluate DIR` | Prints the [one-page evaluation](output-files.md#the-one-page-evaluation) of a saved results folder and exits with that result's [decision](decision.md) exit code (0, 2 or 3). Runs no calibration; reads `calibration_report.json` in `DIR`. | `cli._main`, `evaluation.evaluate_result_dir` |

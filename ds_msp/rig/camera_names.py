@@ -247,3 +247,29 @@ def label_decision(decision: Optional[Mapping], names: Optional[Mapping[int, str
 def names_record(names: Mapping[int, str]) -> Dict[str, str]:
     """The ``camera_names`` entry of a result file: ``{"0": "front_left", ...}``."""
     return {str(c): names[c] for c in sorted(names)}
+
+
+def parse_cameras(text: str | Sequence[Any], names: Mapping[int, str],
+                  cam_ids: Sequence[int]) -> List[int]:
+    """Camera numbers from a comma-separated list (or a list) of camera names or 0-based
+    numbers, e.g. ``"front_left,3"``. A name is matched first, case-insensitively, so a camera
+    named ``"2"`` is that camera; a number must be one of ``cam_ids``. Raises ``ValueError``
+    naming the entry that matches no camera."""
+    items = ([s.strip() for s in text.split(",")] if isinstance(text, str)
+             else [str(s).strip() for s in text])
+    by_name = {str(v).lower(): int(c) for c, v in names.items()}
+    ids = {int(c) for c in cam_ids}
+    out: List[int] = []
+    for item in items:
+        if not item:
+            continue
+        if item.lower() in by_name:
+            c = by_name[item.lower()]
+        elif item.isdigit() and int(item) in ids:
+            c = int(item)
+        else:
+            known = ", ".join(str(names.get(c, c)) for c in sorted(ids))
+            raise ValueError(f"no camera is called {item!r} (cameras: {known})")
+        if c not in out:
+            out.append(c)
+    return sorted(out)

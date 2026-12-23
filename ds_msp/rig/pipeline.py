@@ -33,6 +33,7 @@ from .calibrate import (
     paraxial_focal,
     resolve_structure_mode,
 )
+from .params import FixIntrinsics, held_or_bool, is_collection
 from .types import RigState
 
 
@@ -164,7 +165,7 @@ def _shared_intrinsic_groups(cameras: Optional[Dict[int, object]]) -> List[List[
     return [g for g in groups.values() if len(g) > 1]
 
 
-def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = False,
+def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: FixIntrinsics = False,
                        init_cameras: Optional[Dict[int, object]] = None,
                        init_K: Optional[Dict[int, object]] = None,
                        save_dir: Optional[str] = None,
@@ -201,7 +202,11 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
 
     ``model_spec`` is a single model or a ``{cam_id: model}`` map (names or classes).
     ``fix_intrinsics=True`` requires ``init_cameras`` for every observed camera and
-    optimizes extrinsics only. Otherwise a partial ``init_cameras`` map uses the supplied
+    optimizes extrinsics only. A collection of camera ids holds only those cameras' lenses
+    (each needs an ``init_cameras`` entry; the returned lens is that object's values,
+    unchanged) and estimates every other camera jointly; naming every observed camera is the
+    same as ``True`` and naming none the same as ``False``. Otherwise a partial
+    ``init_cameras`` map uses the supplied
     full lens models and calibrates missing cameras from scratch. ``init_K`` (``{cam_id: 3x3}``) seeds the
     refining front-end's focal / principal point from a known intrinsics file (MC-Calib's
     ``cam_params_path`` initialization) — essential for a real strong-fisheye / mixed-resolution
@@ -260,7 +265,8 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     under ``profile: production``) re-solves the rig on
     two halves of alternate contiguous frame blocks (capture order) and compares each camera's two lenses
     (:func:`ds_msp.rig.lens_check.crossval_lens`) against the same limit; it costs about one
-    extra joint BA. Both are skipped when intrinsics are fixed, and recorded as ``"lens"`` and
+    extra joint BA. Both are skipped when every lens is held (with some held, they judge the
+    estimated lenses only), and recorded as ``"lens"`` and
     ``"crossval"``. The observability audit's findings are recorded as ``"observability"`` and,
     under ``audit_gate: warn``, raised as a ``RuntimeWarning``.
     Every check ends in one decision (:func:`ds_msp.rig.decision.decide`), recorded as
@@ -272,7 +278,7 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     a result raises :class:`ds_msp.io.results_ledger.ResultExists` before any work: a result is
     never replaced.
 
-    With fixed intrinsics and ``lens_consistency_check`` (default), the rig is re-solved once
+    With any lens held and ``lens_consistency_check`` (default), the rig is re-solved once
     with every lens free and each camera's pose shift is compared with its 1-sigma
     (:func:`ds_msp.rig.validate.lens_consistency`). ``validate_with`` (a second capture of the
     same rig) is solved with this solution's lenses held fixed and compared camera by camera
@@ -311,12 +317,31 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     structure_mode = resolve_structure_mode(structure_mode, refine_structure)
     if accuracy_gate == "refuse" and accuracy_profile is None:
         raise ValueError("accuracy_gate='refuse' requires an accuracy profile and independent truth")
-    if fix_intrinsics:
-        missing = sorted({o.cam_id for o in scn.object_obs} - set(init_cameras or {}))
+    observed = {o.cam_id for o in scn.object_obs}
+    held: frozenset = frozenset()
+    if is_collection(fix_intrinsics):
+        named = sorted({int(c) for c in fix_intrinsics})  # type: ignore[union-attr]
+        unsupplied = [c for c in named if c not in (init_cameras or {})]
+        if unsupplied:
+            raise ValueError("fix_intrinsics holds cameras without a supplied lens "
+                             f"(init_cameras); missing: {unsupplied}")
+        held = frozenset(named) & observed
+        # all held is the bool path, byte for byte; none held likewise
+        fix_intrinsics = held_or_bool(held, observed) if observed else False
+    elif fix_intrinsics:
+        fix_intrinsics = True
+    if fix_intrinsics is True:
+        missing = sorted(observed - set(init_cameras or {}))
         if init_cameras is None or missing:
             raise ValueError("fix_intrinsics=True needs init_cameras (initial intrinsics) "
                              f"for every observed camera; missing: {missing}")
+        held = frozenset(observed)
         front_end = make_fixed_intrinsic_front_end(init_cameras)
+    elif held:
+        # Held cameras get PnP from their supplied lens only; the rest start from a supplied
+        # lens when one is given and are calibrated from scratch otherwise.
+        assert init_cameras is not None
+        front_end = make_initialized_front_end(init_cameras, model_spec, init_K=init_K)
     elif init_cameras:
         # Start from the provided per-camera models (MC-Calib's cam_params_path init): the
         # front-end uses them directly instead of a from-scratch re-fit — essential for a
@@ -388,14 +413,15 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
             }
     lens_limit = float(max_lens_sigma_px if max_lens_sigma_px is not None
                        else noise_bound if noise_bound else 1.0)
+    any_free = fix_intrinsics is not True          # some lens is estimated
     unc = None
-    if uncertainty_gate != "off" or (lens_gate != "off" and not fix_intrinsics):
+    if uncertainty_gate != "off" or (lens_gate != "off" and any_free):
         unc = bundle.shared_covariance(rig, scn.object_obs, fix_intrinsics=fix_intrinsics,
                                        refine_boards=structure_mode in ("rigid", "bend"),
                                        bend_boards=structure_mode == "bend",
                                        **bundle.covariance_estimator(rig))
     lens = None
-    if lens_gate != "off" and not fix_intrinsics:
+    if lens_gate != "off" and any_free:
         from .lens_check import lens_uncertainty
         assert unc is not None
         lens = lens_uncertainty(rig, scn.object_obs, unc, limit_px=lens_limit)
@@ -404,7 +430,7 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
     # evidence behind the verdicts, for inspection tools (read only; the solve is unchanged)
     corner_res = diagnostics.corner_residuals(rig, scn.object_obs, band_px)
     lens_grids = None
-    if unc is not None and not fix_intrinsics:
+    if unc is not None and any_free:
         from .lens_check import lens_sigma_grids
         lens_grids = lens_sigma_grids(rig, scn.object_obs, unc)
     diag = {"outliers": diagnostics.outlier_summary(corner_res, band_px),
@@ -412,12 +438,12 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
             "files": {}}
     out["diagnostics"] = diag
     crossval = None
-    if crossval_gate != "off" and not fix_intrinsics:
+    if crossval_gate != "off" and any_free:
         from .lens_check import crossval_lens
         crossval = crossval_lens(rig, scn.object_obs, structure_mode=structure_mode,
                                  limit_px=lens_limit, lens=lens,
                                  initial_objects={o.object_id: o for o in (objects or [scn.object])},
-                                 structure_prior_sigma=structure_prior_sigma)
+                                 structure_prior_sigma=structure_prior_sigma, held=held)
         out["crossval"] = crossval
         _collect(refusals, _gate_crossval, crossval, crossval_gate)
     uncertainty = None
@@ -442,12 +468,13 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
                 f"exceed limits "
                 f"{max_rotation_sigma_deg} deg / {max_centre_sigma}; capture more varied views")
     lens_cons = None
-    if (fix_intrinsics and lens_consistency_check and uncertainty is not None
+    if (held and lens_consistency_check and uncertainty is not None
             and len(rig.cameras) > 1):
         from .validate import lens_consistency
         lens_cons = lens_consistency(rig, scn.object_obs, uncertainty, noise_bound=noise_bound,
                                      refine_boards=structure_mode in ("rigid", "bend"),
-                                     bend_boards=structure_mode == "bend")
+                                     bend_boards=structure_mode == "bend",
+                                     held=None if fix_intrinsics is True else held)
         out["lens_consistency"] = lens_cons
     validation = None
     if validate_with is not None:
@@ -500,6 +527,9 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
         "crossval": crossval,
         "diagnostics": diag,
     }
+    if fix_intrinsics is not True and held:
+        # only a partial set is recorded: all-held / none-held records stay as they were
+        out["acceptance"]["fixed_intrinsics"] = sorted(int(c) for c in held)
     if accuracy_gate == "refuse" and not physical_pass:
         refusals.append("accuracy gate refused calibration: independent truth must cover "
                         "required pairs and pass every configured physical limit")
@@ -516,7 +546,10 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: bool = Fals
                                      "uncertainty_gate": uncertainty_gate,
                                      "convergence_gate": convergence_gate},
                               fix_intrinsics=fix_intrinsics,
-                              shared=_shared_intrinsic_groups(init_cameras) if fix_intrinsics else [],
+                              shared=(_shared_intrinsic_groups(init_cameras)
+                                      if fix_intrinsics is True else
+                                      _shared_intrinsic_groups({c: init_cameras[c] for c in held})
+                                      if held and init_cameras else []),
                               config_warnings=config_warnings or [],
                               pass_px=pass_px, warn_px=warn_px)
     out["acceptance"]["decision"] = out["decision"]
@@ -816,7 +849,7 @@ def _gate_crossval(cv: Dict, gate: str) -> None:
     warnings.warn(msg, RuntimeWarning, stacklevel=3)
 
 
-def extrinsic_uncertainty(rig: RigState, object_obs, *, fix_intrinsics: bool,
+def extrinsic_uncertainty(rig: RigState, object_obs, *, fix_intrinsics: FixIntrinsics,
                           structure_mode: str = "rigid",
                           max_rotation_sigma_deg: Optional[float] = None,
                           max_centre_sigma: Optional[float] = None,

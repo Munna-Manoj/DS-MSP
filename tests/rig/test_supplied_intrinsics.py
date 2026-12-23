@@ -55,10 +55,25 @@ def test_partial_intrinsics_calibrate_missing_camera_and_preserve_supplied_lens(
 
 @pytest.mark.integration
 @pytest.mark.req("FR-RIG-003")
-def test_partial_intrinsics_cannot_be_frozen():
-    scn, _, models = _scene(.00015)
+@pytest.mark.req("FR-RIG-045")
+def test_partial_intrinsics_hold_the_supplied_lens_and_calibrate_the_rest():
+    """Holding every lens still needs a lens for every camera; holding only the supplied
+    one keeps it exactly and estimates the other camera jointly."""
+    scn, truth, models = _scene(.00015)
     with pytest.raises(ValueError, match=r"missing: \[1\]"):
         calibrate_scenario(scn, "kb", init_cameras={0: models[0]}, fix_intrinsics=True)
+    original = models[0].params.copy()
+    result = calibrate_scenario(scn, "kb", init_cameras={0: models[0]}, fix_intrinsics=[0],
+                                audit_gate="off", uncertainty_gate="off")
+    rig = result["rig"]
+    np.testing.assert_array_equal(rig.cameras[0].params, original)
+    np.testing.assert_array_equal(models[0].params, original)
+    assert rig.cameras[1].name == "kb"
+    assert rig.solver_report["front_end"]["0"]["source"] == "supplied"
+    assert rig.solver_report["front_end"]["1"].get("source") != "supplied"
+    np.testing.assert_allclose(rig.cameras[1].K, models[1].K, rtol=.01)
+    np.testing.assert_allclose(rig.T_c_g[1], truth[1], atol=.005)
+    assert result["acceptance"]["fixed_intrinsics"] == [0]
 
 
 @pytest.mark.integration

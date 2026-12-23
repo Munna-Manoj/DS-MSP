@@ -39,7 +39,6 @@ Examples
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import importlib.resources
 import os
 import sys
@@ -89,7 +88,8 @@ def _report_and_exit_code(rig, scn, models, save_dir, *, pass_px, warn_px, html_
                                 lens=lens, crossval=crossval,
                                 covariance=covariance, provenance=prov.summary(manifest),
                                 output_files=files, detector=detector, decision=decision,
-                                validation=validation, lens_consistency=lens_consistency)
+                                validation=validation, lens_consistency=lens_consistency,
+                                fixed_intrinsics=(acceptance or {}).get("fixed_intrinsics"))
     if length_unit:
         data["length_unit"] = length_unit
     from .evaluation import EVALUATION_NAME, render_evaluation
@@ -189,7 +189,7 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
     ``res["already"]`` is its entry and ``res["exit_code"]`` its exit code. ``again`` runs
     anyway. A finished run with a result folder is recorded in the ledger."""
     from ..io import results_ledger as ledger
-    from .calib_param import calibrate_from_config
+    from .calib_param import calibrate_from_config, config_record
     overrides = _overrides(sets)
     bridge_opt = {"bridge_graph": bridge_graph} if bridge_graph != "legacy" else {}
     print("DS-MSP | Rig calibration")
@@ -230,7 +230,7 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
         replay_argv.extend(["--bridge-graph", bridge_graph])
     configuration = {"entrypoint": "config", "config_path": os.path.abspath(config_path),
                      "bridge_graph": bridge_graph,
-                     "overrides": list(sets or []), "resolved": dataclasses.asdict(cfg)}
+                     "overrides": list(sets or []), "resolved": config_record(cfg)}
     manifest = prov.build_manifest(
         res["scenario"], configuration=configuration, source_paths=source_paths,
         replay_argv=replay_argv, input_objects=res.get("input_objects", res["scenario"].object),
@@ -299,6 +299,22 @@ def _resolve_spec(args, cam_ids):
             raise SystemExit(f"--models has {len(names)} entries but rig has {len(cam_ids)} cameras")
         return {c: names[i] for i, c in enumerate(sorted(cam_ids))}
     return args.model            # single model name for all cameras
+
+
+def _per_camera_set(config_path, sets, cams, ap) -> str:
+    """``--fix-intrinsics-cams`` with ``--config``: the ``fix_intrinsic_per_camera=1,0,...``
+    item for ``--set``, with the cameras named as the config names them."""
+    from .calib_param import load_config
+    from .camera_names import parse_cameras
+    with warnings.catch_warnings():                 # the run itself shows the config warnings
+        warnings.simplefilter("ignore")
+        cfg = load_config(config_path, _overrides(sets) or None)
+    n = cfg.number_camera
+    try:
+        held = parse_cameras(cams, dict(enumerate(cfg.display_names)), range(n))
+    except ValueError as exc:
+        ap.error(f"--fix-intrinsics-cams: {exc}")
+    return "fix_intrinsic_per_camera=" + ",".join("1" if c in held else "0" for c in range(n))
 
 
 def main():
@@ -371,9 +387,16 @@ def _main():
     g.add_argument("--random", choices=["pinhole", "fisheye"],
                    help="assign a random valid model per camera")
     ap.add_argument("--seed", type=int, default=0, help="RNG seed for --random")
-    ap.add_argument("--fix-intrinsics", action="store_true",
+    fx = ap.add_mutually_exclusive_group()
+    fx.add_argument("--fix-intrinsics", action="store_true",
                     help="hold native intrinsics from Results/calibrated_cameras_data.yml; "
                          "model selection flags apply only when intrinsics are optimized")
+    fx.add_argument("--fix-intrinsics-cams", metavar="CAMS", default=None,
+                    help="hold only these cameras' lenses (comma-separated camera names or "
+                         "0-based numbers) and estimate the rest jointly. Scenario runs take "
+                         "the held lenses from Results/calibrated_cameras_data.yml; with "
+                         "--config it sets fix_intrinsic_per_camera (lenses from "
+                         "cam_params_path)")
     ap.add_argument("--save-dir", default=None,
                     help="output dir (default <scenario>/Results_dsmsp)")
     ap.add_argument("--save-reprojection", action="store_true",
@@ -452,6 +475,8 @@ def _main():
         sets = list(args.set or [])
         if args.board:
             sets.insert(0, f"board_file={os.path.abspath(args.board)}")
+        if args.fix_intrinsics_cams is not None:
+            sets.append(_per_camera_set(args.config, sets, args.fix_intrinsics_cams, ap))
         if args.quiet:
             sets.append("verbose=false")
         res = _run_config(args.config, sets, pass_px=args.pass_px, warn_px=args.warn_px,
@@ -489,6 +514,28 @@ def _main():
     save_dir = args.save_dir or os.path.join(args.scenario, "Results_dsmsp")
 
     init_cameras = None
+    fix: "bool | list[int]" = bool(args.fix_intrinsics)
+    held_names: list = []
+    if args.fix_intrinsics_cams is not None:
+        from .calib_param import _source_model
+        from .camera_names import folder_name, parse_cameras
+        names = dict(getattr(scn, "camera_names", None) or {})
+        names = {c: names.get(c, folder_name("Cam_", c)) for c in scn.cam_ids}
+        try:
+            held = parse_cameras(args.fix_intrinsics_cams, names, scn.cam_ids)
+        except ValueError as exc:
+            ap.error(f"--fix-intrinsics-cams: {exc}")
+        missing = [names[c] for c in held if c not in scn.mccalib or scn.mccalib[c].K is None]
+        if missing:
+            ap.error("--fix-intrinsics-cams needs calibrated intrinsics in "
+                     "Results/calibrated_cameras_data.yml for every held camera; missing: "
+                     f"{', '.join(missing)}")
+        init_cameras = {c: _source_model(scn.mccalib[c]) for c in held}
+        base = spec if isinstance(spec, dict) else {c: spec for c in scn.cam_ids}
+        spec = {c: (init_cameras[c].name if c in init_cameras else base[c])
+                for c in sorted(scn.cam_ids)}
+        fix = held
+        held_names = [names[c] for c in held]
     if args.fix_intrinsics:
         from .calib_param import _source_model
         missing = [c for c in scn.cam_ids if c not in scn.mccalib or scn.mccalib[c].K is None]
@@ -513,7 +560,7 @@ def _main():
     image_root = os.path.join(args.scenario, "Images") if args.save_reprojection else None
     with rpt.Stage("calibrating", verbose=not args.quiet):
         try:
-            res = calibrate_scenario(scn, spec, fix_intrinsics=args.fix_intrinsics,
+            res = calibrate_scenario(scn, spec, fix_intrinsics=fix,
                                      init_cameras=init_cameras, save_dir=save_dir,
                                      image_root=image_root, verbose=not args.quiet,
                                      on_iter=animator, accuracy_profile=accuracy_profile,
@@ -541,6 +588,8 @@ def _main():
         replay_argv.extend(["--model", args.model])
     if args.fix_intrinsics:
         replay_argv.append("--fix-intrinsics")
+    elif args.fix_intrinsics_cams is not None:
+        replay_argv.extend(["--fix-intrinsics-cams", args.fix_intrinsics_cams])
     if args.accuracy_profile:
         replay_argv.extend(["--accuracy-profile", os.path.abspath(args.accuracy_profile)])
         source_paths.append(os.path.abspath(args.accuracy_profile))
@@ -551,10 +600,15 @@ def _main():
         "entrypoint": "scenario", "scenario": os.path.abspath(args.scenario),
         "bridge_graph": args.bridge_graph,
         "model_spec": {str(k): str(v) for k, v in spec.items()} if isinstance(spec, dict)
-        else str(spec), "fix_intrinsics": bool(args.fix_intrinsics), "seed": int(args.seed),
+        else str(spec),
+        "fix_intrinsics": bool(args.fix_intrinsics) or (
+            bool(held_names) and len(held_names) == len(scn.cam_ids)),
+        "seed": int(args.seed),
         "accuracy_profile_path": (os.path.abspath(args.accuracy_profile)
                                   if args.accuracy_profile else None),
     }
+    if held_names and len(held_names) < len(scn.cam_ids):
+        configuration["fixed_intrinsics"] = held_names      # only a partial set is recorded
     manifest = prov.build_manifest(scn, configuration=configuration,
                                    source_paths=source_paths, replay_argv=replay_argv,
                                    seed=args.seed, input_objects=scn.object)

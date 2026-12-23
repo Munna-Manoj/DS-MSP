@@ -98,7 +98,10 @@ camera, names that do not settle the pairing, and a camera that shares no moment
 Complete `init_cameras` / `cam_params_path` models initialize PnP directly; only
 missing cameras are calibrated from scratch. `fix_intrinsics=True` (configuration
 `fix_intrinsic: true`) requires every observed camera and holds its full parameter
-vector. Free mode initializes from the supplied models but may refine all their
+vector. `fix_intrinsics=[ids]` (configuration `fix_intrinsic_per_camera: [1, 0, ...]`, CLI
+`--fix-intrinsics-cams`) holds only those cameras, each of which needs a supplied model, and
+estimates the others in the same solve; naming every camera is `True` and naming none is
+`False` (FR-RIG-045). Free mode initializes from the supplied models but may refine all their
 parameters. A recognized explicit model label with a malformed parameter vector
 raises `ValueError`; legacy unnamed files retain distortion-type/vector inference.
 Unknown model strings still follow the importer's existing unnamed-model handling. Scenario CLI

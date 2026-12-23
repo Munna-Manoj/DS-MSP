@@ -27,6 +27,7 @@ from ..models.radtan import RadTanModel
 from ..models.registry import seed_from_K as _seed_from_K
 from . import bundle
 from .extrinsics import init_camera_groups
+from .params import FixIntrinsics, is_partial
 from .pose_init import (average_object_pose_in_group, robust_pose_irls)
 from .pose_recovery import frame_support, recover_frame_poses
 from .types import Object3D, ObjectObs, RigState
@@ -490,7 +491,7 @@ def _reject_outlier_observations(rig: RigState, object_obs: List[ObjectObs], gat
 
 def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
                   img_size: Dict[int, Tuple[int, int]],
-                  *, fix_intrinsics: bool = False, verbose: bool = False,
+                  *, fix_intrinsics: FixIntrinsics = False, verbose: bool = False,
                   front_end: Optional[Callable] = None, he_approach: int = 0,
                   refine_structure: bool = False, structure_rounds: int = 6,
                   structure_prior_sigma: Optional[float] = None,
@@ -512,6 +513,10 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
 
     Returns a `RigState` with per-camera intrinsics, ``T_c_g`` extrinsics
     (reference camera = identity), and per-frame object poses.
+
+    ``fix_intrinsics`` holds lenses in the joint stages (c)-(e): ``True`` every camera,
+    ``False`` none, or a collection of camera ids to hold only those and estimate the rest
+    (:func:`ds_msp.rig.params.held_intrinsics`). Stages (a)/(b) always hold every lens.
 
     ``noise_bound`` (per-corner reprojection σ in pixels) makes the **global joint** BA run the
     median-free **GNC-TLS** solver (``barc = 3.03·σ`` inlier band), which rejects gross-outlier
@@ -652,7 +657,9 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
     # contamination, where a MAD scale is itself corrupted — measurably more robust at the
     # breakdown point with negligible cost on clean data.
     if on_iter is not None and hasattr(on_iter, "set_stage"):
+        partial = is_partial(fix_intrinsics, rig.cameras)
         on_iter.set_stage("(c) global joint BA" + (" + intrinsics" if fix_intrinsics is False
+                                                     else " + unheld intrinsics" if partial
                                                      else ""))
     n0 = len(stages)
     rig = bundle.refine(rig, object_obs, fix_intrinsics=fix_intrinsics, robust_kernel="cauchy",
