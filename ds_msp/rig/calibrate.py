@@ -14,7 +14,7 @@ import warnings
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -31,6 +31,9 @@ from .params import FixIntrinsics, is_partial
 from .pose_init import (average_object_pose_in_group, robust_pose_irls)
 from .pose_recovery import frame_support, recover_frame_poses
 from .types import Object3D, ObjectObs, RigState
+
+if TYPE_CHECKING:
+    from .engine.context import RunContext
 
 
 def _robust_pinhole(objpts, imgpts, w, h):
@@ -500,7 +503,8 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
                   noise_bound: Optional[float] = None, on_iter=None,
                   objects: Optional[List[Object3D]] = None,
                   reproj_gate_px: Optional[float] = None,
-                  bridge_graph: str = 'legacy') -> RigState:
+                  bridge_graph: str = 'legacy',
+                  stages: Optional[Sequence] = None) -> RigState:
     """Calibrate a multi-camera rig from fused-object observations.
 
     The strict bridge_graph requires synchronized frames, validates all
@@ -546,242 +550,363 @@ def calibrate_rig(obj: Object3D, object_obs: List[ObjectObs],
     `bundle.solve_record` per BA solve, labelled with its ``stage``), ``front_end`` (the
     front-end's per-camera ``report``, when it has one) and ``links`` (hand-eye group links).
     The last stage produced the returned estimate; earlier stages are warm starts.
+
+    ``stages`` replaces the list of solve stages run (default
+    :func:`ds_msp.rig.engine.default.default_solve_stages`); each is a
+    :class:`ds_msp.rig.engine.Stage` or a function of the
+    :class:`~ds_msp.rig.engine.RunContext`. See ``docs/process/playbooks/replace-a-rig-stage.md``.
     """
+    from .engine.context import RunContext, SolveOptions
+    from .engine.default import default_solve_stages
+    from .engine.stage import run_stages
+
     structure_mode = resolve_structure_mode(structure_mode, refine_structure)
-    stages: List[Dict] = []
-    links: List[Dict] = []
-    recovery: List[Dict] = []
+    opts = SolveOptions(fix_intrinsics=fix_intrinsics, verbose=verbose, he_approach=he_approach,
+                        structure_mode=structure_mode, structure_rounds=structure_rounds,
+                        structure_prior_sigma=structure_prior_sigma, gnc_iters=gnc_iters,
+                        gnc_start=gnc_start, noise_bound=noise_bound,
+                        reproj_gate_px=reproj_gate_px, bridge_graph=bridge_graph)
+    ctx = RunContext(opts=opts, obs=object_obs, img_size=img_size,
+                     objects=objects if objects is not None else [obj],
+                     front_end=front_end, on_iter=on_iter)
+    run_stages(default_solve_stages(opts) if stages is None else stages, ctx)
+    return ctx.rig
 
-    def _label(name, start):
-        for rec in stages[start:]:
-            rec["stage"] = name
+
+# -- solve steps -----------------------------------------------------------------------------
+# Each step reads and updates one RunContext (ds_msp.rig.engine.context); the default stage
+# list (ds_msp.rig.engine.default) runs them in the order below. Multi-object rig: ``objects``
+# carries every covisibility component (MC-Calib keeps them all instead of dropping the
+# non-co-observed boards); a single-object caller passes the one fused object. The object map
+# drives the object-aware front-end and the merge stage that fuses non-co-observed objects.
+
+def _prepare_solve(ctx: "RunContext") -> None:
+    """Index the observations by camera and the objects by id (the first solve stage, so a
+    stage placed before it may still change ``ctx.obs`` or ``ctx.objects``)."""
     obs_by_cam: Dict[int, List[ObjectObs]] = defaultdict(list)
-    for o in object_obs:
+    for o in ctx.obs:
         obs_by_cam[o.cam_id].append(o)
-    cam_ids = sorted(obs_by_cam)
+    ctx.obs_by_cam = obs_by_cam
+    ctx.cam_ids = sorted(obs_by_cam)
+    ctx.objects_by_id = {o.object_id: o for o in ctx.objects}
 
-    # Multi-object rig: ``objects`` carries every covisibility component (MC-Calib keeps them
-    # all instead of dropping the non-co-observed boards). Default to the single fused object so
-    # every existing single-object caller is unchanged. The object map drives the object-aware
-    # front-end and, below, the merge stage that fuses non-co-observed objects into one.
-    if objects is None:
-        objects = [obj]
-    objects_by_id = {o.object_id: o for o in objects}
 
-    # 1. per-camera intrinsics + object poses (T_c_o). Default to the robust from-scratch
-    #    front-end (robust DLT intrinsic seed + per-model pseudo-Huber refine), not the plain-L2
-    #    cv2.calibrateCamera path (`_front_end_opencv`), which collapses the focal under
-    #    gross outliers — so a direct calibrate_rig caller gets the robust behaviour the
-    #    high-level entry points already use, without having to know to pass front_end.
-    #    This has no on_iter callback of its own (multi-start seed dispersion runs 2 full
-    #    per-camera solves each -- NFR-PERF-001 -- measured ~19s on an 8-camera real rig) so
-    #    a live view would otherwise sit frozen on the previous stage's label for that whole
-    #    stretch; set_stage still fires here even without per-iteration progress inside it.
-    if on_iter is not None and hasattr(on_iter, "set_stage"):
-        on_iter.set_stage("(0) per-camera front-end intrinsics")
-    fe = front_end or make_bundle_front_end(RadTanModel)
-    cameras = fe(objects_by_id, obs_by_cam, img_size)
-    if verbose:
+def _step_front_end(ctx: "RunContext") -> None:
+    """1. Per-camera intrinsics + object poses (``T_c_o``).
+
+    Defaults to the robust from-scratch front-end (robust DLT intrinsic seed + per-model
+    pseudo-Huber refine), not the plain-L2 cv2.calibrateCamera path (`_front_end_opencv`),
+    which collapses the focal under gross outliers. It has no on_iter callback of its own
+    (multi-start seed dispersion runs 2 full per-camera solves each -- NFR-PERF-001 -- measured
+    ~19s on an 8-camera real rig) so a live view would otherwise sit frozen on the previous
+    stage's label for that whole stretch; set_stage still fires here."""
+    if ctx.on_iter is not None and hasattr(ctx.on_iter, "set_stage"):
+        ctx.on_iter.set_stage("(0) per-camera front-end intrinsics")
+    fe = ctx.front_end or make_bundle_front_end(RadTanModel)
+    ctx.front_end = fe
+    cameras = fe(ctx.objects_by_id, ctx.obs_by_cam, ctx.img_size)
+    ctx.cameras = cameras
+    if ctx.opts.verbose:
         print(f"[front-end] calibrated {len(cameras)} camera{'s' if len(cameras) != 1 else ''}")
 
-    # 2. camera-group covisibility -> extrinsics init (T_c_g; ref cam = identity)
+
+def _step_extrinsic_init(ctx: "RunContext") -> None:
+    """2. Camera-group covisibility -> extrinsics init (``T_c_g``; ref cam = identity)."""
+    bridge_graph = ctx.opts.bridge_graph
     if bridge_graph not in ("legacy", "strict"):
         raise ValueError("bridge_graph must be legacy or strict")
-    groups, extr = init_camera_groups(object_obs, cam_ids)
+    groups, extr = init_camera_groups(ctx.obs, ctx.cam_ids)
     if len(groups) > 1:
         # Non-overlapping groups: link with hand-eye, then re-base every camera to the
         # global reference (group 0's reference camera).
         from .handeye import link_groups
-        extr = link_groups(groups, extr, object_obs, he_approach=he_approach, report=links, bridge_graph=bridge_graph)
+        extr = link_groups(groups, extr, ctx.obs, he_approach=ctx.opts.he_approach,
+                           report=ctx.links, bridge_graph=bridge_graph)
+    ctx.groups, ctx.extr = groups, extr
 
-    # 2b. Multi-object merge (MC-Calib merge3DObjects): fuse rigidly-linked objects that are
-    #     never co-observed at the board level (each camera sees a different board) into ONE
-    #     rigid object, using the extrinsics just recovered; re-seed poses and re-group. This
-    #     reduces the non-overlapping multi-object rig to the ordinary single-object case, so
-    #     everything below (staged BA, structure refine, IO) is unchanged. See
-    #     docs/RIG_MULTIOBJECT_IMPLEMENTATION_PLAN.md.
-    if len(objects) > 1:
-        objects, objects_by_id, groups, extr = _merge_and_relink(
-            objects, object_obs, cameras, cam_ids, he_approach, verbose,
-            links=links, bridge_graph=bridge_graph)
+
+def _step_merge_objects(ctx: "RunContext") -> None:
+    """2b. Multi-object merge (MC-Calib merge3DObjects).
+
+    Fuses rigidly-linked objects that are never co-observed at the board level (each camera
+    sees a different board) into ONE rigid object, using the extrinsics just recovered;
+    re-seeds poses and re-groups. This reduces the non-overlapping multi-object rig to the
+    ordinary single-object case, so everything after it is unchanged. See
+    docs/RIG_MULTIOBJECT_IMPLEMENTATION_PLAN.md."""
+    if len(ctx.objects) > 1:
+        ctx.objects, ctx.objects_by_id, ctx.groups, ctx.extr = _merge_and_relink(
+            ctx.objects, ctx.obs, ctx.cameras, ctx.cam_ids, ctx.opts.he_approach,
+            ctx.opts.verbose, links=ctx.links, bridge_graph=ctx.opts.bridge_graph)
         # The live-view animator (if any) cached the PRE-merge object's pts_3d/point_rows via
         # bind_scene() before this stage ran (calib_param.py/cli.py bind it right after
         # detection); a merge changes both, so every on_iter callback from here on would index
         # a stale, smaller point cloud. Re-bind to the fused object + relabeled obs.
-        if on_iter is not None and hasattr(on_iter, "bind_scene"):
-            on_iter.bind_scene(objects_by_id.get(0, objects[0]), object_obs)
-    obj = objects_by_id.get(0, objects[0])           # primary (largest) object
-    if verbose:
+        if ctx.on_iter is not None and hasattr(ctx.on_iter, "bind_scene"):
+            ctx.on_iter.bind_scene(ctx.objects_by_id.get(0, ctx.objects[0]), ctx.obs)
+
+
+def _step_pose_init(ctx: "RunContext") -> None:
+    """3. Per-frame object-in-group poses (average over the cameras that see it), then the
+    initial `RigState`."""
+    ctx.primary_object = ctx.objects_by_id.get(0, ctx.objects[0])   # primary (largest) object
+    groups, extr = ctx.groups, ctx.extr
+    assert groups is not None and extr is not None and ctx.cameras is not None
+    if ctx.opts.verbose:
         print(f"[groups] {len(groups)} group(s): {groups}")
     ref_cam = groups[0][0]
-
-    # 3. per-frame object-in-group poses (average over the cameras that see it)
+    ctx.ref_cam = ref_cam
     by_fo: Dict[Tuple[int, int], List[Tuple[int, np.ndarray]]] = defaultdict(list)
-    for o in object_obs:
+    for o in ctx.obs:
         if o.T_c_o is not None and o.cam_id in extr:
             by_fo[(o.object_id, o.frame_id)].append((o.cam_id, o.T_c_o))
     object_poses: Dict[Tuple[int, int], np.ndarray] = {}
     for key, lst in by_fo.items():
         object_poses[key] = average_object_pose_in_group(lst, extr, ref_cam)
 
-    rig = RigState(cameras=cameras, T_c_g=extr, ref_cam_id=ref_cam,
-                   object_poses=object_poses, objects=objects_by_id, img_size=img_size)
+    ctx.rig = RigState(cameras=ctx.cameras, T_c_g=extr, ref_cam_id=ref_cam,
+                       object_poses=object_poses, objects=ctx.objects_by_id,
+                       img_size=ctx.img_size)
 
-    # 4. hierarchical refinement, MC-Calib's staged structure, every stage an analytic-
-    #    Jacobian BA (no autodiff), robust IRLS weighting (no rejection):
-    #    (a) per-object — refine each frame's object pose with cameras+intrinsics fixed
-    #        (estimatePoseAllObjects / computeAllObjPoseInCameraGroup): a metric BA warm-up
-    #        of the closed-form averaged object poses before any extrinsic moves.
-    if on_iter is not None and hasattr(on_iter, "set_stage"):
-        on_iter.set_stage("(a) per-object pose warm-up")
-    n0 = len(stages)
-    rig = bundle.refine(rig, object_obs, fix_intrinsics=True, fix_extrinsics=True,
-                    robust_kernel="huber", robust_scale="auto", verbose=verbose,
-                    on_iter=on_iter, log=stages)
-    _label("a_object_poses", n0)
-    #    (b) per-camera-group — refine each group's extrinsics + its object poses, intrinsics
-    #        fixed (calibrateCameraGroup / refineAllCameraGroupAndObjects). Single group ->
-    #        whole-rig poses-only; multiple groups -> each independently before the joint pass.
-    if on_iter is not None and hasattr(on_iter, "set_stage"):
-        on_iter.set_stage("(b) per-camera-group extrinsics" if len(groups) > 1
-                           else "(b) rig extrinsics")
-    n0 = len(stages)
-    rig = bundle.refine_groups(rig, object_obs, groups,
-                           robust_kernel="huber", robust_scale="auto", verbose=verbose,
-                           on_iter=on_iter, log=stages)
-    _label("b_group_extrinsics", n0)
-    #    (c) global joint — full rig + (optionally) intrinsics with a redescending Cauchy
-    #        kernel and a short GNC anneal (refineAllCameraGroupAndObjectsAndIntrinsics).
-    # Graduated non-convexity: anneal the robust scale from ``gnc_start``×MAD down. A wider
-    # start + more steps escapes the bad-data basin under heavy (≈50%) gross-outlier
-    # contamination, where a MAD scale is itself corrupted — measurably more robust at the
-    # breakdown point with negligible cost on clean data.
-    if on_iter is not None and hasattr(on_iter, "set_stage"):
-        partial = is_partial(fix_intrinsics, rig.cameras)
-        on_iter.set_stage("(c) global joint BA" + (" + intrinsics" if fix_intrinsics is False
-                                                     else " + unheld intrinsics" if partial
-                                                     else ""))
-    n0 = len(stages)
-    rig = bundle.refine(rig, object_obs, fix_intrinsics=fix_intrinsics, robust_kernel="cauchy",
-                    robust_scale="auto", gnc_iters=gnc_iters, gnc_start=gnc_start,
-                    noise_bound=noise_bound, verbose=verbose, on_iter=on_iter, log=stages)
-    _label("c_global_joint", n0)
 
-    # Redescending losses can give a badly initialized frame almost no influence.
-    # Try a new pose against the whole frame before treating its pixels as outliers.
-    band_px = 3.03 * noise_bound if noise_bound is not None else 3.03
-    rig, recovered = recover_frame_poses(rig, object_obs, threshold_px=band_px)
-    recovery.extend(dict(r, stage="c4_pose_recovery") for r in recovered)
-    if any(r["accepted"] for r in recovered):
-        n0 = len(stages)
-        rig = bundle.refine(rig, object_obs, fix_intrinsics=fix_intrinsics,
-                            robust_kernel="cauchy", robust_scale="auto", gnc_iters=gnc_iters,
-                            gnc_start=gnc_start, noise_bound=noise_bound, verbose=verbose,
-                            on_iter=on_iter, log=stages)
-        _label("c4_after_pose_recovery", n0)
+# 4. hierarchical refinement, MC-Calib's staged structure, every stage an analytic-Jacobian BA
+#    (no autodiff), robust IRLS weighting (no rejection).
 
-    #    (c.5) gross-outlier rejection (MC-Calib's ``ransac_threshold``). The robust BA above
-    #        recovers the correct rig even with mis-detections, but a *self-consistent* blunder —
-    #        e.g. a ChArUco board a different OpenCV build mis-decodes (wrong corner ids -> a
-    #        plausible-but-wrong pose, low per-board RMS) — stays in the object set and inflates
-    #        every reported metric while contributing nothing true. It only reveals itself once
-    #        composed with the assembled rig, so gate on the rig reprojection, hard-drop, and
-    #        re-solve. Down-weighting alone cannot: ``per_observation_errors`` still counts it,
-    #        so a correct calibration reads as a 25px failure. Off unless ``reproj_gate_px`` set
-    #        (an API caller may pass ``reproj_gate_px`` explicitly; the inherited config field
-    #        ``ransac_threshold`` is parsed for compatibility but is deliberately not auto-wired).
+def _step_ba_object_poses(ctx: "RunContext") -> None:
+    """(a) Per-object: refine each frame's object pose with cameras+intrinsics fixed
+    (estimatePoseAllObjects / computeAllObjPoseInCameraGroup): a metric BA warm-up of the
+    closed-form averaged object poses before any extrinsic moves."""
+    if ctx.on_iter is not None and hasattr(ctx.on_iter, "set_stage"):
+        ctx.on_iter.set_stage("(a) per-object pose warm-up")
+    n0 = len(ctx.ba_log)
+    ctx.rig = bundle.refine(ctx.rig, ctx.obs, fix_intrinsics=True, fix_extrinsics=True,
+                            robust_kernel="huber", robust_scale="auto", verbose=ctx.opts.verbose,
+                            on_iter=ctx.on_iter, log=ctx.ba_log)
+    ctx.label_since("a_object_poses", n0)
+
+
+def _step_ba_group_extrinsics(ctx: "RunContext") -> None:
+    """(b) Per-camera-group: refine each group's extrinsics + its object poses, intrinsics
+    fixed (calibrateCameraGroup / refineAllCameraGroupAndObjects). Single group -> whole-rig
+    poses-only; multiple groups -> each independently before the joint pass."""
+    groups = ctx.groups
+    assert groups is not None
+    if ctx.on_iter is not None and hasattr(ctx.on_iter, "set_stage"):
+        ctx.on_iter.set_stage("(b) per-camera-group extrinsics" if len(groups) > 1
+                              else "(b) rig extrinsics")
+    n0 = len(ctx.ba_log)
+    ctx.rig = bundle.refine_groups(ctx.rig, ctx.obs, groups,
+                                   robust_kernel="huber", robust_scale="auto",
+                                   verbose=ctx.opts.verbose, on_iter=ctx.on_iter,
+                                   log=ctx.ba_log)
+    ctx.label_since("b_group_extrinsics", n0)
+
+
+def _joint_ba(ctx: "RunContext", name: str) -> None:
+    """The robust joint BA (Cauchy + GNC, or GNC-TLS with a noise bound) every repair stage
+    re-runs, labelled ``name``."""
+    opts = ctx.opts
+    n0 = len(ctx.ba_log)
+    ctx.rig = bundle.refine(ctx.rig, ctx.obs, fix_intrinsics=opts.fix_intrinsics,
+                            robust_kernel="cauchy", robust_scale="auto",
+                            gnc_iters=opts.gnc_iters, gnc_start=opts.gnc_start,
+                            noise_bound=opts.noise_bound, verbose=opts.verbose,
+                            on_iter=ctx.on_iter, log=ctx.ba_log)
+    ctx.label_since(name, n0)
+
+
+def _step_ba_global_joint(ctx: "RunContext") -> None:
+    """(c) Global joint: full rig + (optionally) intrinsics with a redescending Cauchy kernel
+    and a short GNC anneal (refineAllCameraGroupAndObjectsAndIntrinsics).
+
+    Graduated non-convexity anneals the robust scale from ``gnc_start``×MAD down. A wider
+    start + more steps escapes the bad-data basin under heavy (≈50%) gross-outlier
+    contamination, where a MAD scale is itself corrupted — measurably more robust at the
+    breakdown point with negligible cost on clean data."""
+    fix_intrinsics = ctx.opts.fix_intrinsics
+    if ctx.on_iter is not None and hasattr(ctx.on_iter, "set_stage"):
+        partial = is_partial(fix_intrinsics, ctx.rig.cameras)
+        ctx.on_iter.set_stage("(c) global joint BA" + (" + intrinsics" if fix_intrinsics is False
+                                                         else " + unheld intrinsics" if partial
+                                                         else ""))
+    _joint_ba(ctx, "c_global_joint")
+
+
+def _recovery_band_px(opts) -> float:
+    """Whole-frame pose-recovery support band (px): the GNC-TLS inlier band of the noise
+    bound, ``3.03`` px without one."""
+    return 3.03 * opts.noise_bound if opts.noise_bound is not None else 3.03
+
+
+def _step_pose_recovery(ctx: "RunContext") -> None:
+    """(c4) Redescending losses can give a badly initialized frame almost no influence.
+    Try a new pose against the whole frame before treating its pixels as outliers."""
+    ctx.rig, recovered = recover_frame_poses(ctx.rig, ctx.obs,
+                                             threshold_px=_recovery_band_px(ctx.opts))
+    ctx.recovery.extend(dict(r, stage="c4_pose_recovery") for r in recovered)
+    ctx.last_recovery = recovered
+
+
+def _step_ba_after_pose_recovery(ctx: "RunContext") -> None:
+    """(c4) Re-solve the joint BA when pose recovery accepted a new frame pose."""
+    if any(r["accepted"] for r in ctx.last_recovery):
+        _joint_ba(ctx, "c4_after_pose_recovery")
+
+
+def _step_outlier_rejection(ctx: "RunContext") -> None:
+    """(c.5) Gross-outlier rejection (MC-Calib's ``ransac_threshold``).
+
+    The robust BA above recovers the correct rig even with mis-detections, but a
+    *self-consistent* blunder — e.g. a ChArUco board a different OpenCV build mis-decodes
+    (wrong corner ids -> a plausible-but-wrong pose, low per-board RMS) — stays in the object
+    set and inflates every reported metric while contributing nothing true. It only reveals
+    itself once composed with the assembled rig, so gate on the rig reprojection, hard-drop,
+    and re-solve (`_step_ba_after_outlier_rejection`). Down-weighting alone cannot:
+    ``per_observation_errors`` still counts it, so a correct calibration reads as a 25px
+    failure. Off unless ``reproj_gate_px`` set (an API caller may pass ``reproj_gate_px``
+    explicitly; the inherited config field ``ransac_threshold`` is parsed for compatibility but
+    is deliberately not auto-wired). Cleans the caller's observation list in place."""
+    reproj_gate_px = ctx.opts.reproj_gate_px
+    ctx.dropped = []
     if reproj_gate_px and reproj_gate_px > 0:
-        kept, dropped = _reject_outlier_observations(rig, object_obs, reproj_gate_px)
+        kept, dropped = _reject_outlier_observations(ctx.rig, ctx.obs, reproj_gate_px)
         ndrop = len(dropped)
         if ndrop:
-            object_obs[:] = kept                         # clean the caller's set (metrics/save)
-            live = {(o.object_id, o.frame_id) for o in object_obs}
-            rig.object_poses = {k: v for k, v in rig.object_poses.items() if k in live}
-            if verbose:
+            ctx.obs[:] = kept                            # clean the caller's set (metrics/save)
+            live = {(o.object_id, o.frame_id) for o in ctx.obs}
+            ctx.rig.object_poses = {k: v for k, v in ctx.rig.object_poses.items() if k in live}
+            if ctx.opts.verbose:
                 print(f"[outliers] dropped {ndrop} board observation(s) reprojecting > "
                       f"{reproj_gate_px:.1f}px through the rig (mis-detections); re-solving")
-            n0 = len(stages)
-            rig = bundle.refine(rig, object_obs, fix_intrinsics=fix_intrinsics,
-                            robust_kernel="cauchy", robust_scale="auto", gnc_iters=gnc_iters,
-                            gnc_start=gnc_start, noise_bound=noise_bound, verbose=verbose,
-                            on_iter=on_iter, log=stages)
-            _label("c5_after_outlier_rejection", n0)
-            rig.rejected = list(dropped)
+            ctx.dropped = dropped
+            ctx.rig.rejected = list(dropped)
 
-    #    (d) multi-board target refinement. build_objects fixes inter-board poses from
-    #        averaged single-view PnP and no BA stage above touches them, so their error is
-    #        frozen into the object unless refined here. "rigid" adds each non-reference
-    #        board's 6-DOF pose to one joint BA (printed shape held, so it cannot absorb
-    #        per-corner detector bias; alternating it with the BA zig-zags and stalls). "free"
-    #        re-triangulates every point (MC-Calib's refineObject; gauge anchored on the
-    #        reference board), alternating with a light joint polish.
-    multi_board = (any(len(o.board_ids) > 1 for o in rig.objects.values())
-                   if structure_mode in ("rigid", "bend") else len(obj.board_ids) > 1)
-    # A single board has no inter-board pose to refine, but it can bow like any other: "bend"
-    # runs this stage for it too, with the bow as the only target parameters.
-    bend = structure_mode == "bend"
+
+def _step_ba_after_outlier_rejection(ctx: "RunContext") -> None:
+    """(c.5) Re-solve the joint BA without the dropped observations, and record them."""
+    if ctx.dropped:
+        _joint_ba(ctx, "c5_after_outlier_rejection")
+        ctx.rig.rejected = list(ctx.dropped)
+
+
+def _target_flags(ctx: "RunContext") -> Tuple[bool, bool]:
+    """``(multi_board, bend)`` of the target refinement, computed on first use and kept.
+
+    build_objects fixes inter-board poses from averaged single-view PnP and no BA stage before
+    (d) touches them, so their error is frozen into the object unless refined. A single board
+    has no inter-board pose to refine, but it can bow like any other: "bend" runs the board
+    stage for it too, with the bow as the only target parameters."""
+    mode = ctx.opts.structure_mode
+    if ctx.multi_board is None:
+        ctx.multi_board = (any(len(o.board_ids) > 1 for o in ctx.rig.objects.values())
+                           if mode in ("rigid", "bend")
+                           else len(ctx.primary_object.board_ids) > 1)
+    return ctx.multi_board, mode == "bend"
+
+
+def _step_structure_boards(ctx: "RunContext") -> None:
+    """(d) ``rigid``/``bend`` target refinement: each non-reference board's 6-DOF pose (and,
+    for ``bend``, its bow) joins one joint BA with the printed shape held, so it cannot absorb
+    per-corner detector bias; alternating it with the BA zig-zags and stalls."""
+    opts = ctx.opts
+    structure_mode = opts.structure_mode
+    multi_board, bend = _target_flags(ctx)
     if structure_mode in ("rigid", "bend") and (multi_board or bend):
-        if on_iter is not None and hasattr(on_iter, "set_stage"):
-            on_iter.set_stage(f"(d) {structure_mode} board-pose refinement")
-        n0 = len(stages)
-        rig = bundle.refine(rig, object_obs, fix_intrinsics=fix_intrinsics,
-                            robust_kernel="cauchy", robust_scale="auto", refine_boards=True,
-                            bend_boards=bend, gnc_iters=gnc_iters, gnc_start=gnc_start,
-                            noise_bound=noise_bound, verbose=verbose,
-                            on_iter=on_iter, log=stages)
-        _label(f"d_{structure_mode}_boards", n0)
-    elif structure_mode == "free":
-        # every corner moves except three spanning corners of the reference board, which hold
-        # the scale and frame -- so a single board works too (an uneven print is per corner)
-        if structure_prior_sigma is None:
-            warnings.warn("unconstrained structure refinement can absorb camera/detection bias; "
-                          "supply structure_prior_sigma in target units for a geometry prior",
-                          UserWarning, stacklevel=2)
-        prior_points = rig.objects[next(iter(rig.objects))].pts_3d.copy()
-        prev = float("inf")
-        for round_i in range(structure_rounds):
-            rig = bundle.refine_object_structure(rig, object_obs,
-                                                  prior_sigma=structure_prior_sigma,
-                                                  prior_points=prior_points)
-            # a light joint polish each round (no GNC, capped iters): the structure step did
-            # the heavy lifting, so the BA only has to absorb it — full-length GNC passes here
-            # were ~80% of total runtime for <0.5% extra accuracy.
-            if on_iter is not None and hasattr(on_iter, "set_stage"):
-                on_iter.set_stage(f"(d) structure refinement {round_i + 1}/{structure_rounds}")
-            n0 = len(stages)
-            rig = bundle.refine(rig, object_obs, fix_intrinsics=fix_intrinsics,
-                            robust_kernel="cauchy", robust_scale="auto", max_iter=25,
-                            verbose=verbose, on_iter=on_iter, log=stages)
-            _label(f"d_free_structure_{round_i + 1}", n0)
-            cur = max_or_nan(bundle.reprojection_rms(rig, object_obs).values())
-            if prev - cur < 0.003 * prev:           # converged -> stop early
-                break
-            prev = cur
-    # Board/lens refinement can change which frames are supported. Check the
-    # returned geometry as well, and polish the same parameterization if repaired.
-    rig, recovered = recover_frame_poses(rig, object_obs, threshold_px=band_px)
-    recovery.extend(dict(r, stage="e_pose_recovery") for r in recovered)
-    # The light structure polish above is not the robust objective: when a noise bound is
-    # set, the returned estimate must come from the high-breakdown solve, so run it once more.
-    final_tls = structure_mode == "free" and noise_bound is not None
-    if any(r["accepted"] for r in recovered) or final_tls:
-        n0 = len(stages)
-        rig = bundle.refine(rig, object_obs, fix_intrinsics=fix_intrinsics,
-                            robust_kernel="cauchy", robust_scale="auto",
-                            refine_boards=(multi_board or bend) and structure_mode in ("rigid", "bend"),
-                            bend_boards=bend,
-                            noise_bound=noise_bound, gnc_iters=gnc_iters, gnc_start=gnc_start,
-                            verbose=verbose,
-                            on_iter=on_iter, log=stages)
-        _label("e_after_pose_recovery", n0)
-    fe_report = getattr(fe, "report", None)
-    rig.solver_report = {"stages": stages, "links": links, "bridge_graph": bridge_graph,
-                         "estimator": _final_estimator(stages),
-                         "pose_recovery": recovery,
-                         "frame_support": frame_support(rig, object_obs, threshold_px=band_px),
+        if ctx.on_iter is not None and hasattr(ctx.on_iter, "set_stage"):
+            ctx.on_iter.set_stage(f"(d) {structure_mode} board-pose refinement")
+        n0 = len(ctx.ba_log)
+        ctx.rig = bundle.refine(ctx.rig, ctx.obs, fix_intrinsics=opts.fix_intrinsics,
+                                robust_kernel="cauchy", robust_scale="auto", refine_boards=True,
+                                bend_boards=bend, gnc_iters=opts.gnc_iters,
+                                gnc_start=opts.gnc_start, noise_bound=opts.noise_bound,
+                                verbose=opts.verbose, on_iter=ctx.on_iter, log=ctx.ba_log)
+        ctx.label_since(f"d_{structure_mode}_boards", n0)
+
+
+def _step_structure_free(ctx: "RunContext") -> None:
+    """(d) ``free`` target refinement: re-triangulate every point (MC-Calib's refineObject),
+    alternating with a light joint polish. Every corner moves except three spanning corners of
+    the reference board, which hold the scale and frame -- so a single board works too (an
+    uneven print is per corner)."""
+    from .engine.stage import caller_stacklevel
+    opts = ctx.opts
+    _target_flags(ctx)
+    if opts.structure_mode != "free":
+        return
+    if opts.structure_prior_sigma is None:
+        warnings.warn("unconstrained structure refinement can absorb camera/detection bias; "
+                      "supply structure_prior_sigma in target units for a geometry prior",
+                      UserWarning, stacklevel=caller_stacklevel(_SOLVE_WARNING_SITE))
+    prior_points = ctx.rig.objects[next(iter(ctx.rig.objects))].pts_3d.copy()
+    prev = float("inf")
+    structure_rounds = opts.structure_rounds
+    for round_i in range(structure_rounds):
+        ctx.rig = bundle.refine_object_structure(ctx.rig, ctx.obs,
+                                                 prior_sigma=opts.structure_prior_sigma,
+                                                 prior_points=prior_points)
+        # a light joint polish each round (no GNC, capped iters): the structure step did
+        # the heavy lifting, so the BA only has to absorb it — full-length GNC passes here
+        # were ~80% of total runtime for <0.5% extra accuracy.
+        if ctx.on_iter is not None and hasattr(ctx.on_iter, "set_stage"):
+            ctx.on_iter.set_stage(f"(d) structure refinement {round_i + 1}/{structure_rounds}")
+        n0 = len(ctx.ba_log)
+        ctx.rig = bundle.refine(ctx.rig, ctx.obs, fix_intrinsics=opts.fix_intrinsics,
+                                robust_kernel="cauchy", robust_scale="auto", max_iter=25,
+                                verbose=opts.verbose, on_iter=ctx.on_iter, log=ctx.ba_log)
+        ctx.label_since(f"d_free_structure_{round_i + 1}", n0)
+        cur = max_or_nan(bundle.reprojection_rms(ctx.rig, ctx.obs).values())
+        if prev - cur < 0.003 * prev:           # converged -> stop early
+            break
+        prev = cur
+
+
+#: Where the free-structure warning points: the caller of `calibrate_rig`, or the
+#: `calibrate_scenario` frame itself (which called `calibrate_rig` before the run was staged).
+_SOLVE_WARNING_SITE = {("ds_msp.rig.calibrate", "calibrate_rig"): 1,
+                       ("ds_msp.rig.pipeline", "calibrate_scenario"): 0}
+
+
+def _step_final_pose_recovery(ctx: "RunContext") -> None:
+    """(e) Board/lens refinement can change which frames are supported. Check the returned
+    geometry as well (`_step_ba_final` polishes the same parameterization if repaired)."""
+    ctx.rig, recovered = recover_frame_poses(ctx.rig, ctx.obs,
+                                             threshold_px=_recovery_band_px(ctx.opts))
+    ctx.recovery.extend(dict(r, stage="e_pose_recovery") for r in recovered)
+    ctx.last_recovery = recovered
+
+
+def _step_ba_final(ctx: "RunContext") -> None:
+    """(e) The final joint BA, after a repaired frame pose, and always after the free
+    structure polish when a noise bound is set: the light polish is not the robust objective,
+    so the returned estimate must come from the high-breakdown solve."""
+    opts = ctx.opts
+    structure_mode = opts.structure_mode
+    multi_board, bend = _target_flags(ctx)
+    final_tls = structure_mode == "free" and opts.noise_bound is not None
+    if any(r["accepted"] for r in ctx.last_recovery) or final_tls:
+        n0 = len(ctx.ba_log)
+        ctx.rig = bundle.refine(ctx.rig, ctx.obs, fix_intrinsics=opts.fix_intrinsics,
+                                robust_kernel="cauchy", robust_scale="auto",
+                                refine_boards=(multi_board or bend)
+                                and structure_mode in ("rigid", "bend"),
+                                bend_boards=bend,
+                                noise_bound=opts.noise_bound, gnc_iters=opts.gnc_iters,
+                                gnc_start=opts.gnc_start, verbose=opts.verbose,
+                                on_iter=ctx.on_iter, log=ctx.ba_log)
+        ctx.label_since("e_after_pose_recovery", n0)
+
+
+def _step_solver_report(ctx: "RunContext") -> None:
+    """Record how each solve step ended on ``rig.solver_report`` (keep this stage last)."""
+    fe_report = getattr(ctx.front_end, "report", None)
+    rig = ctx.rig
+    rig.solver_report = {"stages": ctx.ba_log, "links": ctx.links,
+                         "bridge_graph": ctx.opts.bridge_graph,
+                         "estimator": _final_estimator(ctx.ba_log),
+                         "pose_recovery": ctx.recovery,
+                         "frame_support": frame_support(rig, ctx.obs,
+                                                        threshold_px=_recovery_band_px(ctx.opts)),
                          "front_end": ({str(c): v for c, v in fe_report.items()}
                                        if fe_report is not None else None)}
-    return rig
 
 
 def _final_estimator(stages: List[Dict]) -> Optional[Dict]:

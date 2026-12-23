@@ -8,7 +8,9 @@
 > For **using** the rig to calibrate a real capture (data layout, config fields, running it) see the
 > tutorial [`docs/rig/tutorial/`](../../rig/tutorial/index.md). For a brand-new
 > top-level pipeline or capability, use [add-a-pipeline-capability](add-a-pipeline-capability.md)
-> instead. This playbook is for evolving the *existing* rig pipeline.
+> instead. This playbook is for evolving the *existing* rig pipeline. To replace or insert one step of a
+> calibration run (a bundle-adjustment pass, a check), see
+> [replace-a-rig-stage](replace-a-rig-stage.md).
 
 ## Where things live
 
@@ -21,6 +23,7 @@ Modules are named by their role:
 | `rig/calib_param.py` | single-file `calib_param.yml` entry — parse + drive the whole run (`calibrate.cpp`/`McCalib` entry) |
 | `rig/pipeline.py` | scenario-level orchestration: front-end choice, run, save (`calibrate_scenario`) |
 | `rig/calibrate.py` | core rig calibration: init + staged bundle adjustment (`calibrate_rig`) |
+| `rig/engine/` | the run as named, replaceable stages over one run context (`Stage`, `RunContext`, default stage lists) |
 | `rig/bundle.py` | the bundle-adjustment assembler / Schur solver (Ceres-equivalent) |
 | `rig/reconstruct.py` | fused multi-board object reconstruction (`calibrate3DObjects`) |
 | `rig/pose_init.py`, `rig/handeye.py`, `rig/averaging.py`, `rig/graph.py`, `rig/extrinsics.py` | extrinsics init helpers (`InitializationHelper`, `Graph`) |

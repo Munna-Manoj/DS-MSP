@@ -99,11 +99,12 @@ platform composable without autodiff.
 
 The layering is verified on every PR, two independent ways:
 
-- **import-linter** — ten contracts in [`pyproject.toml`](../../../pyproject.toml) (`[tool.importlinter]`):
+- **import-linter** — eleven contracts in [`pyproject.toml`](../../../pyproject.toml) (`[tool.importlinter]`):
   core is dependency-free; data depends only on core; geometry only on core+data; capabilities are
   mutually independent; capabilities never import a pipeline; pipelines stay independent of each other;
   nothing in the library imports the Studio interface (`ds_msp.studio`); nothing in the library or Studio
-  imports the assistant interface (`ds_msp.agent`); generation (`ds_msp.boards`) and detection (`ds_msp.detect`) stay independent of one another and share the lower-level marker adapter (`ds_msp.markers`).
+  imports the assistant interface (`ds_msp.agent`); generation (`ds_msp.boards`) and detection (`ds_msp.detect`) stay independent of one another and share the lower-level marker adapter (`ds_msp.markers`); the rig solver modules never import the rig run engine (`ds_msp.rig.engine`,
+  [ADR-0052](decisions/ADR-0052-rig-run-as-replaceable-stages.md)).
   Run by the `lint + types + layering` CI job (`lint-imports`).
 - **`tests/contract/test_independence.py`** — a pure-pytest AST gate mirroring those contracts, plus
   `test_math_foundation_is_cv2_and_scipy_free` (core/data/geometry/models import no `cv2`/`scipy`) and
@@ -113,7 +114,8 @@ The model contract itself is gated by `tests/contract/test_camera_model_contract
 unit-norm bearings, round-trip serialization, protocol satisfaction) and the strict analytic-Jacobian
 check `tests/contract/test_gradcheck.py` (§ [ADR-0003](decisions/ADR-0003-analytic-jacobians.md)).
 
-These verify NFR-ARCH-001, NFR-ARCH-002, NFR-ARCH-003 (see the SRS).
+These verify NFR-ARCH-001, NFR-ARCH-002, NFR-ARCH-003 (see the SRS); `tests/rig/test_engine.py`
+verifies NFR-ARCH-004.
 
 ## 6. Views
 

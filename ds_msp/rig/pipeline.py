@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import warnings
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
@@ -35,6 +35,9 @@ from .calibrate import (
 )
 from .params import FixIntrinsics, held_or_bool, is_collection
 from .types import RigState
+
+if TYPE_CHECKING:
+    from .engine.context import RunContext, SolveOptions
 
 
 #: 2-DoF 99% chi-squared radius in sigmas: the same inlier band the GNC-TLS solve uses.
@@ -197,7 +200,9 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: FixIntrinsi
                        write_lensinfo: bool = True,
                        validate_with: Optional[Scenario] = None,
                        lens_consistency_check: bool = True,
-                       pass_px: float = 1.0, warn_px: float = 3.0) -> Dict:
+                       pass_px: float = 1.0, warn_px: float = 3.0,
+                       stages: Optional[Sequence] = None,
+                       solve_stages: Optional[Sequence] = None) -> Dict:
     """Calibrate one loaded :class:`Scenario` and (optionally) write MC-Calib output.
 
     ``model_spec`` is a single model or a ``{cam_id: model}`` map (names or classes).
@@ -286,8 +291,57 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: FixIntrinsi
 
     Returns ``{rig, models, paths, metrics, decision}`` (``+ "covariance"``/``"audit"``/
     ``"certificate"``/``"uncertainty"``/``"lens"``/``"crossval"``/``"validation"`` when enabled).
+    ``stages`` replaces the list of stages run (default
+    :func:`ds_msp.rig.engine.default.default_scenario_stages`: front-end choice, the solve,
+    the checks, then acceptance, decision and output). The solve stage calls
+    :func:`~ds_msp.rig.calibrate.calibrate_rig`; ``solve_stages`` replaces the list that call runs
+    (default :func:`ds_msp.rig.engine.default.default_solve_stages`). See
+    ``docs/process/playbooks/replace-a-rig-stage.md``. The second-capture solve of
+    ``validate_with`` runs the default stages.
     """
+    from .engine.context import RunContext
+    from .engine.default import default_scenario_stages
+    from .engine.stage import run_stages
+
+    opts = _scenario_options(
+        scn, fix_intrinsics=fix_intrinsics, init_cameras=init_cameras, save_dir=save_dir,
+        camera_params_file_name=camera_params_file_name, image_root=image_root,
+        cam_prefix=cam_prefix, he_approach=he_approach, refine_structure=refine_structure,
+        structure_prior_sigma=structure_prior_sigma, structure_mode=structure_mode,
+        noise_bound=noise_bound, verbose=verbose, reproj_gate_px=reproj_gate_px,
+        bridge_graph=bridge_graph, report_covariance=report_covariance, audit_gate=audit_gate,
+        accuracy_gate=accuracy_gate, certify=certify, accuracy_profile=accuracy_profile,
+        uncertainty_gate=uncertainty_gate, convergence_gate=convergence_gate,
+        coverage_gate=coverage_gate, min_camera_coverage=min_camera_coverage,
+        max_rotation_sigma_deg=max_rotation_sigma_deg, max_centre_sigma=max_centre_sigma,
+        profile=profile, lens_gate=lens_gate, crossval_gate=crossval_gate,
+        max_lens_sigma_px=max_lens_sigma_px, write_lensinfo=write_lensinfo,
+        lens_consistency_check=lens_consistency_check, pass_px=pass_px, warn_px=warn_px)
+    ctx = RunContext(opts=opts, obs=scn.object_obs, img_size=scn.img_size,
+                     objects=objects if objects is not None else [scn.object],
+                     on_iter=on_iter, scenario=scn, model_spec=model_spec,
+                     init_cameras=init_cameras, init_K=init_K, objects_arg=objects,
+                     accuracy_profile=accuracy_profile, validate_with=validate_with,
+                     config_warnings=config_warnings, excluded_views=excluded_views,
+                     solve_stages=solve_stages)
+    run_stages(default_scenario_stages(opts) if stages is None else stages, ctx)
+    return ctx.records
+
+
+def _scenario_options(scn: Scenario, *, fix_intrinsics: FixIntrinsics, init_cameras, save_dir,
+                      camera_params_file_name, image_root, cam_prefix, he_approach,
+                      refine_structure, structure_prior_sigma, structure_mode, noise_bound,
+                      verbose, reproj_gate_px, bridge_graph, report_covariance, audit_gate,
+                      accuracy_gate, certify, accuracy_profile, uncertainty_gate,
+                      convergence_gate, coverage_gate, min_camera_coverage,
+                      max_rotation_sigma_deg, max_centre_sigma, profile, lens_gate,
+                      crossval_gate, max_lens_sigma_px, write_lensinfo, lens_consistency_check,
+                      pass_px, warn_px) -> "SolveOptions":
+    """Check :func:`calibrate_scenario`'s arguments before any work and return the run's
+    options, with ``structure_mode`` resolved and ``fix_intrinsics`` reduced to ``True``,
+    ``False`` or the partial held set."""
     from ..io.results_ledger import check_free
+    from .engine.context import SolveOptions
     check_free(save_dir, "rig")
     if bridge_graph not in ("legacy", "strict"):
         raise ValueError("bridge_graph must be legacy or strict")
@@ -336,31 +390,93 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: FixIntrinsi
             raise ValueError("fix_intrinsics=True needs init_cameras (initial intrinsics) "
                              f"for every observed camera; missing: {missing}")
         held = frozenset(observed)
+    return SolveOptions(
+        fix_intrinsics=fix_intrinsics, held=held, verbose=verbose, he_approach=he_approach,
+        structure_mode=structure_mode, structure_prior_sigma=structure_prior_sigma,
+        noise_bound=noise_bound, reproj_gate_px=reproj_gate_px, bridge_graph=bridge_graph,
+        report_covariance=report_covariance, audit_gate=audit_gate, accuracy_gate=accuracy_gate,
+        certify=certify, uncertainty_gate=uncertainty_gate, convergence_gate=convergence_gate,
+        coverage_gate=coverage_gate, min_camera_coverage=min_camera_coverage,
+        max_rotation_sigma_deg=max_rotation_sigma_deg, max_centre_sigma=max_centre_sigma,
+        profile=profile, lens_gate=lens_gate, crossval_gate=crossval_gate,
+        max_lens_sigma_px=max_lens_sigma_px, lens_consistency_check=lens_consistency_check,
+        pass_px=pass_px, warn_px=warn_px, save_dir=save_dir,
+        camera_params_file_name=camera_params_file_name, image_root=image_root,
+        cam_prefix=cam_prefix, write_lensinfo=write_lensinfo)
+
+
+# -- scenario steps --------------------------------------------------------------------------
+# Each step reads and updates one RunContext (ds_msp.rig.engine.context); the default stage
+# list (ds_msp.rig.engine.default) runs them in the order below.
+
+#: Where the audit and uncertainty warnings point: the caller of `calibrate_scenario`.
+_SCENARIO_CALLER = {("ds_msp.rig.pipeline", "calibrate_scenario"): 1}
+
+
+def _step_choose_front_end(ctx: "RunContext") -> None:
+    """Pick the per-camera lens front end from the held set and the supplied lenses."""
+    opts = ctx.opts
+    init_cameras = ctx.init_cameras
+    if opts.fix_intrinsics is True:
+        assert init_cameras is not None
         front_end = make_fixed_intrinsic_front_end(init_cameras)
-    elif held:
+    elif opts.held:
         # Held cameras get PnP from their supplied lens only; the rest start from a supplied
         # lens when one is given and are calibrated from scratch otherwise.
         assert init_cameras is not None
-        front_end = make_initialized_front_end(init_cameras, model_spec, init_K=init_K)
+        front_end = make_initialized_front_end(init_cameras, ctx.model_spec, init_K=ctx.init_K)
     elif init_cameras:
         # Start from the provided per-camera models (MC-Calib's cam_params_path init): the
         # front-end uses them directly instead of a from-scratch re-fit — essential for a
         # wide-FOV fisheye, whose from-scratch model fit can diverge. ``fix_intrinsics`` then
         # decides only whether the joint BA refines these intrinsics or holds them.
-        front_end = make_initialized_front_end(init_cameras, model_spec, init_K=init_K)
+        front_end = make_initialized_front_end(init_cameras, ctx.model_spec, init_K=ctx.init_K)
     else:
-        front_end = make_bundle_front_end(model_spec, init_K=init_K)
-    rig = calibrate_rig(scn.object, scn.object_obs, scn.img_size,
-                        fix_intrinsics=fix_intrinsics, front_end=front_end,
-                        he_approach=he_approach, structure_mode=structure_mode,
-                        structure_prior_sigma=structure_prior_sigma,
-                        noise_bound=noise_bound, verbose=verbose, on_iter=on_iter,
-                        objects=objects, reproj_gate_px=reproj_gate_px, bridge_graph=bridge_graph)
+        front_end = make_bundle_front_end(ctx.model_spec, init_K=ctx.init_K)
+    ctx.front_end = front_end
+
+
+def _step_solve(ctx: "RunContext") -> None:
+    """Solve the rig with :func:`~ds_msp.rig.calibrate.calibrate_rig` (its own run context and
+    the ``solve_stages`` list, default stages when not given)."""
+    scn, opts = ctx.scenario, ctx.opts
+    extra: Dict[str, Any] = {} if ctx.solve_stages is None else {"stages": ctx.solve_stages}
+    ctx.rig = calibrate_rig(scn.object, scn.object_obs, scn.img_size,
+                            fix_intrinsics=opts.fix_intrinsics, front_end=ctx.front_end,
+                            he_approach=opts.he_approach, structure_mode=opts.structure_mode,
+                            structure_prior_sigma=opts.structure_prior_sigma,
+                            noise_bound=opts.noise_bound, verbose=opts.verbose,
+                            on_iter=ctx.on_iter, objects=ctx.objects_arg,
+                            reproj_gate_px=opts.reproj_gate_px, bridge_graph=opts.bridge_graph,
+                            **extra)
+
+
+def _coverage_band_px(opts) -> float:
+    """GNC-TLS inlier band (px) the coverage gate and the diagnostics judge corners by."""
+    return TLS_BAND_SIGMAS * (float(opts.noise_bound) if opts.noise_bound else 1.0)
+
+
+def _lens_limit_px(opts) -> float:
+    """Pixel limit of the lens checks: ``max_lens_sigma_px``, else the noise bound, else 1."""
+    return float(opts.max_lens_sigma_px if opts.max_lens_sigma_px is not None
+                 else opts.noise_bound if opts.noise_bound else 1.0)
+
+
+def _any_free(opts) -> bool:
+    """Some lens is estimated."""
+    return opts.fix_intrinsics is not True
+
+
+def _check_solver(ctx: "RunContext") -> None:
+    """Solver termination (`solver_acceptance`) and, for the strict bridge, the retained
+    topology; a numerical failure raises, a non-converged final stage warns or refuses."""
+    rig, opts = ctx.rig, ctx.opts
     # keep the (possibly structure-refined) object the rig actually solved with
-    refined_object = rig.objects.get(scn.object.object_id, scn.object)
+    ctx.refined_object = rig.objects.get(ctx.scenario.object.object_id, ctx.scenario.object)
     solver = solver_acceptance(rig)
-    if bridge_graph == "strict":
-        solver["strict_retained_topology"] = _strict_retained_topology(rig, scn.object_obs)
+    ctx.solver = solver
+    if opts.bridge_graph == "strict":
+        solver["strict_retained_topology"] = _strict_retained_topology(rig, ctx.obs)
         if not solver["strict_retained_topology"]["connected_to_reference"]:
             raise RuntimeError(
                 "strict retained-factor topology refused calibration: "
@@ -369,190 +485,282 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: FixIntrinsi
         if solver["final_status"] != CONVERGED:
             raise RuntimeError("strict retained-factor solver refused calibration: "
                                f"final BA status is {solver['final_status']!r}")
-    refusals: List[str] = []
     if solver["numerical_failures"]:
-        _gate_solver(solver, convergence_gate)       # no estimate exists: raise, write nothing
-    _collect(refusals, _gate_solver, solver, convergence_gate)
-    band_px = TLS_BAND_SIGMAS * (float(noise_bound) if noise_bound else 1.0)
-    coverage = bundle.camera_coverage(rig, scn.object_obs, band_px,
-                                      rejected=getattr(rig, "rejected", []))
-    _collect(refusals, _gate_coverage, coverage, band_px, min_camera_coverage, coverage_gate)
+        _gate_solver(solver, opts.convergence_gate)  # no estimate exists: raise, write nothing
+    _collect(ctx.refusals, _gate_solver, solver, opts.convergence_gate)
 
-    metrics = _scenario_metrics(rig, scn, accuracy_profile=accuracy_profile)
-    out = {"rig": rig, "models": {c: rig.cameras[c].name for c in rig.cameras},
-          "paths": {}, "metrics": metrics}
-    if report_covariance:
-        out["covariance"] = bundle.parameter_covariance(
-            rig, scn.object_obs, fix_intrinsics=fix_intrinsics,
-            **bundle.covariance_estimator(rig))
-    if certify:
+
+def _check_coverage(ctx: "RunContext") -> None:
+    """Each camera's share of corners explained within the inlier band."""
+    opts = ctx.opts
+    band_px = _coverage_band_px(opts)
+    ctx.coverage = bundle.camera_coverage(ctx.rig, ctx.obs, band_px,
+                                          rejected=getattr(ctx.rig, "rejected", []))
+    _collect(ctx.refusals, _gate_coverage, ctx.coverage, band_px, opts.min_camera_coverage,
+             opts.coverage_gate)
+
+
+def _check_metrics(ctx: "RunContext") -> None:
+    """Training-fit and reference-accuracy metrics; starts the result dictionary."""
+    rig = ctx.rig
+    ctx.metrics = _scenario_metrics(rig, ctx.scenario, accuracy_profile=ctx.accuracy_profile)
+    ctx.records.update({"rig": rig, "models": {c: rig.cameras[c].name for c in rig.cameras},
+                        "paths": {}, "metrics": ctx.metrics})
+
+
+def _check_covariance(ctx: "RunContext") -> None:
+    """Opt-in per-camera parameter covariance (``report_covariance``)."""
+    if ctx.opts.report_covariance:
+        ctx.records["covariance"] = bundle.parameter_covariance(
+            ctx.rig, ctx.obs, fix_intrinsics=ctx.opts.fix_intrinsics,
+            **bundle.covariance_estimator(ctx.rig))
+
+
+def _check_certify(ctx: "RunContext") -> None:
+    """Opt-in rotation-backbone optimality certificate (``certify``)."""
+    if ctx.opts.certify:
         from .certify import certify_rotations
-        out["certificate"] = certify_rotations(rig, scn.object_obs)
+        ctx.records["certificate"] = certify_rotations(ctx.rig, ctx.obs)
+
+
+def _check_audit(ctx: "RunContext") -> None:
+    """Observability audit: weak parameter directions warn, refuse, or (strict bridge) raise."""
+    from .engine.stage import caller_stacklevel
+    opts = ctx.opts
+    bridge_graph = opts.bridge_graph
     observability = None
-    if audit_gate != "off" or bridge_graph == "strict":
+    if opts.audit_gate != "off" or bridge_graph == "strict":
         from .audit import audit_rig
-        audit = audit_rig(rig, scn.object_obs, fix_intrinsics=fix_intrinsics)
-        out["audit"] = audit
+        audit = audit_rig(ctx.rig, ctx.obs, fix_intrinsics=opts.fix_intrinsics)
+        ctx.records["audit"] = audit
         observability = _observability_record(audit)
         if audit["n_weak"] > 0 or not audit["gauge_ok"]:
             details = "; ".join(f["message"] for f in audit["findings"]) or \
                 f"{audit['n_weak']} unnamed weak direction(s)"
             if bridge_graph == "strict":
                 raise RuntimeError(f"strict retained-factor observability audit refused calibration: {details}")
-            if audit_gate == "refuse":
-                refusals.append(f"observability audit refused this calibration "
-                                f"(audit_gate='refuse'): {details}")
+            if opts.audit_gate == "refuse":
+                ctx.refusals.append(f"observability audit refused this calibration "
+                                    f"(audit_gate='refuse'): {details}")
             else:
                 warnings.warn(f"observability audit: {audit['n_weak']} weakly determined parameter "
-                              f"direction(s): {details}", RuntimeWarning, stacklevel=2)
+                              f"direction(s): {details}", RuntimeWarning,
+                              stacklevel=caller_stacklevel(_SCENARIO_CALLER))
         if bridge_graph == "strict":
-            solver["strict_retained_observability"] = {
+            ctx.solver["strict_retained_observability"] = {  # type: ignore[index]
                 "status": "passed",
                 "scope": "final numerical observability audit; not an effective TLS support or physical accuracy certificate",
                 "n_weak": audit["n_weak"], "gauge_ok": audit["gauge_ok"],
             }
-    lens_limit = float(max_lens_sigma_px if max_lens_sigma_px is not None
-                       else noise_bound if noise_bound else 1.0)
-    any_free = fix_intrinsics is not True          # some lens is estimated
-    unc = None
-    if uncertainty_gate != "off" or (lens_gate != "off" and any_free):
-        unc = bundle.shared_covariance(rig, scn.object_obs, fix_intrinsics=fix_intrinsics,
-                                       refine_boards=structure_mode in ("rigid", "bend"),
-                                       bend_boards=structure_mode == "bend",
-                                       **bundle.covariance_estimator(rig))
-    lens = None
-    if lens_gate != "off" and any_free:
+    ctx.observability = observability
+
+
+def _check_shared_covariance(ctx: "RunContext") -> None:
+    """The frame-clustered sandwich covariance the lens and uncertainty checks share."""
+    opts = ctx.opts
+    ctx.unc = None
+    if opts.uncertainty_gate != "off" or (opts.lens_gate != "off" and _any_free(opts)):
+        ctx.unc = bundle.shared_covariance(ctx.rig, ctx.obs, fix_intrinsics=opts.fix_intrinsics,
+                                           refine_boards=opts.structure_mode in ("rigid", "bend"),
+                                           bend_boards=opts.structure_mode == "bend",
+                                           **bundle.covariance_estimator(ctx.rig))
+
+
+def _check_lens(ctx: "RunContext") -> None:
+    """Per-camera lens sigma and bound check of the estimated lenses (``lens_gate``)."""
+    opts = ctx.opts
+    ctx.lens = None
+    if opts.lens_gate != "off" and _any_free(opts):
         from .lens_check import lens_uncertainty
-        assert unc is not None
-        lens = lens_uncertainty(rig, scn.object_obs, unc, limit_px=lens_limit)
-        out["lens"] = lens
-        _collect(refusals, _gate_lens, lens, lens_gate)
-    # evidence behind the verdicts, for inspection tools (read only; the solve is unchanged)
-    corner_res = diagnostics.corner_residuals(rig, scn.object_obs, band_px)
+        assert ctx.unc is not None
+        ctx.lens = lens_uncertainty(ctx.rig, ctx.obs, ctx.unc, limit_px=_lens_limit_px(opts))
+        ctx.records["lens"] = ctx.lens
+        _collect(ctx.refusals, _gate_lens, ctx.lens, opts.lens_gate)
+
+
+def _check_diagnostics(ctx: "RunContext") -> None:
+    """Evidence behind the verdicts, for inspection tools (read only; the solve is unchanged)."""
+    rig, opts = ctx.rig, ctx.opts
+    band_px = _coverage_band_px(opts)
+    corner_res = diagnostics.corner_residuals(rig, ctx.obs, band_px)
     lens_grids = None
-    if unc is not None and any_free:
+    if ctx.unc is not None and _any_free(opts):
         from .lens_check import lens_sigma_grids
-        lens_grids = lens_sigma_grids(rig, scn.object_obs, unc)
+        lens_grids = lens_sigma_grids(rig, ctx.obs, ctx.unc)
     diag = {"outliers": diagnostics.outlier_summary(corner_res, band_px),
             "board_flatness": diagnostics.board_flatness(rig),
             "files": {}}
-    out["diagnostics"] = diag
-    crossval = None
-    if crossval_gate != "off" and any_free:
+    ctx.corner_res, ctx.lens_grids, ctx.diag = corner_res, lens_grids, diag
+    ctx.records["diagnostics"] = diag
+
+
+def _check_crossval(ctx: "RunContext") -> None:
+    """Split-data lens cross-validation of the estimated lenses (``crossval_gate``)."""
+    opts = ctx.opts
+    ctx.crossval = None
+    if opts.crossval_gate != "off" and _any_free(opts):
         from .lens_check import crossval_lens
-        crossval = crossval_lens(rig, scn.object_obs, structure_mode=structure_mode,
-                                 limit_px=lens_limit, lens=lens,
-                                 initial_objects={o.object_id: o for o in (objects or [scn.object])},
-                                 structure_prior_sigma=structure_prior_sigma, held=held)
-        out["crossval"] = crossval
-        _collect(refusals, _gate_crossval, crossval, crossval_gate)
+        scn = ctx.scenario
+        crossval = crossval_lens(ctx.rig, ctx.obs, structure_mode=opts.structure_mode,
+                                 limit_px=_lens_limit_px(opts), lens=ctx.lens,
+                                 initial_objects={o.object_id: o
+                                                  for o in (ctx.objects_arg or [scn.object])},
+                                 structure_prior_sigma=opts.structure_prior_sigma,
+                                 held=opts.held)
+        ctx.crossval = crossval
+        ctx.records["crossval"] = crossval
+        _collect(ctx.refusals, _gate_crossval, crossval, opts.crossval_gate)
+
+
+def _check_uncertainty(ctx: "RunContext") -> None:
+    """Per camera-pair extrinsic 1-sigma, warned when unbounded, gated by the limits."""
+    from .engine.stage import caller_stacklevel
+    opts = ctx.opts
     uncertainty = None
-    if uncertainty_gate != "off":
-        uncertainty = extrinsic_uncertainty(rig, scn.object_obs, fix_intrinsics=fix_intrinsics,
-                                            structure_mode=structure_mode,
+    if opts.uncertainty_gate != "off":
+        max_rotation_sigma_deg, max_centre_sigma = opts.max_rotation_sigma_deg, opts.max_centre_sigma
+        uncertainty = extrinsic_uncertainty(ctx.rig, ctx.obs, fix_intrinsics=opts.fix_intrinsics,
+                                            structure_mode=opts.structure_mode,
                                             max_rotation_sigma_deg=max_rotation_sigma_deg,
-                                            max_centre_sigma=max_centre_sigma, unc=unc)
-        out["uncertainty"] = uncertainty
+                                            max_centre_sigma=max_centre_sigma, unc=ctx.unc)
+        ctx.records["uncertainty"] = uncertainty
         if not uncertainty["identifiable"]:
             bad = [k for k, p in uncertainty["pairs"].items() if not p["identifiable"]]
             warnings.warn(f"extrinsic uncertainty is unbounded (not identifiable) for camera "
                           f"pair(s) {', '.join(bad) or 'all'}: the data or the chosen camera "
                           f"models do not constrain these extrinsics", RuntimeWarning,
-                          stacklevel=2)
-        if uncertainty_gate == "refuse" and not uncertainty["within_limits"]:
+                          stacklevel=caller_stacklevel(_SCENARIO_CALLER))
+        if opts.uncertainty_gate == "refuse" and not uncertainty["within_limits"]:
             worst = uncertainty["worst"]
-            refusals.append(
+            ctx.refusals.append(
                 f"uncertainty gate refused this calibration (uncertainty_gate='refuse'): pair "
                 f"{worst['pair']} 1-sigma rotation {worst['rotation_sigma_deg_t'] or float('inf'):.4f} "
                 f"deg / centre {worst['centre_sigma_t'] or float('inf'):.4g} (small-sample widened) "
                 f"exceed limits "
                 f"{max_rotation_sigma_deg} deg / {max_centre_sigma}; capture more varied views")
-    lens_cons = None
-    if (held and lens_consistency_check and uncertainty is not None
-            and len(rig.cameras) > 1):
+    ctx.uncertainty = uncertainty
+
+
+def _check_lens_consistency(ctx: "RunContext") -> None:
+    """With held lenses: re-solve with every lens free and compare each camera's pose shift."""
+    opts = ctx.opts
+    ctx.lens_cons = None
+    if (opts.held and opts.lens_consistency_check and ctx.uncertainty is not None
+            and len(ctx.rig.cameras) > 1):
         from .validate import lens_consistency
-        lens_cons = lens_consistency(rig, scn.object_obs, uncertainty, noise_bound=noise_bound,
-                                     refine_boards=structure_mode in ("rigid", "bend"),
-                                     bend_boards=structure_mode == "bend",
-                                     held=None if fix_intrinsics is True else held)
-        out["lens_consistency"] = lens_cons
+        ctx.lens_cons = lens_consistency(ctx.rig, ctx.obs, ctx.uncertainty,
+                                         noise_bound=opts.noise_bound,
+                                         refine_boards=opts.structure_mode in ("rigid", "bend"),
+                                         bend_boards=opts.structure_mode == "bend",
+                                         held=None if opts.fix_intrinsics is True else opts.held)
+        ctx.records["lens_consistency"] = ctx.lens_cons
+
+
+def _check_second_session(ctx: "RunContext") -> None:
+    """``validate_with``: solve the second capture with these lenses held and compare."""
+    opts, rig = ctx.opts, ctx.rig
     validation = None
-    if validate_with is not None:
+    if ctx.validate_with is not None:
         from .validate import compare_sessions
         check = calibrate_scenario(
-            validate_with, model_spec, fix_intrinsics=True,
-            init_cameras={c: rig.cameras[c] for c in rig.cameras}, he_approach=he_approach,
-            structure_mode=structure_mode, structure_prior_sigma=structure_prior_sigma,
-            noise_bound=noise_bound, bridge_graph=bridge_graph, audit_gate="off",
+            ctx.validate_with, ctx.model_spec, fix_intrinsics=True,
+            init_cameras={c: rig.cameras[c] for c in rig.cameras}, he_approach=opts.he_approach,
+            structure_mode=opts.structure_mode, structure_prior_sigma=opts.structure_prior_sigma,
+            noise_bound=opts.noise_bound, bridge_graph=opts.bridge_graph, audit_gate="off",
             uncertainty_gate="warn", convergence_gate="warn", coverage_gate="warn",
             lens_gate="off", crossval_gate="off", lens_consistency_check=False,
             write_lensinfo=False)
         u_check = check.get("uncertainty") or {}
-        validation = compare_sessions(rig.T_c_g, (uncertainty or {}).get("pairs") or {},
+        validation = compare_sessions(rig.T_c_g, (ctx.uncertainty or {}).get("pairs") or {},
                                       check["rig"].T_c_g, u_check.get("pairs") or {},
                                       rig.ref_cam_id)
         validation["second_session_fit_median_px"] = float(
             check["decision"]["fit_median_px"]) if check.get("decision") else None
-        out["validation"] = validation
-    truth = metrics["accuracy"]["ground_truth"]
+        ctx.records["validation"] = validation
+    ctx.validation = validation
+
+
+def _step_acceptance(ctx: "RunContext") -> None:
+    """Assemble the acceptance record (``calibration_acceptance.json``) from every check."""
+    opts, rig = ctx.opts, ctx.rig
+    truth = ctx.metrics["accuracy"]["ground_truth"]  # type: ignore[index]
     physical_pass = (truth.get("status") == "EVALUATED"
                      and truth.get("limit_checks", {}).get("all_pass") is True)
-    out["acceptance"] = {
+    ctx.truth, ctx.physical_pass = truth, physical_pass
+    accuracy_profile = ctx.accuracy_profile
+    acceptance = {
         "accuracy_status": "PASS" if physical_pass else "NOT_ACCEPTED",
-        "accuracy_gate": accuracy_gate, "observability_gate": audit_gate,
+        "accuracy_gate": opts.accuracy_gate, "observability_gate": opts.audit_gate,
         "fit_scope": "training reprojection only; not physical accuracy",
-        "structure_mode": structure_mode,
-        "structure_refined": structure_mode != "off",
-        "structure_prior_sigma": structure_prior_sigma,
+        "structure_mode": opts.structure_mode,
+        "structure_refined": opts.structure_mode != "off",
+        "structure_prior_sigma": opts.structure_prior_sigma,
         "accuracy_evaluation_status": truth.get("status"),
         "limit_checks": truth.get("limit_checks"),
         "accuracy_profile": accuracy_profile.to_dict() if accuracy_profile is not None else None,
-        "profile": profile,
-        "uncertainty_gate": uncertainty_gate,
-        "extrinsic_uncertainty": uncertainty,
-        "convergence_gate": convergence_gate,
-        "solver": solver,
-        "coverage_gate": coverage_gate,
-        "min_camera_coverage": min_camera_coverage,
-        "coverage_band_px": band_px,
-        "coverage": {str(c): v for c, v in coverage.items()},
-        "outlier_gate_px": reproj_gate_px,
+        "profile": opts.profile,
+        "uncertainty_gate": opts.uncertainty_gate,
+        "extrinsic_uncertainty": ctx.uncertainty,
+        "convergence_gate": opts.convergence_gate,
+        "solver": ctx.solver,
+        "coverage_gate": opts.coverage_gate,
+        "min_camera_coverage": opts.min_camera_coverage,
+        "coverage_band_px": _coverage_band_px(opts),
+        "coverage": {str(c): v for c, v in ctx.coverage.items()},  # type: ignore[union-attr]
+        "outlier_gate_px": opts.reproj_gate_px,
         "rejected_observations": list(getattr(rig, "rejected", [])),
-        "excluded_views": list(excluded_views or []),
-        "config_warnings": list(config_warnings or []),
-        "observability": observability,
-        "lens_gate": lens_gate,
-        "lens": lens,
-        "crossval_gate": crossval_gate,
-        "crossval": crossval,
-        "diagnostics": diag,
+        "excluded_views": list(ctx.excluded_views or []),
+        "config_warnings": list(ctx.config_warnings or []),
+        "observability": ctx.observability,
+        "lens_gate": opts.lens_gate,
+        "lens": ctx.lens,
+        "crossval_gate": opts.crossval_gate,
+        "crossval": ctx.crossval,
+        "diagnostics": ctx.diag,
     }
-    if fix_intrinsics is not True and held:
+    ctx.records["acceptance"] = acceptance
+    held = opts.held
+    if opts.fix_intrinsics is not True and held:
         # only a partial set is recorded: all-held / none-held records stay as they were
-        out["acceptance"]["fixed_intrinsics"] = sorted(int(c) for c in held)
-    if accuracy_gate == "refuse" and not physical_pass:
-        refusals.append("accuracy gate refused calibration: independent truth must cover "
-                        "required pairs and pass every configured physical limit")
-    out["acceptance"]["lens_consistency"] = lens_cons
-    out["acceptance"]["validation"] = validation
-    out["acceptance"]["refusals"] = list(refusals)
-    out["decision"] = _decide(rig, scn, solver=solver, coverage=coverage,
-                              min_camera_coverage=min_camera_coverage, observability=observability,
-                              audit=out.get("audit"), uncertainty=uncertainty, lens=lens,
-                              crossval=crossval, truth=truth, validation=validation,
-                              lens_cons=lens_cons, refusals=refusals,
-                              gates={"audit_gate": audit_gate, "coverage_gate": coverage_gate,
-                                     "lens_gate": lens_gate, "crossval_gate": crossval_gate,
-                                     "uncertainty_gate": uncertainty_gate,
-                                     "convergence_gate": convergence_gate},
-                              fix_intrinsics=fix_intrinsics,
-                              shared=(_shared_intrinsic_groups(init_cameras)
-                                      if fix_intrinsics is True else
-                                      _shared_intrinsic_groups({c: init_cameras[c] for c in held})
-                                      if held and init_cameras else []),
-                              config_warnings=config_warnings or [],
-                              pass_px=pass_px, warn_px=warn_px)
-    out["acceptance"]["decision"] = out["decision"]
+        acceptance["fixed_intrinsics"] = sorted(int(c) for c in held)
+    if opts.accuracy_gate == "refuse" and not physical_pass:
+        ctx.refusals.append("accuracy gate refused calibration: independent truth must cover "
+                            "required pairs and pass every configured physical limit")
+    acceptance["lens_consistency"] = ctx.lens_cons
+    acceptance["validation"] = ctx.validation
+    acceptance["refusals"] = list(ctx.refusals)
+
+
+def _step_decide(ctx: "RunContext") -> None:
+    """The one decision (``PROCEED`` / ``PROCEED_WITH_CAUTION`` / ``DO_NOT_USE``)."""
+    opts = ctx.opts
+    held, init_cameras = opts.held, ctx.init_cameras
+    ctx.records["decision"] = _decide(
+        ctx.rig, ctx.scenario, solver=ctx.solver, coverage=ctx.coverage,
+        min_camera_coverage=opts.min_camera_coverage, observability=ctx.observability,
+        audit=ctx.records.get("audit"), uncertainty=ctx.uncertainty, lens=ctx.lens,
+        crossval=ctx.crossval, truth=ctx.truth, validation=ctx.validation,
+        lens_cons=ctx.lens_cons, refusals=ctx.refusals,
+        gates={"audit_gate": opts.audit_gate, "coverage_gate": opts.coverage_gate,
+               "lens_gate": opts.lens_gate, "crossval_gate": opts.crossval_gate,
+               "uncertainty_gate": opts.uncertainty_gate,
+               "convergence_gate": opts.convergence_gate},
+        fix_intrinsics=opts.fix_intrinsics,
+        shared=(_shared_intrinsic_groups(init_cameras)
+                if opts.fix_intrinsics is True else
+                _shared_intrinsic_groups({c: init_cameras[c] for c in held})
+                if held and init_cameras else []),
+        config_warnings=ctx.config_warnings or [],
+        pass_px=opts.pass_px, warn_px=opts.warn_px)
+    ctx.records["acceptance"]["decision"] = ctx.records["decision"]
+
+
+def _step_write(ctx: "RunContext") -> None:
+    """Write the outputs, or, when a gate refused, only the decision record, then raise
+    `CalibrationRefused`."""
+    opts, rig, scn, on_iter = ctx.opts, ctx.rig, ctx.scenario, ctx.on_iter
+    out, refusals, diag = ctx.records, ctx.refusals, ctx.diag
+    save_dir, cam_prefix, image_root = opts.save_dir, opts.cam_prefix, opts.image_root
     paths = {}
     if refusals:
         # A refused calibration writes no calibration outputs. Only the decision record is
@@ -569,9 +777,9 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: FixIntrinsi
     if save_dir is not None:
         if on_iter is not None and hasattr(on_iter, "set_stage"):
             on_iter.set_stage("(save) writing MC-Calib output")
-        paths = save_mccalib_results(rig, save_dir, object3d=refined_object,
-                                     object_obs=scn.object_obs,
-                                     camera_params_file_name=camera_params_file_name,
+        paths = save_mccalib_results(rig, save_dir, object3d=ctx.refined_object,
+                                     object_obs=ctx.obs,
+                                     camera_params_file_name=opts.camera_params_file_name,
                                      image_root=image_root, cam_prefix=cam_prefix,
                                      camera_names=_file_names(scn, cam_prefix))
         if image_root is not None:
@@ -581,32 +789,31 @@ def calibrate_scenario(scn: Scenario, model_spec, *, fix_intrinsics: FixIntrinsi
             save_cb = getattr(on_iter, "save_progress", None)
             if on_iter is not None and hasattr(on_iter, "set_stage"):
                 on_iter.set_stage("(save) reprojection overlays")
-            nr = save_reprojection_images(rig, scn.object_obs, image_root, save_dir,
+            nr = save_reprojection_images(rig, ctx.obs, image_root, save_dir,
                                           cam_prefix=cam_prefix, progress_cb=save_cb)
             if on_iter is not None and hasattr(on_iter, "set_stage"):
                 on_iter.set_stage("(save) detection overlays")
-            nd = save_detection_images(scn.object_obs, image_root, save_dir,
+            nd = save_detection_images(ctx.obs, image_root, save_dir,
                                        cam_prefix=cam_prefix, progress_cb=save_cb)
             paths["reprojection_images"] = f"Reprojection/ ({nr} images)"
             paths["detection_images"] = f"Detection/ ({nd} images)"
-    if save_dir is not None and write_lensinfo:
+    if save_dir is not None and opts.write_lensinfo:
         # per-camera conversion-ready export (ds_msp.io.lensinfo): `ds-msp convert --lensinfo`
         from .lensinfo_export import write_rig_lensinfo
         if on_iter is not None and hasattr(on_iter, "set_stage"):
             on_iter.set_stage("(save) lensinfo export")
-        for cam, path in write_rig_lensinfo(rig, scn.object_obs, save_dir, cam_prefix=cam_prefix,
+        for cam, path in write_rig_lensinfo(rig, ctx.obs, save_dir, cam_prefix=cam_prefix,
                                             camera_names=_file_names(scn, cam_prefix) or None).items():
             paths[f"lensinfo_cam{cam}"] = path
     if save_dir is not None:
-        diag["files"] = diagnostics.write_diagnostics(save_dir, corner_res, lens_grids)
-        paths.update({f"diagnostics_{k}": str(Path(save_dir) / v) for k, v in diag["files"].items()})
+        diag["files"] = diagnostics.write_diagnostics(save_dir, ctx.corner_res, ctx.lens_grids)  # type: ignore[index]
+        paths.update({f"diagnostics_{k}": str(Path(save_dir) / v) for k, v in diag["files"].items()})  # type: ignore[index]
         acceptance_path = Path(save_dir) / "calibration_acceptance.json"
         acceptance_path.write_text(json.dumps(_strict_json(acceptance_document(out["acceptance"], scn)),
                                               indent=2, allow_nan=False,
                                               default=_json_default) + "\n")
         paths["acceptance"] = str(acceptance_path)
     out["paths"] = paths
-    return out
 
 
 def _file_names(scn: Scenario, cam_prefix: str) -> Dict[int, str]:

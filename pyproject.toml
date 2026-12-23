@@ -203,3 +203,16 @@ name = "marker definitions stay below generation and detection"
 type = "forbidden"
 source_modules = ["ds_msp.markers"]
 forbidden_modules = ["ds_msp.boards", "ds_msp.detect", "ds_msp.calib", "ds_msp.rig", "ds_msp.vo"]
+
+[[tool.importlinter.contracts]]
+name = "rig solver internals never import the rig run engine"
+type = "forbidden"
+source_modules = [
+    "ds_msp.rig.accuracy", "ds_msp.rig.audit", "ds_msp.rig.averaging", "ds_msp.rig.bridge_graph",
+    "ds_msp.rig.bridge_refusal", "ds_msp.rig.bundle", "ds_msp.rig.certify", "ds_msp.rig.decision",
+    "ds_msp.rig.diagnostics", "ds_msp.rig.extrinsics", "ds_msp.rig.graph", "ds_msp.rig.handeye",
+    "ds_msp.rig.lens_check", "ds_msp.rig.merge", "ds_msp.rig.object3d", "ds_msp.rig.params",
+    "ds_msp.rig.pose_init", "ds_msp.rig.pose_recovery", "ds_msp.rig.reconstruct",
+    "ds_msp.rig.types", "ds_msp.rig.validate",
+]
+forbidden_modules = ["ds_msp.rig.engine"]
