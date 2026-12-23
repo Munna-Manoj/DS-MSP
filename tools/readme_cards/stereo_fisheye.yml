@@ -1,0 +1,16 @@
+%YAML:1.0
+# MC-Calib's real Stereo_Fisheye photos (folders cam_001, cam_002), with the board values of
+# MC-Calib's own config for this sequence. build.sh sets root_path and save_path.
+number_x_square: 5
+number_y_square: 5
+length_square: 0.04
+length_marker: 0.03
+number_board: 1
+boards_index: [13]
+square_size: 0.0915
+length_unit: "m"
+number_camera: 2
+camera_models: ["kb"]
+cam_prefix: "cam_"
+root_path: "Stereo_Fisheye"
+save_path: "out"

@@ -1,0 +1,120 @@
+<!doctype html><meta charset=utf-8>
+<style>
+@font-face{font-family:B;src:url(bricolage-grotesque-latin-700-normal.woff2);font-weight:700}
+@font-face{font-family:F;src:url(figtree-latin-500-normal.woff2);font-weight:500}
+*{margin:0;box-sizing:border-box}body{width:1280px;height:620px;overflow:hidden;position:relative;background:var(--bg);color:var(--tx)}
+body{--bg:#0b0e14;--tx:#e6eaf2;--mu:#9aa4b8;--ok:#4ed7c0;--bad:#ff5d6c}
+body.light{--bg:#eef1f6;--tx:#111827;--mu:#475467;--ok:#047857;--bad:#b91c1c}
+canvas{position:absolute;inset:0}
+.cap{position:absolute;text-shadow:0 0 14px var(--bg),0 0 14px var(--bg),0 0 5px var(--bg);left:44px;bottom:34px;opacity:0}
+.cap b{display:block;font:700 60px/1.02 B;letter-spacing:-.02em}
+.cap span{display:block;font:500 26px/1.35 F;color:var(--mu);margin-top:8px}
+#note{position:absolute;right:44px;bottom:38px;font:500 19px F;color:var(--mu);opacity:0}
+</style><body>
+<div class=cap id=c0><b>Five fisheye cameras.</b><span>Move one board in front of them.</span></div>
+<div class=cap id=c1><b>One rig.</b><span>Every lens and every pose, solved together.</span></div>
+<div class=cap id=c2><b style="color:var(--ok)">PROCEED</b><span id=t2></span></div>
+<div class=cap id=c3><b style="color:var(--bad)">DO NOT USE</b><span id=t3></span></div>
+<div id=note>Movement drawn 6× larger</div>
+<script type=importmap>{"imports":{"three":"./three.module.js"}}</script>
+<script type=module>
+import * as T from 'three';
+const Q=new URLSearchParams(location.search),light=Q.get('theme')==='light';if(light)document.body.classList.add('light');
+const C=light?{bg:'#eef1f6',line:'#8792a5',ray:'#4338ca',ok:'#047857',bad:'#dc2626',ghost:.34,edge:'#475467'}
+             :{bg:'#0b0e14',line:'#5b6b8c',ray:'#6e8bff',ok:'#4ed7c0',bad:'#ff5d6c',ghost:.34,edge:'#9aa4b8'};
+if(Q.get('bare'))document.head.insertAdjacentHTML('beforeend','<style>.cap,#note{display:none}</style>');
+const D=await(await fetch('scene.json')).json();
+const num=(s,re)=>s.match(re)[1];
+t2.textContent=`Median error ${num(D.text.healthy.fit,/median ([\d.]+)/)} px. A second capture agrees within ${num(D.text.healthy.rep,/ ([\d.]+) deg/)}°.`;
+t3.textContent=`Camera ${D.text.knocked.moved.match(/^camera (\S+) moved/)[1]} moved ${(+num(D.text.knocked.moved,/moved ([\d.]+)/)).toFixed(1)}° and ${(+num(D.text.knocked.moved,/\/ ([\d.]+)/)).toFixed(0)} mm since it was calibrated.`;
+const W=1280,H=620,r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.setPixelRatio(1);document.body.prepend(r.domElement);
+r.outputColorSpace=T.LinearSRGBColorSpace;T.ColorManagement.enabled=false;
+const S=new T.Scene();S.background=new T.Color(C.bg);const cam=new T.PerspectiveCamera(34,W/H,.01,50);
+const L=new T.TextureLoader(),env=await L.loadAsync('env.jpg'),brd=await L.loadAsync('board.png');brd.anisotropy=8;brd.generateMipmaps=true;brd.flipY=false;
+// Rig frame is OpenCV (x right, y down, z forward); one group flips it into three's frame.
+const G=new T.Group();G.rotation.x=Math.PI;S.add(G);
+const M=a=>new T.Matrix4().set(...a.flat());
+const good=Object.keys(D.cams).map(k=>M(D.cams[k])),knock=M(D.knocked);
+const [iw,ih]=D.size,NX=D.nx,NY=D.ny,SQ=D.sq;
+function unproject(p,u,v){const[fx,fy,cx,cy,k1,k2,k3,k4]=p,x=(u-cx)/fx,y=(v-cy)/fy,rd=Math.hypot(x,y);let t=rd;
+ for(let i=0;i<25;i++){const a=t*t;const f=t*(1+a*(k1+a*(k2+a*(k3+a*k4))))-rd,g=1+a*(3*k1+a*(5*k2+a*(7*k3+a*9*k4)));t-=f/g}
+ const s=rd<1e-9?0:Math.sin(t)/rd;return[x*s,y*s,Math.cos(t),t]}
+const CAP=.168,PW=.30;// dome radius, flat photo width (m)
+const frag=`precision highp float;varying vec3 vR;varying vec2 vU;uniform sampler2D env,brd;uniform mat4 cw,bi;uniform float lit,alpha,bad;uniform vec3 dot,badc;
+void main(){vec2 q=abs(vU-.5)*vec2(4.,3.);vec2 c=max(q-vec2(1.88,1.38),0.);float e=length(c)-.12;float aa=fwidth(e);float m=1.-smoothstep(-aa,aa,e);
+ vec3 d=normalize(mat3(cw)*normalize(vR)),o=cw[3].xyz;vec3 bo=(bi*vec4(o,1.)).xyz,bd=mat3(bi)*d;float t=-bo.z/bd.z;vec2 p=(bo+bd*t).xy/${SQ.toFixed(3)};
+ vec3 col=texture2D(env,vec2(atan(d.x,d.z)/6.2831853+.5,.5-asin(clamp(d.y,-1.,1.))/3.1415927)).rgb*.82;
+ vec2 g=fwidth(p);
+ if(t>0.&&p.x>-.25&&p.y>-.25&&p.x<${NX}.25&&p.y<${NY}.25){col=vec3(.93);
+  if(p.x>0.&&p.y>0.&&p.x<${NX}.&&p.y<${NY}.)col=mix(vec3(.05),vec3(.95),textureGrad(brd,p/vec2(${NX}.,${NY}.),dFdx(p)/vec2(${NX}.,${NY}.),dFdy(p)/vec2(${NX}.,${NY}.)).r);
+  vec2 n=floor(p+.5);if(n.x>.5&&n.y>.5&&n.x<${NX-1}.5&&n.y<${NY-1}.5){float id=((n.y-1.)*${NX-1}.+n.x-1.)/${(NX-1)*(NY-1)}.;float on=smoothstep(id,id+.06,lit);float w=max(max(g.x,g.y),.02);
+   float ds=length(p-n);col=mix(col,dot,on*(1.-smoothstep(.15,.15+w*1.5,ds)));}}
+ float edge=smoothstep(-aa*3.5,-aa*2.,e);col=mix(col,mix(vec3(.75,.8,.9),badc,bad),edge*.9);
+ col=mix(col,col*vec3(1.,.55,.55)+badc*.10,bad*.7);
+ if(m<.01)discard;gl_FragColor=vec4(col,m*alpha);}`;
+const NU=64,NV=48,shots=[];
+D.kb.forEach((p,i)=>{const g=new T.BufferGeometry(),pos=[],ray=[],uv=[],ix=[];
+ for(let y=0;y<=NV;y++)for(let x=0;x<=NU;x++){const q=unproject(p,x/NU*iw,y/NV*ih);ray.push(q[0],q[1],q[2]);uv.push(x/NU,y/NV);pos.push((x/NU-.5)*PW,(y/NV-.5)*PW*ih/iw,0)}
+ for(let y=0;y<NV;y++)for(let x=0;x<NU;x++){const a=y*(NU+1)+x,b=a+1,c=a+NU+1,d=c+1;ix.push(a,c,b,b,c,d)}
+ g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('ray',new T.Float32BufferAttribute(ray,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ix);
+ const mat=new T.ShaderMaterial({side:T.DoubleSide,transparent:true,uniforms:{env:{value:env},brd:{value:brd},cw:{value:new T.Matrix4()},bi:{value:new T.Matrix4()},m:{value:0},lit:{value:0},alpha:{value:1},bad:{value:0},dot:{value:new T.Color(light?'#00a88a':'#4ed7c0')},badc:{value:new T.Color(C.bad)}},
+  vertexShader:`attribute vec3 ray;varying vec3 vR;varying vec2 vU;uniform float m;void main(){vR=ray;vU=uv;vec3 f=position;
+   // roll the flat photo up onto the sphere of directions it recorded
+   vec3 s=ray*${CAP};gl_Position=projectionMatrix*modelViewMatrix*vec4(mix(f,s,m),1.);}`,fragmentShader:frag});
+ const me=new T.Mesh(g,mat);me.matrixAutoUpdate=false;me.frustumCulled=false;G.add(me);shots.push(me)});
+const mkLine=(n,color,op)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(n*3),3));const l=new T.LineSegments(g,new T.LineBasicMaterial({color,transparent:true,opacity:op,depthWrite:false}));l.frustumCulled=false;G.add(l);return l};
+// thick lines: camera-facing quads
+function thick(n,color){const g=new T.BufferGeometry(),a=new Float32Array(n*18);g.setAttribute('position',new T.BufferAttribute(a,3));const me=new T.Mesh(g,new T.MeshBasicMaterial({color,transparent:true,side:T.DoubleSide,depthWrite:false}));me.frustumCulled=false;G.add(me);
+ me.set=(segs,w)=>{const eye=G.worldToLocal(cam.position.clone());let k=0;a.fill(0);for(const[p,q]of segs){const d=q.clone().sub(p),mid=p.clone().add(q).multiplyScalar(.5),s=d.cross(eye.clone().sub(mid)).normalize();
+  const wp=s.clone().multiplyScalar(w*eye.distanceTo(p)),wq=s.clone().multiplyScalar(w*eye.distanceTo(q));for(const v of[p.clone().add(wp),p.clone().sub(wp),q.clone().add(wq),q.clone().add(wq),p.clone().sub(wp),q.clone().sub(wq)]){a[k++]=v.x;a[k++]=v.y;a[k++]=v.z}}g.attributes.position.needsUpdate=true};return me}
+const poses=D.boards.map(M),dec=poses.map(m=>{const p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3();m.decompose(p,q,s);return{p,q}});
+const boardAt=k=>{const i=Math.floor(k),f=k-i,a=dec[i%72],b=dec[(i+1)%72];return new T.Matrix4().compose(a.p.clone().lerp(b.p,f),a.q.clone().slerp(b.q,f),new T.Vector3(1,1,1))};
+const quad=[[0,0],[NX,0],[NX,NY],[0,NY]].map(([x,y])=>new T.Vector3(x*SQ,y*SQ,0));
+const ghosts=poses.map(m=>{const l=mkLine(8,C.line,0),a=l.geometry.attributes.position;quad.forEach((v,i)=>{const p=v.clone().applyMatrix4(m),q=quad[(i+1)%4].clone().applyMatrix4(m);a.setXYZ(2*i,p.x,p.y,p.z);a.setXYZ(2*i+1,q.x,q.y,q.z)});return l});
+const board=new T.Mesh(new T.PlaneGeometry(NX*SQ,NY*SQ),new T.MeshBasicMaterial({map:(()=>{const t=brd.clone();t.flipY=false;return t})(),side:T.DoubleSide,transparent:true}));
+{const u=board.geometry.attributes.uv,p=board.geometry.attributes.position;for(let i=0;i<4;i++){p.setXYZ(i,p.getX(i)+NX*SQ/2,p.getY(i)+NY*SQ/2,0);u.setXY(i,p.getX(i)/(NX*SQ),p.getY(i)/(NY*SQ))}}
+board.matrixAutoUpdate=false;
+const back=new T.Mesh(new T.PlaneGeometry((NX+.5)*SQ,(NY+.5)*SQ),new T.MeshBasicMaterial({color:'#f4f4f2',side:T.DoubleSide,transparent:true}));back.position.set(NX*SQ/2,NY*SQ/2,.006);board.add(back);G.add(board);
+const pts=new T.Points(new T.BufferGeometry(),new T.ShaderMaterial({transparent:true,depthTest:false,uniforms:{c:{value:new T.Color(C.ok)},a:{value:0}},vertexShader:`void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=6.5;}`,fragmentShader:`uniform vec3 c;uniform float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(c,a*(1.-smoothstep(.38,.5,d)));}`}));
+{const a=[];for(let y=1;y<NY;y++)for(let x=1;x<NX;x++)a.push(x*SQ,y*SQ,0);pts.geometry.setAttribute('position',new T.Float32BufferAttribute(a,3))}pts.matrixAutoUpdate=false;pts.frustumCulled=false;G.add(pts);
+const rays=thick(20,C.ray),bad=thick(4,C.bad);bad.material.depthTest=false;bad.renderOrder=9;const _=0,links=thick(4,C.edge);
+const inner=[[1,1],[NX-1,1],[NX-1,NY-1],[1,NY-1]].map(([x,y])=>new T.Vector3(x*SQ,y*SQ,0));
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),sm=(t,a,b)=>{const x=cl((t-a)/(b-a));return x*x*x*(x*(6*x-15)+10)},out=x=>1-Math.pow(1-cl(x),4);
+const DUR=11;window.DUR=DUR;
+const order=[4,3,0,1,2];// left to right
+window.frame=t=>{
+ const fly=i=>sm(t,2.0+order.indexOf(i)*.13,3.5+order.indexOf(i)*.13);
+ const orb=sm(t,1.6,11);const az=-.50+.62*orb,el=.80-.10*orb,ds=3.55;
+ const look=new T.Vector3(0,-.10,-.50);
+ cam.position.set(look.x+ds*Math.sin(az)*Math.cos(el),look.y+ds*Math.sin(el),look.z+ds*Math.cos(az)*Math.cos(el));cam.lookAt(look);const off=sm(t,2.,3.6);cam.setViewOffset(W,H,-off*70,off*46,W,H);cam.updateProjectionMatrix();cam.updateMatrixWorld();G.updateMatrixWorld();
+ const B=boardAt(31+t*.95),bi=B.clone().invert();
+ const kn=t<7?0:(()=>{const x=(t-7)/.9;return x>=1?1:1+Math.pow(2,-9*x)*Math.sin((x*9-.75)*2.094)*1})();// knock with a short ring-down
+ const badA=sm(t,7.0,7.35);
+ const flipInv=G.matrixWorld.clone().invert();
+ shots.forEach((me,i)=>{const f=fly(i),u=me.material.uniforms,slot=order.indexOf(i);
+  const pose=good[i].clone();const a=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3();pose.decompose(a,q,s);const real=pose.clone();
+  if(i===3&&kn){const b=new T.Vector3(),qb=new T.Quaternion();knock.decompose(b,qb,s);real.compose(a.clone().lerp(b,cl(kn)),q.clone().slerp(qb,cl(kn)),s.set(1,1,1));
+   // drawn six times larger than the 2 degree / 15 mm movement that was simulated
+   const dq=q.clone().invert().multiply(qb);const ax=new T.Vector3(dq.x,dq.y,dq.z),an=2*Math.asin(cl(ax.length()));ax.normalize();q.multiply(new T.Quaternion().setFromAxisAngle(ax,an*6*kn));a.add(b.sub(a).multiplyScalar(6*kn))}
+  // slot in the opening row, fixed to the viewer
+  const z=1.6,h=2*z*Math.tan(T.MathUtils.degToRad(17)),w=h*W/H,pw=w*.178,gap=w*.0165;
+  const sp=new T.Vector3((slot-2)*(pw+gap),h*.13,-z).applyMatrix4(cam.matrixWorld).applyMatrix4(flipInv);
+  const sq=new T.Quaternion().setFromRotationMatrix(flipInv.clone().multiply(cam.matrixWorld)).normalize().multiply(new T.Quaternion(1,0,0,0));
+  const p=sp.lerp(a,f);p.y-=Math.sin(Math.PI*f)*.16;const qq=sq.slerp(q,f);const sc=(1-f)*pw/PW+f;
+  me.matrix.compose(p,qq,new T.Vector3(sc,sc,sc));me.matrixWorldNeedsUpdate=true;
+  u.m.value=sm(f,.35,1);u.cw.value.copy(real);u.bi.value.copy(bi);u.lit.value=1.1*sm(t,.25+slot*.10,1.25+slot*.10);u.bad.value=i===3?badA:0;me.userData={p:a,q};me.renderOrder=5});
+ const s3=sm(t,2.9,4.0);
+ ghosts.forEach((l,i)=>l.material.opacity=C.ghost*sm(t,3.2+i/72*1.5,3.5+i/72*1.5)*(1-.45*badA));
+ board.matrix.copy(B);board.material.opacity=s3;back.material.opacity=s3;pts.matrix.copy(B);pts.material.uniforms.a.value=s3;
+ const grow=out((t-3.9)/.9),R=[],Rb=[];
+ [0,1,2,3,4].forEach(i=>{const inv=good[i].clone().invert();const{p,q}=shots[i].userData;const c=inner.map(v=>v.clone().applyMatrix4(B));
+  const seen=c.every(v=>{const e=v.clone().applyMatrix4(inv);return Math.atan2(Math.hypot(e.x,e.y),e.z)<1.36});if(!seen)return;
+  c.forEach(v=>{const e=v.clone().applyMatrix4(inv);const end=e.applyQuaternion(q).add(p);(i===3&&badA>0?Rb:R).push([p.clone(),p.clone().lerp(end,grow)])})});
+ rays.set(grow>0?R:[],.00085);rays.material.opacity=(light?.7:.85)*cl(grow*3)*(1-.35*badA);bad.set(Rb,.0015);bad.material.opacity=.95;
+ const lk=sm(t,3.8,4.6),o=[4,3,0,1,2].map(i=>shots[i].userData.p);links.set(lk>0?[0,1,2,3].map(k=>[o[k],o[k].clone().lerp(o[k+1],lk)]):[],.0011);links.material.opacity=.8*lk;
+ const show=(e,a)=>{e.style.opacity=a;e.style.transform=`translateY(${(1-a)*10}px)`};
+ show(c0,1-sm(t,1.9,2.2));show(c1,sm(t,2.4,2.8)*(1-sm(t,4.7,4.95)));show(c2,sm(t,4.95,5.25)*(1-sm(t,6.95,7.1)));show(c3,sm(t,7.25,7.5));show(note,sm(t,7.4,7.8));
+ r.render(S,cam)};
+await document.fonts.load('700 50px B');await document.fonts.load('500 25px F');
+frame(+Q.get('t')||0);window.ready=true;
+</script>
