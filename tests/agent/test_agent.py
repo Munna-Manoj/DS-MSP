@@ -2,6 +2,7 @@
 lineup, background jobs and the generated installs."""
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -324,6 +325,44 @@ def test_install_and_uninstall_keep_other_skills(agent_home):
     assert (mine / "SKILL.md").is_file()                         # not ours: kept
     install.uninstall("claude", home=home)
     assert not plugin.exists() and install.status()["installed"] == {}
+
+
+def _fake_gemini(agent_home, link_help: str, link_exit: int = 0) -> Path:
+    """A ``gemini`` on PATH that logs its arguments and prints ``link_help`` for --help."""
+    bin_dir = agent_home / "empty"
+    bin_dir.mkdir(exist_ok=True)
+    log = agent_home / "gemini.log"
+    exe = bin_dir / "gemini"
+    exe.write_text(f"""#!/bin/sh
+echo "$@" >> "{log}"
+case "$*" in *--help*) echo "{link_help}"; exit 0;; esac
+case "$1 $2" in "extensions link") exit {link_exit};; esac
+exit 0
+""")
+    exe.chmod(0o755)
+    return log
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the fake gemini is a shell script")
+def test_gemini_link_gives_consent_only_where_supported(agent_home):
+    log = _fake_gemini(agent_home, "--consent  Acknowledge the security risks")
+    out = install.install("gemini", home=agent_home / "home")
+    link = [s for s in out["steps"] if "extensions link" in s["command"]][0]
+    assert out["ok"] and link["command"].endswith("--consent") and "third-party" in link["note"]
+    log.unlink()
+    _fake_gemini(agent_home, "--debug  Run in debug mode")       # Gemini CLI 0.31 has no --consent
+    out = install.install("gemini", home=agent_home / "home")
+    link = [s for s in out["steps"] if "extensions link" in s["command"]][0]
+    assert "--consent" not in link["command"] and "note" not in link
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the fake gemini is a shell script")
+def test_failed_install_does_not_say_restart(agent_home, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(agent_home / "home"))        # the skills go under this home
+    _fake_gemini(agent_home, "", link_exit=1)
+    assert install.run(["install", "gemini"]) == 1
+    text = capsys.readouterr().out
+    assert "FAILED" in text and "Restart the assistant" not in text and "Not installed" in text
 
 
 def test_board_numbers_set_the_printed_board():

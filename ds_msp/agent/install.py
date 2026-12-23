@@ -171,6 +171,23 @@ def _run(cmd: Sequence[str], dry_run: bool) -> Dict[str, Any]:
     return step
 
 
+def _gemini_link(root: Path) -> List[str]:
+    """``gemini extensions link``. Gemini CLI 0.74 asks before it links an extension, and refuses
+    in a folder it does not trust; the question cannot be answered through this command, so
+    ``--consent`` answers it when this Gemini CLI has the flag: the user asked for this install."""
+    cmd = ["gemini", "extensions", "link", str(root)]
+    exe = shutil.which("gemini")
+    if exe is not None:
+        try:
+            help_text = subprocess.run([exe, "extensions", "link", "--help"], capture_output=True,
+                                       text=True, timeout=60, stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            help_text = ""
+        if "--consent" in help_text:
+            cmd.append("--consent")
+    return cmd
+
+
 def _quote(s: str) -> str:
     return s if s and all(c.isalnum() or c in "-_./:@=" for c in s) else json.dumps(s)
 
@@ -229,7 +246,11 @@ def install(target: str, *, dry_run: bool = False, home: Optional[Path] = None) 
         out["skills_dir"] = str(dest)
         steps.append(_run(["gemini", "extensions", "uninstall", PLUGIN], dry_run))
         steps[0]["optional"] = True
-        steps.append(_run(["gemini", "extensions", "link", str(root)], dry_run))
+        link = _run(_gemini_link(root), dry_run)
+        if "--consent" in link["command"]:
+            link["note"] = ("--consent answers Gemini CLI's question about installing a third-party "
+                            "extension: DS-MSP, linked from the extension dir above")
+        steps.append(link)
     out["steps"] = steps
     required = [s for s in steps if not s.get("optional")]
     out["ok"] = all(s.get("ok", False) for s in required) if not dry_run else None
@@ -332,5 +353,6 @@ def run(argv: Optional[Sequence[str]] = None, prog: str = "ds-msp agent") -> int
         if res.get("ok") is False:
             worst = 1
     if args.action == "install" and not args.dry_run:
-        print("Restart the assistant (or open a new session) to load DS-MSP.")
+        print("Restart the assistant (or open a new session) to load DS-MSP." if worst == 0 else
+              "Not installed: a step above FAILED. Fix it, then run this command again.")
     return worst
