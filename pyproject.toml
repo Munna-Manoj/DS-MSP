@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ds_msp"
-version = "0.33.0"
+version = "0.34.0"
 description = "Camera calibration for any lens, from one camera to multi-camera rigs: a browser app, a verdict on every result, coding-assistant support and OpenCV-compatible lens models."
 readme = "README.md"
 license = "MIT"
