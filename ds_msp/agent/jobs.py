@@ -26,6 +26,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 JOB_DIR = "agent_job"
+#: Created, exclusively, by the one job a folder takes.
+CLAIM = "claim"
 #: What an exit code of a DS-MSP calibration command means.
 EXIT_MEANING = {0: "PROCEED (every check passed)",
                 1: "error: the run stopped; see log_tail",
@@ -41,13 +43,19 @@ def job_dir(output: Path) -> Path:
     return Path(output) / JOB_DIR
 
 
+def claimed(output: Path) -> bool:
+    """Whether a job was ever started in ``output``."""
+    jd = job_dir(output)
+    return (jd / CLAIM).exists() or (jd / "job.json").exists()
+
+
 def start(command: Sequence[str], output: Path, *, cwd: Optional[Path] = None,
           kind: str = "rig", display: Optional[str] = None) -> Dict[str, Any]:
-    """Run ``command`` detached, logging under ``output/agent_job``. Returns ``job.json``."""
+    """Run ``command`` detached, logging under ``output/agent_job``. Returns ``job.json``.
+    A folder takes one job, ever: a second start raises ``FileExistsError``."""
     jd = job_dir(output)
     jd.mkdir(parents=True, exist_ok=True)
-    for stale in ("status.json", "progress.jsonl", "run.log"):
-        (jd / stale).unlink(missing_ok=True)
+    (jd / CLAIM).touch(exist_ok=False)          # one job per folder, whoever asks first
     wrapper = [sys.executable, "-m", "ds_msp.agent.jobs", str(jd), "--", *command]
     log = open(jd / "run.log", "wb")
     kwargs: Dict[str, Any] = {"cwd": str(cwd or output), "stdin": subprocess.DEVNULL,
@@ -156,7 +164,10 @@ def status(output: Path) -> Dict[str, Any]:
                    seconds=st.get("seconds"))
         return out
     elapsed = round(time.time() - float(job.get("started") or time.time()))
-    if _alive(int(job["pid"])):
+    alive = _alive(int(job["pid"]))
+    if not alive and sf.is_file():                          # it ended between the two looks
+        return status(output)
+    if alive:
         out.update(state="running", elapsed_s=elapsed, progress=progress(output))
     else:
         out.update(state="failed", elapsed_s=elapsed,
@@ -182,9 +193,11 @@ def _run_and_record(jd: Path, command: List[str]) -> int:
     except OSError as exc:
         print(f"could not start {command[0]}: {exc}", flush=True)
         code = 1
-    (jd / "status.json").write_text(json.dumps(
+    part = jd / "status.json.part"                          # renamed whole: never read half-written
+    part.write_text(json.dumps(
         {"exit_code": code, "ended_utc": _now(), "seconds": round(time.time() - t0, 1)}),
         encoding="utf-8")
+    os.replace(part, jd / "status.json")
     return code
 
 

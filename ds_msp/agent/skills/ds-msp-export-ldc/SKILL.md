@@ -33,6 +33,10 @@ camera_0: kb 2592x1800 -> 2592x1800, mesh 163x114 nodes
   record: ldc/camera_0_ldc.json
 ```
 
+The sample result comes from a folder named `Cam_001`, so its camera is `camera_0`. A result whose
+cameras have other names lists and writes them by name (`left_far: radtan 1824x1376`,
+`ldc/left_far_ldc_mesh.bin`), and `--camera` takes the name or the number.
+
 `mesh error px` is the measured distance between the mesh and the calibrated lens. The mesh
 `camera_0_ldc_mesh.bin` is 80,256 bytes here. The record `camera_0_ldc.json` has `accuracy`
 (`median_px`, `p99_px`, `max_px`, `in_view_fraction`), `K_new` (the corrected camera matrix),
@@ -77,4 +81,5 @@ During calibration: `ds-msp-calibrate ... --ldc`, or `export_ldc: true` in the r
   add `--overwrite` or use a new `--output-dir`.
 - `ds-msp export: error: exports already holds an export; choose another folder or add --overwrite` (exit 2).
 - With `--params`: `--model` and `--resolution` are both required.
-- Several cameras in the file: name one with `--camera camera_2` (repeatable) or `--camera all`.
+- Several cameras in the file: name one with `--camera left_far` or `--camera camera_2` (repeatable),
+  or `--camera all`.

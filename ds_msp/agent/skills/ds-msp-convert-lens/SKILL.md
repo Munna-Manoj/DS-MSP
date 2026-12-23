@@ -7,8 +7,9 @@ description: Convert a calibrated lens to another camera model (kb, ds, eucm, uc
 
 ## Inputs from the user
 
-- A lens file: `Cam_000.dsl` or `lens.png` from a calibration result folder (`lensinfo/`), or
-  `lensinfo.dsl` / `lens.png` from `ds-msp-calibrate`. Or a screenshot or resized copy of a
+- A lens file from a calibration result folder (`lensinfo/`): `<camera>.dsl` or `.png`, named after
+  the camera (`front_left.dsl`). Folders `Cam_001`, `Cam_002` give `Cam_000.dsl`, `Cam_001.dsl`
+  (numbered from 0). Or `lensinfo.dsl` / `lens.png` from `ds-msp-calibrate`. Or a screenshot or resized copy of a
   picture written with `--qr`.
 - The target model: `kb`, `ds`, `eucm`, `ucm`, or `radtan`.
 

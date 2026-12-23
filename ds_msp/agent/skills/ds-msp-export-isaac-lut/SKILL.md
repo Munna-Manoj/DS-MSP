@@ -33,7 +33,9 @@ max round-trip error: 6.092e-13 px
 
 File names are content-addressed (`kb_<size>_<hash>_...`); `--stem NAME` sets a fixed name.
 With `ds-msp export --isaac-lut` the names are `camera_0_isaac_lut.json`, `camera_0_camera.usda`,
-`camera_0_ray_enter_direction.exr`, `camera_0_ray_exit_position.exr`.
+`camera_0_ray_enter_direction.exr`, `camera_0_ray_exit_position.exr`, from the camera's name: here
+`camera_0`, because the sample's folder is `Cam_001`. A camera with another name, such as `left`,
+gives `left_isaac_lut.json` and so on; `--camera` takes the name or the number.
 
 Measured file sizes: ray enter 45,030,522 bytes, ray exit 33,860,080 bytes, manifest 1,712 bytes,
 USD 613 bytes.

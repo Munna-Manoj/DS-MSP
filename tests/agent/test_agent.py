@@ -199,6 +199,92 @@ def test_job_runs_detached_and_records_its_exit(tmp_path):
         jobs.status(tmp_path)
 
 
+def test_a_folder_takes_one_job(tmp_path):
+    jobs.start([sys.executable, "-c", "print('first')"], tmp_path, kind="test")
+    with pytest.raises(FileExistsError):
+        jobs.start([sys.executable, "-c", "print('second')"], tmp_path, kind="test")
+    assert jobs.wait(tmp_path, 60)["exit_code"] == 0
+    assert jobs.log_tail(tmp_path) == ["first"]
+
+
+BOARD = {"squares_x": 5, "squares_y": 5, "square_size": 4, "unit": "cm"}
+
+
+def _writers(out, mixed):
+    """Every tool that writes, aimed at ``out``."""
+    lens = mixed / "lens.dsl"
+    lens.write_text("x")
+    return [lambda: tools.calibrate_rig(str(out), photos=str(mixed), cameras=["front_left", "rear"],
+                                        board=BOARD),
+            lambda: tools.calibrate_camera(str(mixed / "rear"), str(out), "charuco", 4, 4, 0.04),
+            lambda: tools.convert_lens(str(lens), "ds", str(out)),
+            lambda: tools.export(str(lens), str(out), ldc=True)]
+
+
+@pytest.mark.parametrize("name", ["calib_param.yml", "calibration_report.json", "notes.txt"])
+def test_no_tool_writes_into_a_folder_that_holds_files(mixed, tmp_path, monkeypatch, name):
+    monkeypatch.setattr(tools.jobs, "start", lambda *a, **k: pytest.fail("a job was started"))
+    out = tmp_path / "mine"
+    out.mkdir()
+    (out / name).write_text("{}")
+    for call in _writers(out, mixed):
+        with pytest.raises(ToolError, match="never overwritten"):
+            call()
+    assert [p.name for p in out.iterdir()] == [name] and (out / name).read_text() == "{}"
+
+
+def test_no_tool_starts_a_second_run_in_a_folder(mixed, tmp_path):
+    out = tmp_path / "busy"
+    out.mkdir()
+    stop = tmp_path / "stop"
+    jobs.start([sys.executable, "-c", "import pathlib, sys, time\n"
+                "while not pathlib.Path(sys.argv[1]).exists(): time.sleep(0.05)", str(stop)], out)
+    try:
+        for call in _writers(out, mixed):
+            with pytest.raises(ToolError, match="still running"):
+                call()
+    finally:
+        stop.touch()
+    assert jobs.wait(out, 60)["exit_code"] == 0
+    for call in _writers(out, mixed):                       # finished: still not reused
+        with pytest.raises(ToolError, match="never overwritten"):
+            call()
+
+
+def test_no_tool_offers_to_overwrite():
+    for tool in tools.build_server().tools.values():
+        assert "overwrite" not in tool.input_schema["properties"], tool.name
+
+
+def test_a_refused_call_leaves_the_folder_usable(mixed, tmp_path, monkeypatch):
+    from ds_msp.studio import configio
+
+    monkeypatch.setattr(tools.jobs, "start", lambda *a, **k: None)
+    monkeypatch.setattr(tools, "_wait_or_background", lambda out, wait: {"state": "running"})
+    out, real = tmp_path / "rig", configio.load_check
+    call = _writers(out, mixed)[0]
+    monkeypatch.setattr(configio, "load_check", lambda p: {"ok": False, "error": "no"})
+    with pytest.raises(ToolError, match="refused"):
+        call()
+    monkeypatch.setattr(configio, "load_check", real)
+    assert call()["state"] == "running"
+
+
+def test_rig_run_is_named_after_its_result_folder(mixed, tmp_path, monkeypatch):
+    started = {}
+    monkeypatch.setattr(tools.jobs, "start", lambda cmd, out, **kw: started.update(cmd=cmd))
+    monkeypatch.setattr(tools, "_wait_or_background", lambda out, wait: {"state": "running"})
+    out = tmp_path / "rig_0412"
+    st = tools.calibrate_rig(str(out), photos=str(mixed), cameras=["front_left", "rear"],
+                             board={"squares_x": 5, "squares_y": 5, "square_size": 4, "unit": "cm"})
+    cfg = out / "calib_param.yml"
+    assert st["config"] == str(cfg) and cfg.is_file()
+    assert started["cmd"][started["cmd"].index("--config") + 1] == str(cfg)
+    from ds_msp.rig.calib_param import load_config
+    cfg_read = load_config(str(cfg))                  # the run is named after the config's folder
+    assert cfg.parent.name == "rig_0412" and Path(cfg_read.save_path) == out
+
+
 # -- installs ------------------------------------------------------------------------------------
 @pytest.fixture
 def agent_home(tmp_path, monkeypatch):

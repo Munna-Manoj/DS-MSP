@@ -51,18 +51,25 @@ full.yml` writes every key. Add `--quiet` to hide per-image progress.
 Real output (58 photos found, 7 x 7 board, 0.1 m squares, 2592 x 1800 fisheye):
 
 ```console
-=== one_camera.yml: 1 camera, 1 board, 1 calibrated ===
-per-camera model: {0: 'kb'}
+Capture: one_camera.yml
+  Cameras: 1 calibrated / 1 configured
+  Boards:  1
+  Camera Cam_001: kb
 
-RESULT: PROCEED   (0 cameras besides the reference: 0 ok, 0 to check, 0 to fix)
-  fit to the images:  median 0.31 px, 95% 0.93 px over all cameras
+RESULT: PROCEED
+  Cameras besides reference: 0 ok, 0 to check, 0 to fix
+
 What to do
   nothing: the calibration can be used as it is
-report saved: out_one/calibration_report.txt  +  out_one/calibration_report.json  +  out_one/evaluation.txt
+
+Accuracy
+  fit to the images:  median 0.31 px, 95% 0.93 px over all cameras
+  precision: not applicable (one camera, no pose relative to another camera)
 ```
 
 The exit code is the verdict: 0 PROCEED, 2 PROCEED WITH CAUTION, 3 DO NOT USE, 1 error.
-The run took about 4 seconds.
+The run took about 3 seconds. The report names the camera after its folder, `Cam_001`; a folder
+with another name (or `camera_names: ["front"]`) names the camera and its files that way.
 
 ## Option B: ds-msp-calibrate (intrinsics only, no rig report)
 

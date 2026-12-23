@@ -57,16 +57,19 @@ $ ds-msp-calibrate-rig --config rig.yml --quiet > rig.log; echo $?
 0
 ```
 
-Real output, trimmed:
+Real output of `ds-msp-calibrate-rig --evaluate out_rig`, trimmed. Every report names a camera
+after its folder (or its entry in `camera_names`); the first camera is the reference.
 
 ```console
-RESULT: PROCEED   (4 cameras besides the reference: 4 ok, 0 to check, 0 to fix)
-cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
-  0  ref              0       0       0       0    0.0 |               | 0.05
-  1  ok             992      -0    -163    1005   15.0 |    0.5  0.030 | 0.04
-  4  ok           -1934      -0    -509    2000   30.0 |    1.1  0.046 | 0.04
+RESULT: PROCEED
+  Cameras besides reference: 4 ok, 0 to check, 0 to fix
   fit to the images:  median 0.04 px, 95% 0.11 px over all cameras
   repeatability: not checked (name a second capture in validate_config)
+Where each camera is, relative to camera Cam_001 (lengths in mm, angles in deg)
+    cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
+Cam_001  ref              0       0       0       0    0.0 |               | 0.05
+Cam_002  ok             992      -0    -163    1005   15.0 |    0.5  0.030 | 0.04
+Cam_005  ok           -1934      -0    -509    2000   30.0 |    1.1  0.046 | 0.04
 ```
 
 | Verdict | Exit | Meaning | What to do |
@@ -84,7 +87,7 @@ Print the one-page evaluation again at any time with `ds-msp-calibrate-rig --eva
 Optional limits: `--set max_rotation_sigma_deg=0.05 --set max_centre_sigma=0.002` (centre sigma in
 `length_unit`). A pose looser than a limit gives PROCEED WITH CAUTION; measured on the sample rig
 with limits 0.02 degrees and 0.0005 m: exit 2, `link_uncertain` on all 4 cameras, with the advice
-"capture about 19 more frames where camera 1 and camera 0/2 both see the board".
+"capture about 19 more frames where camera Cam_002 and camera Cam_001/Cam_003 both see the board".
 
 ## 3. Validate with a second capture
 
@@ -114,7 +117,7 @@ $ echo $?
 3
 $ sed -n 4,5p out_a_bad/calibration_report.txt
 DECISION: DO NOT USE   (exit code 3)
-  cameras 1, 3: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera 1 by 30.011 deg / 1.983 (rotation d^2 1013713.1, centre d^2 113924200.9 > 19.6)
+  cameras Cam_002, Cam_004: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera Cam_002 by 30.011 deg / 1.983 (rotation d^2 1013445.0, centre d^2 113908654.3 > 19.6)
 ```
 
 ## Check success
@@ -125,6 +128,6 @@ step 3. Cameras that share no frame are linked through a chain; the weakest link
 ## Common errors
 
 - `camera_no_data` (DO NOT USE): camera folder empty, wrong numbering, or board not seen. Setting
-  `number_camera=7` with 5 folders gave exit 3 and "camera 5 found the board in none of its images".
+  `number_camera=7` with 5 folders gave exit 3 and "camera Cam_006 found the board in none of its images".
 - Cameras linked by too few shared frames: `link_uncertain` or `camera_not_linked`. Capture more
   frames where the cameras see the board together.

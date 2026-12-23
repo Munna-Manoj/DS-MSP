@@ -334,22 +334,24 @@ def inspect_photos(folder: str, cameras: Optional[List[str]] = None, cam_prefix:
 
 
 # -- calibrate_rig -----------------------------------------------------------------------------
-def _new_output(output: str, overwrite: bool) -> Path:
+def _new_output(output: str) -> Path:
+    """The folder a tool writes into: new, or empty. These tools never write into a folder that
+    holds anything, and have no option to, so no result or file of the user can be replaced.
+    What a refused call left (photo links, no job started) does not count."""
     out = _path(output, "output", must_exist=False)
     if out.exists() and not out.is_dir():
         raise ToolError(f"output {out} is a file")
-    if out.is_dir() and not overwrite:
-        kind = results.kind(out)
-        if kind != "none" or (out / jobs.JOB_DIR / "job.json").is_file():
-            st = None
+    if out.is_dir():
+        if jobs.claimed(out):
             try:
-                st = jobs.status(out)["state"]
-            except FileNotFoundError:
-                pass
-            if st == "running":
+                running = jobs.status(out)["state"] == "running"
+            except (FileNotFoundError, ValueError):
+                running = False
+            if running:
                 raise ToolError(f"a calibration is still running in {out}: call job_status")
-            raise ToolError(f"{out} already holds a result; choose a new output folder or pass "
-                            f"overwrite=true")
+        if jobs.claimed(out) or any(p.name != jobs.JOB_DIR for p in out.iterdir()):
+            raise ToolError(f"{out} is not empty and is never overwritten: choose a new output "
+                            f"folder (read_result shows a result it holds)")
     out.mkdir(parents=True, exist_ok=True)
     return out
 
@@ -357,7 +359,7 @@ def _new_output(output: str, overwrite: bool) -> Path:
 def calibrate_rig(output: str, photos: Optional[str] = None, cameras: Optional[List[str]] = None,
                   board: Optional[Dict[str, Any]] = None, models: Optional[List[str]] = None,
                   config: Optional[str] = None, settings: Optional[Dict[str, Any]] = None,
-                  photo_glob: Optional[str] = None, overwrite: bool = False,
+                  photo_glob: Optional[str] = None,
                   wait_seconds: Optional[float] = None,
                   choose: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     from ..studio import configio
@@ -382,7 +384,7 @@ def calibrate_rig(output: str, photos: Optional[str] = None, cameras: Optional[L
         values["camera_models"] = list(models)
     for k, v in (settings or {}).items():
         values[k] = v
-    out = _new_output(output, overwrite)
+    out = _new_output(output)
     jd = jobs.job_dir(out)
     jd.mkdir(parents=True, exist_ok=True)
     notes: List[str] = []
@@ -423,10 +425,13 @@ def calibrate_rig(output: str, photos: Optional[str] = None, cameras: Optional[L
         notes.append("keypoints_path has calibrated_objects_data.yml beside it: that board shape "
                      "is reused and not reconstructed; copy the keypoints to an empty folder to "
                      "rebuild it")
-    cfg_path = jd / "calib_param.yml"
+    # In the result folder, as Studio writes it: the run takes its name (the report's title) from
+    # this folder, and the result keeps the settings that made it.
+    cfg_path = out / "calib_param.yml"
     configio.write_config(cfg_path, clean)
     check = configio.load_check(cfg_path)
     if not check["ok"]:
+        cfg_path.unlink()                                  # the folder is free for the next call
         raise ToolError(f"the config was refused: {check['error']}")
     notes.extend(check["warnings"])
     cmd = [sys.executable, "-m", "ds_msp.rig.cli", "--config", str(cfg_path), "--quiet",
@@ -443,9 +448,9 @@ def calibrate_rig(output: str, photos: Optional[str] = None, cameras: Optional[L
 # -- calibrate_camera --------------------------------------------------------------------------
 def calibrate_camera(images: str, output: str, board_type: str, rows: int, cols: int,
                      square_size: float, model: str = "kb", pattern: Optional[str] = None,
-                     overwrite: bool = False, wait_seconds: Optional[float] = None) -> Dict[str, Any]:
+                     wait_seconds: Optional[float] = None) -> Dict[str, Any]:
     src = _path(images, "images")
-    out = _new_output(output, overwrite)
+    out = _new_output(output)
     if board_type not in ("checkerboard", "charuco", "aprilgrid"):
         raise ToolError("board_type is checkerboard, charuco or aprilgrid")
     cmd_args = [str(src), "--board", board_type, "--rows", str(int(rows)), "--cols", str(int(cols)),
@@ -503,10 +508,9 @@ def _run_quick(cmd_args: List[str], module: str, shown: str, out: Path,
     return st
 
 
-def convert_lens(lens: str, to: str, output: str, max_fov_deg: Optional[float] = None,
-                 overwrite: bool = False) -> Dict[str, Any]:
+def convert_lens(lens: str, to: str, output: str, max_fov_deg: Optional[float] = None) -> Dict[str, Any]:
     src = _path(lens, "lens")
-    out = _new_output(output, overwrite)
+    out = _new_output(output)
     name = src.stem if src.suffix else "lens"
     args = ["--lensinfo", str(src), "--to", to, "--output", str(out / f"{name}_{to}.dsl")]
     if max_fov_deg:
@@ -516,12 +520,12 @@ def convert_lens(lens: str, to: str, output: str, max_fov_deg: Optional[float] =
 
 def export(source: str, output: str, ldc: bool = False, isaac_lut: bool = False,
            cameras: Optional[List[str]] = None, ldc_balance: Optional[float] = None,
-           ldc_output_size: Optional[List[int]] = None, overwrite: bool = False,
+           ldc_output_size: Optional[List[int]] = None,
            wait_seconds: Optional[float] = None) -> Dict[str, Any]:
     src = _path(source, "source")
     if not (ldc or isaac_lut):
         raise ToolError("choose ldc=true (TI LDC mesh) and/or isaac_lut=true (Isaac Sim LUT)")
-    out = _new_output(output, overwrite)
+    out = _new_output(output)
     args = ["--input", str(src), "--output-dir", str(out)]
     if ldc:
         args.append("--ldc")
@@ -533,8 +537,6 @@ def export(source: str, output: str, ldc: bool = False, isaac_lut: bool = False,
         args += ["--ldc-balance", str(float(ldc_balance))]
     if ldc_output_size:
         args += ["--ldc-output-size", str(int(ldc_output_size[0])), str(int(ldc_output_size[1]))]
-    if overwrite:
-        args.append("--overwrite")
     return _run_quick(args, "ds_msp.export_cli", "ds-msp export", out, wait_seconds)
 
 
@@ -592,7 +594,7 @@ def build_server() -> Server:
              "the verdict. Give photos+board (+cameras order, +models) or a calib_param.yml "
              "`config`; `settings` sets any config key (lookup topic=config). Runs in the "
              "background; returns the result when done within wait_seconds, else poll job_status.",
-             _schema({"output": {**_S, "description": "new folder for the result"},
+             _schema({"output": {**_S, "description": "new or empty folder for the result; nothing is ever overwritten"},
                       "photos": _S, "cameras": _LIST, "board": _BOARD,
                       "models": {"type": "array", "items": {"type": "string",
                                  "enum": ["kb", "ds", "eucm", "ucm", "radtan"]},
@@ -600,7 +602,7 @@ def build_server() -> Server:
                       "config": {**_S, "description": "existing calib_param.yml"},
                       "settings": {"type": "object", "description": "config keys to set, e.g. "
                                    "frame_pattern, cam_params_path, fix_intrinsic, validate_config"},
-                      "photo_glob": _GLOB, "choose": _CHOOSE, "overwrite": _B,
+                      "photo_glob": _GLOB, "choose": _CHOOSE,
                       "wait_seconds": _WAIT}, ["output"]),
              calibrate_rig, read_only=False, title="Calibrate cameras (rig)"))
     add(Tool("calibrate_camera",
@@ -614,7 +616,7 @@ def build_server() -> Server:
                       "rows": _I, "cols": _I, "square_size": _N,
                       "model": {"type": "string", "enum": ["kb", "ds", "eucm", "ucm", "radtan"]},
                       "pattern": {**_S, "description": "file glob, default *"},
-                      "overwrite": _B, "wait_seconds": _WAIT},
+                      "wait_seconds": _WAIT},
                      ["images", "output", "board_type", "rows", "cols", "square_size"]),
              calibrate_camera, read_only=False, title="Calibrate one camera"))
     add(Tool("job_status",
@@ -633,14 +635,14 @@ def build_server() -> Server:
              "Convert a calibrated lens (.dsl lens file or lens.png) to another camera model "
              "without new photos; reports the fit error.",
              _schema({"lens": _S, "to": {"type": "string", "enum": ["kb", "ds", "eucm", "ucm", "radtan"]},
-                      "output": _S, "max_fov_deg": _N, "overwrite": _B}, ["lens", "to", "output"]),
+                      "output": _S, "max_fov_deg": _N}, ["lens", "to", "output"]),
              convert_lens, read_only=False, title="Convert a lens model"))
     add(Tool("export",
              "Export a calibration (result folder, calibrated_cameras_data.yml or lens file) "
              "as TI LDC meshes and/or Isaac Sim lens LUTs.",
              _schema({"source": _S, "output": _S, "ldc": _B, "isaac_lut": _B, "cameras": _LIST,
                       "ldc_balance": {**_N, "description": "0 keep all pixels .. 1 no black border"},
-                      "ldc_output_size": {"type": "array", "items": _I}, "overwrite": _B,
+                      "ldc_output_size": {"type": "array", "items": _I},
                       "wait_seconds": _WAIT}, ["source", "output"]),
              export, read_only=False, title="Export LDC mesh / Isaac LUT"))
     add(Tool("lookup",

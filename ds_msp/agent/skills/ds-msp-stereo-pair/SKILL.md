@@ -1,6 +1,6 @@
 ---
 name: ds-msp-stereo-pair
-description: Calibrate a stereo pair (two cameras) with ds-msp-calibrate-rig or Studio to get both lenses and where camera 1 sits from camera 0. Use when the user has two synchronized cameras and photos of one board.
+description: Calibrate a stereo pair (two cameras) with ds-msp-calibrate-rig or Studio to get both lenses and where the second camera sits from the first. Use when the user has two synchronized cameras and photos of one board.
 ---
 
 # Calibrate a stereo pair
@@ -16,8 +16,8 @@ description: Calibrate a stereo pair (two cameras) with ds-msp-calibrate-rig or 
 ## With the DS-MSP tools
 
 A stereo pair is a two-camera rig: follow the tool steps of the `ds-msp-rig` skill with the two
-camera folders. `read_result` gives camera 1's position from camera 0 (`xyz`, `dist`) with its
-1-sigma.
+camera folders. `read_result` gives the second camera's position from the first (`xyz`, `dist`) with its
+1-sigma. Results name each camera after its folder.
 
 ## Steps
 
@@ -48,19 +48,23 @@ $ ds-msp-calibrate-rig --config stereo.yml --quiet
 Real output, trimmed:
 
 ```console
-=== stereo.yml: 2 cameras, 1 board, 2 calibrated ===
-RESULT: PROCEED   (1 camera besides the reference: 1 ok, 0 to check, 0 to fix)
-cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
-  0  ref              0       0       0       0    0.0 |               | 0.04
-  1  ok             700      -0      -0     700    0.0 |    0.2  0.011 | 0.04
-  fit to the images:  median 0.04 px, 95% 0.10 px over all cameras
-  precision (1-sigma): position 0.2-0.2 mm, rotation 0.011-0.011 deg (loosest: camera 1)
+  Cameras: 2 calibrated / 2 configured
+  Camera Cam_001: radtan
+  Camera Cam_002: radtan
+RESULT: PROCEED
+  Cameras besides reference: 1 ok, 0 to check, 0 to fix
 What to do
   nothing: the calibration can be used as it is
+  fit to the images:  median 0.04 px, 95% 0.10 px over all cameras
+  precision (1-sigma): position 0.2-0.2 mm, rotation 0.011-0.011 deg (loosest: camera Cam_002)
+Where each camera is, relative to camera Cam_001 (lengths in mm, angles in deg)
+    cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
+Cam_001  ref              0       0       0       0    0.0 |               | 0.04
+Cam_002  ok             700      -0      -0     700    0.0 |    0.2  0.011 | 0.04
 ```
 
-The run took about 5 seconds. Camera 1 is 700 mm from camera 0 and turned 0.0 degrees. Camera 0
-is the reference: every pose is relative to it. Pose convention: `https://munna-manoj.github.io/DS-MSP/rig/reference/pose-convention/`.
+The run took a few seconds. `Cam_002` is 700 mm from `Cam_001` and turned 0.0 degrees. `Cam_001`,
+the first folder, is the reference: every pose is relative to it. Pose convention: `https://munna-manoj.github.io/DS-MSP/rig/reference/pose-convention/`.
 
 ## Studio
 
@@ -78,7 +82,7 @@ Measure my lenses, Start calibration. Guide: `https://munna-manoj.github.io/DS-M
 
 ## Common errors
 
-- `camera N found the board in none of its images`: `number_camera` is larger than the folders,
+- `camera <name> found the board in none of its images`: `number_camera` is larger than the folders,
   or that camera's photos do not show the board. Result is DO NOT USE.
 - Few shared frames: the pose is weak (`link_uncertain`, `camera_not_linked`). Capture more
   frames where both cameras see the board, tilted 20 to 40 degrees.

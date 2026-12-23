@@ -7,8 +7,9 @@ description: Find intrinsics, extrinsics, uncertainty, reprojection error and th
 
 ## Inputs from the user
 
-The result folder (the `save_path` of the run, for example `out_rig/`). Camera indices count from 0
-in the files and the report; the photo folders `Cam_001` ... are cameras 0 ... in the same order.
+The result folder (the `save_path` of the run, for example `out_rig/`). Reports name each camera
+after its photo folder (or its entry in `camera_names`). Data keys count cameras from 0 in folder
+order: `camera_0` in the YAML and `"0"` in the JSON are the first folder, `Cam_001` for example.
 
 ## With the DS-MSP tools
 
@@ -22,6 +23,7 @@ table below is for reading the files from code.
 
 | You want | File | Key or path |
 |---|---|---|
+| Camera names | `calibration_report.json` | `camera_names` (`{"0": "Cam_001", ...}`: camera number to the name every report uses) |
 | Verdict | `calibration_report.json` | `decision.decision` (`PROCEED`, `PROCEED_WITH_CAUTION`, `DO_NOT_USE`), `decision.exit_code`, `decision.headline`, `decision.reasons[]` (`code`, `level`, `cams`, `what`, `fix`), `decision.cameras` |
 | Intrinsics (OpenCV YAML) | `calibrated_cameras_data.yml` | per camera `camera_<i>`: `camera_matrix` (3x3), `distortion_vector`, `camera_model`, `img_width`, `img_height` |
 | Intrinsics (named) | `calibration_report.json` | `intrinsics[i].model`, `intrinsics[i].params[]` = `{name, value, sigma}` (names are the model's, for example fx fy cx cy k1 k2 k3 k4 for kb) |
@@ -32,12 +34,13 @@ table below is for reading the files from code.
 | Lens uncertainty | `calibration_report.json` | `lens.cameras["<i>"].sigma_median_widened_px` |
 | Reprojection error | `calibration_report.json` | `overall_errors_px` and `per_camera_errors_px["<i>"]`: `n mean median p95 max rms n_gross` |
 | Second-capture check | `calibration_report.json` | `validation` (`cameras[]` with `status`, `d2_rotation`, `d2_centre`; `threshold`) |
-| Lens for conversion | `lensinfo/Cam_000.dsl`, `lens.png` | input of `ds-msp convert` |
+| Lens for conversion | `lensinfo/<camera>.dsl`, `.png` | input of `ds-msp convert`; named after the camera (`front_left.dsl`); folders `Cam_001`, `Cam_002` give `Cam_000.dsl`, `Cam_001.dsl` |
 | Per-camera record | `intrinsics/Cam_001.intrinsics.json` | `model`, `parameter_names`, `parameters`, `stats` |
 | One-page text | `evaluation.txt` | same as the terminal summary |
 | Everything else | `https://munna-manoj.github.io/DS-MSP/rig/reference/output-files/` | full file list |
 
-Camera 0 is the reference; its `camera_pose_matrix` is the identity. `intrinsics[].params[].sigma`
+The first camera (`camera_0`) is the reference; its `camera_pose_matrix` is the identity. When the
+cameras have names other than `Cam_001` ..., each `camera_<i>` also holds its `camera_name`. `intrinsics[].params[].sigma`
 is `null` in the runs measured here; use the lens and pose uncertainty above.
 
 ## Read them in Python
