@@ -146,12 +146,12 @@ This is an optional terminal route. You can finish the browser steps above witho
 <details markdown="1">
 <summary>Show the commands and recorded output</summary>
 
-To repeat the calibration, point the command at the settings file saved in your result folder.
+To repeat the calibration, point the command at the settings file saved in your result folder, and give it a new folder for the result: a folder that holds a result is [never written into again](../rig/reference/output-files.md#a-folder-that-holds-a-result). The last option of the command calibrates although Studio has [already calibrated](../rig/reference/output-files.md#already-calibrated-photos) these photos with these settings. Without it, the command shows the Studio result and runs nothing.
 
 <div class="termy">
 
 ```console
-$ ds-msp-calibrate-rig --config one_camera/calib_param.yml
+$ ds-msp-calibrate-rig --config one_camera/calib_param.yml --set save_path=/tmp/calibration/one_camera_again/ --again
 DS-MSP | Rig calibration
   Configuration: one_camera/calib_param.yml
 [ds-msp] one_camera: 2 files left out, not an image (e.g. calibration.xml).
@@ -190,18 +190,18 @@ Full details: calibration_report.txt
 
 Saved files
   Full report
-    /tmp/calibration/one_camera/calibration_report.txt
+    /tmp/calibration/one_camera_again/calibration_report.txt
   Report data
-    /tmp/calibration/one_camera/calibration_report.json
+    /tmp/calibration/one_camera_again/calibration_report.json
   Evaluation
-    /tmp/calibration/one_camera/evaluation.txt
+    /tmp/calibration/one_camera_again/evaluation.txt
   Manifest
-    /tmp/calibration/one_camera/calibration_manifest.json
+    /tmp/calibration/one_camera_again/calibration_manifest.json
   Browser report
-    /tmp/calibration/one_camera/report.html
+    /tmp/calibration/one_camera_again/report.html
 
 Next step
-view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/one_camera"
+view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/one_camera_again"
 ```
 
 </div>

@@ -148,7 +148,8 @@ exclude_views: [ "0:7", "0:29" ]   # camera 0, frames 7 and 29
 
   A camera can also be given by its name and a frame by the name the result shows for it, such as `"front_left:#7"` or `"front_left:shot_0412"`.
 
-- The command that repeats a Studio run is on its job page: `ds-msp-calibrate-rig --config calib-demo/rig_demo/calib_param.yml`.
+- The command Studio ran is on its job page: `ds-msp-calibrate-rig --config calib-demo/rig_demo/calib_param.yml`. To repeat it from a terminal, add a new folder and `--again`: `--set save_path=<new folder> --again`. Without a new folder the command stops, because the result folder [already holds a result](../rig/reference/output-files.md#a-folder-that-holds-a-result).
+- **Start calibration** on photos that were already calibrated with the same settings shows **Already calibrated**: the earlier result, its decision and when it was made, with **Open the result** and **Calibrate again**. Nothing is started until you choose **Calibrate again**.
 
 ## Open a result from the command line
 

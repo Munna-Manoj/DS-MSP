@@ -120,12 +120,12 @@ This is an optional terminal route. You can finish the browser steps above witho
 <details markdown="1">
 <summary>Show the commands and recorded output</summary>
 
-To repeat calibration without a camera, use the saved photo folder. The terminal excerpt omits detection progress and the report paths.
+To repeat calibration without a camera, use the saved settings with a new folder for the result and `--again`, as in [One camera](02-one-camera.md#from-the-command-line). The terminal excerpt omits detection progress and the report paths.
 
 <div class="termy">
 
 ```console
-$ ds-msp-calibrate-rig --config live_demo_calib/calib_param.yml
+$ ds-msp-calibrate-rig --config live_demo_calib/calib_param.yml --set save_path=/tmp/calibration/live_again/ --again
 [front-end] calibrated 1 camera
 [groups] 1 group(s): [[0]]
   BA: rms 0.4310px iters=12 intr=fixed sparse kernel=huber

@@ -274,7 +274,7 @@ The robust fit had the smaller median. Ordinary least squares reduced the worst 
 To try it:
 
 - Recipe 1: pass `loss="linear"` to `calibrate(...)` and compare `result["rms_px"]`.
-- Recipe 2: run `ds-msp-calibrate --config calib_config.yml --set robust=none`, then compare the full mean/median/p95/max/rms row against the `cauchy` run above.
+- Recipe 2: run `ds-msp-calibrate --config calib_config.yml --set robust=none --set save_path=Results_ols` (a new folder: the first result is never replaced), then compare the full mean/median/p95/max/rms row against the `cauchy` run above.
 
 <span id="related"></span>
 

@@ -118,12 +118,12 @@ This is an optional terminal route. You can finish the browser steps above witho
 <details markdown="1">
 <summary>Show the commands and recorded output</summary>
 
-Run the saved settings without the browser. Here `save_path` is pointed at a separate folder so the Studio result stays as it is:
+Run the saved settings without the browser. Here `save_path` is pointed at a new folder, because a folder that holds a result is [never written into again](../rig/reference/output-files.md#a-folder-that-holds-a-result). `--again` calibrates although Studio has [already calibrated](../rig/reference/output-files.md#already-calibrated-photos) these photos with these settings; without it the command shows the Studio result and runs nothing:
 
 <div class="termy">
 
 ```console
-$ ds-msp-calibrate-rig --config rig_demo/calib_param.yml --set save_path=/tmp/calibration/rig_cli/
+$ ds-msp-calibrate-rig --config rig_demo/calib_param.yml --set save_path=/tmp/calibration/rig_cli/ --again
 DS-MSP | Rig calibration
   Configuration: rig_demo/calib_param.yml
 [front-end] calibrated 5 cameras

@@ -72,6 +72,10 @@ Each reply names the terminal command that was run, so you can repeat it without
 - **Frames are paired exactly.** Photos of different cameras are paired only through a part
   of their file names the cameras share exactly, never by the nearest timestamp. When the
   names do not pair consistently, the tool refuses and lists the conflicting files.
+- **A result is never replaced.** The calibration tools take a new or empty output folder
+  only. When the photos were [already calibrated](../rig/reference/output-files.md#already-calibrated-photos)
+  with the same settings, the tool runs nothing and the assistant gets the earlier result
+  (`state: already_calibrated`); it calibrates again only with `again`.
 - **Other files are set aside and listed.** This includes files that are not photos and raw
   or depth images that cannot be used. When two usable kinds of photo pair equally well (for
   example PNG and JPEG copies), the assistant asks you which kind to use.
