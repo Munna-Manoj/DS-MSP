@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.35.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.34.0...v0.35.0) (2026-12-23)
+
+
+### Features
+
+* **rig:** never replace a result, and show photos already calibrated instead of calibrating them again ([#156](https://github.com/Munna-Manoj/DS-MSP/issues/156)) ([4356a57](https://github.com/Munna-Manoj/DS-MSP/commit/4356a5769361063f01fa1c58df9c5dbb871e6b50))
+
 ## [0.34.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.33.0...v0.34.0) (2026-12-23)
 
 
