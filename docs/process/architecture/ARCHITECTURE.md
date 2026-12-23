@@ -83,6 +83,7 @@ Canonical list with dependencies in [`components.csv`](components.csv). Summary:
 | ARC-VO | vo | `ds_msp/vo` | Monocular visual odometry pipeline (composes mvg) |
 | ARC-INTEROP | interop | `ds_msp/cv.py`, `ds_msp/ldc.py`, `ds_msp/isaac_sim` | OpenCV-compatible API and TI Jacinto / Isaac Sim LUT export |
 | ARC-UI | ui | `ds_msp/studio`, `web/` | DS-MSP Studio: read-only results API and the bundled browser interface; nothing in the library imports it |
+| ARC-AGENT | agent | `ds_msp/agent` | Assistant interface: MCP server on stdio, Agent Skills in the wheel, generated installs for Claude Code / Codex / Gemini CLI; nothing in the library or Studio imports it |
 
 ## 4. The contract seam
 

@@ -1,5 +1,7 @@
 """Setting up a calibration from Studio: config values to the file the CLI reads and back,
 the photo-folder scan, the board check, and the folder browser's confinement."""
+import json
+
 import cv2
 import numpy as np
 import pytest
@@ -360,3 +362,35 @@ def test_board_check_keeps_looking_and_shows_a_photo_it_checked(tmp_path):
     assert blank["sample"] is None and blank["shown"] == 1          # the first photo checked
     assert photos.spread_order(12, 4)[:4] == [1, 4, 7, 10]
     assert sorted(photos.spread_order(7, 3)) == list(range(7)) and photos.spread_order(0, 4) == []
+
+
+@pytest.mark.req("FR-UI-014")
+def test_printed_board_number_is_read_from_the_markers(tmp_path):
+    """A board whose markers do not start at 0 (printed board number 12 of a 5 x 5 board: 12
+    markers each, ids from 144) is reported by its number, for ``boards_index``."""
+    import cv2
+
+    from ds_msp.studio.photos import find_board
+
+    cam = tmp_path / "Cam_001"
+    cam.mkdir()
+    for k in range(3):
+        cv2.imwrite(str(cam / f"{k:04d}.png"), _board_photo(5, 5, offset=144, seed=k))
+    out = find_board(str(tmp_path), {"number_camera": 1})
+    assert out["ok"] and out["boards_index"] == [12], out
+
+
+
+@pytest.mark.req("FR-RIG-043")
+def test_reused_corners_bring_the_frame_names_of_their_result(tmp_path):
+    from ds_msp.rig.camera_names import FRAME_NAMES_FILE, recorded_frame_names
+    from ds_msp.studio.capture import copy_detections
+
+    src = tmp_path / "earlier"
+    src.mkdir()
+    (src / "detected_keypoints_data.yml").write_text("%YAML:1.0\n")
+    (src / "calibration_report.json").write_text(json.dumps(
+        {"frame_names": {"0": "000001 (#0)", "5": "000006 (#5)"}}))
+    copied = copy_detections(src, tmp_path / "new")
+    assert (copied.parent / FRAME_NAMES_FILE).is_file()
+    assert recorded_frame_names(str(copied)) == {0: "000001 (#0)", 5: "000006 (#5)"}

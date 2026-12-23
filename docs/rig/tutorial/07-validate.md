@@ -19,7 +19,7 @@ In this separate lens example, move the principal point, where the optical axis 
 
 ![Rotation difference per camera between two captures, as shot and with two camera folders swapped](../../assets/guide/rig-validate.webp){ .shot }
 
-The green bars show the four non-reference cameras with their correct IDs. Their rotations differ between the two sets by less than 0.005°. The red bars show the same comparison after swapping two folders. Cameras 1 and 3 now differ by about 30°.
+The green bars show the four non-reference cameras with their correct IDs. Their rotations differ between the two sets by less than 0.005°. The red bars show the same comparison after swapping two folders. `Cam_002` and `Cam_004` now differ by about 30°.
 
 You need `rig_data/` and `calib_param.yml` from [page 1](01-install-and-data.md).
 
@@ -64,11 +64,7 @@ $ grep "agree" out_a/calibration_report.txt
 
 All four non-reference cameras pass the agreement check. The median position difference is 0.0002181 m, about 0.22 mm. The report now includes a comparison where the original run said the poses were unchecked.
 
-`ds-msp-calibrate-rig --evaluate out_a --length-unit m` now has these second-capture columns for every camera:
-
-- `2nd pos`
-- `rot`
-- `pass`/`fail`
+`ds-msp-calibrate-rig --evaluate out_a --length-unit m` now has a `2nd capture` line for every camera: how far it lands in the second capture, and `pass` or `fail`.
 
 For `out_a`, all four read `pass`, within 0.5 mm and 0.005 degrees.
 
@@ -89,14 +85,14 @@ $ echo $?
 3
 $ sed -n 4,5p out_a_bad/calibration_report.txt
 DECISION: DO NOT USE   (exit code 3)
-  cameras 1, 3: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera 1 by 30.011 deg / 1.983 (rotation d^2 1013713.1, centre d^2 113924200.9 > 19.6)
+  cameras Cam_002, Cam_004: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera Cam_002 by 30.011 deg / 1.983 (rotation d^2 1013445.0, centre d^2 113908654.3 > 19.6)
 ```
 
 </div>
 
-The folders `Cam_002` and `Cam_004` are cameras 1 and 3 in the report. The pose of each differs between the sessions by about 30 degrees.
+The report names the two swapped folders, `Cam_002` and `Cam_004`. The pose of each differs between the sessions by about 30 degrees.
 
-The report compares rotation and position separately. Each score is a squared difference scaled by the combined uncertainty of both estimates. Both scores for camera 1 far exceed the dimensionless limit of 19.6. The [decision reference](../reference/decision.md) explains how the Hotelling test accounts for the frame count and the number of comparisons.
+The report compares rotation and position separately. Each score is a squared difference scaled by the combined uncertainty of both estimates. Both scores for `Cam_002` far exceed the dimensionless limit of 19.6. The [decision reference](../reference/decision.md) explains how the Hotelling test accounts for the frame count and the number of comparisons.
 
 `--evaluate` shows the size of each disagreement.
 
@@ -105,13 +101,13 @@ The report compares rotation and position separately. Each score is a squared di
 ```console
 $ ds-msp-calibrate-rig --evaluate out_a_bad --length-unit m | grep -A2 "repeatability (2nd"
   repeatability (2nd capture): 2 of 4 cameras agree, within 0.9 mm / 0.013 deg
-    camera 3 moved 30.016 deg / 1983.5 mm between captures
-    camera 1 moved 30.011 deg / 1983.3 mm between captures
+    camera Cam_004 moved 30.016 deg / 1983.5 mm between captures
+    camera Cam_002 moved 30.011 deg / 1983.3 mm between captures
 ```
 
 </div>
 
-Cameras 2 and 4 still pass, with rotation differences of 0.013°. Before adjusting a mount or recalibrating a lens, check the mapping from folders to camera IDs. Restore the correct assignments and rerun the comparison.
+`Cam_003` and `Cam_005` still pass, with rotation differences of 0.013°. Before adjusting a mount or recalibrating a lens, check that each folder holds the photos of the camera it is named after. Restore the correct assignments and rerun the comparison.
 
 Validate again whenever the rig may have been touched. With `validate_config` in the config file, every run is validated.
 

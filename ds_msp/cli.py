@@ -29,6 +29,14 @@ def run(argv: Sequence[str] | None = None) -> int:
         from .ldc_cli import run as run_ldc
 
         return run_ldc(args[1:], prog="ds-msp ldc")
+    if args[:1] == ["mcp"]:
+        from .agent.server import run as run_mcp
+
+        return run_mcp(args[1:], prog="ds-msp mcp")
+    if args[:1] == ["agent"]:
+        from .agent.install import run as run_agent
+
+        return run_agent(args[1:], prog="ds-msp agent")
     if args[:1] == ["studio"]:
         from .studio.cli import run as run_studio
 
@@ -44,6 +52,8 @@ def run(argv: Sequence[str] | None = None) -> int:
   export    Export a saved calibration to LDC or Isaac Sim
   ldc       Generate a lens-distortion correction mesh
   lut       Generate Isaac Sim lens-distortion textures
+  agent     Connect DS-MSP to Claude Code, Codex or Gemini CLI
+  mcp       Serve the DS-MSP tools to a coding assistant (MCP, stdio)
 
 Calibration
   ds-msp-calibrate       Calibrate one camera from board photos
@@ -51,7 +61,7 @@ Calibration
 
 Run COMMAND --help for inputs, options, and examples.""",
     )
-    parser.add_argument("command", nargs="?", choices=["convert", "export", "ldc", "lut", "studio"])
+    parser.add_argument("command", nargs="?", choices=["convert", "export", "ldc", "lut", "studio", "agent", "mcp"])
     parser.print_help()
     return 0 if not args or args in (["--help"], ["-h"]) else 2
 

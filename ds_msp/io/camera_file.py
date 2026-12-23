@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence, Tuple
@@ -92,6 +93,18 @@ def _resolution_or_override(
     return int(chosen[0]), int(chosen[1])
 
 
+def _mccalib_camera_id(path: Path, camera: str | int) -> int:
+    """A camera of an MC-Calib file by its name (``camera_name``, written by a rig run), else
+    by its number (``3``, ``cam3``, ``camera_3``). A name wins over a number it looks like."""
+    from .mccalib import camera_names_in
+
+    text = str(camera).strip()
+    for cam, name in sorted(camera_names_in(str(path)).items()):
+        if name == text:
+            return cam
+    return _camera_number(camera)
+
+
 def _load_mccalib(
     path: Path,
     camera: str | int,
@@ -100,7 +113,7 @@ def _load_mccalib(
 ) -> LoadedCalibration:
     from .mccalib import _DISTORTION_LAYOUT, _camera_model_field, load_camera
 
-    camera_id = _camera_number(camera)
+    camera_id = _mccalib_camera_id(path, camera)
     fs = cv2.FileStorage(str(path), cv2.FILE_STORAGE_READ)
     node = fs.getNode(f"camera_{camera_id}")
     if node.empty():
@@ -136,9 +149,11 @@ def _load_mccalib(
             cx=float(matrix[0, 2]), cy=float(matrix[1, 2]),
         )
         model = model_class(selected)(**kwargs)
-    return LoadedCalibration(
+    from .mccalib import camera_names_in
+
+    return LoadedCalibration(       # by the name a rig run recorded for it, as list_cameras
         model, _resolution_or_override((width, height), resolution),
-        "mccalib", f"camera_{camera_id}",
+        "mccalib", camera_names_in(str(path)).get(camera_id, f"camera_{camera_id}"),
     )
 
 
@@ -386,6 +401,24 @@ class CameraInFile:
     problem: str | None
 
 
+_UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def file_stems(names: Sequence[str], ids: Sequence[int] | None = None) -> list[str]:
+    """A file-system-safe, unique file name stem per camera name, in order: characters other
+    than letters, digits, ``.``, ``_`` and ``-`` become ``_``; a repeat gets the camera's
+    number (``ids``, default its position), and a name with nothing left is ``camera_<number>``."""
+    out: list[str] = []
+    used: set[str] = set()
+    for i, name in zip(ids if ids is not None else range(len(names)), names):
+        stem = _UNSAFE.sub("_", str(name)).strip("._") or f"camera_{i}"
+        if stem.lower() in used:
+            stem = f"{stem}_{i}"
+        used.add(stem.lower())
+        out.append(stem)
+    return out
+
+
 def _camera_keys(source: Path) -> list[str]:
     colmap = _colmap_cameras_path(source)
     if colmap is not None:
@@ -399,7 +432,10 @@ def _camera_keys(source: Path) -> list[str]:
             keys = [k for k in root.keys() if k.startswith("camera_")]
         finally:
             fs.release()
-        return sorted(keys, key=_camera_number)
+        from .mccalib import camera_names_in
+
+        names = camera_names_in(str(source))       # a rig run's cameras go by the user's names
+        return [names.get(_camera_number(k), k) for k in sorted(keys, key=_camera_number)]
     data = _read_mapping(source)
     if is_intrinsics_record(data):
         return ["cam0"]
@@ -408,7 +444,8 @@ def _camera_keys(source: Path) -> list[str]:
 
 
 def list_cameras(path: str | Path, *, model_name: str | None = None) -> list[CameraInFile]:
-    """Every camera in a calibration file, in file order.
+    """Every camera in a calibration file, in file order: by the name a rig run recorded
+    for it (``camera_name``), else by its key in the file.
 
     A camera that cannot be read (for example an older MC-Calib entry without a
     model label) is listed with its problem, so one bad entry hides no others.
@@ -425,6 +462,6 @@ def list_cameras(path: str | Path, *, model_name: str | None = None) -> list[Cam
 
 
 __all__ = [
-    "EXPECTED_INPUT", "CameraInFile", "LoadedCalibration", "error_text", "list_cameras",
+    "EXPECTED_INPUT", "CameraInFile", "LoadedCalibration", "error_text", "file_stems", "list_cameras",
     "load_calibration", "model_from_params",
 ]

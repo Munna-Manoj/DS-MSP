@@ -6,7 +6,7 @@ description: "Find weak camera-pair constraints in a rig report and identify whi
 
 # 6. Improve weak camera connections
 
-A lens can fit the images from camera 4 accurately even when the solver cannot locate the camera in the rig. Remove shared observations in a copy of the five-camera dataset to see when the position becomes uncertain and when it becomes impossible to recover from these images.
+A lens can fit the images from Cam_005 accurately even when the solver cannot locate the camera in the rig. Remove shared observations in a copy of the five-camera dataset to see when the position becomes uncertain and when it becomes impossible to recover from these images.
 
 <details class="field-guide" markdown="1" open>
 <summary>Can one more shared frame make a difference?</summary>
@@ -17,9 +17,9 @@ Start with 12 frames removed and then restore one. Compare the two recorded unce
 
 </details>
 
-![The link graph before and after thinning the shared frames of cameras 3 and 4](../../assets/guide/rig-links.webp){ .shot }
+![The link graph before and after thinning the shared frames of Cam_004 and Cam_005](../../assets/guide/rig-links.webp){ .shot }
 
-The left graph is the full capture. The right graph is the capture of Step 2 below, with 3 shared frames between cameras 3 and 4. Studio draws the same links under [Camera links](../../studio-tutorial/04-rig.md).
+The left graph is the full capture. The right graph is the capture of Step 2 below, with 3 shared frames between `Cam_004` and `Cam_005`. Studio draws the same links under [Camera links](../../studio-tutorial/04-rig.md).
 
 You need `rig_data/` and `calib_param.yml` from [page 1](01-install-and-data.md) and the `out/` folder from [page 4](04-full-rig.md).
 
@@ -33,10 +33,10 @@ A shared frame means two cameras see the board at the same time, each in its own
 
 ```console
 $ python list_links.py out
-pair 0-1: 15 shared frames, rotation 1-sigma 0.0299 deg
-pair 0-3: 14 shared frames, rotation 1-sigma 0.0357 deg
-pair 1-2: 15 shared frames, rotation 1-sigma 0.0328 deg
-pair 3-4: 15 shared frames, rotation 1-sigma 0.0322 deg
+Cam_001 and Cam_002: 15 shared frames, rotation 1-sigma 0.0299 deg
+Cam_001 and Cam_004: 14 shared frames, rotation 1-sigma 0.0357 deg
+Cam_002 and Cam_003: 15 shared frames, rotation 1-sigma 0.0329 deg
+Cam_004 and Cam_005: 15 shared frames, rotation 1-sigma 0.0322 deg
 ```
 
 </div>
@@ -45,10 +45,10 @@ Each neighbouring pair shares 14 or 15 frames. Its estimated rotation uncertaint
 
 ## Step 2: a thin link gives CAUTION
 
-Reduce the overlap between cameras 3 and 4. Set a limit of 0.05° on the estimated rotation uncertainty of each camera relative to the reference.
+Reduce the overlap between `Cam_004` and `Cam_005`. Set a limit of 0.05° on the estimated rotation uncertainty of each camera relative to the reference.
 
 1. Copy `rig_data/` to `rig_thin/`.
-2. Delete 12 of the 15 images that camera 4 shares with camera 3 from `rig_thin/Cam_005` (the file names are in the block below).
+2. Delete 12 of the 15 images that `Cam_005` shares with `Cam_004` from `rig_thin/Cam_005` (the file names are in the block below).
 3. Run the command below, which sets `max_rotation_sigma_deg=0.05`.
 
 ```text
@@ -64,28 +64,28 @@ $ echo $?
 2
 $ sed -n 4,9p out_thin/calibration_report.txt
 DECISION: PROCEED WITH CAUTION   (exit code 2)
-  camera 4's pose is known to 0.053 deg / 0.001218 (1-sigma; limit 0.05 deg)
+  camera Cam_005's pose is known to 0.053 deg / 0.001218 (1-sigma; limit 0.05 deg)
 
 -- what to fix --
- 1. [check] camera 4's pose is known to 0.053 deg / 0.001218 (1-sigma; limit 0.05 deg)
-      -> capture about 1 more frame where camera 4 and camera 3/0 both see the board; vary the board distance (near and far) in the shared views; tilt the board 20-40 degrees about both of its axes
+ 1. [check] camera Cam_005's pose is known to 0.053 deg / 0.001218 (1-sigma; limit 0.05 deg)
+      -> capture about 1 more frame where camera Cam_005 and camera Cam_004/Cam_001 both see the board; vary the board distance (near and far) in the shared views; tilt the board 20-40 degrees about both of its axes
 ```
 
 </div>
 
-Camera 4 exceeds the limit. Its estimated rotation uncertainty **relative to camera 0** has reached 0.053°. The report suggests adding about one more shared view with camera 3 or 0. Vary the distance and tilt the board 20–40° about both axes to give the solver new information.
+`Cam_005` exceeds the limit. Its estimated rotation uncertainty **relative to `Cam_001`** has reached 0.053°. The report suggests adding about one more shared view with `Cam_004` or `Cam_001`. Vary the distance and tilt the board 20–40° about both axes to give the solver new information.
 
-Why does the pair itself appear to pass? Look up the direct connection between cameras 3 and 4.
+Why does the pair itself appear to pass? Look up the direct connection between `Cam_004` and `Cam_005`.
 
 ~~~bash
 python list_links.py out_thin
 ~~~
 
 ```text
-pair 3-4:  3 shared frames, rotation 1-sigma 0.0424 deg
+Cam_004 and Cam_005:  3 shared frames, rotation 1-sigma 0.0424 deg
 ```
 
-The 0.0424° estimate describes only the rotation between cameras 3 and 4. Relating camera 4 to camera 0 also depends on how well camera 3 is located. This is why the run can exceed the limit even when the direct pair is below it.
+The 0.0424° estimate describes only the rotation between `Cam_004` and `Cam_005`. Relating `Cam_005` to `Cam_001` also depends on how well `Cam_004` is located. This is why the run can exceed the limit even when the direct pair is below it.
 
 ## Step 3: add a frame, get PROCEED
 
@@ -99,7 +99,7 @@ $ ds-msp-calibrate-rig --config calib_param.yml --set root_path=rig_thin --set s
 $ echo $?
 0
 $ python list_links.py out_thin4 | tail -1
-pair 3-4:  4 shared frames, rotation 1-sigma 0.0336 deg
+Cam_004 and Cam_005:  4 shared frames, rotation 1-sigma 0.0336 deg
 ```
 
 </div>
@@ -113,7 +113,7 @@ Now test whether fitting the lens alone is enough to locate a camera. Remove eve
 1. Copy `rig_data/` again to `rig_cut/`.
 2. Delete 15 images of `rig_cut/Cam_005`: the 12 above plus `00001.png`, `00002.png` and `00008.png`.
 
-Camera 4 now sees the board only in frames where no other camera does.
+`Cam_005` now sees the board only in frames where no other camera does.
 
 <div class="termy">
 
@@ -123,18 +123,18 @@ $ echo $?
 3
 $ sed -n 4,9p out_cut/calibration_report.txt
 DECISION: DO NOT USE   (exit code 3)
-  camera 4 shares 0 frame(s) with the rest of the rig, so its pose relative to camera 0 is undetermined (the value written is a placeholder)
+  camera Cam_005 shares 0 frame(s) with the rest of the rig, so its pose relative to camera Cam_001 is undetermined (the value written is a placeholder)
 
 -- what to fix --
- 1. [MUST FIX] camera 4 shares 0 frame(s) with the rest of the rig, so its pose relative to camera 0 is undetermined (the value written is a placeholder)
-      -> capture at least 10 frames where camera 4 and a neighbouring camera whose view overlaps it see the same board at the same time, tilting the board 20-40 degrees between frames; fill its empty image regions (top-left, left, bottom-left)
+ 1. [MUST FIX] camera Cam_005 shares 0 frame(s) with the rest of the rig, so its pose relative to camera Cam_001 is undetermined (the value written is a placeholder)
+      -> capture at least 10 frames where camera Cam_005 and a neighbouring camera whose view overlaps it see the same board at the same time, tilting the board 20-40 degrees between frames; fill its empty image regions (top-left, left, bottom-left)
 ```
 
 </div>
 
-The lens of camera 4 still fits well (0.015 px median in the per-camera table), but nothing ties it to the rest of the rig. The fix asks for at least 10 shared frames with a neighbouring camera.
+The lens of `Cam_005` still fits well (0.015 px median in the per-camera table), but nothing ties it to the rest of the rig. The fix asks for at least 10 shared frames with a neighbouring camera.
 
-**Do not use the poses of a `DO NOT USE` run.** The file holds a pose for camera 4, but it is a placeholder.
+**Do not use the poses of a `DO NOT USE` run.** The file holds a pose for `Cam_005`, but it is a placeholder.
 
 <span id="next"></span>
 

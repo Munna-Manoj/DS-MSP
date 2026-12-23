@@ -108,8 +108,16 @@ export function when(iso: string | null | undefined): string {
   });
 }
 
+// The user's camera names of the result on screen (report.camera_names, FR-RIG-043); set by
+// the result page while it is open, so every camera label on it reads as the user named it.
+let NAMES: Record<string, string> = {};
+
+export function showCameraNames(names: Record<string, string> | null | undefined): void {
+  NAMES = names ?? {};
+}
+
 export function camName(id: string | number): string {
-  return `cam${String(id).padStart(2, "0")}`;
+  return NAMES[String(id)] ?? `cam${String(id).padStart(2, "0")}`;
 }
 
 /** What a calibration of ``n`` cameras is called (ADR-0038: one job for every count). */

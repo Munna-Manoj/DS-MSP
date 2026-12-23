@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import warnings
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
 import numpy as np
 
@@ -65,11 +65,16 @@ def camera_views(rig, object_obs, cam: int):
 
 
 def write_rig_lensinfo(
-    rig, object_obs, save_dir: str, *, cam_prefix: str = "Cam_", png: bool = True, qr: bool = False
+    rig, object_obs, save_dir: str, *, cam_prefix: str = "Cam_", png: bool = True, qr: bool = False,
+    camera_names: Optional[Dict[int, str]] = None,
 ) -> Dict[int, str]:
-    """Write ``<save_dir>/lensinfo/<cam_prefix><cam:03d>.dsl`` (+ ``.png``, with QR codes if
-    ``qr``) for every camera.
+    """Write ``<save_dir>/lensinfo/<camera name>.dsl`` (+ ``.png``, with QR codes if
+    ``qr``) for every camera; without ``camera_names`` the file keeps its established name
+    ``<cam_prefix><cam:03d>`` (``Cam_000.dsl`` for camera 0).
     A camera whose boards do not lie on one planar lattice is skipped with a warning."""
+    from .camera_names import file_stems
+
+    stems = file_stems(camera_names) if camera_names else {}
     out_dir = Path(save_dir) / "lensinfo"
     out_dir.mkdir(parents=True, exist_ok=True)
     written: Dict[int, str] = {}
@@ -86,10 +91,11 @@ def write_rig_lensinfo(
                 f"lensinfo not written for camera {cam}: {exc}", RuntimeWarning, stacklevel=2
             )
             continue
-        path = write_lensinfo(out_dir / f"{cam_prefix}{cam:03d}.dsl", blob)
+        stem = stems.get(cam, f"{cam_prefix}{cam:03d}")
+        path = write_lensinfo(out_dir / f"{stem}.dsl", blob)
         if png:
             from ..io.lens_png import encode_png
 
-            encode_png(blob, out_dir / f"{cam_prefix}{cam:03d}.png", qr=qr)
+            encode_png(blob, out_dir / f"{stem}.png", qr=qr)
         written[cam] = str(path)
     return written

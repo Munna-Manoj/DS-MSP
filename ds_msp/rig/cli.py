@@ -156,8 +156,9 @@ def _run_config(config_path, sets, *, pass_px, warn_px, report_path, progress_pa
     print(f"\nCapture: {os.path.basename(config_path)}")
     print(f"  Cameras: {len(res['rig'].cameras)} calibrated / {cfg.number_camera} configured")
     print(f"  Boards:  {cfg.number_board}")
+    names = getattr(res.get("scenario"), "camera_names", None) or {}
     for cam, model in sorted(res['models'].items()):
-        print(f"  Camera {cam}: {model}")
+        print(f"  Camera {names.get(cam, cam)}: {model}")
     html_path = report_path or (os.path.join(cfg.save_path, "report.html") if cfg.save_path
                                 else None)
     source_paths = [os.path.abspath(config_path), cfg.keypoints_path, cfg.cam_params_path,

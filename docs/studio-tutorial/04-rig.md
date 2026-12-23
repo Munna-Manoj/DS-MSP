@@ -95,7 +95,7 @@ A green verdict means the enabled checks passed. The example reports **Your rig 
 
 ## Step 9: Look at the rig in 3D
 
-Open the tab **The rig in 3D**. Click a camera <span class="mk">1</span> to measure from the reference camera to it. The sentence at <span class="mk">2</span> reads **cam03 is 1.00 m from cam00, turned 14.98°**.
+Open the tab **The rig in 3D**. Click a camera <span class="mk">1</span> to measure from the reference camera to it. The sentence at <span class="mk">2</span> reads **Cam_004 is 1.00 m from Cam_001, turned 14.98°**.
 
 ![The rig in 3D tab with the 3D view and the distance sentence marked](../assets/studio/guide/rig/12-rig-3d.webp){ .shot }
 
@@ -103,7 +103,7 @@ Open the tab **The rig in 3D**. Click a camera <span class="mk">1</span> to meas
 
 ## Step 10: Check the estimated uncertainty
 
-Open **All the numbers**. The table lists all 10 camera pairs, weakest first. The weakest is **cam02 and cam04**, **at least ±0.055°** and **at least ±2.51 mm**.
+Open **All the numbers**. The table lists all 10 camera pairs, weakest first. The weakest is **Cam_003 and Cam_005**, **at least ±0.055°** and **at least ±2.51 mm**.
 
 ![How well cameras agree table with the weakest pair marked](../assets/studio/guide/rig/13-camera-links.webp){ .shot }
 
@@ -124,41 +124,62 @@ Run the saved settings without the browser. Here `save_path` is pointed at a sep
 
 ```console
 $ ds-msp-calibrate-rig --config rig_demo/calib_param.yml --set save_path=/tmp/calibration/rig_cli/
+DS-MSP | Rig calibration
+  Configuration: rig_demo/calib_param.yml
 [front-end] calibrated 5 cameras
 [groups] 1 group(s): [[0, 1, 2, 3, 4]]
-  BA: rms 0.1980px iters=17 intr=fixed sparse kernel=huber
+  BA: rms 0.1978px iters=17 intr=fixed sparse kernel=huber
   BA: rms 0.0795px iters=8 intr=fixed sparse kernel=huber
   BA: rms 0.0577px iters=1 intr=free sparse kernel=cauchy
-=== calib_param.yml: 5 cameras, 1 board, 5 calibrated ===
-per-camera model: {3: 'radtan', 4: 'radtan', 1: 'radtan', 2: 'radtan', 0: 'radtan'}
+
+Capture: calib_param.yml
+  Cameras: 5 calibrated / 5 configured
+  Boards:  1
+  Camera Cam_001: radtan
+  Camera Cam_002: radtan
+  Camera Cam_003: radtan
+  Camera Cam_004: radtan
+  Camera Cam_005: radtan
 
 DS-MSP rig evaluation  --  rig_demo
 
-RESULT: PROCEED   (4 cameras besides the reference: 4 ok, 0 to check, 0 to fix)
-
-Where each camera is, relative to camera 0 (lengths in mm, angles in deg)
-cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
-  0  ref              0       0       0       0    0.0 |               | 0.05
-  1  ok             992      -0    -163    1005   15.0 |    0.5  0.030 | 0.04
-  2  ok            1908       0    -496    1971   30.0 |    0.8  0.040 | 0.04
-  3  ok            -992      -0    -161    1005   15.0 |    0.9  0.036 | 0.04
-  4  ok           -1934      -0    -509    2000   30.0 |    1.1  0.046 | 0.04
-  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
-
-Accuracy
-  fit to the images:  median 0.04 px, 95% 0.11 px over all cameras
-  precision (1-sigma): position 0.5-1.1 mm, rotation 0.030-0.046 deg (loosest: camera 4)
-  repeatability: not checked (name a second capture in validate_config)
-  against independent truth: not supplied
+RESULT: PROCEED
+  Cameras besides reference: 4 ok, 0 to check, 0 to fix
 
 What to do
   nothing: the calibration can be used as it is
 
+Accuracy
+  fit to the images:  median 0.04 px, 95% 0.11 px over all cameras
+  precision (1-sigma): position 0.5-1.1 mm, rotation 0.030-0.046 deg (loosest: camera Cam_005)
+  repeatability: not checked (name a second capture in validate_config)
+  against independent truth: not supplied
+
+Where each camera is, relative to camera Cam_001 (lengths in mm, angles in deg)
+    cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
+Cam_001  ref              0       0       0       0    0.0 |               | 0.05
+Cam_002  ok             992      -0    -163    1005   15.0 |    0.5  0.030 | 0.04
+Cam_003  ok            1908       0    -496    1971   30.0 |    0.8  0.040 | 0.04
+Cam_004  ok            -992      -0    -161    1005   15.0 |    0.9  0.036 | 0.04
+Cam_005  ok           -1934      -0    -509    2000   30.0 |    1.1  0.046 | 0.04
+  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
+
+
 Full details: calibration_report.txt
 
-interactive report: /tmp/calibration/rig_cli/report.html  (open in any browser, no server needed)
-report saved: /tmp/calibration/rig_cli/calibration_report.txt  +  /tmp/calibration/rig_cli/calibration_report.json  +  /tmp/calibration/rig_cli/evaluation.txt
-run manifest: /tmp/calibration/rig_cli/calibration_manifest.json
+Saved files
+  Full report
+    /tmp/calibration/rig_cli/calibration_report.txt
+  Report data
+    /tmp/calibration/rig_cli/calibration_report.json
+  Evaluation
+    /tmp/calibration/rig_cli/evaluation.txt
+  Manifest
+    /tmp/calibration/rig_cli/calibration_manifest.json
+  Browser report
+    /tmp/calibration/rig_cli/report.html
+
+Next step
 view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/rig_cli"
 ```
 
@@ -193,27 +214,56 @@ $ grep "agree" out_a/calibration_report.txt
 $ ds-msp-calibrate-rig --evaluate out_a --length-unit m
 DS-MSP rig evaluation  --  rig
 
-RESULT: PROCEED   (4 cameras besides the reference: 4 ok, 0 to check, 0 to fix)
-
-Where each camera is, relative to camera 0 (lengths in mm, angles in deg)
-cam  status           x       y       z    dist   turn |  +-pos  +-rot | 2nd pos    rot      | fit px
-  0  ref              0       0       0       0    0.0 |               |                     | 0.05
-  1  ok             992       0    -163    1005   15.0 |    0.6  0.032 |     0.2  0.003 pass | 0.04
-  2  ok            1908       0    -497    1971   30.1 |    1.1  0.045 |     0.2  0.004 pass | 0.04
-  3  ok            -992      -0    -161    1005   15.0 |    1.2  0.060 |     0.3  0.005 pass | 0.04
-  4  ok           -1934      -0    -509    2000   30.0 |    2.2  0.069 |     0.5  0.002 pass | 0.03
-  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
-  2nd pos, rot: how far the camera lands when the rig is calibrated again (repeatability);
-  'fail' means further than the +- of both captures allows.
-
-Accuracy
-  fit to the images:  median 0.04 px, 95% 0.11 px over all cameras
-  precision (1-sigma): position 0.6-2.2 mm, rotation 0.032-0.069 deg (loosest: camera 4)
-  repeatability (2nd capture): 4 of 4 cameras agree, within 0.5 mm / 0.005 deg
-  against independent truth: not supplied
+RESULT: PROCEED
+  Cameras besides reference: 4 ok, 0 to check, 0 to fix
 
 What to do
   nothing: the calibration can be used as it is
+
+Accuracy
+  fit to the images:  median 0.04 px, 95% 0.11 px over all cameras
+  precision (1-sigma): position 0.6-2.2 mm, rotation 0.032-0.069 deg (loosest: camera Cam_005)
+  repeatability (2nd capture): 4 of 4 cameras agree, within 0.5 mm / 0.005 deg
+  against independent truth: not supplied
+
+Where each camera is, relative to camera Cam_001 (lengths in mm, angles in deg)
+  Camera Cam_001  [ref]
+    Position: x 0, y 0, z 0 mm
+    Distance: 0 mm; turn: 0.0 deg
+    Fit median: 0.05 px
+
+  Camera Cam_002  [ok]
+    Position: x 992, y 0, z -163 mm
+    Distance: 1005 mm; turn: 15.0 deg
+    1-sigma: 0.6 mm / 0.032 deg
+    2nd capture: 0.2 mm / 0.003 deg [pass]
+    Fit median: 0.04 px
+
+  Camera Cam_003  [ok]
+    Position: x 1908, y 0, z -497 mm
+    Distance: 1971 mm; turn: 30.1 deg
+    1-sigma: 1.1 mm / 0.045 deg
+    2nd capture: 0.2 mm / 0.004 deg [pass]
+    Fit median: 0.04 px
+
+  Camera Cam_004  [ok]
+    Position: x -992, y -0, z -161 mm
+    Distance: 1005 mm; turn: 15.0 deg
+    1-sigma: 1.2 mm / 0.060 deg
+    2nd capture: 0.3 mm / 0.005 deg [pass]
+    Fit median: 0.04 px
+
+  Camera Cam_005  [ok]
+    Position: x -1934, y -0, z -509 mm
+    Distance: 2000 mm; turn: 30.0 deg
+    1-sigma: 2.2 mm / 0.069 deg
+    2nd capture: 0.5 mm / 0.002 deg [pass]
+    Fit median: 0.03 px
+
+  1-sigma: precision estimated from this capture.
+  2nd pos, rot: how far the camera lands when the rig is calibrated again (repeatability);
+  'fail' means the change exceeds the uncertainty of both captures.
+
 
 Full details: calibration_report.txt
 ```
@@ -222,7 +272,7 @@ Full details: calibration_report.txt
 
 All four camera poses agree. The `repeatability` line replaces `not checked`.
 
-The `2nd pos` and `rot` columns show how far each camera lands in the second capture:
+The `2nd capture` line under each camera shows how far it lands in the second capture:
 
 - Position: at most 0.5 mm.
 - Rotation: at most 0.005°.
@@ -239,16 +289,16 @@ $ echo $?
 3
 $ sed -n 4,5p out_a_bad/calibration_report.txt
 DECISION: DO NOT USE   (exit code 3)
-  cameras 1, 3: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera 1 by 30.011 deg / 1.983 (rotation d^2 1013713.1, centre d^2 113924200.9 > 19.6)
+  cameras Cam_002, Cam_004: pose differs between the two captures beyond both sessions' uncertainty. Worst: camera Cam_002 by 30.011 deg / 1.983 (rotation d^2 1013445.0, centre d^2 113908654.3 > 19.6)
 $ ds-msp-calibrate-rig --evaluate out_a_bad --length-unit m | grep -A2 "repeatability (2nd"
   repeatability (2nd capture): 2 of 4 cameras agree, within 0.9 mm / 0.013 deg
-    camera 3 moved 30.016 deg / 1983.5 mm between captures
-    camera 1 moved 30.011 deg / 1983.3 mm between captures
+    camera Cam_004 moved 30.016 deg / 1983.5 mm between captures
+    camera Cam_002 moved 30.011 deg / 1983.3 mm between captures
 ```
 
 </div>
 
-The verdict changes to DO NOT USE and the exit code to 3. Cameras 2 and 4 pass; the folders `Cam_002` and `Cam_004` are cameras 1 and 3 in the report.
+The verdict changes to DO NOT USE and the exit code to 3. The report names the two swapped folders, `Cam_002` and `Cam_004`; the other two cameras pass.
 
 Add `validate_config` to the config file and every run is checked. The full rig tutorial covers this in [Validate](../rig/tutorial/07-validate.md).
 

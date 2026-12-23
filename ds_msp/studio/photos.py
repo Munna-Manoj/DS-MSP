@@ -274,7 +274,9 @@ def warm_detections(root_path: str, values: Dict[str, Any], *, background: bool 
     if n_cam <= 0:
         n_cam = sum(1 for _ in root.glob(f"{prefix}[0-9][0-9][0-9]"))
     photos = run_photos(root, prefix, values)
-    paths = [p for c in range(n_cam) for p in photos.get(c, [])]
+    # the photos themselves, not links to them: a caller may remove its link folder (the
+    # assistant's inspect_photos does) while this runs, and the store is keyed by content
+    paths = [os.path.realpath(p) for c in range(n_cam) for p in photos.get(c, [])]
     tag = (str(root.resolve()), key)
     with _WARMING_LOCK:
         if tag in _WARMING:
@@ -605,8 +607,10 @@ def find_board(root_path: str, values: Dict[str, Any], *, photos: int = 48,
         out["message"] = unsettled
         return out
     _score, nx, ny = best[0]
-    boards = len({int(i) // per_board for i in seen})
+    numbers = sorted({int(i) // per_board for i in seen})
+    boards = len(numbers)
     out.update(ok=True, number_x_square=nx, number_y_square=ny, boards_seen=boards,
+               boards_index=numbers,              # printed board numbers (first marker / count)
                message=f"The board has {nx} squares across and {ny} down ({per_board} markers)."
                if boards == 1 else
                f"Each board has {nx} squares across and {ny} down ({per_board} markers). "

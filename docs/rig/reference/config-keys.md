@@ -57,6 +57,7 @@ Use [a source checkout](../../learn/README.md#setup-once) and run `python -m doc
 | `camera_models` | `[]` | Lens model per camera; overrides distortion_model when given. **Values:** list of string. **Studio:** basic. |
 | `distortion_model` | `0` | MC-Calib lens model for all cameras: 0 = radtan, 1 = kb. **Values:** 0\|1. **Studio:** expert. |
 | `distortion_per_camera` | `[]` | MC-Calib lens model per camera (0 or 1). **Values:** list of integer. **Studio:** expert. |
+| `camera_names` | `[]` | Your name for each camera, in camera order; every result, report and per-camera file uses it. Empty: the camera folders' names, or the folders a Studio or assistant lineup links. **Values:** list of string. **Studio:** basic. |
 | `cam_params_path` | unset | Initial intrinsics file; empty to estimate the lenses from the images. **Values:** string/null. **Studio:** basic. |
 | `fix_intrinsic` | false | Hold the intrinsics from cam_params_path fixed and solve only the extrinsics. **Values:** boolean. **Studio:** basic. |
 
@@ -67,7 +68,7 @@ Use [a source checkout](../../learn/README.md#setup-once) and run `python -m doc
 | `root_path` | unset | Folder that holds one subfolder of images per camera. **Values:** string/null. **Studio:** basic. |
 | `cam_prefix` | `Cam_` | Camera subfolder prefix; camera 0 is <prefix>001. **Values:** string. **Studio:** basic. |
 | `keypoints_path` | unset | Pre-detected keypoints file; empty to detect the boards in the images. **Values:** string/null. **Studio:** expert. |
-| `exclude_views` | `[]` | Views to leave out, as cam:frame or cam:frame:board (camera counted from 0; frame and board numbers as in the result files). **Values:** list of string. **Studio:** expert. |
+| `exclude_views` | `[]` | Views to leave out, as cam:frame or cam:frame:board. The camera by its name or its number from 0; the frame by its number as in the result files (`12` or `#12`) or by the name results show for it (`shot_0412 (#12)` or `shot_0412`); a number with leading zeros (`000013`) is a photo's name. Example: `front_left:#12`. **Values:** list of string. **Studio:** expert. |
 | `frame_pattern` | unset | Regex whose group 'frame' is the frame number in a file name. **Values:** string/null. **Studio:** expert. |
 | `keypoints_pixel_convention` | unset | Pixel convention of a keypoints file; empty to use the file's label. **Values:** string/null. **Studio:** expert. |
 | `object_path` | unset | Pre-built target file; empty to build the target from the detections. **Values:** string/null. **Studio:** expert. |
@@ -132,7 +133,9 @@ Use [a source checkout](../../learn/README.md#setup-once) and run `python -m doc
 ## Image folders and file names
 
 `root_path` holds one folder per camera, named `<cam_prefix><camera + 1, 3 digits>`: with the
-default prefix, camera 0 is `Cam_001`. Cameras are counted from 0 in every result, folders from 1.
+default prefix, camera 0 is `Cam_001`. Reports name each camera after its folder (or its entry in
+`camera_names`); where a file keys cameras by number, such as `camera_0` in
+`calibrated_cameras_data.yml`, the count starts at 0 and the folders at 1.
 The folder numbering is the MC-Calib convention (`reconstruct.detect_board_obs_images`).
 
 | Rule | Detail |

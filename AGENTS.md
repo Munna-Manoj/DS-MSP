@@ -9,40 +9,46 @@ tasks for them. The second is for people who change this repository.
 
 ## Using DS-MSP
 
-Each task has one skill file with exact commands and expected output. Read the skill for the
-task and follow it. Do not read the source or the docs first. Each file is plain Markdown with
-YAML front matter (the Agent Skills format), so any assistant can load it.
+Connect DS-MSP to the assistant once, from the installed package:
 
-If you are working outside a clone, fetch a skill from
-`https://raw.githubusercontent.com/Munna-Manoj/DS-MSP/main/skills/<name>/SKILL.md`.
-A short index of the docs for models that read `llms.txt` is at
-`https://munna-manoj.github.io/DS-MSP/llms.txt`.
+```bash
+pip install "ds-msp[calib]"
+ds-msp agent install all        # or: claude, codex, gemini
+```
+
+This registers the `ds-msp` MCP server (tools `inspect_photos`, `calibrate_rig`,
+`calibrate_camera`, `job_status`, `read_result`, `convert_lens`, `export`, `lookup`) and
+copies the skills of the installed release. Use the tools; use `lookup` for the Python API,
+config keys, camera models and reason codes instead of reading the source.
+
+Without the tools, each task has one skill file with exact commands and expected output, in
+`ds_msp/agent/skills/<name>/SKILL.md` (Agent Skills format). Read the skill for the task and
+follow it; do not read the source or the docs first.
 
 | Task | Skill |
 |---|---|
-| Install DS-MSP (core, `[calib]`, `[ui]`) | `skills/ds-msp-install/SKILL.md` |
-| Calibrate one camera from a folder of board photos (CLI and Studio) | `skills/ds-msp-calibrate-camera/SKILL.md` |
-| Calibrate a stereo pair | `skills/ds-msp-stereo-pair/SKILL.md` |
-| Calibrate a rig of 3 or more cameras, read the verdict, validate with a second capture | `skills/ds-msp-rig/SKILL.md` |
-| Find intrinsics, extrinsics, uncertainty and the verdict in the result files | `skills/ds-msp-read-results/SKILL.md` |
-| Convert a lens to another model (`.dsl`, `lens.png`, `--qr`) | `skills/ds-msp-convert-lens/SKILL.md` |
-| Export a TI LDC mesh | `skills/ds-msp-export-ldc/SKILL.md` |
-| Export an Isaac Sim lens LUT | `skills/ds-msp-export-isaac-lut/SKILL.md` |
-| Load a camera, project and unproject points in Python | `skills/ds-msp-python-api/SKILL.md` |
-| A run says PROCEED WITH CAUTION or DO NOT USE, or fails | `skills/ds-msp-troubleshoot/SKILL.md` |
+| Install DS-MSP and connect an assistant | `ds-msp-install` |
+| Calibrate one camera from board photos | `ds-msp-calibrate-camera` |
+| Calibrate a stereo pair | `ds-msp-stereo-pair` |
+| Calibrate a rig, read the verdict, validate with a second capture | `ds-msp-rig` |
+| Find intrinsics, extrinsics, uncertainty and the verdict in result files | `ds-msp-read-results` |
+| Convert a lens to another model | `ds-msp-convert-lens` |
+| Export a TI LDC mesh / an Isaac Sim lens LUT | `ds-msp-export-ldc` / `ds-msp-export-isaac-lut` |
+| Load a camera, project and unproject in Python | `ds-msp-python-api` |
+| PROCEED WITH CAUTION, DO NOT USE, or a failed run | `ds-msp-troubleshoot` |
+| Learn how calibration and the camera models work | `ds-msp-learn` |
 
 Rules for the assistant:
 
 - Run the commands and quote the numbers they print. Do not guess a value or a flag.
-- Ask the user for what a skill lists under "Inputs". The board size and the square size must
-  match the printed board.
+- Ask the user for the board's squares across and down and the measured square size.
 - Report the verdict (PROCEED, PROCEED WITH CAUTION, DO NOT USE) with the reasons, not only
-  the pixel error.
+  the pixel error. Name cameras by the user's folder names.
 
 ## Working on this repo
 
-Contributor rules are in `CLAUDE.md` (working principles) and `docs/process/HANDBOOK.md`
-(process index). Read them before changing code or docs. The mandatory gates, in short:
+Contributor rules are in `CONTRIBUTING.md` and `docs/process/HANDBOOK.md` (process index).
+Read them before changing code or docs. The mandatory gates, in short:
 
 1. Link a requirement ID (`FR-` or `NFR-`) from `docs/process/srs/requirements.csv`. A new
    architectural decision needs a new ADR.

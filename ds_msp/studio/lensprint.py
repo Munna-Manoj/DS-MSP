@@ -165,11 +165,13 @@ def camera_files(folder: Path) -> List[Dict[str, Any]]:
 
 
 def _camera_name(dsl: Path) -> str:
+    """The camera a lens file is for: the user's camera name a rig run gave the file, or the
+    camera number of a file named after its folder number (``Cam_000.dsl`` is camera 0)."""
     stem = dsl.stem
     if stem == "lensinfo":
         return "camera"
-    digits = stem.rsplit("_", 1)[-1]
-    return str(int(digits)) if digits.isdigit() else stem
+    prefix, _, digits = stem.rpartition("_")
+    return str(int(digits)) if prefix == "Cam" and digits.isdigit() else stem
 
 
 def lens_file(folder: Path, path: str) -> Path:

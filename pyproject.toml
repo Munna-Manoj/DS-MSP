@@ -5,15 +5,17 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ds_msp"
 version = "0.33.0"
-description = "Double Sphere & multi-model spherical-camera platform: models, calibration, conversion & 3D for wide-FOV lenses"
+description = "Camera calibration for any lens, from one camera to multi-camera rigs: a browser app, a verdict on every result, coding-assistant support and OpenCV-compatible lens models."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Munna-Manoj" }]
 keywords = [
-    "fisheye", "camera-model", "calibration", "double-sphere",
-    "computer-vision", "slam", "opencv", "kannala-brandt",
+    "fisheye", "camera-calibration", "multi-camera", "stereo", "extrinsics",
+    "camera-model", "calibration", "double-sphere", "kannala-brandt",
+    "charuco", "computer-vision", "robotics", "slam", "opencv",
+    "lens-distortion", "intrinsics", "mcp",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -31,7 +33,7 @@ dependencies = ["numpy", "opencv-python>=4.7,<5.1", "scipy", "pyyaml"]
 [project.urls]
 Homepage = "https://github.com/Munna-Manoj/DS-MSP"
 Repository = "https://github.com/Munna-Manoj/DS-MSP"
-Documentation = "https://github.com/Munna-Manoj/DS-MSP/tree/main/docs/learn"
+Documentation = "https://munna-manoj.github.io/DS-MSP/"
 Changelog = "https://github.com/Munna-Manoj/DS-MSP/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Munna-Manoj/DS-MSP/issues"
 
@@ -83,6 +85,7 @@ include = ["ds_msp*"]
 "ds_msp.rig" = ["configs/*.yml", "configs/*.json"]
 "ds_msp.calib" = ["configs/*.yml"]
 "ds_msp.studio" = ["static/**"]   # recursive: the built UI (index.html, assets/)
+"ds_msp.agent" = ["skills/*/SKILL.md", "skills/*/*.md"]   # Agent Skills, copied by `ds-msp agent install`
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -174,6 +177,16 @@ source_modules = [
     "ds_msp.rig", "ds_msp.vo", "ds_msp.io", "ds_msp.isaac_sim",
 ]
 forbidden_modules = ["ds_msp.studio"]
+
+[[tool.importlinter.contracts]]
+name = "nothing in the library or Studio imports the assistant interface"
+type = "forbidden"
+source_modules = [
+    "ds_msp.core", "ds_msp.data", "ds_msp.geometry", "ds_msp.models", "ds_msp.detect",
+    "ds_msp.ops", "ds_msp.adapt", "ds_msp.calib", "ds_msp.mvg", "ds_msp.stereo",
+    "ds_msp.rig", "ds_msp.vo", "ds_msp.io", "ds_msp.isaac_sim", "ds_msp.studio",
+]
+forbidden_modules = ["ds_msp.agent"]
 
 [[tool.importlinter.contracts]]
 name = "pipelines compose capabilities but stay independent of each other"

@@ -216,13 +216,20 @@ pytestmark = pytest.mark.req("NFR-ARCH-001", "NFR-ARCH-002")
 
 def test_library_never_imports_the_studio_interface():
     """ds_msp.studio is the top of the stack: only the command-line dispatcher (ds_msp/cli.py)
-    may import it, so the library installs and runs without the ``ui`` extra."""
+    and the assistant interface (ds_msp/agent, which nothing imports) may import it, so the
+    library installs and runs without the ``ui`` extra. The assistant interface uses Studio's
+    photo and result helpers, never its web server, so it needs no ``ui`` extra either."""
     offenders = []
     for f in PKG.rglob("*.py"):
         rel = f.relative_to(PKG)
+        internal, _ = _internal_imports(f)
+        if rel.parts[0] == "agent":
+            if any(m == "ds_msp.studio.server" or m.startswith("ds_msp.studio.server.")
+                   for m in internal):
+                offenders.append(rel.as_posix())
+            continue
         if rel.parts[0] == "studio" or rel.as_posix() == "cli.py":
             continue
-        internal, _ = _internal_imports(f)
         if any(m == "ds_msp.studio" or m.startswith("ds_msp.studio.") for m in internal):
             offenders.append(rel.as_posix())
     assert not offenders, offenders

@@ -26,9 +26,9 @@ Click the result <span class="mk">1</span> (**one_camera**, **1 camera · kb**).
 
 ## Step 4: Keep the camera ticked
 
-Leave **camera_0** ticked <span class="mk">1</span> (**Fisheye · 2592 × 1800 px**) and click **Next: What to write** <span class="mk">2</span>.
+Leave **one_camera** ticked <span class="mk">1</span> (**Fisheye · 2592 × 1800 px**) and click **Next: What to write** <span class="mk">2</span>.
 
-![camera_0 ticked and the Next: What to write button](../assets/studio/guide/export/04-cameras.webp){ .shot }
+![one_camera ticked and the Next: What to write button](../assets/studio/guide/export/04-cameras.webp){ .shot }
 
 <details class="field-guide" markdown="1">
 <summary>How does the TI mesh fill an output pixel?</summary>
@@ -73,7 +73,7 @@ Click **In Isaac Sim (LUT)**.
 
 Open the folder you named under Studio’s results directory. Check the export list before moving files to the device.
 
-- `ldc/camera_0_ldc_mesh.bin`: the hardware mesh. The adjacent JSON file records its dimensions and settings.
+- `ldc/one_camera_ldc_mesh.bin`: the hardware mesh. The adjacent JSON file records its dimensions and settings.
 - `isaac_lut/`: two floating-point image textures (EXR), a JSON settings file (manifest), and a scene camera (USD).
 - `exports.json`: the list of exported files and any failures.
 
@@ -92,20 +92,20 @@ One command writes both. Point `--input` at the result's `calibrated_cameras_dat
 
 ```console
 $ ds-msp export --input one_camera/calibrated_cameras_data.yml --ldc --isaac-lut --output-dir exports
-LDC mesh camera_0: worst mesh error 0.131 px -> exports/ldc/camera_0_ldc.json
-Isaac LUT camera_0: /tmp/calibration/exports/isaac_lut/camera_0_isaac_lut.json
+LDC mesh one_camera: worst mesh error 0.131 px -> exports/ldc/one_camera_ldc.json
+Isaac LUT one_camera: /tmp/calibration/exports/isaac_lut/one_camera_isaac_lut.json
 export summary: exports/exports.json
 $ find exports | sort
 exports
 exports/exports.json
 exports/isaac_lut
-exports/isaac_lut/camera_0_camera.usda
-exports/isaac_lut/camera_0_isaac_lut.json
-exports/isaac_lut/camera_0_ray_enter_direction.exr
-exports/isaac_lut/camera_0_ray_exit_position.exr
+exports/isaac_lut/one_camera_camera.usda
+exports/isaac_lut/one_camera_isaac_lut.json
+exports/isaac_lut/one_camera_ray_enter_direction.exr
+exports/isaac_lut/one_camera_ray_exit_position.exr
 exports/ldc
-exports/ldc/camera_0_ldc.json
-exports/ldc/camera_0_ldc_mesh.bin
+exports/ldc/one_camera_ldc_mesh.bin
+exports/ldc/one_camera_ldc.json
 ```
 
 </div>
@@ -116,14 +116,14 @@ Only the mesh, with its measured error:
 
 ```console
 $ ds-msp ldc --input one_camera/calibrated_cameras_data.yml --output-dir ldc
-camera_0: kb 2592x1800 -> 2592x1800, mesh 163x114 nodes
+one_camera: kb 2592x1800 -> 2592x1800, mesh 163x114 nodes
   mesh error px: median 0.047, 99% 0.100, worst 0.131
   output that shows the scene: 84.3 %
-  mesh:   ldc/camera_0_ldc_mesh.bin
-  record: ldc/camera_0_ldc.json
+  mesh:   ldc/one_camera_ldc_mesh.bin
+  record: ldc/one_camera_ldc.json
 $ ls ldc
-camera_0_ldc.json
-camera_0_ldc_mesh.bin
+one_camera_ldc_mesh.bin
+one_camera_ldc.json
 ```
 
 </div>
@@ -134,7 +134,7 @@ Only the Isaac Sim LUT:
 
 ```console
 $ ds-msp lut --input one_camera/calibrated_cameras_data.yml --output-dir isaac_lut
-camera:    kb 2592x1800 (mccalib:camera_0 from one_camera/calibrated_cameras_data.yml)
+camera:    kb 2592x1800 (mccalib:one_camera from one_camera/calibrated_cameras_data.yml)
 LUT size:  2592x1800
 ray enter: /tmp/calibration/isaac_lut/kb_2592x1800_538ed95f589c_ray_enter_direction.exr
 ray exit:  /tmp/calibration/isaac_lut/kb_2592x1800_538ed95f589c_ray_exit_position.exr

@@ -152,22 +152,27 @@ To repeat the calibration, point the command at the settings file saved in your 
 
 ```console
 $ ds-msp-calibrate-rig --config one_camera/calib_param.yml
+DS-MSP | Rig calibration
+  Configuration: one_camera/calib_param.yml
+[ds-msp] one_camera: 2 files left out, not an image (e.g. calibration.xml).
 [front-end] calibrated 1 camera
 [groups] 1 group(s): [[0]]
   BA: rms 0.4904px iters=19 intr=fixed sparse kernel=huber
   BA: rms 0.4904px iters=1 intr=fixed sparse kernel=huber
   BA: rms 0.4777px iters=1 intr=free sparse kernel=cauchy
-=== calib_param.yml: 1 camera, 1 board, 1 calibrated ===
-per-camera model: {0: 'kb'}
+
+Capture: calib_param.yml
+  Cameras: 1 calibrated / 1 configured
+  Boards:  1
+  Camera one_camera: kb
 
 DS-MSP rig evaluation  --  one_camera
 
-RESULT: PROCEED   (0 cameras besides the reference: 0 ok, 0 to check, 0 to fix)
+RESULT: PROCEED
+  Cameras besides reference: 0 ok, 0 to check, 0 to fix
 
-Where each camera is, relative to camera 0 (lengths in mm, angles in deg)
-cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
-  0  ref              0       0       0       0    0.0 |               | 0.31
-  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
+What to do
+  nothing: the calibration can be used as it is
 
 Accuracy
   fit to the images:  median 0.31 px, 95% 0.93 px over all cameras
@@ -175,14 +180,27 @@ Accuracy
   repeatability: not checked (name a second capture in validate_config)
   against independent truth: not supplied
 
-What to do
-  nothing: the calibration can be used as it is
+Where each camera is, relative to camera one_camera (lengths in mm, angles in deg)
+       cam  status           x       y       z    dist   turn |  +-pos  +-rot | fit px
+one_camera  ref              0       0       0       0    0.0 |               | 0.31
+  +-pos, +-rot: 1-sigma of the pose from this capture (precision).
+
 
 Full details: calibration_report.txt
 
-interactive report: /tmp/calibration/one_camera/report.html  (open in any browser, no server needed)
-report saved: /tmp/calibration/one_camera/calibration_report.txt  +  /tmp/calibration/one_camera/calibration_report.json  +  /tmp/calibration/one_camera/evaluation.txt
-run manifest: /tmp/calibration/one_camera/calibration_manifest.json
+Saved files
+  Full report
+    /tmp/calibration/one_camera/calibration_report.txt
+  Report data
+    /tmp/calibration/one_camera/calibration_report.json
+  Evaluation
+    /tmp/calibration/one_camera/evaluation.txt
+  Manifest
+    /tmp/calibration/one_camera/calibration_manifest.json
+  Browser report
+    /tmp/calibration/one_camera/report.html
+
+Next step
 view in DS-MSP Studio:  ds-msp studio --open "/tmp/calibration/one_camera"
 ```
 

@@ -87,7 +87,7 @@ exports/ldc/camera_0_ldc_mesh.bin
 | `isaac_lut/<camera>_*` | Two EXR textures, a manifest and a USD camera |
 | `exports.json` | Each camera's files, its measured error, or why it could not be written |
 
-Without `--camera`, every camera in the file is exported. Use `--camera camera_2` (repeatable) to choose cameras. `--ldc-balance`, `--ldc-downsample-factor` and `--ldc-output-size` set the mesh; the Studio page writes the same files.
+Without `--camera`, every camera in the file is exported. Use `--camera` (repeatable) to choose cameras, by name or by number (`camera_2`). A rig result whose cameras have names, from folders not named in the MC-Calib `Cam_001` pattern or from `camera_names`, lists them by name and names each file after its camera, such as `left_ldc.json`. `--ldc-balance`, `--ldc-downsample-factor` and `--ldc-output-size` set the mesh; the Studio page writes the same files.
 
 For one camera from typed values, give `--model`, `--params` and `--resolution` instead of `--input`:
 

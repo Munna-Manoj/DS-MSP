@@ -70,6 +70,7 @@ def evaluation_rows(report: Dict, acceptance: Optional[Dict], unit: Optional[str
     status = ((report.get("decision") or {}).get("cameras")) or {}
     errors = report.get("per_camera_errors_px") or {}
     ref = (report.get("capture") or {}).get("ref_cam_id", 0)
+    names = {str(k): str(v) for k, v in (report.get("camera_names") or {}).items()}
     rows = []
     for e in report.get("extrinsics") or []:
         c = int(e["cam_id"])
@@ -78,7 +79,7 @@ def evaluation_rows(report: Dict, acceptance: Optional[Dict], unit: Optional[str
         v = val.get(c) or {}
         x, y, z = (T[0][3] * k, T[1][3] * k, T[2][3] * k) if T else (None, None, None)
         rows.append({
-            "cam": c, "is_ref": c == ref,
+            "cam": c, "name": names.get(str(c), str(c)), "is_ref": c == ref,
             "status": "ref" if c == ref else _STATUS.get(status.get(str(c), ""), "-"),
             "x": x, "y": y, "z": z,
             "distance": math.sqrt(x * x + y * y + z * z) if T else None,
@@ -98,7 +99,8 @@ def evaluation_rows(report: Dict, acceptance: Optional[Dict], unit: Optional[str
         if c in posed:
             continue
         rows.append({
-            "cam": c, "is_ref": c == ref, "status": _STATUS.get(status[key], "-"),
+            "cam": c, "name": names.get(key, key), "is_ref": c == ref,
+            "status": _STATUS.get(status[key], "-"),
             "x": None, "y": None, "z": None, "distance": None, "turn_deg": None,
             "sigma_pos": None, "sigma_rot_deg": None, "repeat_pos": None,
             "repeat_rot_deg": None, "repeat_status": None,
@@ -114,10 +116,11 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
     rows = evaluation_rows(report, acceptance, unit)
     decision = report.get("decision") or {}
     others = [r for r in rows if not r["is_ref"]]
-    fix = [r["cam"] for r in others if r["status"] == "FIX"]
-    check = [r["cam"] for r in others if r["status"] == "check"]
-    ok = [r["cam"] for r in others if r["status"] == "ok"]
-    ref = next((r["cam"] for r in rows if r["is_ref"]), 0)
+    fix = [r["name"] for r in others if r["status"] == "FIX"]
+    check = [r["name"] for r in others if r["status"] == "check"]
+    ok = [r["name"] for r in others if r["status"] == "ok"]
+    ref = next((r["name"] for r in rows if r["is_ref"]), "0")
+    w = max([3, *(len(r["name"]) for r in rows)])
     name = report.get("scenario") or ""
     out = [f"DS-MSP rig evaluation{('  --  ' + name) if name else ''}", ""]
     words = _DECISION.get(decision.get("decision"), decision.get("decision") or "no decision")
@@ -129,7 +132,7 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
 
     has_repeat = any(r["repeat_status"] for r in others)
     out.append(f"Where each camera is, relative to camera {ref} (lengths in {lu}, angles in deg)")
-    head = (f"{'cam':>3}  {'status':<10} {'x':>7} {'y':>7} {'z':>7} {'dist':>7} {'turn':>6}"
+    head = (f"{'cam':>{w}}  {'status':<10} {'x':>7} {'y':>7} {'z':>7} {'dist':>7} {'turn':>6}"
             f" | {'+-pos':>6} {'+-rot':>6}")
     if has_repeat:
         head += f" | {'2nd pos':>7} {'rot':>6} {'':<4}"
@@ -137,7 +140,7 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
     cards = width is not None and width < len(head)
     if cards:
         for r in rows:
-            out.append(f"  Camera {r['cam']}  [{r['status']}]")
+            out.append(f"  Camera {r['name']}  [{r['status']}]")
             out.append(f"    Position: x {_num(r['x'], '.0f')}, y {_num(r['y'], '.0f')}, "
                        f"z {_num(r['z'], '.0f')} {lu}")
             out.append(f"    Distance: {_num(r['distance'], '.0f')} {lu}; "
@@ -154,7 +157,7 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
     else:
         out.append(head)
         for r in rows:
-            line = (f"{r['cam']:>3}  {r['status']:<10} {_num(r['x'], '7.0f'):>7} "
+            line = (f"{r['name']:>{w}}  {r['status']:<10} {_num(r['x'], '7.0f'):>7} "
                     f"{_num(r['y'], '7.0f'):>7} {_num(r['z'], '7.0f'):>7} "
                     f"{_num(r['distance'], '7.0f'):>7} {_num(r['turn_deg'], '6.1f'):>6}")
             if r["is_ref"]:
@@ -185,7 +188,7 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
     if sp and sr:
         worst = max(others, key=lambda r: r["sigma_rot_deg"] or 0)
         out.append(f"  precision (1-sigma): position {min(sp):.1f}-{max(sp):.1f} {lu}, "
-                   f"rotation {min(sr):.3f}-{max(sr):.3f} deg (loosest: camera {worst['cam']})")
+                   f"rotation {min(sr):.3f}-{max(sr):.3f} deg (loosest: camera {worst['name']})")
     elif not others:
         out.append("  precision: not applicable (one camera, no pose relative to another camera)")
     elif (acceptance or {}).get("uncertainty_gate") == "off":
@@ -202,7 +205,7 @@ def render_evaluation(report: Dict, acceptance: Optional[Dict] = None,
                      f"{max(r['repeat_rot_deg'] or 0 for r in good):.3f} deg")
         out.append(line)
         for r in sorted(bad, key=lambda r: -(r["repeat_rot_deg"] or 0)):
-            out.append(f"    camera {r['cam']} moved {_num(r['repeat_rot_deg'], '.3f')} deg / "
+            out.append(f"    camera {r['name']} moved {_num(r['repeat_rot_deg'], '.3f')} deg / "
                        f"{_num(r['repeat_pos'], '.1f')} {lu} between captures")
     else:
         out.append("  repeatability: not checked (name a second capture in validate_config)")

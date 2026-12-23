@@ -17,11 +17,11 @@ Select **Offset +15 cm** to move the board away from its fitted position. Compar
 
 </details>
 
-Run the commands beside the configuration from [Prepare the rig images](01-install-and-data.md). The first folder is `Cam_001`, which appears as camera 0 in the report. For a browser workflow, see the [Studio one-camera guide](../../studio-tutorial/02-one-camera.md).
+Run the commands beside the configuration from [Prepare the rig images](01-install-and-data.md). The first folder is `Cam_001`. The report names each camera after its folder. For a browser workflow, see the [Studio one-camera guide](../../studio-tutorial/02-one-camera.md).
 
 <span id="step-1-run-it-on-camera-1"></span>
 
-## Step 1. Calibrate camera 0
+## Step 1. Calibrate Cam_001
 
 The two overrides select one camera and a separate output folder. The saved five-camera configuration stays unchanged.
 
@@ -51,8 +51,8 @@ DECISION: PROCEED   (exit code 0)
 -- notes --
   - the poses were not checked against a second capture  (set validate_config to a second capture of the rig before relying on the poses)
 
- cam status   median px  p95 px   >5px
-   0 ok           0.045   0.111      0
+    cam status   median px  p95 px   >5px
+Cam_001 ok           0.045   0.111      0
 ```
 
 </div>
@@ -68,9 +68,9 @@ The synthetic scene specifies a horizontal focal scale of 1579.63 px in its grou
 ```console
 $ grep -A3 "calibrated intrinsics" out_one/calibration_report.txt
 -- calibrated intrinsics --
-cam 0  radtan  1824x1376
-    fx=1579.81   fy=2106.42   cx=910.928   cy=690.239
-    k1=-0.000220989   k2=0.00596945   p1=0.000331978   p2=-9.15702e-05
+camera Cam_001  radtan  1824x1376
+    fx=1579.81   fy=2106.42   cx=910.928   cy=690.24
+    k1=-0.000221834   k2=0.0059761   p1=0.000332046   p2=-9.15585e-05
 ```
 
 </div>

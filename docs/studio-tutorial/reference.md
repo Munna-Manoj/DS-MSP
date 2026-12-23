@@ -146,6 +146,8 @@ Results written before the per-camera lens checks show those values as "not reco
 exclude_views: [ "0:7", "0:29" ]   # camera 0, frames 7 and 29
 ```
 
+  A camera can also be given by its name and a frame by the name the result shows for it, such as `"front_left:#7"` or `"front_left:shot_0412"`.
+
 - The command that repeats a Studio run is on its job page: `ds-msp-calibrate-rig --config calib-demo/rig_demo/calib_param.yml`.
 
 ## Open a result from the command line

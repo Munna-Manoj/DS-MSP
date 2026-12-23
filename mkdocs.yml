@@ -152,6 +152,7 @@ nav:
     - Calibrate one camera: studio-tutorial/02-one-camera.md
     - Calibrate a stereo pair: studio-tutorial/03-stereo.md
     - Calibrate a camera rig: studio-tutorial/04-rig.md
+  - Use a coding assistant: how-to/use_with_coding_assistants.md
   - Use the terminal:
     - Follow the sample calibration: rig/tutorial/index.md
     - 1. Prepare the data: rig/tutorial/01-install-and-data.md

@@ -6,7 +6,7 @@ description: "Calibrate a stereo pair from shared board observations and inspect
 
 # 3. Calibrate a stereo pair
 
-Estimate how far camera 1 sits from camera 0 and how camera 1 is oriented relative to camera 0. The solver uses the board as a common reference whenever both cameras see it at the same instant.
+Estimate how far Cam_002 sits from Cam_001 and how Cam_002 is oriented relative to Cam_001. The solver uses the board as a common reference whenever both cameras see it at the same instant.
 
 <details class="field-guide" markdown="1">
 <summary>How is a stereo transform checked?</summary>
@@ -35,7 +35,7 @@ $ echo $?
 
 ## Step 2: read the decision and the weakest link
 
-The only camera pair is 0–1. The notes give its estimated uncertainty as one standard deviation for rotation in degrees and position in metres.
+The only camera pair is `Cam_001` and `Cam_002`. The notes give its estimated uncertainty as one standard deviation for rotation in degrees and position in metres.
 
 <div class="termy">
 
@@ -45,7 +45,7 @@ DECISION: PROCEED   (exit code 0)
   every check passed
 
 -- notes --
-  - no uncertainty limits are set; the weakest link is 0-1 at 0.040 deg / 0.0006524  (set max_rotation_sigma_deg and max_centre_sigma to what your application needs)
+  - no uncertainty limits are set; the weakest link is camera Cam_001 to camera Cam_002 at 0.040 deg / 0.0006525  (set max_rotation_sigma_deg and max_centre_sigma to what your application needs)
   - the poses were not checked against a second capture  (set validate_config to a second capture of the rig before relying on the poses)
 ```
 
@@ -53,19 +53,19 @@ DECISION: PROCEED   (exit code 0)
 
 The fit estimates a rotation uncertainty of 0.040°. The true error could be larger. The run had no acceptance limit for this quantity. [Improve weak camera connections](06-weak-links.md) shows how to set one.
 
-## Step 3: read the pose of camera 1
+## Step 3: read the pose of Cam_002
 
-Camera 0 is the reference. Camera 1 is given relative to it.
+`Cam_001` is the reference. `Cam_002` is given relative to it.
 
 <div class="termy">
 
 ```console
 $ grep -A4 "^-- extrinsics" out_stereo/calibration_report.txt
--- extrinsics (camera pose relative to reference cam 0; length in dataset units) --
- cam  baseline   center x          y          z  rot(deg)  axis
----------------------------------------------------------------
-   0    0.0000     0.0000     0.0000     0.0000     0.000  (reference)
-   1    1.0051     0.9918    -0.0000    -0.1627    15.005  [+0.00 +1.00 +0.00]
+-- extrinsics (camera pose relative to reference camera Cam_001; length in dataset units) --
+    cam  baseline   center x          y          z  rot(deg)  axis
+------------------------------------------------------------------
+Cam_001    0.0000     0.0000     0.0000     0.0000     0.000  (reference)
+Cam_002    1.0051     0.9918    -0.0000    -0.1627    15.005  [+0.00 +1.00 +0.00]
 ```
 
 </div>

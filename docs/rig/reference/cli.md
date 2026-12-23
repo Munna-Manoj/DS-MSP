@@ -9,7 +9,7 @@ Start a rig calibration from a configuration file or an MC-Calib scenario direct
 <details class="field-guide" markdown="1">
 <summary>Which recorded run should return a warning?</summary>
 
-Remove 12 shared frames to see a connection with high uncertainty (exit 2). Remove all shared frames for camera 4 to see a disconnected camera (exit 3). The [weak links example](../tutorial/06-weak-links.md) reproduces both outcomes.
+Remove 12 shared frames to see a connection with high uncertainty (exit 2). Remove all shared frames for `Cam_005` to see a disconnected camera (exit 3). The [weak links example](../tutorial/06-weak-links.md) reproduces both outcomes.
 
 <div data-field="links"></div>
 

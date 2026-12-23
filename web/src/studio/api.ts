@@ -88,6 +88,8 @@ export interface PairSigma {
 }
 
 export interface Report {
+  /** The user's name for each camera, by camera number, when the run had names. */
+  camera_names?: Record<string, string> | null;
   /** Unit of the square size (m, cm or mm) when the config named it. */
   length_unit?: string;
   fit?: { level: Level; message: string; basis?: string };
