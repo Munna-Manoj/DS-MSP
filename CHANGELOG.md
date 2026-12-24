@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.36.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.35.0...v0.36.0) (2026-12-24)
+
+
+### Features
+
+* **boards:** printable calibration boards in any marker dictionary, with a Studio designer ([#158](https://github.com/Munna-Manoj/DS-MSP/issues/158)) ([5dc0f56](https://github.com/Munna-Manoj/DS-MSP/commit/5dc0f561f30d35c430e50297197d89bc82af944b))
+
 ## [0.35.0](https://github.com/Munna-Manoj/DS-MSP/compare/v0.34.0...v0.35.0) (2026-12-23)
 
 
