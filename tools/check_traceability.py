@@ -2,15 +2,21 @@
 """Requirements <-> tests traceability governance gate (pure stdlib).
 
 Validates the DS-MSP requirements registry against the architecture registry and the
-test suite, and (re)generates the traceability matrix. Keeps governance live and current:
-drift (orphan requirements, dangling/typo links, ADR-index or matrix out of sync) fails CI.
+test suite, and generates the traceability matrix. Keeps governance live and current:
+drift (orphan requirements, dangling/typo links, an incomplete ADR index) fails CI.
+
+The registry is one CSV per requirement area under docs/process/srs/requirements/, named
+after the area in the ID: FR-RIG-050 lives in RIG.csv. Two pull requests then touch the same
+file only when they add requirements in the same area.
 
 Modes:
   --check    (default, per-PR CI): structural + traceability rules. Fails on any drift.
   --release  (pre-release job): additionally require every release-gated requirement to
              have a real-data (``realdata``-marked) test linked. This is the machine teeth
              behind "nothing publishes without real-data validation".
-  --write    (local): regenerate docs/process/traceability/TRACEABILITY.md, then exit.
+  --write    write the matrix to docs/process/traceability/TRACEABILITY.md (or --out PATH),
+             then exit. The matrix is generated, not committed (ADR-0053): CI uploads it as an
+             artifact of every run and attaches it to every release.
 
 The requirement<->test link is the ``@pytest.mark.req("FR-...", "NFR-...")`` marker (or a
 module-level ``pytestmark``), discovered by AST so it cannot drift from a separate file.
@@ -26,7 +32,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REQ_CSV = ROOT / "docs/process/srs/requirements.csv"
+REQ_DIR = ROOT / "docs/process/srs/requirements"
 COMP_CSV = ROOT / "docs/process/architecture/components.csv"
 ADR_DIR = ROOT / "docs/process/architecture/decisions"
 ADR_INDEX = ADR_DIR / "INDEX.md"
@@ -38,9 +44,40 @@ ADR_FILE_RE = re.compile(r"^ADR-(\d{4})-[a-z0-9-]+\.md$")
 
 
 # --------------------------------------------------------------------------- loaders
+REQ_FIELDS = ["id", "type", "area", "title", "arc_ref", "code_module", "verify_method",
+              "status", "release_gated"]
+
+
 def load_rows(path: Path) -> list[dict]:
     with path.open(newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
+
+
+def load_requirements(req_dir: Path) -> tuple[list[dict], list[str]]:
+    """Read every area file in *req_dir*; return (rows, errors).
+
+    Each file must carry the shared header, and each row's area must match both the file
+    name and the area part of its ID, so a requirement has exactly one obvious home.
+    """
+    rows: list[dict] = []
+    errors: list[str] = []
+    files = sorted(req_dir.glob("*.csv"))
+    if not files:
+        return rows, [f"no requirement files in {req_dir}"]
+    for path in files:
+        with path.open(newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            if reader.fieldnames != REQ_FIELDS:
+                errors.append(f"{path.name}: header must be {','.join(REQ_FIELDS)}")
+                continue
+            for r in reader:
+                parts = r["id"].split("-")
+                id_area = parts[1] if len(parts) == 3 else ""
+                if r["area"] != path.stem or id_area != path.stem:
+                    errors.append(f"{r['id']}: belongs in {id_area or r['area']}.csv, "
+                                  f"found in {path.name} (area column '{r['area']}')")
+                rows.append(r)
+    return rows, errors
 
 
 def scan_test_markers() -> tuple[dict[str, list[str]], dict[str, list[str]]]:
@@ -123,8 +160,7 @@ def scan_test_markers() -> tuple[dict[str, list[str]], dict[str, list[str]]]:
 
 # --------------------------------------------------------------------------- checks
 def validate(release: bool) -> tuple[list[str], list[dict], dict[str, list[str]]]:
-    errors: list[str] = []
-    reqs = load_rows(REQ_CSV)
+    reqs, errors = load_requirements(REQ_DIR)
     comps = {c["id"] for c in load_rows(COMP_CSV)}
     refs, realdata_refs = scan_test_markers()
 
@@ -172,8 +208,7 @@ def validate(release: bool) -> tuple[list[str], list[dict], dict[str, list[str]]
     # 7. ADR index integrity (only if the decisions dir exists)
     if ADR_DIR.exists():
         adr_files = {p.name for p in ADR_DIR.glob("ADR-*.md")}
-        nums = sorted(int(ADR_FILE_RE.match(n).group(1)) for n in adr_files
-                      if ADR_FILE_RE.match(n))
+        nums = [int(m.group(1)) for m in map(ADR_FILE_RE.match, adr_files) if m]
         if not ADR_INDEX.exists():
             errors.append("architecture/decisions/INDEX.md missing while ADRs exist")
         else:
@@ -181,10 +216,11 @@ def validate(release: bool) -> tuple[list[str], list[dict], dict[str, list[str]]
             for n in adr_files:
                 if n.rsplit(".md", 1)[0] not in index_text:
                     errors.append(f"ADR {n} not listed in INDEX.md")
-        for i, n in enumerate(nums):
-            if i + 1 != n:
-                errors.append(f"ADR numbering not contiguous from 0001 (gap/dupe near {n:04d})")
-                break
+        # Numbers must be unique, not contiguous: two open pull requests may each claim the
+        # next number, and the one that merges second renames its file. A gap left by a
+        # withdrawn ADR is harmless.
+        for n in sorted({n for n in nums if nums.count(n) > 1}):
+            errors.append(f"ADR number {n:04d} is used by more than one file")
 
     return errors, reqs, refs
 
@@ -194,8 +230,8 @@ def render_matrix(reqs: list[dict], refs: dict[str, list[str]]) -> str:
     lines = [
         "# Traceability matrix",
         "",
-        "Generated by `tools/check_traceability.py --write`. Do not edit by hand;",
-        "CI fails if this file is out of sync with the registry and the test suite.",
+        "Generated by `tools/check_traceability.py --write` from the requirement files and",
+        "the test markers. Not committed: CI builds it for every run and every release.",
         "",
         "| Requirement | Type | Area | ARC | Code module | Verification | Status | Release-gated | Linked tests |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
@@ -214,7 +250,9 @@ def render_matrix(reqs: list[dict], refs: dict[str, list[str]]) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="DS-MSP traceability governance gate")
-    ap.add_argument("--write", action="store_true", help="regenerate the matrix and exit")
+    ap.add_argument("--write", action="store_true", help="write the matrix and exit")
+    ap.add_argument("--out", type=Path, default=MATRIX,
+                    help="where --write puts the matrix (default: %(default)s)")
     ap.add_argument("--release", action="store_true",
                     help="also enforce real-data coverage for release-gated requirements")
     ap.add_argument("--check", action="store_true", help="validate (default)")
@@ -223,17 +261,11 @@ def main() -> int:
     errors, reqs, refs = validate(release=args.release)
 
     if args.write:
-        MATRIX.parent.mkdir(parents=True, exist_ok=True)
-        MATRIX.write_text(render_matrix(reqs, refs), encoding="utf-8")
-        print(f"wrote {MATRIX.relative_to(ROOT)}")
+        out = args.out.resolve()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(render_matrix(reqs, refs), encoding="utf-8")
+        print(f"wrote {out}")
         return 0
-
-    # matrix in-sync check
-    if not MATRIX.exists():
-        errors.append("traceability matrix missing — run: python tools/check_traceability.py --write")
-    elif MATRIX.read_text(encoding="utf-8") != render_matrix(reqs, refs):
-        errors.append("traceability matrix out of sync — run: "
-                      "python tools/check_traceability.py --write")
 
     if errors:
         print("TRACEABILITY: FAIL")

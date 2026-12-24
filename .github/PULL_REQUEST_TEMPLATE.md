@@ -7,7 +7,7 @@
 
 ## Linked requirements / issues
 
-- Requirement(s): <!-- e.g. FR-MODEL-006, NFR-NUM-001 — add a row to docs/process/srs/requirements.csv if new -->
+- Requirement(s): <!-- e.g. FR-MODEL-006, NFR-NUM-001 — add a row to docs/process/srs/requirements/<AREA>.csv if new -->
 - Closes: <!-- #issue -->
 - ADR (if architecturally significant): <!-- ADR-NNNN -->
 
@@ -20,7 +20,7 @@
 
 ## Definition of Done
 
-- [ ] Linked FR/NFR ID(s) above (or new row added to `requirements.csv`)
+- [ ] Linked FR/NFR ID(s) above (or new row added to `requirements/<AREA>.csv`)
 - [ ] Tests added/updated at the right level; new tests carry `@pytest.mark.req(...)`
 - [ ] **Synthetic verification** green: fast suite on 3.10/3.11/3.12; relevant slow synthetic
       evidence from a local or nightly run; `ruff`, `mypy`, `lint-imports`
@@ -30,7 +30,7 @@
 - [ ] No internal-process content, secrets, or absolute local paths in tracked files
 - [ ] Conventional Commit message
 
-## Release-gated change? (`release_gated=yes` in `requirements.csv`)
+## Release-gated change? (`release_gated=yes` in `requirements/<AREA>.csv`)
 
 - [ ] N/A
 - [ ] **Real-data validation** added (`@pytest.mark.realdata`), actually executed (not skipped), and

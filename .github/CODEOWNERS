@@ -1,18 +1,83 @@
-# Code owners — automatically requested for review on matching paths.
-# The governance system and its enforcement are owner-reviewed so the process
-# cannot be changed without the maintainer's sign-off.
+# Code owners: GitHub requests a review from the owners of every path a pull request touches.
+#
+# Paths are grouped by the components in docs/process/architecture/components.csv, so a
+# component can be handed to a new owner by editing its block. Every block names the
+# maintainer today. The last matching line wins, so the governance block at the end keeps the
+# process, CI and release files with the maintainer whoever owns the code.
 
-# Default owner for everything.
-*                                   @Munna-Manoj
+# Default owner.
+*                                     @Munna-Manoj
 
-# Governance: process docs, requirements/architecture registries, ADRs, and the
-# CI checkers that enforce them.
-/docs/process/                      @Munna-Manoj
-/docs/process/architecture/decisions/ @Munna-Manoj
-/tools/check_traceability.py        @Munna-Manoj
-/tools/check_tree_hygiene.py        @Munna-Manoj
+# Foundation (ARC-CORE, ARC-DATA, ARC-GEOMETRY)
+/ds_msp/core/                         @Munna-Manoj
+/ds_msp/data/                         @Munna-Manoj
+/ds_msp/geometry/                     @Munna-Manoj
+/tests/core/                          @Munna-Manoj
+/tests/geometry/                      @Munna-Manoj
 
-# CI/CD and release configuration.
-/.github/                           @Munna-Manoj
-/pyproject.toml                     @Munna-Manoj
-/release-please-config.json         @Munna-Manoj
+# Camera models (ARC-MODELS)
+/ds_msp/models/                       @Munna-Manoj
+/ds_msp/model.py                      @Munna-Manoj
+/tests/models/                        @Munna-Manoj
+/tests/contract/                      @Munna-Manoj
+
+# Targets and detection (ARC-MARKERS, ARC-BOARDS, ARC-DETECT)
+/ds_msp/markers.py                    @Munna-Manoj
+/ds_msp/boards/                       @Munna-Manoj
+/ds_msp/detect/                       @Munna-Manoj
+
+# Single camera, stereo and model conversion (ARC-CALIB, ARC-STEREO, ARC-ADAPT, ARC-OPS)
+/ds_msp/calib/                        @Munna-Manoj
+/ds_msp/stereo/                       @Munna-Manoj
+/ds_msp/adapt/                        @Munna-Manoj
+/ds_msp/ops/                          @Munna-Manoj
+/tests/calib/                         @Munna-Manoj
+/tests/stereo/                        @Munna-Manoj
+/tests/adapt/                         @Munna-Manoj
+/tests/ops/                           @Munna-Manoj
+
+# Rig calibration (ARC-RIG)
+/ds_msp/rig/                          @Munna-Manoj
+/tests/rig/                           @Munna-Manoj
+/tests/realdata/                      @Munna-Manoj
+
+# Two-view geometry and visual odometry (ARC-MVG, ARC-VO)
+/ds_msp/mvg/                          @Munna-Manoj
+/ds_msp/vo/                           @Munna-Manoj
+/tests/mvg/                           @Munna-Manoj
+/tests/vo/                            @Munna-Manoj
+
+# File formats and export (ARC-IO, ARC-INTEROP)
+/ds_msp/io/                           @Munna-Manoj
+/ds_msp/cv.py                         @Munna-Manoj
+/ds_msp/ldc.py                        @Munna-Manoj
+/ds_msp/isaac_sim/                    @Munna-Manoj
+/tests/io/                            @Munna-Manoj
+/tests/isaac_sim/                     @Munna-Manoj
+
+# Studio (ARC-UI)
+/ds_msp/studio/                       @Munna-Manoj
+/web/                                 @Munna-Manoj
+/tests/studio/                        @Munna-Manoj
+
+# Assistant interface (ARC-AGENT)
+/ds_msp/agent/                        @Munna-Manoj
+/tests/agent/                         @Munna-Manoj
+
+# Documentation site (ARC-DOCS)
+/docs/                                @Munna-Manoj
+/docs_src/                            @Munna-Manoj
+/mkdocs.yml                           @Munna-Manoj
+/tests/docs/                          @Munna-Manoj
+/tests/docs_src/                      @Munna-Manoj
+
+# Governance, CI and release: kept with the maintainer, so the process cannot change without
+# the maintainer's review. Listed last so it wins over the blocks above.
+/docs/process/                        @Munna-Manoj
+/tools/                               @Munna-Manoj
+/tests/tools/                         @Munna-Manoj
+/.github/                             @Munna-Manoj
+/pyproject.toml                       @Munna-Manoj
+/release-please-config.json           @Munna-Manoj
+/.release-please-manifest.json        @Munna-Manoj
+/requirements-production.txt          @Munna-Manoj

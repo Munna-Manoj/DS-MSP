@@ -6,7 +6,7 @@
 ## Every change
 
 - [ ] **Linked requirement** — the change references the FR/NFR ID(s) it implements or affects (or
-      adds a new row to [`requirements.csv`](../srs/requirements.csv) with area, `arc_ref`,
+      adds a new row to [`requirements/<AREA>.csv`](../srs/requirements/) with area, `arc_ref`,
       `code_module`, `verify_method`, `status`).
 - [ ] **Tests** — added/updated at the right level ([test-levels.md](test-levels.md)); each new test
       verifying a requirement carries `@pytest.mark.req(...)`.
@@ -30,7 +30,7 @@
 - [ ] Registered in the model registry; round-trip (de)serialization tested.
 - [ ] Followed [playbooks/add-a-camera-model.md](../playbooks/add-a-camera-model.md).
 
-## Additionally, for a release-gated change (`release_gated=yes` in `requirements.csv`)
+## Additionally, for a release-gated change (`release_gated=yes` in `requirements/<AREA>.csv`)
 
 - [ ] A `realdata` test validates the behaviour on a real dataset within the stated tolerance.
 - [ ] `check_traceability.py --release` passes (synthetic **and** real-data coverage present).

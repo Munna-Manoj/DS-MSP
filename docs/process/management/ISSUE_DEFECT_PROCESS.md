@@ -49,7 +49,7 @@ new → triaged → in-progress → in-review → verified → closed
 
 ## 5. Linkage to the rest of the system
 
-- A defect that reveals a missing/incorrect requirement updates [`requirements.csv`](../srs/requirements.csv).
+- A defect that reveals a missing/incorrect requirement updates [`requirements/<AREA>.csv`](../srs/requirements/).
 - A fix follows the [Definition of Done](../quality/DEFINITION_OF_DONE.md) (regression test mandatory).
 - Recurring or high-impact defects are promoted to the [Risk Register](RISK_REGISTER.md).
 - Security issues follow [`SECURITY.md`](../../../SECURITY.md), not the public issue tracker.

@@ -17,7 +17,7 @@ import each other, push the shared part **down** into `geometry`/`core` instead.
 
 ## Steps
 
-1. **Requirement / ADR.** Add the FR row(s) to [`requirements.csv`](../srs/requirements.csv) with the
+1. **Requirement / ADR.** Add the FR row(s) to [`requirements/<AREA>.csv`](../srs/requirements/) with the
    right `arc_ref` (new `ARC-*` row in [`components.csv`](../architecture/components.csv) with its
    `depends_on`). A new layer edge or a new tier member warrants an ADR.
 2. **Reuse the foundation.** Build on `core` (lie, optimize, robust), `geometry` (resection,

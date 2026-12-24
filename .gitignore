@@ -67,8 +67,9 @@ docs/readme-options/
 ds_msp/studio/static/*
 !ds_msp/studio/static/README.md
 
-# Generated per commit by the governance job; retained as a CI artifact.
+# Generated per commit by the governance job; retained as CI artifacts (ADR-0053).
 docs/process/governance/documentation-inventory.csv
+docs/process/traceability/TRACEABILITY.md
 
 # Local code and documentation knowledge graphs.
 /graphify-out/

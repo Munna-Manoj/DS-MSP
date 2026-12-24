@@ -1,0 +1,3 @@
+id,type,area,title,arc_ref,code_module,verify_method,status,release_gated
+FR-CORE-001,FR,CORE,High-breakdown GNC-TLS robust optimization with an explicit noise bound (median-free; recovers past MAD's 50% breakdown),ARC-CORE,ds_msp/core/optimize.py,tests/core/test_gnc_tls.py;tests/core/test_gnc_tls_final_weights.py,implemented,no
+FR-CORE-002,FR,CORE,"Provide the SE(3) adjoint ``se3_adjoint(T)`` (6x6, ``xi = [rho, phi]`` ordering) in the shared Lie primitives, satisfying T*Exp(xi)*T^-1 = Exp(Ad_T*xi) and Ad_(AB) = Ad_A*Ad_B",ARC-CORE,ds_msp/core/lie.py,tests/core/test_lie.py,implemented,no

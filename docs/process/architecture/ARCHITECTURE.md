@@ -4,7 +4,7 @@
 > structure, the dependency rules that keep it acyclic, and *how those rules are enforced in
 > CI*. Significant choices are captured as immutable decision records under
 > [`decisions/`](decisions/INDEX.md). Requirements map to components via the `arc_ref` column
-> of [`../srs/requirements.csv`](../srs/requirements.csv); components are enumerated in
+> of the [requirement files](../srs/requirements/); components are enumerated in
 > [`components.csv`](components.csv).
 
 ## 1. Purpose & driving forces
@@ -121,9 +121,9 @@ verifies NFR-ARCH-004.
 
 - **Module / dependency view:** §2–§3 and `components.csv` (the authoritative `depends_on` graph).
 - **Decision view:** [`decisions/INDEX.md`](decisions/INDEX.md) — the accepted ADRs and their scope.
-- **Requirements view:** `arc_ref` in [`../srs/requirements.csv`](../srs/requirements.csv) joins each
+- **Requirements view:** `arc_ref` in the [requirement files](../srs/requirements/) joins each
   FR/NFR to the component that realizes it; the generated
-  [`../traceability/TRACEABILITY.md`](../traceability/TRACEABILITY.md) closes the loop to tests.
+  the generated [traceability matrix](../traceability/README.md) closes the loop to tests.
 
 ## 7. Evolution rules
 

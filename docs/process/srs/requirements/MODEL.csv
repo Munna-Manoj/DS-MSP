@@ -1,0 +1,6 @@
+id,type,area,title,arc_ref,code_module,verify_method,status,release_gated
+FR-MODEL-001,FR,MODEL,Project 3D camera-frame points to pixels for every supported camera model,ARC-MODELS,ds_msp/models,tests/contract/test_camera_model_contract.py::test_project_shapes_and_dtypes,implemented,no
+FR-MODEL-002,FR,MODEL,Unproject pixels to unit bearing rays for every supported model,ARC-MODELS,ds_msp/models,tests/contract/test_camera_model_contract.py::test_unproject_shapes_and_unit_norm,implemented,no
+FR-MODEL-003,FR,MODEL,Provide analytic point and parameter projection Jacobians,ARC-MODELS,ds_msp/models,tests/contract/test_gradcheck.py,implemented,no
+FR-MODEL-004,FR,MODEL,Expose all models behind one interchangeable CameraModel contract,ARC-CORE,ds_msp/core/contracts.py,tests/contract/test_camera_model_contract.py::test_satisfies_protocol,implemented,no
+FR-MODEL-005,FR,MODEL,Serialize and deserialize model parameters round-trip,ARC-MODELS,ds_msp/models,tests/contract/test_camera_model_contract.py,implemented,no

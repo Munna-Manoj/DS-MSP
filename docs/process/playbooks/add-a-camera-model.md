@@ -10,7 +10,7 @@ You need a projection model that isn't one of the existing five (DS, UCM, EUCM, 
 
 ## Steps
 
-1. **Requirement.** Add an FR row to [`requirements.csv`](../srs/requirements.csv) (area MODEL,
+1. **Requirement.** Add an FR row to [`requirements/<AREA>.csv`](../srs/requirements/) (area MODEL,
    `arc_ref=ARC-MODELS`) — or confirm FR-MODEL-001..003 already cover it. If the model introduces a
    genuinely new design choice (e.g. a new invertibility strategy), write an ADR.
 2. **Math, pure NumPy.** Implement the numerics in `ds_msp/models/<name>_math.py` — NumPy only, no

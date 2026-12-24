@@ -1,0 +1,4 @@
+id,type,area,title,arc_ref,code_module,verify_method,status,release_gated
+FR-MVG-001,FR,MVG,Recover two-view relative pose and triangulate on bearing vectors,ARC-MVG,ds_msp/mvg/two_view.py,tests/mvg/test_two_view.py,implemented,no
+FR-MVG-002,FR,MVG,Robust two-view pose via RANSAC on Sampson residual,ARC-MVG,ds_msp/mvg/ransac.py,tests/mvg/test_ransac.py,implemented,no
+FR-MVG-003,FR,MVG,Refine two-view pose with full-sphere chordal bundle adjustment,ARC-MVG,ds_msp/geometry/bearing.py;ds_msp/mvg/bundle.py,tests/geometry/test_bearing.py;tests/mvg/test_bundle.py,implemented,no

@@ -37,8 +37,16 @@ from the Node.js 22 environment selected for web builds and dependency audits.
 |-----|-------|--------|
 | `detect changes` | `dorny/paths-filter` → `code` output | routes docs-only changes around the test work (see below) |
 | `lint + types + layering` | `ruff check .`; `lint-imports`; `mypy ds_msp/core` | code style; the layered architecture (NFR-ARCH-001/002); typed core |
-| **`governance`** | `check_traceability.py --check`; `check_tree_hygiene.py`; `check_docs_zone.py`; `check_docs_src_coverage.py`; `check_packaging.py` | requirement↔test↔ADR traceability; no tracked local-only/leak content; top-level docs allowlist; source-backed tested examples; **docs never advertise a subpackage the wheel excludes** |
+| **`governance`** | `check_traceability.py --check` and `--write`; `check_tree_hygiene.py`; `check_docs_zone.py`; `check_doc_inventory.py --write`; `check_docs_src_coverage.py`; `check_packaging.py` | requirement↔test↔ADR traceability; no tracked local-only/leak content; top-level docs allowlist; source-backed tested examples; **docs never advertise a subpackage the wheel excludes**. Keeps the traceability matrix and the documentation inventory as the `governance-records-<commit>` artifact |
+| `docs site build (mkdocs --strict)` | `pytest tests/docs/` | the published site builds with no broken link |
 | `tests (py3.10/3.11/3.12)` | `pytest -m "not slow" --timeout=120 --cov=ds_msp --cov-fail-under=80` on the version matrix | the fast tier, parallelized; portability (NFR-PORT-001); the timeout + coverage budget guards |
+| `studio interface build` | `tsc` + `vite` for Studio and the Pages site | the bundle `ds-msp studio` serves; runs only when `web/` or `ds_msp/studio/` changed |
+| **`ci ok`** | waits for every job above | **the one check branch protection requires** (ADR-0053): fails if any job failed or was cancelled; a job skipped by its path filter counts as passed |
+
+**Merge rule.** Branch protection on `main` requires `ci ok` and a branch that is up to date with
+`main`. Because `ci ok` covers every job, adding, renaming or splitting a job needs no settings change.
+The traceability matrix is generated, not committed, so updating a branch from `main` does not
+conflict in it.
 
 The **slow** and **realdata** tiers are **not** in this workflow — they run in `nightly.yml`. This is the
 change that keeps the PR gate fast: the heavy synthetic suite (30+ min) no longer gates a merge.
@@ -65,7 +73,8 @@ Runs daily (`cron: 0 6 * * *`) and via `workflow_dispatch`:
 |-----|------|---------|
 | `slow synthetic suite` (3-shard matrix) | `pytest -m "slow" --timeout=1200` | the full multi-model × multi-seed rig statistical validation; ≤ 60 min per shard |
 | `fast tier + coverage (matrix)` | `pytest -m "not slow" --cov` on 3.10/3.11/3.12 | daily portability + coverage snapshot |
-| `real-data validation (dataset-gated)` | Python 3.10 reference environment; `pytest -m "realdata"` with `DSMSP_*_DIR` secrets | optional schedules may self-skip; a manual dispatch with `require_realdata=true` fails unless at least one test executed, producing non-skipping release evidence |
+| `real-data dataset available?` | looks for the `DSMSP_*_DIR` folders on the runner | when none exists, marks the run "not run" with a warning and skips the job below; a manual dispatch with `require_realdata=true` fails instead |
+| `real-data validation (dataset-gated)` | Python 3.10 reference environment; `pytest -m "realdata"` | runs only where a dataset exists, and fails unless at least one test executed. Hosted runners hold no dataset, so on them this job shows as skipped, never as passed (ADR-0053) |
 
 The slow synthetic shards are serial at the pytest level but internally parallel: rig calibration
 tests exercise the production `ProcessPoolExecutor` path. Running those cases through an additional
@@ -94,7 +103,8 @@ native decoder safety, or production infrastructure settings.
 
 `release-please` maintains a release PR (version bump + `CHANGELOG.md` from Conventional Commits).
 Merging it cuts the tag + GitHub Release and triggers the PyPI publish via **Trusted Publishing
-(OIDC)** — no stored token (CON-07, ADR-0006). See [`RELEASING.md`](../../../RELEASING.md).
+(OIDC)** — no stored token (CON-07, ADR-0006). A separate job attaches the traceability matrix built
+from the release tag to the GitHub Release (ADR-0053). See [`RELEASING.md`](../../../RELEASING.md).
 
 ### `deploy-pages.yml`
 
@@ -102,7 +112,7 @@ Builds and publishes the documentation site.
 
 ## The release gate
 
-The policy (ADR-0006): a release involving any requirement whose `requirements.csv` row has
+The policy (ADR-0006): a release involving any requirement whose registry row (`docs/process/srs/requirements/<AREA>.csv`) has
 `release_gated=yes` requires both `tools/check_traceability.py --release` to pass **and** its linked
 `realdata` tests to execute and pass against real datasets. `realdata` tests are dataset-gated and
 skipped in ordinary PR CI to keep PRs fast.

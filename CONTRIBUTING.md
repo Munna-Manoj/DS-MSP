@@ -10,7 +10,8 @@ validated on real data before it ships. This file is the short version; the full
 
 1. **Branch off `main`** — `feat/…`, `fix/…`, `docs/…`, `chore/…`. No direct commits to `main`.
 2. **Link a requirement** — reference the `FR-…`/`NFR-…` ID(s) your change implements, or add a row to
-   [`docs/process/srs/requirements.csv`](docs/process/srs/requirements.csv).
+   the area's file in [`docs/process/srs/requirements/`](docs/process/srs/requirements/)
+   (`FR-RIG-050` goes in `RIG.csv`).
 3. **Write tests** at the right [level](docs/process/quality/test-levels.md); tag new ones with
    `@pytest.mark.req("FR-…")`.
 4. **Run the gates locally:**

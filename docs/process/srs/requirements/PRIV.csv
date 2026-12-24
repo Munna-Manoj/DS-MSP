@@ -1,0 +1,2 @@
+id,type,area,title,arc_ref,code_module,verify_method,status,release_gated
+NFR-PRIV-001,NFR,PRIV,No internal R&D / AI-process content reaches tracked files,ARC-CORE,.,tools/check_tree_hygiene.py,implemented,no

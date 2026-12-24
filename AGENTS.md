@@ -50,7 +50,7 @@ Rules for the assistant:
 Contributor rules are in `CONTRIBUTING.md` and `docs/process/HANDBOOK.md` (process index).
 Read them before changing code or docs. The mandatory gates, in short:
 
-1. Link a requirement ID (`FR-` or `NFR-`) from `docs/process/srs/requirements.csv`. A new
+1. Link a requirement ID (`FR-` or `NFR-`) from `docs/process/srs/requirements/<AREA>.csv`. A new
    architectural decision needs a new ADR.
 2. Tests at the right level, each marked `@pytest.mark.req("FR-...")`. A defect fix gets a
    regression test that fails before and passes after. A new model gets the contract suite

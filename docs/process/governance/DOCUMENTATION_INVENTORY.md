@@ -17,9 +17,9 @@ python tools/check_doc_inventory.py --write
 python tools/check_doc_inventory.py
 ```
 
-CI regenerates the inventory from every checked-out commit and retains it as the
-`documentation-inventory-<commit>` workflow artifact. The CSV is generated, not committed, so
-automated changelog updates do not require a separate inventory commit. The second local
+CI regenerates the inventory from every checked-out commit and retains it, with the
+traceability matrix, as the `governance-records-<commit>` workflow artifact. The CSV is
+generated, not committed, so automated changelog updates do not require a separate inventory commit. The second local
 command above detects edits made since the last generation. Untracked local notes are
 deliberately excluded. To include a new document before committing,
 use `git add --intent-to-add path/to/document.md`.

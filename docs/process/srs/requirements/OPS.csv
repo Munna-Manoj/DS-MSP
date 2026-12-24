@@ -1,0 +1,4 @@
+id,type,area,title,arc_ref,code_module,verify_method,status,release_gated
+FR-OPS-001,FR,OPS,Undistort fisheye images and keypoints to a pinhole frame,ARC-OPS,ds_msp/ops/undistort.py,tests/ops/test_ops_polymorphic.py,implemented,no
+FR-OPS-002,FR,OPS,Reproject images across charts (sphere/cylinder/pinhole/cubemap/tangent),ARC-OPS,ds_msp/ops/reproject.py,tests/ops/test_reproject.py,implemented,no
+FR-OPS-003,FR,OPS,"Solve clean and robust PnP on full-sphere bearing rays for any central model: deterministic GNC-TLS with a model-derived local pixel metric is the recommended robust estimator, with classic RANSAC retained as a guarded compatibility path (ADR-0021)",ARC-OPS,ds_msp/ops/pose.py;ds_msp/geometry/resection.py;ds_msp/geometry/bearing.py,tests/ops/test_ops_polymorphic.py;tests/ops/test_pose_gnc.py;tests/ops/test_pose_bearing_refine.py,implemented,no

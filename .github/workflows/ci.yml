@@ -100,7 +100,7 @@ jobs:
   # [project.scripts] entry point (the only reliable way to catch a broken/renamed target),
   # so it needs ds_msp installed — a docs-only PR is exactly when these checks matter most.
   governance:
-    name: governance (traceability + hygiene + docs zone + packaging + docs_src)
+    name: governance
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -111,17 +111,23 @@ jobs:
           cache: pip
       - name: traceability (requirements <-> tests <-> ADRs in sync)
         run: python tools/check_traceability.py --check
+      # The matrix is generated, never committed (ADR-0053): a committed copy made every
+      # merge conflict with every open pull request. Each run keeps its own copy instead.
+      - name: traceability matrix (generate from this commit)
+        run: python tools/check_traceability.py --write
       - name: tree hygiene (no tracked local-only / leak content)
         run: python tools/check_tree_hygiene.py
       - name: docs zone (every top-level docs/ entry is on the allowlist)
         run: python tools/check_docs_zone.py
       - name: documentation inventory (generate from this commit)
         run: python tools/check_doc_inventory.py --write
-      - name: retain documentation inventory
+      - name: retain the traceability matrix and documentation inventory
         uses: actions/upload-artifact@v6
         with:
-          name: documentation-inventory-${{ github.sha }}
-          path: docs/process/governance/documentation-inventory.csv
+          name: governance-records-${{ github.sha }}
+          path: |
+            docs/process/traceability/TRACEABILITY.md
+            docs/process/governance/documentation-inventory.csv
           if-no-files-found: error
       - name: docs_src coverage (every doc code sample is real, referenced, and tested)
         run: python tools/check_docs_src_coverage.py
@@ -244,3 +250,26 @@ jobs:
         run: |
           pip install -e ".[ui]"
           python -c "from ds_msp.studio.server import static_dir; assert static_dir() is not None"
+
+  # The one check branch protection requires. It waits for every job above and fails if any
+  # failed or was cancelled; a job skipped by its path filter counts as passed. Adding,
+  # renaming or splitting a job then needs no change to the repository settings, and a new
+  # job cannot be left out of the merge rule by mistake.
+  ci-ok:
+    name: ci ok
+    if: always()
+    needs: [changes, lint, governance, docs-build, test, studio-ui]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: every required job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in
+              success|skipped) ;;
+              *) echo "::error::a CI job ended with '$r'"; exit 1 ;;
+            esac
+          done

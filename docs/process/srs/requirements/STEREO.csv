@@ -1,0 +1,3 @@
+id,type,area,title,arc_ref,code_module,verify_method,status,release_gated
+FR-STEREO-001,FR,STEREO,Compute fisheye stereo depth via sphere sweep,ARC-STEREO,ds_msp/stereo/sphere_sweep.py,tests/stereo/test_sphere_sweep.py,implemented,no
+FR-STEREO-002,FR,STEREO,Spherical epipolar rectification of a stereo pair,ARC-STEREO,ds_msp/stereo/rectify.py,tests/stereo/test_rectify.py,implemented,no

@@ -1,0 +1,3 @@
+id,type,area,title,arc_ref,code_module,verify_method,status,release_gated
+FR-VO-001,FR,VO,Estimate a monocular camera trajectory from a fisheye stream,ARC-VO,ds_msp/vo/odometry.py,tests/vo/test_odometry.py,implemented,no
+FR-VO-002,FR,VO,Evaluate trajectories with Sim(3) alignment and ATE/RPE,ARC-VO,ds_msp/vo/metrics.py,tests/vo/test_metrics.py,implemented,no

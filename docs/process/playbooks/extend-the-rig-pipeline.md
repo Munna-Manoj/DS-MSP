@@ -37,7 +37,7 @@ rig requirement, release-gated on real-data validation).
 ## Steps
 
 1. **Requirement.** Map the change to an existing `FR-RIG-*` row in
-   [`requirements.csv`](../srs/requirements.csv), or add a new `FR-RIG-00N`. If it adds a new
+   [`requirements/<AREA>.csv`](../srs/requirements/), or add a new `FR-RIG-00N`. If it adds a new
    `calib_param.yml` key or output file, it is `FR-RIG-002`/`FR-RIG-005`; an intrinsics rule is
    `FR-RIG-003`; a detection/reuse change is `FR-RIG-004`. Keep `arc_ref=ARC-RIG`.
 2. **Respect the tier.** Implement under `ds_msp/rig/`; import only **downward** (capabilities and
@@ -66,8 +66,8 @@ rig requirement, release-gated on real-data validation).
    (fields/behaviour table) and, if a public entry point changed, [`interfaces.md`](../srs/interfaces.md).
 7. **Verify & gate.** `pytest -m "not slow"` (and the slow rig suite for math changes), `ruff`,
    `lint-imports` (6 contracts kept), `python tools/check_traceability.py --check`,
-   `python tools/check_tree_hygiene.py`, local `publish_guard.py`. Regenerate the matrix with
-   `check_traceability.py --write` when you add/relink a requirement.
+   `python tools/check_tree_hygiene.py`, local `publish_guard.py`. To read the matrix, run
+   `check_traceability.py --write`; it is generated, not committed.
 8. **Release.** `feat:`/`fix:` commit. The rig is held for 0.8.0; promoting it flips `FR-RIG-001`
    to `implemented` once its `realdata` validation gate is green.
 

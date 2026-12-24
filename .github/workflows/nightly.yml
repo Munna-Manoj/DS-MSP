@@ -99,12 +99,41 @@ jobs:
       - name: pytest (fast tier + coverage)
         run: pytest -q -n auto -m "not slow" --cov=ds_msp --cov-report=term-missing
 
-  # Real-data validation gate (FR-RIG-001 / NFR-NUM-004). Dataset-gated: it runs the
-  # `realdata` suite when a dataset is provisioned via the DSMSP_BLENDER_DIR / DSMSP_MCCALIB_DIR
-  # secrets, and self-skips otherwise. Kept green as the pre-release evidence that the shipped
-  # rig + single-camera calibration recover real intrinsics/extrinsics. Non-blocking for PRs.
+  # Real-data validation gate (FR-RIG-001 / NFR-NUM-004). Runs the `realdata` suite only where
+  # a dataset is provisioned (DSMSP_BLENDER_DIR / DSMSP_MCCALIB_DIR name existing folders on the
+  # runner). Hosted runners have none, so the probe below marks the job as skipped, with a
+  # warning, instead of letting it pass with every test skipped (NFR-DOCS-005). When the suite
+  # does run, at least one test must execute.
+  realdata-probe:
+    name: real-data dataset available?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      available: ${{ steps.probe.outputs.available }}
+    steps:
+      - id: probe
+        env:
+          DSMSP_BLENDER_DIR: ${{ secrets.DSMSP_BLENDER_DIR }}
+          DSMSP_MCCALIB_DIR: ${{ secrets.DSMSP_MCCALIB_DIR }}
+          REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.require_realdata }}
+        run: |
+          available=false
+          for d in "$DSMSP_BLENDER_DIR" "$DSMSP_MCCALIB_DIR"; do
+            if [ -n "$d" ] && [ -d "$d" ]; then available=true; fi
+          done
+          echo "available=$available" >> "$GITHUB_OUTPUT"
+          if [ "$available" = false ]; then
+            msg="No real-data dataset on this runner, so no real-data test ran. This run is not release evidence."
+            echo "### Real-data validation: not run" >> "$GITHUB_STEP_SUMMARY"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$REQUIRED" = true ]; then echo "::error title=Real-data validation::$msg"; exit 1; fi
+            echo "::warning title=Real-data validation not run::$msg"
+          fi
+
   realdata:
     name: real-data validation (dataset-gated)
+    needs: realdata-probe
+    if: needs.realdata-probe.outputs.available == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -115,11 +144,11 @@ jobs:
           cache: pip
       - name: Install reference production runtime
         run: pip install -e . -r requirements-production.txt -r requirements-dev.txt
-      - name: pytest (realdata; skips if no dataset)
+      - name: pytest (realdata)
         env:
           DSMSP_BLENDER_DIR: ${{ secrets.DSMSP_BLENDER_DIR }}
           DSMSP_MCCALIB_DIR: ${{ secrets.DSMSP_MCCALIB_DIR }}
         run: pytest -q -m "realdata" -rs --junitxml=realdata-junit.xml
       - name: Require executed real-data evidence
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.require_realdata
+        if: always()
         run: python tools/require_tests_executed.py realdata-junit.xml

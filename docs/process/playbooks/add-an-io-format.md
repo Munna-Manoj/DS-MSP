@@ -10,7 +10,7 @@ You need DS-MSP to interoperate with another ecosystem tool's calibration / reco
 
 ## Steps
 
-1. **Requirement.** Add an `FR-IO-00N` row to [`requirements.csv`](../srs/requirements.csv)
+1. **Requirement.** Add an `FR-IO-00N` row to [`requirements/<AREA>.csv`](../srs/requirements/)
    (`arc_ref=ARC-IO`) describing the format and direction (read, write, or both).
 2. **Implement `ds_msp/io/<format>.py`.** Convert between the external format and DS-MSP's neutral
    data containers / model parameters (`ds_msp/data`, the `CameraModel` params). Keep parsing/IO

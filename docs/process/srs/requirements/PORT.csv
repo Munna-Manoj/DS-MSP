@@ -1,0 +1,2 @@
+id,type,area,title,arc_ref,code_module,verify_method,status,release_gated
+NFR-PORT-001,NFR,PORT,Library runs on Python 3.10 3.11 and 3.12,ARC-CORE,ds_msp,.github/workflows/ci.yml,implemented,no

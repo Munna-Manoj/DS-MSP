@@ -71,3 +71,29 @@ jobs:
           twine check dist/*
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  # The traceability matrix is generated, not committed (ADR-0053). Attaching the copy built
+  # from the release tag keeps a fixed record of which tests verified which requirement in
+  # each published version. Separate from the publish job, which holds only the OIDC grant.
+  release-records:
+    name: Attach the traceability matrix to the release
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Generate the matrix from the release tag
+        run: python tools/check_traceability.py --write --out dist/TRACEABILITY.md
+      - name: Upload it to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: gh release upload "$TAG" dist/TRACEABILITY.md --clobber
