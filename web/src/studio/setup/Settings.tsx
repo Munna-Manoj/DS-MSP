@@ -17,6 +17,7 @@ const ELSEWHERE = new Set([
   "webviewer", "keypoints_path", "cam_params_path", "fix_intrinsic", "exclude_views", "length_square",
   "length_marker", "boards_index", "number_x_square_per_board", "number_y_square_per_board",
   "square_size_per_board", "structure_mode", "structure_prior_sigma", "charuco_tuned", "charuco_detector", "charuco_legacy",
+  "charuco_dictionary", "charuco_dictionary_per_board", "board_file",
 ]);
 const HERE = new Set([
   "noise_bound", "reject_outliers", "ransac_threshold",

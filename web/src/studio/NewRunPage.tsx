@@ -12,6 +12,7 @@ import {
 import { FolderPicker } from "./FolderPicker";
 import { readMarked, viewWords, writeMarked } from "./marks";
 import { count, int, num, when } from "./format";
+import { BoardDesigner } from "./setup/BoardDesigner";
 import { BoardStep, PhotoThumb } from "./setup/BoardStep";
 import { CameraStep, chosenFor, lensFields, type CameraInfo, type LensMode, type Typed } from "./setup/CameraStep";
 import { choiceCard, Explain, Mono, NumberBox, Part, Step, STEP_WORD, Toggle } from "./setup/kit";
@@ -125,6 +126,23 @@ export function NewRunPage({ from }: { from?: string }) {
   const [preview, setPreview] = useState<ConfigCheck | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [unit, setUnit] = useUnit();
+  const [design, setDesign] = useState(false);
+  const [designVersion, setDesignVersion] = useState(0);
+  function applyBoard(fields: Values) {
+    const next = { ...values };
+    for (const key of ["number_x_square_per_board","number_y_square_per_board","square_size_per_board"]) delete next[key];
+    const {length_unit: _unit, ...boardFields} = fields;
+    const targetUnit = unit === "?" ? "mm" : unit;
+    boardFields.square_size = Number((Number(fields.square_size) * ({m:1,cm:100,mm:1000})[targetUnit]).toPrecision(12));
+    setUnit(targetUnit);
+    setValues({...next, ...boardFields});
+    setProblems(old => old.filter(p => stepOfKey(p.key) !== "board"));
+    setBoard(null); setBoardError(null); setPreview(null);
+    setDesignVersion(v => v+1);
+    setDesign(false);
+    setNotice(`ChArUco applied to all cameras. Check the printed square measures ${boardFields.square_size} ${targetUnit} after mounting. Correct the size in the board step if needed.`);
+    if (!started) begin("photos");
+  }
   // a result viewed before shows its own unit; setup starts from the unit chosen here
   useEffect(() => showRecordedUnit(null), []);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -749,6 +767,8 @@ export function NewRunPage({ from }: { from?: string }) {
           <div className="rounded-2xl bg-s-surface border-4 border-dashed border-s-accent px-10 py-8 text-2xl font-bold">Drop a copy of your settings file to fill in this page</div>
         </div>
       )}
+      {design && <BoardDesigner values={values} unit={unit} cameras={nCam}
+        dictionaries={(props.charuco_dictionary?.enum as string[] | undefined) ?? ["DICT_6X6_1000"]} close={()=>setDesign(false)} onApply={applyBoard} />}
       <header className="grid gap-2">
         <a href={href({ page: "runs" })} className="text-[15px] font-medium text-s-accent hover:underline justify-self-start">← All results</a>
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">New calibration</h1>
@@ -762,6 +782,11 @@ export function NewRunPage({ from }: { from?: string }) {
         <section className="grid gap-2" aria-label="What Studio calibrates">
           <h2 className="text-xl font-semibold tracking-tight">One camera, a stereo pair or a whole rig</h2>
           <KindStrip n={0} />
+          <div className="flex gap-3 flex-wrap items-center justify-between rounded-xl border border-s-accent/30 bg-s-accent-soft px-5 py-4">
+            <div><h3 className="font-semibold text-lg">Need a board before taking photos?</h3>
+              <p className="text-s-muted">Print a target and use its dimensions and marker IDs in this calibration.</p></div>
+            <Button kind="primary" onClick={()=>setDesign(true)}>Design a board</Button>
+          </div>
         </section>
       )}
 
@@ -990,13 +1015,27 @@ export function NewRunPage({ from }: { from?: string }) {
 
           {/* 2 ---------------------------------------------------------------------------- */}
           <Step n={2} of={6} title="Your calibration board" lead="What your ChArUco board looks like, and how big it is." state={stepOf("board").state} active={at("board")} footer={stepNav("board")}>
-            <BoardStep values={values} set={set} payload={payload} photos={photoSource} unit={unit} setUnit={setUnit}
+            {source !== "detections" && <div className="flex flex-wrap gap-3 items-center justify-between">
+              <p className="text-s-muted">Preview a print layout or make a new set of boards.</p>
+              <Button disabled={boardBusy} onClick={()=>setDesign(true)}>Design a board</Button>
+            </div>}
+            <BoardStep key={designVersion} values={values} set={set} payload={payload} photos={photoSource} unit={unit} setUnit={setUnit}
               defaults={{ nx: Number(props.number_x_square.default), ny: Number(props.number_y_square.default), size: Number(props.square_size.default),
                 ls: Number(props.length_square.default), lm: Number(props.length_marker.default), shape: String(props.structure_mode.default) }}
               check={board} onCheck={runBoardCheck} checkBusy={boardBusy} checkError={boardError} problemOf={problemOf} />
             {(props.charuco_detector || props.charuco_legacy) && (
               <Part>
                 <div className="text-base font-semibold">Corner detection</div>
+                {props.charuco_dictionary && (
+                  <label className="grid gap-1">
+                    <span className="text-[15px] font-medium">Marker dictionary</span>
+                    <select className={INPUT} value={String(values.charuco_dictionary || props.charuco_dictionary.default)}
+                      onChange={(e) => set("charuco_dictionary", e.target.value)}>
+                      {(props.charuco_dictionary.enum as string[]).map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <Explain>Printed on the sheet of a board made by Studio or ds-msp board. MC-Calib boards use DICT_6X6_1000. If the board check sees other markers, it names their dictionary.</Explain>
+                  </label>
+                )}
                 {props.charuco_detector && <DetectorChoice value={String(values.charuco_detector ?? props.charuco_detector.default ?? "refined")}
                   onChange={(v) => set("charuco_detector", v)} cameras={nCam} problem={problemOf("charuco_detector")} />}
                 {props.charuco_legacy && (

@@ -378,3 +378,58 @@ body[data-md-color-scheme="slate"][data-md-color-primary] {
 .mei-pair canvas { width:100%;min-width:0; }
 [data-mei] output { display:block;background:#193548;padding:.7rem; }
 @media(max-width:36em){.mei-pair{grid-template-columns:1fr;}}
+
+/* Measuring the printed area of an A4 calibration target. */
+.print-board {
+  display: grid;
+  grid-template-columns: minmax(8rem, 2fr) minmax(11rem, 3fr);
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  margin: 1em 0;
+  background: var(--md-code-bg-color);
+  border-radius: .5rem;
+  font-size: .75rem;
+}
+.print-preview svg {
+  display: block;
+  width: 100%;
+  max-width: 13rem;
+  margin: auto;
+  background: white;
+  box-shadow: 0 2px 12px #12203b26;
+}
+.print-board label { display: block; font-weight: 600; }
+.print-board :is(input, select, button) {
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: .25rem;
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+  padding: .4rem;
+  min-height: 2.2rem;
+  margin-top: .25rem;
+  font: inherit;
+}
+.print-board :is(input, select) { display: block; width: 100%; min-width: 0; }
+.print-board :focus-visible { outline: 2px solid var(--md-accent-fg-color); }
+.print-readings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.print-presets { display: flex; flex-wrap: wrap; gap: .35rem; margin: .4rem 0 .8rem; }
+.print-presets button { cursor: pointer; font-size: .7rem; }
+.print-presets button:hover { border-color: var(--md-accent-fg-color); }
+.print-board output { display: block; line-height: 1.55; font-variant-numeric: tabular-nums; }
+@media (max-width: 38rem) {
+  .print-board { grid-template-columns: minmax(0, 1fr); padding: .7rem; }
+  .print-preview svg { max-width: 9.5rem; }
+}
+
+/* Studio walkthrough. Keep the numbered controls anchored to the screenshot. */
+.md-typeset .board-tour-shot { position: relative; margin-block: 1em; }
+.md-typeset .board-tour-shot p, .md-typeset .board-tour-shot img.shot { margin: 0; }
+.md-typeset .board-tour-shot img.shot { width: 100%; }
+.md-typeset .board-tour-shot .mk {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2px #fff;
+  font-size: clamp(11px, 1.45vw, 16px);
+}

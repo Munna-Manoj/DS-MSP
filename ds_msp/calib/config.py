@@ -20,11 +20,12 @@ from __future__ import annotations
 import os
 import warnings
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 import yaml
 
-from ..detect.charuco import DEFAULT_DETECTOR, BoardSpec, detector_level
+from ..data.boards import BoardConfig as BoardConfig
+from ..detect.charuco import DEFAULT_DETECTOR, detector_level
 from ..detect.checkerboard import CheckerboardSpec
 from .board import AprilGridBoard, Board, CharucoBoard, CheckerboardBoard
 from .targets import AprilGridTarget
@@ -36,46 +37,6 @@ _BOARD_TYPES = ("checkerboard", "charuco", "aprilgrid")
 #: :func:`ds_msp.detect.charuco.make_detectors`.
 CHARUCO_DETECTOR_DEFAULT = DEFAULT_DETECTOR
 _TUNED_WARNED = False
-
-
-@dataclass
-class BoardConfig:
-    """Board geometry, one dataclass covering all three board types.
-
-    Only the fields relevant to ``type`` need to be set; the rest keep their defaults and
-    are ignored by :func:`build_board`. ``rows``/``cols`` are always **interior corner**
-    counts (see the module docstring) for ``"checkerboard"``/``"charuco"``; ``"aprilgrid"``
-    uses the separate ``tag_rows``/``tag_cols``/``tag_size``/``tag_spacing`` fields instead.
-    """
-
-    type: str = "checkerboard"                  # "checkerboard" | "charuco" | "aprilgrid"
-
-    # checkerboard / charuco (single-board) shared geometry -- interior corner counts
-    rows: int = 0
-    cols: int = 0
-    square_size: float = 0.0                     # metric 3-D spacing
-
-    # charuco-only
-    boards: List[Dict] = field(default_factory=list)   # multi-board override, see module docstring
-    length_square: float = 0.0                   # marker-generation square size; 0 -> square_size
-    length_marker: float = 0.0                   # marker-generation inner marker size
-    legacy: bool = True
-    charuco_detector: Optional[str] = None      # standard|refined|edge; None -> default
-    tuned: Optional[bool] = None                # superseded by charuco_detector
-    min_corners: int = 4
-
-    # checkerboard-only
-    larger: bool = False
-    marker: bool = False
-
-    # aprilgrid-only
-    tag_rows: int = 6
-    tag_cols: int = 6
-    tag_size: float = 0.088
-    tag_spacing: float = 0.3
-    family: str = "t36h11"
-    scales: List[float] = field(default_factory=lambda: [1, 2, 3])
-    recover: bool = False
 
 
 @dataclass
@@ -243,22 +204,7 @@ def build_board(cfg: CalibConfig) -> Board:
                                larger=b.larger, marker=b.marker)
         return CheckerboardBoard(spec)
     if b.type == "charuco":
-        # OpenCV's CharucoBoard requires markerLength > 0 and squareLength > markerLength;
-        # an unspecified length_marker must not silently become the invalid default 0.0, so
-        # fall back to the same 0.75 square:marker ratio this repo's own rig templates use
-        # (configs/calib_param.template.yml: length_square 0.04 / length_marker 0.03).
-        def _board_spec(rows, cols, square_size, length_square=None, length_marker=None):
-            ls = length_square or b.length_square or square_size
-            lm = length_marker or b.length_marker or ls * 0.75
-            return BoardSpec(n_x=cols + 1, n_y=rows + 1, length_square=ls,
-                             length_marker=lm, square_size=square_size)
-
-        if b.boards:
-            specs = [_board_spec(d["rows"], d["cols"], d["square_size"],
-                                 d.get("length_square"), d.get("length_marker"))
-                    for d in b.boards]
-        else:
-            specs = [_board_spec(b.rows, b.cols, b.square_size)]
+        specs = b.charuco_specs()
         return CharucoBoard(specs, legacy=b.legacy, detector=charuco_detector(b),
                             min_corners=b.min_corners)
     if b.type == "aprilgrid":

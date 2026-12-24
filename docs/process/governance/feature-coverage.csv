@@ -3,6 +3,7 @@ Camera contract and array conventions,ds_msp/core,learn/first-steps.md,learn/val
 Five camera models and Jacobians,ds_msp/models,learn/02_double_sphere_model.md,explain/choosing_a_camera_model.md,reference/models.md,
 Legacy DoubleSphereCamera interface,ds_msp/model.py,learn/03_projection_validity.md,MULTI_MODEL.md,reference/python-recipes.md,
 Board detection and camera calibration,ds_msp/calib;ds_msp/detect,learn/capstone_calibrating_a_real_camera.md,CALIBRATE_GUIDE.md,reference/calib.md,ds-msp-calibrate
+Generate a calibration target,ds_msp/boards;ds_msp/markers.py,studio-tutorial/00-board.md,how-to/prepare_calibration_board.md,reference/calib.md,ds-msp
 Calibration observations and datasets,ds_msp/data,learn/capstone_calibrating_a_real_camera.md,how-to/calibrate_any_model.md,reference/data.md,
 Geometry and board poses,ds_msp/geometry,learn/stereo_extrinsics_calibration.md,how-to/solve_pnp_on_fisheye.md,reference/geometry.md,
 Rig calibration and validation,ds_msp/rig,rig/tutorial/index.md,rig/tutorial/07-validate.md,rig/reference/cli.md,ds-msp-calibrate-rig

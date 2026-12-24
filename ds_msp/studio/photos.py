@@ -14,7 +14,8 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from ..detect.charuco import _DICT, BoardSpec, _make_board, make_detectors
+from ..detect.charuco import BoardSpec, _make_board, make_detectors
+from ..markers import DICTIONARIES, MARKER_KINDS, aruco_dictionary, dictionary_name
 from ..detect.photo_set import left_out_note, read_capture, split_folder
 from ..detect.photo_set import sample as sample_photos
 
@@ -228,9 +229,13 @@ def board_specs(values: Dict[str, Any]) -> List[BoardSpec]:
     sq = float(values.get("square_size") or 1.0)
     nx_pb = list(values.get("number_x_square_per_board") or [])
     ny_pb = list(values.get("number_y_square_per_board") or [])
+    dictionary = dictionary_name(values.get("charuco_dictionary") or None)
+    dict_pb = [dictionary_name(d) for d in values.get("charuco_dictionary_per_board") or []]
     specs = [BoardSpec(n_x=int(nx_pb[b]) if b < len(nx_pb) else nx,
                        n_y=int(ny_pb[b]) if b < len(ny_pb) else ny,
-                       length_square=ls, length_marker=lm, square_size=sq) for b in range(n)]
+                       length_square=ls, length_marker=lm, square_size=sq,
+                       dictionary=dict_pb[b] if b < len(dict_pb) else dictionary)
+             for b in range(n)]
     index = list(values.get("boards_index") or [])
     if len(index) == n:
         per_board = (nx * ny) // 2
@@ -352,9 +357,10 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
             if folder.is_dir() or index < int(values.get("number_camera") or 0):
                 rows.append({"index": index, "folder": folder.name, "tried": 0, "found": 0,
                              "corners_max": 0, "corners_of": most, "sample": None,
-                             "shown": None})
+                             "shown": None, "boards_seen": [], "boards_of": len(specs)})
             continue
         found = best = tried = 0
+        seen: Set[int] = set()
         first: Optional[int] = None
         sample: Optional[Dict[str, Any]] = None
         place = {os.fspath(f): k for k, f in enumerate(files)}     # as the thumbnails count
@@ -370,6 +376,7 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
             first = k if first is None else first
             if hits:
                 found += 1
+                seen.update(int(b) for b, _ids, _p in hits)
                 n = sum(len(ids) for _b, ids, _p in hits)
                 if sample is None or n > len(sample["corners"]):
                     # the photo that shows the most corners, with where they were found
@@ -381,20 +388,156 @@ def check_board(root_path: str, values: Dict[str, Any], *, per_camera: int = 4,
                 best = max(best, max(len(ids) for _b, ids, _p in hits))
         rows.append({"index": index, "folder": folder.name, "tried": tried, "found": found,
                      "corners_max": best, "corners_of": most, "sample": sample,
-                     "shown": sample["photo"] if sample else first})
+                     "shown": sample["photo"] if sample else first,
+                     "boards_seen": sorted(seen), "boards_of": len(specs)})
         total_found += found
         total_tried += tried
+    hint: Optional[str] = None
     if total_tried == 0:
         message = "No photos to try."
-    elif total_found == 0:
-        message = ("The board was not found in any sample photo. Check the number of squares "
-                   "across and down, and that the target is a ChArUco board with 6x6 markers.")
+    elif total_found == 0 or _only_scraps(rows, most):
+        names = sorted({s.dictionary for s in specs})
+        if total_found == 0:
+            lead = "The board was not found in any sample photo."
+        else:
+            lead = (f"The board was found in only {total_found} of {total_tried} sample photos, "
+                    f"with at most {max(r['corners_max'] for r in rows)} of its {most} corners.")
+        message = (lead + " Check the number of squares across and down, and that the target "
+                   f"is a ChArUco board with {' or '.join(names)} markers.")
+        tried_paths = [p for index in range(min(n_cam, max_cameras))
+                       for p in [photos.get(index, [])[i] for i in
+                                 spread_order(len(photos.get(index, [])), 2)[:2]]]
+        hint = board_hint(tried_paths[:BOARD_HINT_PHOTOS], values, specs)
+        if hint:
+            message = lead + " " + hint
     elif total_found < total_tried:
         message = (f"The board was found in {total_found} of {total_tried} sample photos. Some "
                    f"photos without the board are normal.")
     else:
         message = f"The board was found in all {total_tried} sample photos."
-    return {"cameras": rows, "found": total_found, "tried": total_tried, "message": message}
+    result = {"cameras": rows, "found": total_found, "tried": total_tried, "message": message}
+    if hint:
+        result["hint"] = hint
+    return result
+
+
+#: Photos a failed board check reads again to say why: enough to see one board, few enough
+#: to answer in about a second.
+BOARD_HINT_PHOTOS = 6
+
+#: A check that finds the board in at most this share of the photos, and never with more than
+#: :data:`SCRAP_CORNERS` of its corners, has found scraps: a few corners that another board's
+#: markers happen to give. It is reported, and explained like a check that found nothing.
+SCRAP_PHOTOS = 0.25
+SCRAP_CORNERS = 0.3
+
+
+def _only_scraps(rows: List[Dict[str, Any]], most: int) -> bool:
+    found = sum(r["found"] for r in rows)
+    tried = sum(r["tried"] for r in rows)
+    best = max((r["corners_max"] for r in rows), default=0)
+    return 0 < found <= SCRAP_PHOTOS * tried and best <= SCRAP_CORNERS * most
+
+
+def _read_markers(grays, dictionary) -> List[int]:
+    import cv2
+
+    aruco = cv2.aruco.ArucoDetector(dictionary, cv2.aruco.DetectorParameters())
+    ids: List[int] = []
+    for gray in grays:
+        _c, found, _r = aruco.detectMarkers(gray)
+        if found is not None:
+            ids += [int(i) for i in found.ravel()]
+    return ids
+
+
+def seen_dictionary(grays, *, skip=()) -> Optional[tuple]:
+    """The dictionary whose markers these photos show, as ``(name, ids)``: of each kind of
+    marker the largest dictionary is read, and the one that reads the most markers, at least 4
+    and twice as many as any other, wins; then the smallest dictionary of that kind that holds
+    every number seen is named. ``None`` when no dictionary stands out."""
+    counts = []
+    for name in MARKER_KINDS:
+        if name in skip:
+            continue
+        ids = _read_markers(grays, aruco_dictionary(name))
+        counts.append((len(ids), name, ids))
+    counts.sort(reverse=True)
+    if not counts or counts[0][0] < 4 or (len(counts) > 1 and counts[0][0] < 2 * counts[1][0]):
+        return None
+    _n, name, ids = counts[0]
+    if name.endswith("_1000"):
+        kind = name[:-len("1000")]
+        for size in (50, 100, 250, 1000):
+            if max(ids) < size and f"{kind}{size}" in DICTIONARIES:
+                return f"{kind}{size}", ids
+    return name, ids
+
+
+def _legacy(values: Dict[str, Any]) -> bool:
+    legacy = values.get("charuco_legacy")
+    return True if legacy in (None, "") else str(legacy).strip().lower() not in ("false", "0", "no")
+
+
+def board_hint(paths: List[str], values: Dict[str, Any], specs) -> Optional[str]:
+    """Why these ChArUco settings find no board, when the photos say so: the markers come from
+    another dictionary, they carry other numbers than the settings expect (a board from later
+    in a printed set), the board was drawn with the other ChArUco layout, or it has fewer
+    markers than the settings describe (fewer squares). ``None`` when the photos show no
+    markers, or no single change explains it."""
+    import cv2
+
+    from ..detect.store import detect_photo
+
+    grays = [g for g in (cv2.imread(p, cv2.IMREAD_GRAYSCALE) for p in paths) if g is not None]
+    if not grays:
+        return None
+    names = sorted({s.dictionary for s in specs})
+    ids: List[int] = []
+    for name in names:
+        ids += _read_markers(grays, aruco_dictionary(name))
+    if len(ids) < 4:
+        other = seen_dictionary(grays, skip=names)
+        if other is None:
+            return None
+        name, seen = other
+        return (f"The photos show {name} markers (numbered {min(seen)} to {max(seen)}), not "
+                f"{' or '.join(names)}. Set the marker dictionary to {name}.")
+    expect: List[int] = []
+    for spec in specs:          # a board without a first ID follows the one before it
+        start = spec.id_offset if spec.id_offset is not None else len(expect) and expect[-1] + 1
+        expect += range(start, start + spec.n_markers)
+    expect.sort()
+    lo, hi = min(ids), max(ids)
+    inside = sum(1 for i in ids if expect[0] <= i <= expect[-1])
+    if inside < len(ids) / 2:
+        per_board = specs[0].n_markers
+        text = (f"The photos show markers numbered {lo} to {hi}; these settings expect "
+                f"{expect[0]} to {expect[-1]}.")
+        if per_board and lo // per_board == hi // per_board:
+            text += (f" If that is the board numbered {lo // per_board} of its printed set, "
+                     f"turn on \"My board was not printed with the usual settings\" and set "
+                     f"its number to {lo // per_board}.")
+        return text
+    flipped = not _legacy(values)
+    other = dict(values, charuco_legacy=flipped)
+    detectors = board_detectors(other, specs)
+    key = board_store_key(other, specs)
+    for path in paths:
+        _size, hits, _ = detect_photo(path, detectors, key)
+        if hits:
+            name = "the legacy layout" if flipped else "the OpenCV 4.6+ layout"
+            return (f"The markers are there, but the board was drawn with {name}. "
+                    f"{'Turn on' if flipped else 'Turn off'} \"Board made with OpenCV before "
+                    "4.7\" under Corner detection.")
+    first = specs[0]
+    start = expect[0]
+    if hi - start + 1 < first.n_markers:
+        return (f"The photos show markers numbered {lo} to {hi} only, but a board of "
+                f"{first.n_x} × {first.n_y} squares has {first.n_markers} markers ({start} to "
+                f"{start + first.n_markers - 1}). Check the number of squares across and down: "
+                "the board in the photos may be smaller.")
+    return None
 
 
 def thumbnail(root_path: str, cam: int, photo: int = 0, cam_prefix: Optional[str] = None,
@@ -426,10 +569,10 @@ def folder_thumbnail(folder: Path, photo: int = 0, max_width: int = THUMB_WIDTH)
 def _marker_cells(n_x: int, n_y: int) -> Dict[int, tuple]:
     """Board cell ``(column, row)`` of each marker of an ``n_x`` by ``n_y`` board, as the
     detector lays it out."""
-    import cv2
     import numpy as np
 
-    board = _make_board(BoardSpec(n_x, n_y, 1.0, 0.75, 1.0), cv2.aruco.getPredefinedDictionary(_DICT),
+    # the cells are the same in every dictionary; the largest one holds the most markers
+    board = _make_board(BoardSpec(n_x, n_y, 1.0, 0.75, 1.0), aruco_dictionary("DICT_4X4_1000"),
                         0, True)
     ids = np.asarray(board.getIds()).ravel()
     return {int(i): (int(np.floor(np.mean(c[:, 0]))), int(np.floor(np.mean(c[:, 1]))))
@@ -530,7 +673,9 @@ def find_board(root_path: str, values: Dict[str, Any], *, photos: int = 48,
     "marker_fill", "marker_fill_pairs", "message"}``; ``ok`` is false, with the reason in
     ``message``, when the photos do not settle it: the size is not guessed. ``marker_fill`` is
     the marker width over the square width measured in the same photos, whether or not the size
-    was settled; it is ``None`` when too few markers touch or the readings disagree."""
+    was settled; it is ``None`` when too few markers touch or the readings disagree. When the
+    configured dictionary reads no board but another one does (:func:`seen_dictionary`), the
+    board is found with that one and ``charuco_dictionary`` names it."""
     import cv2
     import numpy as np
 
@@ -539,8 +684,10 @@ def find_board(root_path: str, values: Dict[str, Any], *, photos: int = 48,
     params = cv2.aruco.DetectorParameters()
     # marker corners to a fraction of a pixel: the marker width is measured from them
     params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
-    detector = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(_DICT), params)
+    dictionary = dictionary_name(values.get("charuco_dictionary") or None)
+    detector = cv2.aruco.ArucoDetector(aruco_dictionary(dictionary), params)
     views: List[tuple] = []          # one per board per photo: ids, centres, clear of the border
+    kept: List[Any] = []             # the first few photos, to look for another dictionary
     fills: List[float] = []
     seen: set = set()
     tried = 0
@@ -550,6 +697,8 @@ def find_board(root_path: str, values: Dict[str, Any], *, photos: int = 48,
     for index in range(n_cam):
         for _path, gray in sample_photos(by_camera.get(index, []), per_camera):
             tried += 1
+            if len(kept) < BOARD_HINT_PHOTOS:
+                kept.append(gray)
             corners, ids, _rejected = detector.detectMarkers(gray)
             if ids is None or len(ids) < 4:
                 continue
@@ -576,8 +725,18 @@ def find_board(root_path: str, values: Dict[str, Any], *, photos: int = 48,
         if high - low <= _FILL_SPREAD and 0.2 < mid < 0.98:
             out["marker_fill"] = round(float(mid), 3)
     if not views:
+        other = None if "charuco_dictionary_found" in values else seen_dictionary(kept, skip=[dictionary])
+        if other is not None:
+            found = find_board(root_path, {**values, "charuco_dictionary": other[0],
+                                           "charuco_dictionary_found": True},
+                               photos=photos, max_cameras=max_cameras)
+            found["charuco_dictionary"] = other[0]
+            found["message"] = (f"The photos show {other[0]} markers, not {dictionary}. "
+                                + found["message"])
+            return found
         out["message"] = ("No board markers were found in the sample photos. The target must be a "
-                          "ChArUco board with 6x6 markers.")
+                          f"ChArUco board with {dictionary} markers, or with markers of another "
+                          "dictionary that the photos show clearly.")
         return out
     unsettled = ("The photos do not settle the board size: none of the sample photos shows a "
                  "whole board clear of the picture's edge. Count the squares across and down "

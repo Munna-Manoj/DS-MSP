@@ -185,10 +185,13 @@ export function BoardStep({ values, set, defaults, photos, payload, check, onChe
         setFillRead({ fill: g.marker_fill ?? null, pairs: g.marker_fill_pairs ?? 0 });
         // markers of another size than the setting: open the place where that is set
         if (g.marker_fill != null && Math.abs(g.marker_fill - lm / ls) > FILL_AGREE) setPrinted(true);
+        // the photos show another marker dictionary than the setting: take it
+        const found = g.charuco_dictionary ? { charuco_dictionary: g.charuco_dictionary } : {};
+        if (g.charuco_dictionary) set("charuco_dictionary", g.charuco_dictionary);
         if (g.ok && g.number_x_square && g.number_y_square) {
           set("number_x_square", g.number_x_square);
           set("number_y_square", g.number_y_square);
-          onCheck({ ...payload, number_x_square: g.number_x_square, number_y_square: g.number_y_square });
+          onCheck({ ...payload, ...found, number_x_square: g.number_x_square, number_y_square: g.number_y_square });
         }
       },
       (e: Error) => { setGuessing(false); setGuess({ ok: false, number_x_square: null, number_y_square: null, boards_seen: 0, markers: 0, photos: 0, message: e.message }); },
@@ -348,14 +351,15 @@ export function BoardStep({ values, set, defaults, photos, payload, check, onChe
             <Button onClick={() => onCheck()} busy={checkBusy}>{check ? "Look again" : "Look for this board"}</Button>
           </div>
           {checkError && <Callout tone="bad" title="Could not check the board">{checkError}</Callout>}
-          {check && <Callout tone={check.found === 0 ? "bad" : "ok"} title={check.message}>{check.found === 0 ? "If this is not the first board of its printed set, turn on \"My board was not printed with the usual settings\" below and set its number." : undefined}</Callout>}
+          {check && <Callout tone={check.found === 0 ? "bad" : "ok"} title={check.message}>{check.found === 0 && !check.hint ? "If this is not the first board of its printed set, turn on \"My board was not printed with the usual settings\" below and set its number." : undefined}</Callout>}
           {check && check.found > 0 && (
             <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
               {check.cameras.map((c) => (
                 <PhotoThumb key={c.index} src={api.thumbUrl(photos.root, c.index, c.sample?.photo ?? c.shown ?? 0, photos.prefix)}
                   width={c.sample?.width} height={c.sample?.height} corners={c.sample?.corners} boards={c.sample?.boards} tone={c.found > 0 ? "ok" : "bad"}
                   caption={<><b className="font-semibold">{c.folder}</b><span className={`block ${c.found > 0 ? "text-s-ok" : "text-s-bad"} font-medium`}>
-                    {c.found > 0 ? `${c.corners_max} of ${c.corners_of} corners found` : `not found in ${c.tried} photos`}</span>
+                    {c.found > 0 ? `${c.corners_max} of ${c.corners_of} corners found` : `not found in ${c.tried} photos`}
+                    {c.found > 0 && (c.boards_of ?? 1) > 1 ? ` · ${c.boards_seen?.length ?? 0} of ${c.boards_of} boards seen` : ""}</span>
                     {c.sample?.boards && <span className="block text-s-muted">{[...new Set(c.sample.boards)].sort((x, y) => x - y).map(boardName).join(", ")}</span>}</>} />
               ))}
             </div>

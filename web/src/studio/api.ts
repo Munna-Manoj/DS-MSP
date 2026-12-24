@@ -332,6 +332,8 @@ export interface ScanDoc {
 export interface BoardCheck {
   cameras: { index: number; folder: string; tried: number; found: number;
     corners_max: number; corners_of: number;
+    /** Boards found in any checked photo of this camera, and how many the settings describe. */
+    boards_seen?: number[]; boards_of?: number;
     /** The tried photo that showed the most corners, and where they were found in it. */
     sample: { photo: number; file: string; width: number; height: number; corners: [number, number][]; boards?: number[] } | null;
     /** A photo that was checked (the sample's when there is one): the one to show. */
@@ -339,6 +341,9 @@ export interface BoardCheck {
   found: number;
   tried: number;
   message: string;
+  /** Why no board was found, when the photos tell: another marker dictionary, other marker
+   * numbers, the other layout or a smaller board. */
+  hint?: string;
 }
 
 /** The board size Studio read from the markers in a few photos. */
@@ -350,6 +355,8 @@ export interface BoardGuess {
   marker_fill?: number | null;
   /** How many pairs of touching markers the measurement rests on. */
   marker_fill_pairs?: number;
+  /** The marker dictionary the photos show, when it is not the one set. */
+  charuco_dictionary?: string;
 }
 
 export interface ConfigCheck {
@@ -687,7 +694,20 @@ async function postJSON<T>(path: string, body: unknown): Promise<T> {
   }));
 }
 
+export type BoardPreview = {
+  svg: string; layout: [number, number, number, number]; fields: Values | null;
+  ids?: [number, number][];
+  /** The YAML to save, or null when the measured print cannot be calibrated with. */
+  settings: string | null; rig?: string;
+  /** The two lines printed above the pattern. */
+  label: [string, string];
+  /** A measured print compared with the design, when one was given. */
+  check: { scale_across: number; scale_down: number; size_mm: number; usable: boolean; message: string } | null;
+};
+
 export const api = {
+  boardPreview: (values: Values) => postJSON<BoardPreview>("api/boards/generate", values),
+  boardPDF: (values: Values) => postJSON<{pdf:string}>("api/boards/generate", {...values,pdf:true}),
   liveCapability: () => getJSON<LiveCapability>("api/live/capability"),
   liveDevices: () => getJSON<LiveDevice[]>("api/live/devices"),
   liveProbe: (device: string) => postJSON<LiveProbe>("api/live/probe", { device }),

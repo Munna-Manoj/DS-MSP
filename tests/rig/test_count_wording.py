@@ -82,6 +82,7 @@ def test_board_not_found_message_counts_boards(n_board, words):
     message = calib_param._no_board_message(cfg)
     assert words in message
     assert "(s)" not in message
+    assert "DICT_6X6_1000 markers" in message            # the default dictionary, by name
 
 
 @pytest.mark.req("FR-RIG-034")

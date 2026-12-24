@@ -11,6 +11,7 @@ import pytest
 from ds_msp.detect import charuco, store
 from ds_msp.detect.charuco import BoardSpec, detect_rig, make_detectors, single_board_object
 from ds_msp.rig import reconstruct
+from ds_msp.markers import aruco_dictionary
 
 pytestmark = pytest.mark.req("FR-CALIB-013")
 
@@ -27,7 +28,7 @@ def _photo(path, spec=SPEC, blur=0.0):
     """The board seen at a slant, with every marker id shifted by the spec's offset."""
     ids = np.arange(spec.n_markers, dtype=np.int32) + (spec.id_offset or 0)
     board = cv2.aruco.CharucoBoard((spec.n_x, spec.n_y), spec.length_square, spec.length_marker,
-                                   cv2.aruco.getPredefinedDictionary(charuco._DICT), ids)
+                                   aruco_dictionary(spec.dictionary), ids)
     flat = board.generateImage((600, 500), marginSize=30)
     src = np.float32([[0, 0], [600, 0], [600, 500], [0, 500]])
     dst = np.float32([[70, 50], [560, 80], [590, 480], [40, 450]])
@@ -62,7 +63,7 @@ def test_changed_subpixel_criteria_detect_again(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("name, value", [
     ("_SUBPIX_CRITERIA", (1, 2, 3.0)),
-    ("_DICT", cv2.aruco.DICT_5X5_1000),
+    ("aruco_dictionary", lambda name=None: cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_5X5_1000)),
     ("_canonical_charuco_corners", lambda corners: np.asarray(corners) + 1.0),
     ("_make_board", lambda spec, dictionary, offset, legacy: None),
     ("detect_image", lambda *a, **k: []),

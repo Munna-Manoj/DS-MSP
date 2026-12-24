@@ -83,9 +83,14 @@ def _names(code: types.CodeType) -> set:
     return out
 
 
+#: Modules outside ``detect`` whose functions a detection runs: the marker definitions it
+#: shares with the print renderer (ADR-0051).
+_SHARED_DETECTION_MODULES = ("ds_msp.markers",)
+
+
 def _is_detection_code(value: Any, module: str) -> bool:
     if isinstance(value, types.FunctionType):
-        return value.__module__ == module
+        return value.__module__ == module or value.__module__ in _SHARED_DETECTION_MODULES
     return isinstance(value, (bool, int, float, str, tuple, list, set, frozenset))
 
 
@@ -108,18 +113,20 @@ def settings_key(specs: Sequence[Any], *, legacy: bool, detector: Optional[str],
     """The hash of every setting a detection depends on (see the module): per board the
     squares across and down, the square and marker lengths the markers are generated with and
     the first marker id, as :func:`ds_msp.detect.charuco.make_detectors` resolves it,
-    and the number of markers; not the metric ``square_size``, which only scales the 3-D points
+    the number of markers and their dictionary; not the metric ``square_size``, which only scales the 3-D points
     afterwards."""
-    from .charuco import _DICT, detector_level
+    from ..markers import dictionary_name
+    from .charuco import detector_level
 
     boards, offset = [], 0
     for s in specs:
         if s.id_offset is not None:
             offset = int(s.id_offset)
         boards.append([int(s.n_x), int(s.n_y), float(s.length_square), float(s.length_marker),
-                       offset, int(s.n_markers)])
+                       offset, int(s.n_markers),
+                       dictionary_name(getattr(s, "dictionary", None))])
         offset += int(s.n_markers)
-    doc = {"code": _code_hash(), "dictionary": int(_DICT), "legacy": bool(legacy),
+    doc = {"code": _code_hash(), "legacy": bool(legacy),
            "detector": detector_level(detector), "subpix": bool(subpix), "boards": boards}
     return hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()
 

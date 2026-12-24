@@ -22,6 +22,7 @@
 | IFC-13 | DS-MSP Studio | CLI + HTTP JSON API | `ds-msp studio --root DIR` / `--open DIR`, `ds-msp-calibrate-rig --studio`; `GET /api/runs`, `/api/run?id=`, `/api/run/diagnostics?id=&cam=`, `/api/run/file?id=&name=`, `/api/schema/rig-config`; `POST /api/jobs` takes `again` and answers 409 with `already` (the earlier result) when the photos were already calibrated with these settings; run document schema `ds-msp-studio-run` v1 | `ds_msp/studio`, `ds_msp/rig/config_schema.py`, `ds_msp/rig/cli.py`, `web/` | FR-UI-001..006, FR-UI-029..032 |
 | IFC-14 | Assistant interface | CLI + MCP (JSON-RPC 2.0 on stdio) | `ds-msp mcp` with the tools `inspect_photos`, `calibrate_rig`, `calibrate_camera`, `job_status`, `read_result`, `convert_lens`, `export`, `lookup`; the calibration tools take `again` and answer `state: already_calibrated`; `ds-msp agent install|uninstall claude|codex|gemini|all`; Agent Skills in `ds_msp/agent/skills` | `ds_msp/agent`, `ds_msp/cli.py` | FR-AGENT-001 |
 | IFC-15 | Results ledger | File I/O + CLI | `capture_key.json` in each result folder (`key`, `folder`, `kind`, `exit_code`, `decision`, `created_utc`; the key hashes a key document of format 1); one JSON file per key in the ledger folder (`DS_MSP_LEDGER`, `off`); `--again` on `ds-msp-calibrate-rig --config` and `ds-msp-calibrate`; exit 1 with `ResultExists` for an output folder that holds a result | `ds_msp/io/results_ledger.py`, `ds_msp/rig/results_key.py`, `ds_msp/rig/cli.py`, `ds_msp/calib/cli.py` | FR-RIG-044 |
+| IFC-16 | Printable boards | Python, CLI and Studio | Metric PDF, SVG and calibration settings | `ds_msp/boards`, `ds_msp/studio/printing.py` | FR-BOARDS-001 |
 
 ## Stability & conventions
 
@@ -392,3 +393,19 @@ or `x-dsmsp-token`. Empty explicit tokens fail at startup. Result HTML carries a
 result-file boundary violations return an error without serving the file. HTTP bodies above
 24 MiB return 413, including when sent without Content-Length. See NFR-SEC-001 and the
 [Studio reference](../../studio-tutorial/reference.md#security).
+
+## Printable calibration boards (IFC-16)
+
+The [board guide](../../how-to/prepare_calibration_board.md) covers printable output, mounting and measurement.
+
+- **Python** — the boards package provides ChArUco, checkerboard and AprilGrid targets. Supply printed counts across and down and lengths in millimetres. Single-camera settings use metres. A ChArUco target takes any OpenCV dictionary by name (default `DICT_6X6_1000`), an AprilGrid the tag family `t36h11`, `t25h9` or `t16h5`.
+- **Terminal** — the board command writes a new directory containing a PDF, an SVG and `board.yml`: the single-camera settings and, for a ChArUco board whose first marker starts a board of the set, a `rig` section. A4 to A0, Letter, a page fitted to the pattern or a custom page in millimetres. With the measured pattern width and height, the YAML carries the printed square size.
+- **Rig** — `board_file` in `calib_param.yml` (or `ds-msp rig --board`) reads that `rig` section as the board keys; `charuco_dictionary` and `charuco_dictionary_per_board` name the marker dictionary.
+- **Studio** — the local designer returns a selected SVG preview or a complete PDF, with the printed label, and compares a measured print with the design. ChArUco board settings use square counts and physical board indices. The saved settings omit camera count and photo paths.
+
+```text
+ds_msp.boards.Charuco / Checkerboard / AprilGrid
+ds-msp board {charuco,checkerboard,aprilgrid} DIRECTORY [--dictionary NAME] [--family FAMILY]
+ds-msp rig --config calib_param.yml --board board.yml
+POST /api/boards/generate
+```
