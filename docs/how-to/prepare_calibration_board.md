@@ -37,10 +37,9 @@ For a rig with two targets, print **one A and one B**. Label the backs before mo
 
 ??? example "Generate a custom board from the terminal or Python"
 
-    Install the PDF renderer. Choose a new output folder for each board.
+    Choose a new output folder for each board. PDF output needs no extra package.
 
     ```bash
-    python -m pip install "ds-msp[boards]"
     ds-msp board charuco target --grid 5 7 --size-mm 30 --marker-mm 22.5
     ```
 

@@ -9,7 +9,6 @@ white border of that width.
 from __future__ import annotations
 
 import math
-from io import BytesIO
 from typing import Iterator, Tuple, Union
 
 import cv2
@@ -19,6 +18,7 @@ from ..data.aprilgrid import AprilGridTarget
 from ..data.boards import BoardConfig
 from ..markers import (APRILGRID_FAMILIES, aprilgrid_family, aruco_dictionary,
                        dictionary_name, make_charuco_board)
+from .pdf import Document
 
 PAPERS = {
     "A5": (148, 210),
@@ -236,41 +236,17 @@ def svg(b: BoardConfig, paper: Paper) -> str:
 
 
 def pdf(boards: list[BoardConfig], paper: Paper) -> bytes:
-    try:
-        from reportlab.lib.units import mm
-        from reportlab.pdfgen.canvas import Canvas
-    except ImportError as exc:
-        raise ImportError("Install ds-msp[boards] for PDF output") from exc
-    output = BytesIO()
-    canvas = Canvas(output, invariant=1)
+    """Vector PDF, one page per board, at the design size."""
     name = paper if isinstance(paper, str) else "custom page"
-    canvas.setTitle(f"DS-MSP | {boards[0].type} | {name} at 100%")
+    doc = Document(f"DS-MSP | {boards[0].type} | {name} at 100%")
     for b in boards:
         page = layout(b, paper)
-        w, h = page[:2]
-        canvas.setPageSize((w * mm, h * mm))
-        canvas.translate(0, h * mm)
-        canvas.scale(mm, -mm)
+        doc.page(*page[:2])
         for x, y, s, gray in _tiles(b, page):
-            canvas.setFillGray(gray)
-            canvas.rect(x, y, s, s, stroke=0, fill=1)
-        canvas.setFillGray(0)
+            doc.rect(x, y, s, s, gray)
         for mark in _marks(b, page):
             if mark[0] == "rect":
-                _, x, y, mw, mh = mark
-                canvas.rect(x, y, mw, mh, stroke=0, fill=1)
-                continue
-            _, x, y, size, text, anchor, rotated = mark
-            canvas.saveState()
-            canvas.translate(x, y)
-            canvas.scale(1, -1)
-            if rotated:
-                canvas.rotate(90)
-            canvas.setFont("Helvetica", size)
-            draw = {"start": canvas.drawString, "middle": canvas.drawCentredString,
-                    "end": canvas.drawRightString}[anchor]
-            draw(0, 0, text)
-            canvas.restoreState()
-        canvas.showPage()
-    canvas.save()
-    return output.getvalue()
+                doc.rect(*mark[1:])
+            else:
+                doc.text(*mark[1:])
+    return bytes(doc)

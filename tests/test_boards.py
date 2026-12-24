@@ -42,7 +42,6 @@ def test_metric_exports(target, tmp_path):
 )
 @pytest.mark.integration
 def test_fresh_pdf_detection(target, count, tmp_path):
-    pytest.importorskip("reportlab")
     if not shutil.which("pdftoppm"):
         pytest.skip("Needs Poppler")
     if isinstance(target, AprilGrid):
@@ -105,7 +104,6 @@ def test_print_fit_and_orientation(tmp_path):
 
 @pytest.mark.integration
 def test_board_command(tmp_path):
-    pytest.importorskip("reportlab")
     out = tmp_path / "sheets"
     args = ["board", "charuco", str(out), "--first-id", "17"]
     assert run([*args, "--paper", "A5"]) == 2 and not out.exists()
@@ -152,7 +150,6 @@ def test_charuco_label_names_ids_and_layout():
 def test_checkerboard_found_on_a_dark_backing(tmp_path):
     """A checkerboard needs one white square around it; a 5 mm border on a dark table
     was not found (8 x 11 squares, 25 mm), the generated sheet is."""
-    pytest.importorskip("reportlab")
     if not shutil.which("pdftoppm"):
         pytest.skip("Needs Poppler")
     target = Checkerboard()
@@ -200,10 +197,41 @@ def test_custom_and_fitted_pages():
 
 
 def test_board_command_measured(tmp_path, capsys):
-    pytest.importorskip("reportlab")
     assert run(["board", "charuco", str(tmp_path / "a"), "--measured", "148.5", "207.9"]) == 0
     assert "29.700 mm" in capsys.readouterr().out
     assert "square_size: 0.0297" in (tmp_path / "a/board.yml").read_text()
     assert run(["board", "charuco", str(tmp_path / "b"), "--measured", "150", "207"]) == 2
     assert not (tmp_path / "b").exists()
     assert run(["board", "checkerboard", str(tmp_path / "c"), "--page-mm", "200", "260"]) == 0
+
+
+def test_pdf_writer_structure():
+    """The built-in writer: deterministic bytes, a valid cross-reference table, page sizes
+    in points, and text placed with Helvetica metrics."""
+    import re
+    import zlib
+
+    from ds_msp.boards import render
+    from ds_msp.boards.pdf import Document, text_width
+
+    a, b = Charuco().sheets(2)
+    data = render.pdf([a.config(), b.config()], "A4")
+    assert data == render.pdf([a.config(), b.config()], "A4")
+    assert data.startswith(b"%PDF-1.4") and data.rstrip().endswith(b"%%EOF")
+    xref = int(re.search(rb"startxref\n(\d+)", data).group(1))
+    assert data[xref:].startswith(b"xref\n0 ")
+    offsets = [int(o) for o in re.findall(rb"(\d{10}) 00000 n ", data[xref:])]
+    for number, offset in enumerate(offsets, 1):
+        assert data[offset:].startswith(b"%d 0 obj" % number)
+    assert data.count(b"/Type /Page ") == 2
+    assert b"/MediaBox [0 0 595.275591 841.889764]" in data
+
+    assert text_width("100 mm", 10) == pytest.approx((556 * 3 + 278 + 833 * 2) / 100)
+    doc = Document("t")
+    doc.page(100, 50)
+    doc.text(20, 30, 10, "(x)", "middle", rotated=True)
+    stream = zlib.decompress(re.search(rb"stream\n(.*?)\nendstream", bytes(doc), re.S).group(1))
+    assert b"1 0 0 -1 20 30 cm 0 1 -1 0 0 0 cm" in stream
+    assert b"(\\(x\\)) Tj" in stream
+    with pytest.raises(ValueError):
+        Document().rect(0, 0, 1, 1)

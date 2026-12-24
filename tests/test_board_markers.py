@@ -19,7 +19,6 @@ pytestmark = pytest.mark.req("FR-BOARDS-001")
 
 
 def _page(target, tmp_path):
-    pytest.importorskip("reportlab")
     if not shutil.which("pdftoppm"):
         pytest.skip("Needs Poppler")
     target.export_pdf(tmp_path / "target.pdf")
@@ -147,7 +146,6 @@ def test_rig_reads_a_generated_board_file(tmp_path):
 
 @pytest.mark.integration
 def test_board_command_chooses_markers(tmp_path, capsys):
-    pytest.importorskip("reportlab")
     assert run(["board", "charuco", str(tmp_path / "c"), "--dictionary", "4x4_100"]) == 0
     assert "set board_file to this board.yml" in capsys.readouterr().out
     assert load_config(str(tmp_path / "c" / "board.yml")).board.dictionary == "DICT_4X4_100"

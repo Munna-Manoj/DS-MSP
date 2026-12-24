@@ -183,7 +183,6 @@ def test_studio_practice_image_matches_download(tmp_path):
 @pytest.mark.req("NFR-DOCS-001", "FR-BOARDS-001")
 @pytest.mark.integration
 def test_guide_presets_match_generated_sheets(tmp_path):
-    pytest.importorskip("reportlab")
     if not shutil.which("pdftoppm"):
         pytest.skip("Needs Poppler")
     guide = TARGETS

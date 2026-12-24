@@ -73,7 +73,7 @@ def run(argv):
         (a.directory / "board.pdf").write_bytes(pdf)
         board.export_svg(a.directory / "board.svg", paper=paper)
         board.export_config(a.directory / "board.yml")
-    except (ValueError, ImportError, OSError) as exc:
+    except (ValueError, OSError) as exc:
         print(f"ds-msp board: {exc}", file=sys.stderr)
         return 2
     print(f"{a.directory} / board.pdf, board.svg, board.yml")

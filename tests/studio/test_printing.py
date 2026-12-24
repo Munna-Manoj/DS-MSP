@@ -53,7 +53,6 @@ def test_apply_settings(client, cameras, tmp_path):
 
 @pytest.mark.integration
 def test_two_page_detection(client, tmp_path):
-    pytest.importorskip("reportlab")
     if not shutil.which("pdftoppm"):
         pytest.skip("Needs Poppler")
     res = client.post(URL, json={**DESIGN, "pdf": True}).json()

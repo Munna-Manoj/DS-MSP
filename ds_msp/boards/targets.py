@@ -141,7 +141,7 @@ class Target:
             f.write(svg)
 
     def export_pdf(self, path, *, paper: render.Paper = "A4"):
-        """Write one vector page. Install ds-msp[boards] for PDF support."""
+        """Write one vector page."""
         data = render.pdf([self.config()], paper)
         with Path(path).open("xb") as f:
             f.write(data)
