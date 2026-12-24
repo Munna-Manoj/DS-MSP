@@ -48,6 +48,9 @@ Use [a source checkout](../../learn/README.md#setup-once) and run `python -m doc
 | `square_size_per_board` | `[]` | Per-board square size when the boards differ. **Values:** list of number. **Studio:** expert. |
 | `charuco_detector` | `refined` | ChArUco corner detector: standard (OpenCV defaults), refined (re-finds missed markers and refines marker corners; more corners, same fit) or edge (refined, and accepts a corner next to a single marker to recover corners at the image border; it can add mis-detected corners on multi-camera rigs and is meant for a single wide lens with a robust fit). **Values:** standard\|refined\|edge. **Studio:** expert. |
 | `charuco_legacy` | true | Detect the ChArUco corner pattern of boards generated before OpenCV 4.7; it only differs on boards with an even number of square rows. **Values:** boolean. **Studio:** expert. |
+| `board_file` | `""` | A board.yml written by ds-msp board or Studio's board designer, relative to this file; its rig section sets the board keys. **Values:** string. **Studio:** basic. |
+| `charuco_dictionary` | `DICT_6X6_1000` | OpenCV marker dictionary of the ChArUco boards. MC-Calib boards use DICT_6X6_1000; a board printed by ds-msp board names its dictionary on the sheet. **Values:** DICT_4X4_50\|DICT_4X4_100\|DICT_4X4_250\|DICT_4X4_1000\|DICT_5X5_50\|DICT_5X5_100\|DICT_5X5_250\|DICT_5X5_1000\|DICT_6X6_50\|DICT_6X6_100\|DICT_6X6_250\|DICT_6X6_1000\|DICT_7X7_50\|DICT_7X7_100\|DICT_7X7_250\|DICT_7X7_1000\|DICT_ARUCO_ORIGINAL\|DICT_ARUCO_MIP_36h12\|DICT_APRILTAG_16h5\|DICT_APRILTAG_25h9\|DICT_APRILTAG_36h10\|DICT_APRILTAG_36h11. **Studio:** basic. |
+| `charuco_dictionary_per_board` | `[]` | Marker dictionary of each board when the boards differ; empty means all use charuco_dictionary. **Values:** list of string. **Studio:** expert. |
 
 ### Cameras
 

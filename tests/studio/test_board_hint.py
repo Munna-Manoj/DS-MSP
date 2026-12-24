@@ -5,16 +5,16 @@ import numpy as np
 import pytest
 
 from ds_msp.data.boards import BoardSpec
-from ds_msp.markers import CHARUCO_DICT, make_charuco_board
+from ds_msp.markers import aruco_dictionary, make_charuco_board
 from ds_msp.studio import photos
 
 pytestmark = pytest.mark.req("FR-BOARDS-001")
 
 
-def _photo(path, n_x, n_y, *, id_offset=0, legacy=True, two=False):
+def _photo(path, n_x, n_y, *, id_offset=0, legacy=True, two=False, dictionary="DICT_6X6_1000"):
     """A flat, sharp view of one board (or two side by side), 40 px per square."""
-    spec = BoardSpec(n_x, n_y, 0.03, 0.0225, 0.03)
-    dictionary = cv2.aruco.getPredefinedDictionary(CHARUCO_DICT)
+    spec = BoardSpec(n_x, n_y, 0.03, 0.0225, 0.03, dictionary=dictionary)
+    dictionary = aruco_dictionary(dictionary)
     sheets = []
     for k in range(2 if two else 1):
         board = make_charuco_board(spec, dictionary, id_offset + k * spec.n_markers, legacy)
@@ -79,3 +79,45 @@ def test_boards_seen_of_two(tmp_path):
     _photo(tmp_path / "Cam_001/frame001.png", 6, 8, two=True)
     both, = photos.check_board(str(tmp_path), _values(number_board=2, boards_index=[0, 1]))["cameras"]
     assert both["boards_seen"] == [0, 1]
+
+
+@pytest.mark.parametrize("printed, named", [("DICT_4X4_50", "DICT_4X4_50"),
+                                            ("DICT_5X5_1000", "DICT_5X5_50"),
+                                            ("DICT_APRILTAG_36h11", "DICT_APRILTAG_36h11")])
+def test_other_dictionary_is_named(tmp_path, printed, named):
+    """Markers of another dictionary: the smallest one of that kind holding every number seen
+    is named, and the board is found once it is set."""
+    _photo(tmp_path / "Cam_001/frame001.png", 6, 8, dictionary=printed)
+    out = photos.check_board(str(tmp_path), _values())
+    assert out["found"] == 0
+    assert f"show {named} markers (numbered 0 to 23)" in out["hint"]
+    assert "not DICT_6X6_1000" in out["hint"] and f"Set the marker dictionary to {named}" in out["hint"]
+    assert photos.check_board(str(tmp_path), _values(charuco_dictionary=named))["found"] == 1
+
+
+def test_find_board_reads_the_dictionary(tmp_path):
+    """With markers of another dictionary the board is read as with the usual one."""
+    _photo(tmp_path / "Cam_001/frame001.png", 6, 8)
+    usual = photos.find_board(str(tmp_path), _values())
+    _photo(tmp_path / "Cam_001/frame001.png", 6, 8, dictionary="DICT_5X5_100")
+    guess = photos.find_board(str(tmp_path), _values())
+    assert guess.pop("charuco_dictionary") == "DICT_5X5_50"
+    lead = "The photos show DICT_5X5_50 markers, not DICT_6X6_1000. "
+    assert guess.pop("message") == lead + usual.pop("message")
+    assert guess == usual and usual["markers"] == 24
+
+
+def test_dictionary_setting_reaches_the_detectors(tmp_path):
+    _photo(tmp_path / "Cam_001/frame001.png", 6, 8, dictionary="DICT_7X7_250")
+    assert photos.check_board(str(tmp_path), _values(charuco_dictionary="7x7_250"))["found"] == 1
+    specs = photos.board_specs(_values(number_board=2, charuco_dictionary_per_board=[
+        "DICT_7X7_250", "DICT_4X4_100"]))
+    assert [s.dictionary for s in specs] == ["DICT_7X7_250", "DICT_4X4_100"]
+
+
+def test_scraps_are_explained_like_nothing_found():
+    row = {"found": 1, "tried": 8, "corners_max": 4}
+    assert photos._only_scraps([row], 35)
+    assert not photos._only_scraps([{**row, "corners_max": 20}], 35)
+    assert not photos._only_scraps([{**row, "found": 4}], 35)
+    assert not photos._only_scraps([{**row, "found": 0}], 35)

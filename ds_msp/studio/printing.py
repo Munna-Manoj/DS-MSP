@@ -53,6 +53,7 @@ def generate(body):
             body["marker"],
             first_id=body.get("first_id", 0),
             legacy=body.get("legacy", True),
+            dictionary=body.get("dictionary") or Charuco.dictionary,
         )
         if "start" in body:
             start = body["start"]
@@ -65,7 +66,7 @@ def generate(body):
         target = Checkerboard(grid, size)
         sheets = [target]
     elif kind == "aprilgrid":
-        target = AprilGrid(grid, size, body["spacing"])
+        target = AprilGrid(grid, size, body["spacing"], family=body.get("family") or AprilGrid.family)
         sheets = [target]
     else:
         raise ValueError("Choose ChArUco, checkerboard or AprilGrid")
@@ -96,7 +97,8 @@ def generate(body):
         fields=fields,
         label=list(render.describe(b)),
         check=check,
-        settings=yaml.safe_dump(active.settings(), sort_keys=False) if usable else None,
+        settings=yaml.safe_dump({**active.settings(), **({"rig": fields} if fields else {})},
+                                sort_keys=False) if usable else None,
     )
     if fields:
         result["rig"] = render_config(fields, board_only=True)

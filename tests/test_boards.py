@@ -200,6 +200,7 @@ def test_custom_and_fitted_pages():
 
 
 def test_board_command_measured(tmp_path, capsys):
+    pytest.importorskip("reportlab")
     assert run(["board", "charuco", str(tmp_path / "a"), "--measured", "148.5", "207.9"]) == 0
     assert "29.700 mm" in capsys.readouterr().out
     assert "square_size: 0.0297" in (tmp_path / "a/board.yml").read_text()

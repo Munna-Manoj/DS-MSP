@@ -767,7 +767,8 @@ export function NewRunPage({ from }: { from?: string }) {
           <div className="rounded-2xl bg-s-surface border-4 border-dashed border-s-accent px-10 py-8 text-2xl font-bold">Drop a copy of your settings file to fill in this page</div>
         </div>
       )}
-      {design && <BoardDesigner values={values} unit={unit} cameras={nCam} close={()=>setDesign(false)} onApply={applyBoard} />}
+      {design && <BoardDesigner values={values} unit={unit} cameras={nCam}
+        dictionaries={(props.charuco_dictionary?.enum as string[] | undefined) ?? ["DICT_6X6_1000"]} close={()=>setDesign(false)} onApply={applyBoard} />}
       <header className="grid gap-2">
         <a href={href({ page: "runs" })} className="text-[15px] font-medium text-s-accent hover:underline justify-self-start">← All results</a>
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">New calibration</h1>
@@ -1025,6 +1026,16 @@ export function NewRunPage({ from }: { from?: string }) {
             {(props.charuco_detector || props.charuco_legacy) && (
               <Part>
                 <div className="text-base font-semibold">Corner detection</div>
+                {props.charuco_dictionary && (
+                  <label className="grid gap-1">
+                    <span className="text-[15px] font-medium">Marker dictionary</span>
+                    <select className={INPUT} value={String(values.charuco_dictionary || props.charuco_dictionary.default)}
+                      onChange={(e) => set("charuco_dictionary", e.target.value)}>
+                      {(props.charuco_dictionary.enum as string[]).map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <Explain>Printed on the sheet of a board made by Studio or ds-msp board. MC-Calib boards use DICT_6X6_1000. If the board check sees other markers, it names their dictionary.</Explain>
+                  </label>
+                )}
                 {props.charuco_detector && <DetectorChoice value={String(values.charuco_detector ?? props.charuco_detector.default ?? "refined")}
                   onChange={(v) => set("charuco_detector", v)} cameras={nCam} problem={problemOf("charuco_detector")} />}
                 {props.charuco_legacy && (

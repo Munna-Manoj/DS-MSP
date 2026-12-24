@@ -21,6 +21,15 @@ SCHEMA_VERSION = 1
 DETECTOR_VALUES = ["standard", "refined", "edge"]
 RIG_CHARUCO_DETECTOR_DEFAULT = "refined"
 
+#: Marker dictionaries a ChArUco board can use: the same names as
+#: :data:`ds_msp.markers.DICTIONARIES` (``tests/rig/test_config_schema.py`` checks it).
+DICTIONARY_VALUES = [
+    *(f"DICT_{n}X{n}_{k}" for n in (4, 5, 6, 7) for k in (50, 100, 250, 1000)),
+    "DICT_ARUCO_ORIGINAL", "DICT_ARUCO_MIP_36h12",
+    "DICT_APRILTAG_16h5", "DICT_APRILTAG_25h9", "DICT_APRILTAG_36h10", "DICT_APRILTAG_36h11",
+]
+DEFAULT_DICTIONARY = "DICT_6X6_1000"
+
 GATE_VALUES = ["off", "warn", "refuse"]
 MODEL_VALUES = ["radtan", "ucm", "eucm", "ds", "kb"]
 
@@ -89,6 +98,16 @@ PROPERTIES: Dict[str, Dict[str, Any]] = {
     "charuco_legacy": _p(_BOOL, True, "boards", "Detect the ChArUco corner pattern of boards "
                          "generated before OpenCV 4.7; it only differs on boards with an even "
                          "number of square rows.", level="expert"),
+    "board_file": _p(_STR, "", "boards", "A board.yml written by ds-msp board or Studio's board "
+                     "designer, relative to this file; its rig section sets the board keys."),
+    "charuco_dictionary": _p(_STR, DEFAULT_DICTIONARY, "boards", "OpenCV marker dictionary of "
+                             "the ChArUco boards. MC-Calib boards use DICT_6X6_1000; a board "
+                             "printed by ds-msp board names its dictionary on the sheet.",
+                             enum=DICTIONARY_VALUES),
+    "charuco_dictionary_per_board": _p("array", [], "boards", "Marker dictionary of each board "
+                                       "when the boards differ; empty means all use "
+                                       "charuco_dictionary.", level="expert",
+                                       items={"type": _STR, "enum": DICTIONARY_VALUES}),
     # Cameras
     "number_camera": _p(_INT, None, "cameras", "Cameras in the rig. Required.", minimum=1),
     "camera_models": _p("array", [], "cameras", "Lens model per camera; overrides "

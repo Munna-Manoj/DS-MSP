@@ -32,7 +32,7 @@ import numpy as np
 from ..data.boards import BoardSpec as BoardSpec
 from ..data.observations import Object3D, ObjectObs
 from ..heap import release_free_heap
-from ..markers import CHARUCO_DICT as _DICT
+from ..markers import aruco_dictionary, dictionary_name
 from ..markers import make_charuco_board as _make_board
 from .photo_set import number_frames, read_capture, split_folder
 
@@ -113,12 +113,11 @@ def make_detectors(specs: List[BoardSpec], *, legacy: bool = True,
     Historical note, not re-measured: an earlier 8-camera run saw RMS rise 0.61→0.89 px with
     the old boolean ``tuned`` (now ``edge``)."""
     level = detector_level(detector, tuned=tuned)
-    dictionary = cv2.aruco.getPredefinedDictionary(_DICT)
     detectors, offset = [], 0
     for spec in specs:
         if spec.id_offset is not None:          # MC-Calib boards_index: physical board ids
             offset = spec.id_offset
-        board = _make_board(spec, dictionary, offset, legacy)
+        board = _make_board(spec, aruco_dictionary(spec.dictionary), offset, legacy)
         if level == "standard":
             detectors.append(cv2.aruco.CharucoDetector(board))
         else:
@@ -282,7 +281,8 @@ _TLS = threading.local()
 def detectors_key(specs: List[BoardSpec], legacy: bool, detector: str) -> tuple:
     """What the detectors a thread keeps were made from, by value: a new board list can have
     the ``id()`` of a freed one, and another board's detections must never be stored."""
-    return (tuple((s.n_x, s.n_y, s.length_square, s.length_marker, s.id_offset) for s in specs),
+    return (tuple((s.n_x, s.n_y, s.length_square, s.length_marker, s.id_offset,
+                   dictionary_name(s.dictionary)) for s in specs),
             bool(legacy), detector)
 
 

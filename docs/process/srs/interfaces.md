@@ -398,12 +398,14 @@ result-file boundary violations return an error without serving the file. HTTP b
 
 The [board guide](../../how-to/prepare_calibration_board.md) covers printable output, mounting and measurement.
 
-- **Python** — the boards package provides ChArUco, checkerboard and AprilGrid targets. Supply printed counts across and down and lengths in millimetres. Single-camera settings use metres.
-- **Terminal** — the board command writes a new directory containing a PDF, an SVG and single-camera YAML. A4 to A0, Letter, a page fitted to the pattern or a custom page in millimetres. With the measured pattern width and height, the YAML carries the printed square size.
+- **Python** — the boards package provides ChArUco, checkerboard and AprilGrid targets. Supply printed counts across and down and lengths in millimetres. Single-camera settings use metres. A ChArUco target takes any OpenCV dictionary by name (default `DICT_6X6_1000`), an AprilGrid the tag family `t36h11`, `t25h9` or `t16h5`.
+- **Terminal** — the board command writes a new directory containing a PDF, an SVG and `board.yml`: the single-camera settings and, for a ChArUco board whose first marker starts a board of the set, a `rig` section. A4 to A0, Letter, a page fitted to the pattern or a custom page in millimetres. With the measured pattern width and height, the YAML carries the printed square size.
+- **Rig** — `board_file` in `calib_param.yml` (or `ds-msp rig --board`) reads that `rig` section as the board keys; `charuco_dictionary` and `charuco_dictionary_per_board` name the marker dictionary.
 - **Studio** — the local designer returns a selected SVG preview or a complete PDF, with the printed label, and compares a measured print with the design. ChArUco board settings use square counts and physical board indices. The saved settings omit camera count and photo paths.
 
 ```text
 ds_msp.boards.Charuco / Checkerboard / AprilGrid
-ds-msp board {charuco,checkerboard,aprilgrid} DIRECTORY
+ds-msp board {charuco,checkerboard,aprilgrid} DIRECTORY [--dictionary NAME] [--family FAMILY]
+ds-msp rig --config calib_param.yml --board board.yml
 POST /api/boards/generate
 ```

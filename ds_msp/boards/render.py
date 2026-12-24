@@ -17,7 +17,8 @@ import numpy as np
 
 from ..data.aprilgrid import AprilGridTarget
 from ..data.boards import BoardConfig
-from ..markers import CHARUCO_DICT, make_charuco_board
+from ..markers import (APRILGRID_FAMILIES, aprilgrid_family, aruco_dictionary,
+                       dictionary_name, make_charuco_board)
 
 PAPERS = {
     "A5": (148, 210),
@@ -99,13 +100,13 @@ def describe(b: BoardConfig) -> Tuple[str, str]:
         first = b.first_id
         layout_name = "legacy" if b.legacy else "OpenCV 4.6+"
         what = (f"ChArUco {spec.n_x} × {spec.n_y} squares · square {1000 * spec.length_square:g} mm"
-                f" · marker {1000 * spec.length_marker:g} mm · DICT_6X6_1000"
+                f" · marker {1000 * spec.length_marker:g} mm · {dictionary_name(spec.dictionary)}"
                 f" · IDs {first}–{first + spec.n_markers - 1} · {layout_name} layout")
     elif b.type == "checkerboard":
         what = (f"Checkerboard {b.cols + 1} × {b.rows + 1} squares · square {1000 * b.square_size:g} mm"
                 f" · {b.cols * b.rows} inner corners")
     else:
-        what = (f"AprilGrid 36h11 {b.tag_cols} × {b.tag_rows} tags · tag {1000 * b.tag_size:g} mm"
+        what = (f"AprilGrid {aprilgrid_family(b.family)[1:]} {b.tag_cols} × {b.tag_rows} tags · tag {1000 * b.tag_size:g} mm"
                 f" · gap {1000 * b.tag_size * b.tag_spacing:g} mm · IDs 0–{b.tag_cols * b.tag_rows - 1}")
     check = (f"Pattern {w:g} × {h:g} mm. Print at 100% with fit to page off. "
              "Measure both scale bars before calibrating.")
@@ -128,7 +129,7 @@ def _tiles(b, page):
     left, top = (pw - w) / 2, (ph - h) / 2
     if b.type == "aprilgrid":
         grid = AprilGridTarget(b.tag_rows, b.tag_cols, b.tag_size, b.tag_spacing)
-        codes = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11)
+        codes = aruco_dictionary(APRILGRID_FAMILIES[aprilgrid_family(b.family)])
         side = grid.tag_size * 1000
         gap = side * grid.tag_spacing
         for index in range(grid.n_tags):
@@ -142,7 +143,7 @@ def _tiles(b, page):
     markers = {}
     if b.type == "charuco":
         (spec,) = b.charuco_specs()
-        codes = cv2.aruco.getPredefinedDictionary(CHARUCO_DICT)
+        codes = aruco_dictionary(spec.dictionary)
         board = make_charuco_board(spec, codes, b.first_id, b.legacy)
         side = spec.length_marker / spec.length_square * pitch
         # Check OpenCV's layout before snapping float32 positions back to metric centres.

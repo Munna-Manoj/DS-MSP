@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
+#: OpenCV's name of the marker dictionary MC-Calib's boards use, and every board's default.
+DEFAULT_DICTIONARY = "DICT_6X6_1000"
+
 
 @dataclass
 class BoardSpec:
@@ -16,6 +19,7 @@ class BoardSpec:
     length_marker: float  # marker-generation marker length (e.g. 0.03)
     square_size: float  # metric spacing used for the 3-D points (e.g. 0.192)
     id_offset: Optional[int] = None  # first marker id; None = cumulative over earlier specs
+    dictionary: str = DEFAULT_DICTIONARY  # OpenCV dictionary name, see ds_msp.markers
 
     @property
     def n_corners(self) -> int:
@@ -52,6 +56,7 @@ class BoardConfig:
     length_square: float = 0.0  # marker-generation square size; 0 -> square_size
     length_marker: float = 0.0  # marker-generation inner marker size
     legacy: bool = True
+    dictionary: str = DEFAULT_DICTIONARY  # every board's; a ``boards`` entry may name its own
     charuco_detector: Optional[str] = None  # standard|refined|edge; None -> default
     tuned: Optional[bool] = None  # superseded by charuco_detector
     min_corners: int = 4
@@ -86,6 +91,7 @@ class BoardConfig:
                     marker,
                     size,
                     id_offset=offset if offset or index else None,
+                    dictionary=b.get("dictionary") or self.dictionary or DEFAULT_DICTIONARY,
                 )
             )
         return result

@@ -110,3 +110,19 @@ def test_measured_print_settings(client):
     custom = client.post(URL, json={**design, "paper": "custom", "page_mm": [250, 300]}).json()
     assert custom["layout"][:2] == [250, 300]
     assert client.post(URL, json={**design, "paper": "custom"}).status_code == 400
+
+
+@pytest.mark.integration
+def test_downloaded_board_yaml_drives_the_rig(client, tmp_path):
+    """The Board YAML Studio offers holds the rig keys of the whole set, with its dictionary,
+    so a rig config can name it as board_file."""
+    design = {**DESIGN, "dictionary": "DICT_5X5_250"}
+    got = client.post(URL, json=design).json()
+    assert got["fields"]["charuco_dictionary"] == "DICT_5X5_250"
+    (tmp_path / "board.yml").write_text(got["settings"])
+    (tmp_path / "rig.yml").write_text('%YAML:1.0\n---\nnumber_camera: 2\nboard_file: "board.yml"\n')
+    specs = load_config(str(tmp_path / "rig.yml")).boards
+    assert [(s.id_offset, s.dictionary) for s in specs] == [(17, "DICT_5X5_250"), (34, "DICT_5X5_250")]
+    april = client.post(URL, json={**DESIGN, "kind": "aprilgrid", "across": 4, "down": 6,
+                                   "spacing": 0.3, "family": "t25h9"}).json()
+    assert "AprilGrid 25h9" in april["label"][0] and "family: t25h9" in april["settings"]

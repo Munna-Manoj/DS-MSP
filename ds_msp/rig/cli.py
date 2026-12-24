@@ -358,6 +358,9 @@ def _main():
                     help="write a camera_intrinsics.yml template (all models documented) to PATH and exit")
     ap.add_argument("--init-accuracy-profile", metavar="PATH", dest="init_accuracy_profile",
                     help="write a task-space accuracy profile JSON template to PATH and exit")
+    ap.add_argument("--board", metavar="BOARD_YML",
+                    help="with --config: the board.yml that ds-msp board wrote; sets the board "
+                    "keys (the config key board_file does the same)")
     ap.add_argument("--set", action="append", metavar="KEY=VALUE",
                     help="override a config value (repeatable), e.g. --set save_path=/abs/out")
     g = ap.add_mutually_exclusive_group()
@@ -447,6 +450,8 @@ def _main():
             ap.error("--model/--models/--random do not apply with --config: set camera_models "
                      "in the config file or pass --set camera_models=a,b,c")
         sets = list(args.set or [])
+        if args.board:
+            sets.insert(0, f"board_file={os.path.abspath(args.board)}")
         if args.quiet:
             sets.append("verbose=false")
         res = _run_config(args.config, sets, pass_px=args.pass_px, warn_px=args.warn_px,
@@ -460,6 +465,8 @@ def _main():
         raise SystemExit(res["exit_code"])
     if not args.scenario:
         ap.error("provide a scenario directory or --config calib_param.yml")
+    if args.board:
+        ap.error("--board needs --config calib_param.yml")
     if args.model is None:
         args.model = "radtan"
     if args.fix_intrinsics and not os.path.isfile(os.path.join(

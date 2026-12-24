@@ -341,7 +341,8 @@ export interface BoardCheck {
   found: number;
   tried: number;
   message: string;
-  /** Why no board was found, when the photos tell: other marker numbers or the other layout. */
+  /** Why no board was found, when the photos tell: another marker dictionary, other marker
+   * numbers, the other layout or a smaller board. */
   hint?: string;
 }
 
@@ -354,6 +355,8 @@ export interface BoardGuess {
   marker_fill?: number | null;
   /** How many pairs of touching markers the measurement rests on. */
   marker_fill_pairs?: number;
+  /** The marker dictionary the photos show, when it is not the one set. */
+  charuco_dictionary?: string;
 }
 
 export interface ConfigCheck {

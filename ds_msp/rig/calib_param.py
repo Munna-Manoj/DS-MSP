@@ -54,6 +54,7 @@ import numpy as np
 from scipy.optimize import least_squares
 
 from ..detect.charuco import BoardSpec, detect_rig, detector_level, single_board_object
+from ..markers import dictionary_name
 from .config_schema import RIG_CHARUCO_DETECTOR_DEFAULT
 from ..io.mccalib import (
     Scenario,
@@ -479,13 +480,21 @@ def _board_specs(fs) -> List[BoardSpec]:
     sq = float(_scalar(fs, "square_size", 1.0))
     nx_pb, ny_pb = _int_seq(fs, "number_x_square_per_board"), _int_seq(fs, "number_y_square_per_board")
     sq_pb = _int_seq(fs, "square_size_per_board")            # rarely set; falls back to sq
+    # DS-MSP keys (MC-Calib boards are always DICT_6X6_1000): one marker dictionary for every
+    # board, and optionally one per board.
+    dictionary = dictionary_name(_scalar(fs, "charuco_dictionary", "") or None)
+    dict_pb = [dictionary_name(d) for d in _str_seq(fs, "charuco_dictionary_per_board")]
+    if dict_pb and len(dict_pb) != nb:
+        raise ValueError(f"charuco_dictionary_per_board has {len(dict_pb)} entries but "
+                         f"number_board is {nb}")
     specs = []
     for b in range(nb):
         specs.append(BoardSpec(
             n_x=nx_pb[b] if b < len(nx_pb) else nx,
             n_y=ny_pb[b] if b < len(ny_pb) else ny,
             length_square=ls, length_marker=lm,
-            square_size=float(sq_pb[b]) if b < len(sq_pb) else sq))
+            square_size=float(sq_pb[b]) if b < len(sq_pb) else sq,
+            dictionary=dict_pb[b] if dict_pb else dictionary))
     # MC-Calib ``boards_index``: the boards in use are physical boards ``boards_index[k]`` of a
     # larger printed set, whose marker ids start after every lower-indexed board's markers
     # (createCharucoBoards). Earlier boards share the default geometry.
@@ -537,7 +546,7 @@ _KNOWN_KEYS = {
     "lens_gate", "crossval_gate", "max_lens_sigma_px", "exclude_views", "validate_config",
     "export_ldc", "ldc_output_size", "ldc_downsample_factor", "ldc_balance",
     "export_isaac_lut", "isaac_lut_texture_size", "charuco_detector", "charuco_legacy",
-    "camera_names",
+    "camera_names", "charuco_dictionary", "charuco_dictionary_per_board", "board_file",
 }
 #: MC-Calib keys DS-MSP accepts but does not act on, with what happens instead.
 _IGNORED_MCCALIB_KEYS = {
@@ -588,6 +597,60 @@ def _explicit(ov: Dict, fs, name: str) -> bool:
     return n is not None and not n.empty()
 
 
+#: The board keys a ``board_file`` may set: what ``ds-msp board`` writes in its ``rig`` section.
+BOARD_FILE_KEYS = ("number_board", "boards_index", "number_x_square", "number_y_square",
+                   "square_size", "length_square", "length_marker", "length_unit",
+                   "charuco_legacy", "charuco_dictionary")
+
+
+def _same(node, value) -> bool:
+    """Whether a config file's value is the board file's value."""
+    if isinstance(value, (list, tuple)):
+        return node.isSeq() and [node.at(i).real() for i in range(node.size())] == \
+            [float(v) for v in value]
+    if isinstance(value, bool):
+        text = node.string().strip().lower() if node.isString() else str(int(node.real()))
+        return text in (("true", "1", "yes") if value else ("false", "0", "no"))
+    if isinstance(value, (int, float)):
+        return not node.isString() and abs(node.real() - float(value)) <= 1e-12 * max(1.0, abs(value))
+    return node.isString() and node.string().strip().lower() == str(value).strip().lower()
+
+
+def _board_file_keys(base: str, fs, ov: Dict) -> Dict:
+    """The board keys of ``board_file``: the ``rig`` section of a ``board.yml`` that
+    ``ds-msp board`` (or Studio's board designer) wrote, relative to this config. A key the
+    config also sets must have the same value; ``--set`` still wins."""
+    import yaml
+
+    raw = ov.get("board_file") if "board_file" in ov else _scalar(fs, "board_file", "")
+    if not raw:
+        return {}
+    path = _resolve(base, str(raw))
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = yaml.safe_load(f) or {}
+    except OSError as exc:
+        raise ValueError(f"board_file {path}: {exc.strerror or exc}") from None
+    section = doc.get("rig") if isinstance(doc, dict) else None
+    if not isinstance(section, dict):
+        kind = (doc.get("board") or {}).get("type") if isinstance(doc, dict) else None
+        raise ValueError(f"board_file {path} has no rig section. ds-msp board writes one for "
+                         "ChArUco boards" + (f"; this board is a {kind}, which the rig "
+                                             "calibrator does not read yet" if kind else ""))
+    out = {}
+    for key, value in section.items():
+        if key not in BOARD_FILE_KEYS:
+            raise ValueError(f"board_file {path}: {key} is not a board key")
+        if key in ov:
+            continue
+        node = fs.getNode(key)
+        if node is not None and not node.empty() and not _same(node, value):
+            raise ValueError(f"{key} is set in both the config and its board_file {path}, "
+                             "with different values; remove it from the config")
+        out[key] = ("true" if value else "false") if isinstance(value, bool) else value
+    return out
+
+
 def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig:
     """Parse a ``calib_param.yml`` into a :class:`RigConfig`. ``overrides`` replaces raw
     config values *before* path resolution (e.g. ``{"root_path": "/abs/Images"}``)."""
@@ -595,7 +658,8 @@ def load_config(config_path: str, overrides: Optional[Dict] = None) -> RigConfig
     fs = cv2.FileStorage(config_path, cv2.FILE_STORAGE_READ)
     if not fs.isOpened():
         raise FileNotFoundError(config_path)
-    ov = overrides or {}
+    ov = dict(overrides or {})
+    ov = {**_board_file_keys(base, fs, ov), **ov}
     fs = _OverriddenStorage(fs, ov)
     n_cam = int(_scalar(fs, "number_camera", 1))
 
@@ -877,7 +941,9 @@ def _no_board_message(cfg: RigConfig) -> str:
     return (f"the calibration board was not found in {source}. Check the board description "
             f"(number_x_square x number_y_square = {sizes} squares, {cfg.number_board} board"
             f"{'s' if cfg.number_board != 1 else ''}): "
-            f"it must match the printed target, a ChArUco board with 6x6 markers")
+            f"it must match the printed target, a ChArUco board with "
+            f"{' or '.join(sorted({dictionary_name(getattr(b, 'dictionary', None)) for b in cfg.boards}))} markers "
+            "(charuco_dictionary)")
 
 
 #: Note printed when a config or the CLI still asks for the removed live 3D view.

@@ -33,7 +33,7 @@ For a rig with two targets, print **one A and one B**. Label the backs before mo
 
     For a ChArUco board, choose **ChArUco**, a page 210 mm wide and 297 mm high, 7 rows, 5 columns and 30 mm squares. Choose the 6 × 6 dictionary and start at ID 0 for A or 17 for B. With seven square rows the legacy switch leaves the layout unchanged.
 
-    Check the marker width and IDs on the resulting board before using the settings below. A matching square count alone does not establish compatibility. DS-MSP uses OpenCV’s 6 × 6 dictionary of 1,000 markers.
+    Check the marker width and IDs on the resulting board before using the settings below. A matching square count alone does not establish compatibility. DS-MSP reads any OpenCV dictionary: set the one the board uses, as in [Marker dictionary and tag family](#marker-dictionary-and-tag-family). The examples on this page use `DICT_6X6_1000`, MC-Calib's dictionary.
 
 ??? example "Generate a custom board from the terminal or Python"
 
@@ -44,12 +44,15 @@ For a rig with two targets, print **one A and one B**. Label the backs before mo
     ds-msp board charuco target --grid 5 7 --size-mm 30 --marker-mm 22.5
     ```
 
-    The command writes a PDF, an SVG and the matching single-camera settings. Use the same folder for the photo check in step 5.
+    The command writes a PDF, an SVG and `board.yml`. That file holds the single-camera settings and, for ChArUco, a `rig` section for the rig configuration (step 4). Use the same folder for the photo check in step 5.
 
     ```text
     target / board.pdf, board.svg, board.yml
-    Print A4 at 100%. Check the ink spans 150 x 210 mm.
+    Print A4 at 100%. The pattern spans 150 x 210 mm; measure it and both scale bars, then pass --measured ACROSS DOWN if they differ.
+    For a rig, set board_file to this board.yml in calib_param.yml, or pass --board to ds-msp rig.
     ```
+
+    Add `--dictionary DICT_4X4_50` for another ChArUco dictionary, or `--family t25h9` for another AprilGrid family.
 
     In Python, generate a second sheet with marker IDs starting at 17. The settings file records that offset so you can check this sheet on its own.
 
@@ -63,6 +66,22 @@ For a rig with two targets, print **one A and one B**. Label the backs before mo
     ```
 
     To reproduce all four examples, download [make_boards.py](../assets/boards/make_boards.py) and run it from a directory without an existing boards folder.
+
+### Marker dictionary and tag family
+
+A ChArUco board can use any of OpenCV's dictionaries: `DICT_4X4_50` to `DICT_7X7_1000`, `DICT_ARUCO_ORIGINAL`, `DICT_ARUCO_MIP_36h12` and the AprilTag dictionaries `DICT_APRILTAG_16h5`, `DICT_APRILTAG_25h9`, `DICT_APRILTAG_36h10` and `DICT_APRILTAG_36h11`. The default is `DICT_6X6_1000`, which MC-Calib uses. A smaller dictionary tells its markers apart more surely, but it must hold every marker of every sheet: `DICT_4X4_50` fits two 5 × 7 boards (17 markers each) but not three.
+
+An AprilGrid uses the tag family `t36h11` (the Kalibr default), `t25h9` or `t16h5`. These are the families that DS-MSP both prints and detects.
+
+The sheet prints its dictionary or family in the label above the pattern. Set the same name when you calibrate:
+
+| Where | ChArUco | AprilGrid |
+|---|---|---|
+| Studio | **Marker dictionary** under Corner detection | — |
+| Single-camera `board` section | `dictionary: DICT_4X4_50` | `family: t25h9` |
+| Rig `calib_param.yml` | `charuco_dictionary: "DICT_4X4_50"` | — |
+
+When Studio's board check finds no board, it reads the photos with every kind of marker. If they show another dictionary, it names that dictionary. **Find my board** sets it for you.
 
 ## 2. Print and mount one copy
 
@@ -153,6 +172,14 @@ Choose the tab for the interface you use. These settings assume a full-size prin
 === "Two-board rig"
 
     In the [rig configuration](../rig/tutorial/01-install-and-data.md#step-3-write-the-config), replace the board fields at the top level. Keep the header, camera settings and paths. The rig counts **squares**. Both panels must stay fixed together.
+
+    For a board made by `ds-msp board` or Studio, point `board_file` at its `board.yml`, relative to the configuration. Its `rig` section sets the board keys, including the dictionary. A key that the configuration also sets must have the same value.
+
+    ```yaml
+    board_file: "boards/board.yml"
+    ```
+
+    For the two example sheets, set the keys yourself:
 
     ```yaml
     number_board: 2

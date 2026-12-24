@@ -314,14 +314,19 @@ def number_frames(files: Mapping[int, Sequence[str]], pattern: Optional[str] = N
 
 @functools.lru_cache(maxsize=4096)
 def _markers(path: str, _mtime_ns: int, _size: int) -> int:
-    """How many board markers show in a photo, or -1 when it does not decode."""
+    """How many board markers show in a photo, or -1 when it does not decode: the most that
+    one kind of marker gives, the default dictionary's first (a photo shows one kind)."""
     gray = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
     if gray is None:
         return -1
-    from .charuco import _DICT
-    _corners, ids, _rejected = cv2.aruco.ArucoDetector(
-        cv2.aruco.getPredefinedDictionary(_DICT)).detectMarkers(gray)
-    return 0 if ids is None else len(ids)
+    from ..markers import MARKER_KINDS, aruco_dictionary
+    best = 0
+    for name in ("DICT_6X6_1000", *MARKER_KINDS):
+        _corners, ids, _rejected = cv2.aruco.ArucoDetector(aruco_dictionary(name)).detectMarkers(gray)
+        best = max(best, 0 if ids is None else len(ids))
+        if best >= 4:
+            break
+    return best
 
 
 def _kinds_with_board(question, names: Mapping[str, Sequence[str]], path_of, cam_of) -> Dict[str, str]:

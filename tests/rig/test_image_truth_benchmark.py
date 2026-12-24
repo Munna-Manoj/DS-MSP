@@ -58,11 +58,12 @@ T_C_G = {0: np.eye(4), 1: _T([0.0, -0.25, 0.01], [-300.0, 5.0, 40.0])}
 T_O_B = {0: np.eye(4), 1: _T([0.0, -np.radians(35), 0.0], [7 * SQUARE_MM + 20.0, 0.0, -10.0])}
 
 
-def render_dataset(root, kind):
+def render_dataset(root, kind, specs=SPECS, config=""):
     """Render 18 synchronized frames of the target into ``root/Cam_00k`` and write a config
-    (true intrinsics as ``cam_params_path``, held fixed). Returns the config path."""
+    (true intrinsics as ``cam_params_path``, held fixed), with ``config`` lines added. Returns
+    the config path."""
     models, names = RIGS[kind]
-    tex = _render.board_textures(SPECS)
+    tex = _render.board_textures(specs)
     rng = np.random.default_rng(7)
     rays = {c: _render.pixel_rays(model, SIZE) for c, model in models.items()}
     for fr in range(18):
@@ -73,7 +74,7 @@ def render_dataset(root, kind):
             d = root / f"Cam_{c + 1:03d}"
             d.mkdir(exist_ok=True)
             cv2.imwrite(str(d / f"{fr:06d}.png"),
-                        _render.render(model, SIZE, T_c_b, SPECS, tex, noise=1.0, rng=rng,
+                        _render.render(model, SIZE, T_c_b, specs, tex, noise=1.0, rng=rng,
                                        rays=rays[c]))
     rig = RigState(cameras=models, T_c_g=T_C_G, ref_cam_id=0, object_poses={}, objects={},
                    img_size={0: SIZE, 1: SIZE})
@@ -87,7 +88,7 @@ def render_dataset(root, kind):
         f"cam_params_path: \"{root / 'init_cameras.yml'}\"\nfix_intrinsic: 1\n"
         f"root_path: \"{root}\"\ncam_prefix: \"Cam_\"\nkeypoints_path: \"None\"\n"
         "save_path: \"None\"\nhe_approach: 0\nsave_detection: 0\n"
-        "save_reprojection: 0\nverbose: 0\nwebviewer: 0\n")
+        "save_reprojection: 0\nverbose: 0\nwebviewer: 0\n" + config)
     return cfg
 
 
@@ -164,3 +165,22 @@ def test_rigid_target_refinement_beats_frozen_interboard_pose(scene):
     assert b_rot < board_error(off)[0]
     assert b_t <= board_error(off)[1] + BOARD_NOISE_MM
     assert pair_error(rigid)[0] <= pair_error(off)[0] + 0.005
+
+
+@pytest.mark.req("FR-BOARDS-001")
+@pytest.mark.parametrize("dictionary", ["DICT_4X4_50", "DICT_APRILTAG_36h11"])
+def test_any_marker_dictionary_calibrates_the_rig(dictionary, tmp_path):
+    """The same rig with boards of another dictionary: set in the config, the run meets the
+    pinhole limits; with the usual dictionary it finds no board."""
+    from dataclasses import replace
+
+    specs = [replace(s, dictionary=dictionary) for s in SPECS]
+    cfg = render_dataset(tmp_path, "pinhole", specs, f"charuco_dictionary: \"{dictionary}\"\n")
+    res = _run(cfg)
+    rot, centre = pair_error(res["rig"])
+    b_rot, b_t = board_error(res["rig"])
+    lim = LIMITS["pinhole"]
+    assert rot < lim[0] and centre < lim[1], (rot, centre)
+    assert b_rot < lim[2] and b_t < lim[3], (b_rot, b_t)
+    with pytest.raises(Exception, match="(?i)board"):
+        _run(cfg, charuco_dictionary="DICT_6X6_1000")

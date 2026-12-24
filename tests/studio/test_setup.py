@@ -217,9 +217,10 @@ def _board_photo(n_x, n_y, *, offset=0, size=(960, 720), bend=0.0, seed=0, fill=
     import cv2
     import numpy as np
 
-    from ds_msp.detect.charuco import _DICT, BoardSpec, _make_board
+    from ds_msp.detect.charuco import BoardSpec, _make_board
+    from ds_msp.markers import aruco_dictionary
 
-    board = _make_board(BoardSpec(n_x, n_y, 0.04, 0.04 * fill, 1.0), cv2.aruco.getPredefinedDictionary(_DICT),
+    board = _make_board(BoardSpec(n_x, n_y, 0.04, 0.04 * fill, 1.0), aruco_dictionary(),
                         offset, True)
     cell = 60
     flat = board.generateImage((n_x * cell, n_y * cell), marginSize=0)

@@ -9,7 +9,8 @@ from typing import Optional
 
 import yaml
 
-from ..data.boards import BoardConfig
+from ..data.boards import DEFAULT_DICTIONARY, BoardConfig
+from ..markers import APRILGRID_FAMILIES, aprilgrid_family, dictionary_name, marker_count
 from . import render
 
 
@@ -117,6 +118,7 @@ class Target:
                 "length_marker",
                 "first_id",
                 "legacy",
+                "dictionary",
             ),
             "checkerboard": ("cols", "rows", "square_size"),
             "aprilgrid": ("tag_cols", "tag_rows", "tag_size", "tag_spacing", "family"),
@@ -124,9 +126,13 @@ class Target:
         return {"board": {k: getattr(b, k) for k in ("type", *keys[b.type])}}
 
     def export_config(self, path):
-        """Write the board section for ds-msp-calibrate."""
+        """Write the board section for ds-msp-calibrate and, for a ChArUco board, the ``rig``
+        section a rig config reads through ``board_file``."""
+        doc = self.settings()
+        if self.config().type == "charuco" and self.first_id % self.count == 0:
+            doc["rig"] = self.rig_fields()      # the rig numbers boards, see rig_fields
         with Path(path).open("x", encoding="utf-8") as f:
-            yaml.safe_dump(self.settings(), f, sort_keys=False)
+            yaml.safe_dump(doc, f, sort_keys=False)
 
     def export_svg(self, path, *, paper: render.Paper = "A4"):
         """Write one vector page with physical dimensions in millimetres."""
@@ -165,12 +171,13 @@ class Checkerboard(Target):
 
 @dataclass(frozen=True)
 class Charuco(Target):
-    """ChArUco sheet with contiguous marker IDs from OpenCV's 6×6 dictionary."""
+    """ChArUco sheet with contiguous marker IDs from one of OpenCV's dictionaries
+    (:data:`ds_msp.markers.DICTIONARIES`; default ``DICT_6X6_1000``, MC-Calib's)."""
 
     squares: tuple[int, int] = (5, 7)
     square_mm: float = 30
     marker_mm: float = 22.5
-    dictionary: str = "DICT_6X6_1000"
+    dictionary: str = DEFAULT_DICTIONARY
     first_id: int = 0
     legacy: bool = True
     printed_mm: Optional[float] = None
@@ -183,10 +190,16 @@ class Charuco(Target):
         _positive(self.marker_mm, "Marker size")
         if self.marker_mm >= self.square_mm:
             raise ValueError("The marker must be smaller than the square")
-        if self.dictionary != "DICT_6X6_1000" or type(self.legacy) is not bool:
-            raise ValueError("Use DICT_6X6_1000 and a boolean legacy flag")
-        if type(self.first_id) is not int or not 0 <= self.first_id <= 1000 - self.count:
-            raise ValueError("ChArUco marker IDs must fit between 0 and 999")
+        object.__setattr__(self, "dictionary", dictionary_name(self.dictionary))
+        if type(self.legacy) is not bool:
+            raise ValueError("Use a boolean legacy flag")
+        size = marker_count(self.dictionary)
+        if type(self.first_id) is not int or not 0 <= self.first_id <= size - self.count:
+            raise ValueError(f"{self.dictionary} has markers 0 to {size - 1}; this board needs "
+                             f"{self.count} of them, so the first ID must be 0 to "
+                             f"{size - self.count}" if self.count <= size else
+                             f"{self.dictionary} has only {size} markers; this board needs "
+                             f"{self.count}. Choose fewer squares or a larger dictionary")
 
     def design_mm(self):
         return self.square_mm
@@ -206,6 +219,7 @@ class Charuco(Target):
             length_marker=self.marker_mm / 1000,
             first_id=self.first_id,
             legacy=self.legacy,
+            dictionary=self.dictionary,
         )
 
     def sheets(self, count):
@@ -230,17 +244,20 @@ class Charuco(Target):
             length_marker=b.length_marker,
             length_unit="m",
             charuco_legacy=b.legacy,
+            charuco_dictionary=b.dictionary,
         )
 
 
 @dataclass(frozen=True)
 class AprilGrid(Target):
-    """Kalibr 36h11 tags with a symmetric black square at each gap crossing."""
+    """Kalibr-style AprilGrid: tags of one family (default 36h11) with a black square at each
+    gap crossing. :data:`ds_msp.markers.APRILGRID_FAMILIES` lists the families."""
 
     tags: tuple[int, int] = (4, 6)
     tag_mm: float = 30
     spacing: float = 0.3
     printed_mm: Optional[float] = None
+    family: str = "t36h11"
 
     def design_mm(self):
         return self.tag_mm
@@ -251,8 +268,11 @@ class AprilGrid(Target):
         _counts(self.tags, 1)
         _positive(self.tag_mm, "Tag size")
         _positive(self.spacing, "Gap to tag ratio")
-        if math.prod(self.tags) > 587:
-            raise ValueError("36h11 has 587 distinct markers")
+        object.__setattr__(self, "family", aprilgrid_family(self.family))
+        size = marker_count(APRILGRID_FAMILIES[self.family])
+        if math.prod(self.tags) > size:
+            raise ValueError(f"{self.family[1:]} has {size} distinct tags; this grid needs "
+                             f"{math.prod(self.tags)}")
 
     def config(self):
         x, y = self.tags
@@ -262,4 +282,5 @@ class AprilGrid(Target):
             tag_rows=y,
             tag_size=self.tag_mm / 1000,
             tag_spacing=self.spacing,
+            family=self.family,
         )

@@ -185,10 +185,13 @@ export function BoardStep({ values, set, defaults, photos, payload, check, onChe
         setFillRead({ fill: g.marker_fill ?? null, pairs: g.marker_fill_pairs ?? 0 });
         // markers of another size than the setting: open the place where that is set
         if (g.marker_fill != null && Math.abs(g.marker_fill - lm / ls) > FILL_AGREE) setPrinted(true);
+        // the photos show another marker dictionary than the setting: take it
+        const found = g.charuco_dictionary ? { charuco_dictionary: g.charuco_dictionary } : {};
+        if (g.charuco_dictionary) set("charuco_dictionary", g.charuco_dictionary);
         if (g.ok && g.number_x_square && g.number_y_square) {
           set("number_x_square", g.number_x_square);
           set("number_y_square", g.number_y_square);
-          onCheck({ ...payload, number_x_square: g.number_x_square, number_y_square: g.number_y_square });
+          onCheck({ ...payload, ...found, number_x_square: g.number_x_square, number_y_square: g.number_y_square });
         }
       },
       (e: Error) => { setGuessing(false); setGuess({ ok: false, number_x_square: null, number_y_square: null, boards_seen: 0, markers: 0, photos: 0, message: e.message }); },

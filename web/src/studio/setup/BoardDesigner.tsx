@@ -11,6 +11,8 @@ const presets = {
   aprilgrid: { across: 4, down: 6, size: 30 },
 };
 const mm = (v: number) => Number(v.toFixed(4));
+// AprilTag families both printed and detected alike (ds_msp.markers.APRILGRID_FAMILIES).
+const FAMILIES = ["t36h11", "t25h9", "t16h5"];
 
 function download(name: string, data: BlobPart, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -21,8 +23,8 @@ function download(name: string, data: BlobPart, type: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-export function BoardDesigner({ values, unit, cameras, onApply, close }: {
-  values: Values; unit: Unit; cameras: number; onApply: (fields: Values) => void; close: () => void;
+export function BoardDesigner({ values, unit, cameras, dictionaries, onApply, close }: {
+  values: Values; unit: Unit; cameras: number; dictionaries: string[]; onApply: (fields: Values) => void; close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -43,6 +45,8 @@ export function BoardDesigner({ values, unit, cameras, onApply, close }: {
   });
   const [markerEdited,setMarkerEdited] = useState(false);
   const [legacy,setLegacy] = useState(values.charuco_legacy !== false);
+  const [dictionary,setDictionary] = useState(String(values.charuco_dictionary || "DICT_6X6_1000"));
+  const [family,setFamily] = useState(FAMILIES[0]);
   const [page,setPage] = useState(0);
   const [answer,setAnswer] = useState<{ key:string; preview?:BoardPreview; error?:string }>();
   const [busy,setBusy] = useState(false);
@@ -50,6 +54,7 @@ export function BoardDesigner({ values, unit, cameras, onApply, close }: {
   const coded = kind === "charuco";
   const april = kind === "aprilgrid";
   const key = JSON.stringify({ kind, paper, ...form, page, legacy,
+    ...(kind === "charuco" ? { dictionary } : kind === "aprilgrid" ? { family } : {}),
     ...(paper === "custom" ? { page_mm: custom } : {}),
     ...(measured.across !== "" && measured.down !== "" ? { measured } : {}) });
   const result = answer?.key === key ? answer : null;
@@ -122,7 +127,18 @@ export function BoardDesigner({ values, unit, cameras, onApply, close }: {
           {field("size", april ? "Tag side (mm)" : "Square side (mm)", 0.01)}
           {coded && field("marker","Marker side (mm)",0.01)}
           {april && field("spacing","Gap ÷ tag side",0.01)}
+          {coded && <label className="grid gap-1 text-sm font-medium col-span-2">Marker dictionary
+            <select className={INPUT} value={dictionary} onChange={e => setDictionary(e.target.value)}>
+              {dictionaries.map(d => <option key={d} value={d}>{d === "DICT_6X6_1000" ? `${d} (MC-Calib, usual)` : d}</option>)}
+            </select>
+          </label>}
+          {april && <label className="grid gap-1 text-sm font-medium">Tag family
+            <select className={INPUT} value={family} onChange={e => setFamily(e.target.value)}>
+              {FAMILIES.map(f => <option key={f} value={f}>{f === "t36h11" ? `${f} (Kalibr, usual)` : f}</option>)}
+            </select>
+          </label>}
         </div>
+        {coded && <p className="text-sm text-s-muted">A smaller dictionary (fewer markers) tells markers apart more surely; it must hold every marker of every sheet. The sheet prints its dictionary.</p>}
         {coded && <>
           {form.marker > 0.8*form.size && <p className="text-sm text-s-warn">The white border is narrower than one marker cell. A smaller marker gives the detector more separation.</p>}
           <div className="border-t border-s-rule pt-3 grid gap-2">
